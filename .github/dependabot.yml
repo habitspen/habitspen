@@ -1,0 +1,102 @@
+# Dependabot: update pull requests, at most one a month, with everything in it.
+#
+# Every pull request runs the whole CI (about 15 minutes of the free 2,000 a
+# month for a private repository), so all ecosystems share one group and one
+# monthly pull request. It arrives on the 1st; when main changes before you
+# merge it, Dependabot rebases it and CI runs again. To get updates sooner
+# (say, a security fix the CI scan asks for): the repository's Insights >
+# Dependency graph > Dependabot > "Check for updates".
+#
+# cooldown: a release is only proposed once it is 7 days old, so a hijacked
+# release that gets pulled within days never reaches this project.
+version: 2
+
+multi-ecosystem-groups:
+  monthly:
+    schedule:
+      interval: monthly
+
+updates:
+  # The server's Python packages (backend/uv.lock).
+  - package-ecosystem: uv
+    directory: /backend
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    cooldown:
+      default-days: 7
+
+  # The web app's packages (frontends/browser/pnpm-lock.yaml).
+  - package-ecosystem: npm
+    directory: /frontends/browser
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      # A new TypeScript major version waits until the linter supports it:
+      # typescript-eslint (inside eslint-config-next) refuses TypeScript 7, so
+      # the first monthly pull request failed "pnpm lint". Minor and patch
+      # updates still come.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Node's type definitions follow the Node version the app runs on (24,
+      # like the node image above and CI). Newer ones describe functions Node
+      # 24 doesn't have. Raise this together with Node.
+      - dependency-name: "@types/node"
+        versions: [">=25"]
+
+  # The phone app's packages (frontends/mobile/pubspec.lock).
+  - package-ecosystem: pub
+    directory: /frontends/mobile
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    cooldown:
+      default-days: 7
+
+  # Base images, pinned by digest: the server, the web app, the database (and
+  # the Go that builds WAL-G for it, so WAL-G gets each Go fix), uv, and the
+  # tools in scripts/images/Dockerfile (Trivy, nginx, k6, ...).
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /frontends/browser
+      - /deploy/postgres
+      - /scripts/images
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      # New digests of the same version always; new versions only where an
+      # upgrade is a plain update. Python 3.14 -> 3.15 and Node 24 -> 26 are
+      # upgrades to do on purpose, with the toolchain in AGENTS.md and CI.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      # A new PostgreSQL major version can't open the old data folder: that
+      # move needs its own plan (pg_upgrade or a restore). 18.x updates are fine.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      # The tests use the nginx version the server runs (Ubuntu 24.04: 1.24).
+      - dependency-name: nginx
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+
+  # The local and CI database (backend/compose.dev.yml).
+  - package-ecosystem: docker-compose
+    directory: /backend
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+
+  # The workflow's actions, pinned by commit id with the version in a comment.
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    cooldown:
+      default-days: 7

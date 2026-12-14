@@ -1,0 +1,751 @@
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+
+import '../app_controller.dart';
+import '../core/dates.dart';
+import '../data/device_feedback.dart';
+import '../data/reminders.dart';
+import 'habit_detail_screen.dart';
+import 'habits_screen.dart';
+import 'hp_icons.dart';
+import 'hp_theme.dart';
+import 'journal_screen.dart';
+import 'settings_screen.dart';
+import 'stats_screen.dart';
+import 'today_screen.dart';
+import 'today_week_header.dart' show hpRunAmbientLoops;
+
+/// The signed-in / guest app: five tabs with the Habits Pen floating frosted
+/// bottom bar and fade blur strip.
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key});
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+/// Tab switch (owner, 12 Dec 2026): the new tab fades in over its page
+/// canvas and drifts 16 dp in from the side of the tab tapped.
+const _tabSwitchDuration = Duration(milliseconds: 260);
+const _tabSlideDistance = 16.0;
+
+class _HomeShellState extends State<HomeShell>
+    with SingleTickerProviderStateMixin {
+  int _tab = 0;
+
+  /// Drives the tab switch. At rest it sits at 1.0: no cover, no offset.
+  late final AnimationController _switch = AnimationController(
+    vsync: this,
+    duration: _tabSwitchDuration,
+    value: 1.0,
+  );
+
+  /// Opacity of the cover (the page canvas drawn over the new tab).
+  late final _CoverOpacity _cover = _CoverOpacity(_switch);
+
+  /// Whether the cover is mounted: only while a switch plays, so at rest the
+  /// tree (and every screenshot) is exactly as it was.
+  final _coverShown = ValueNotifier<bool>(false);
+
+  /// +1 when the new tab comes in from the right, -1 from the left, 0 for a
+  /// plain fade (Reduce motion).
+  double _slideFrom = 0;
+
+  // The tab screens are made once and reused, so switching tabs doesn't
+  // rebuild all five screens (it cost one 40-60 ms frame per switch on the
+  // Pixel 7). Today is remade only when its day changes, when "Today" is
+  // tapped while on it, or when the app comes back to the front.
+  late final Widget _habitsTab = HabitsScreen(onOpenDay: _openDay);
+  late final Widget _statsTab = StatsScreen(
+    onOpenDay: _openDay,
+    onOpenHabits: _openHabits,
+  );
+  late final Widget _settingsTab = SettingsScreen(onOpenHabits: _openHabits);
+  Widget? _todayTab;
+  ({String? day, int refresh})? _todayTabFor;
+  int _todayRefresh = 0;
+
+  Widget _today() {
+    final key = (day: _day, refresh: _todayRefresh);
+    if (_todayTab == null || _todayTabFor != key) {
+      _todayTabFor = key;
+      _todayTab = TodayScreen(day: _day, onDayChanged: _onDayChanged);
+    }
+    return _todayTab!;
+  }
+
+  void _onDayChanged(String? day) => setState(() => _day = day);
+
+  void _openHabits() => _selectTab(1);
+
+  /// The day shown on the first tab; null means today.
+  String? _day;
+
+  AppController? _app;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _switch.addStatusListener((_) => _coverShown.value = _switch.isAnimating);
+    // Coming back to the app: fetch what changed elsewhere, pick up any
+    // notification permission the user just changed in Android's settings,
+    // and roll over to the new day if midnight passed meanwhile.
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        final app = AppScope.read(context);
+        app.sync.sync();
+        app.refreshReminders();
+        setState(() => _todayRefresh++);
+      },
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final app = AppScope.read(context);
+    if (_app != app) {
+      _app?.removeListener(_checkNotificationDeepLink);
+      _app = app;
+      app.addListener(_checkNotificationDeepLink);
+    }
+    if (app.hasPendingNotificationTarget) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _checkNotificationDeepLink();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _app?.removeListener(_checkNotificationDeepLink);
+    _lifecycle.dispose();
+    _switch.dispose();
+    _coverShown.dispose();
+    super.dispose();
+  }
+
+  void _checkNotificationDeepLink() {
+    if (!mounted) return;
+    final app = _app ?? AppScope.read(context);
+    final target = app.takePendingNotificationTarget();
+    if (target == null) return;
+    _openFromNotification(target);
+  }
+
+  void _openFromNotification(ReminderTarget target) {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _switch.value = 1.0; // opened from a notification: no tab animation
+    setState(() {
+      _tab = 0;
+      _day = null;
+    });
+    if (target.isHabit) {
+      final app = _app ?? AppScope.read(context);
+      final exists = app.repository.habits.any(
+        (h) => h.id == target.id && !h.deleted,
+      );
+      if (exists) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Navigator.of(context).push<String>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  HabitDetailScreen(habitId: target.id, fromLabel: 'Today'),
+            ),
+          );
+        });
+      }
+    }
+  }
+
+  /// Shows [day] on the Today tab (or follows today if [day] is today).
+  void _openDay(String day) {
+    _animateTabSwitch(_tab, 0);
+    setState(() {
+      _day = day == todayString() ? null : day;
+      _tab = 0;
+    });
+  }
+
+  /// Plays the switch from tab [from] to tab [to]. The new tab is shown at
+  /// once (taps and the hidden tab's catch-up work happen under the cover);
+  /// only the cover's opacity and the page's offset animate, so no page is
+  /// rebuilt or faded as a whole on any frame.
+  void _animateTabSwitch(int from, int to) {
+    if (from == to) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _switch.value = 1.0;
+      return;
+    }
+    // A tap mid-switch carries on from the cover's current opacity: no blink.
+    _cover.from = _switch.isAnimating ? _cover.value : 1.0;
+    _slideFrom = hpNoMotion(context) ? 0.0 : (to > from ? 1.0 : -1.0);
+    _switch.duration = hpFadeDuration(context, _tabSwitchDuration);
+    _switch.forward(from: 0.0);
+  }
+
+  void _selectTab(int index) {
+    final changed = index != _tab;
+    if (changed) {
+      DeviceFeedback.tick(enabled: hpHapticsOn(context));
+      _animateTabSwitch(_tab, index);
+    }
+    setState(() {
+      // Tapping "Today" while on it returns to the current day.
+      if (index == 0 && _tab == 0) {
+        _day = null;
+        _todayRefresh++;
+      }
+      _tab = index;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_tab != 0) _selectTab(0);
+      },
+      child: Scaffold(
+        backgroundColor: tokens.isGlass ? Colors.transparent : tokens.bg,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // The page drifts to rest during a tab switch. The transform is
+            // always there (offset zero at rest) and the pages sit in their
+            // own layer, so a moving frame only shifts that layer.
+            AnimatedBuilder(
+              animation: _switch,
+              builder: (context, child) {
+                final t = HpCurves.easeSlide.transform(_switch.value);
+                return Transform.translate(
+                  offset: Offset(_slideFrom * _tabSlideDistance * (1 - t), 0),
+                  child: child,
+                );
+              },
+              // Tells the tabs (and their toasts) that the bar is on screen.
+              child: RepaintBoundary(
+                child: HpBottomBarScope(
+                  child: IndexedStack(
+                    index: _tab,
+                    children: [
+                      _TabSlot(active: _tab == 0, child: _today()),
+                      _TabSlot(active: _tab == 1, child: _habitsTab),
+                      _TabSlot(active: _tab == 2, child: const JournalScreen()),
+                      _TabSlot(active: _tab == 3, child: _statsTab),
+                      _TabSlot(active: _tab == 4, child: _settingsTab),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // The page canvas over the new tab, fading out. Mounted only while
+            // a switch plays.
+            ValueListenableBuilder<bool>(
+              valueListenable: _coverShown,
+              builder: (context, shown, _) => shown
+                  ? IgnorePointer(
+                      key: const ValueKey('hp-tab-cover'),
+                      child: FadeTransition(
+                        opacity: _cover,
+                        child: const HpBackdropFill(),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            const Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(child: HpBottomBarBlurStrip()),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              // Its own layer: the pill slide and icon pops repaint the bar
+              // only, not the page behind it.
+              child: RepaintBoundary(
+                child: HpBottomBar(selected: _tab, onSelect: _selectTab),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The tab-switch cover's opacity: starts at [from] and fades to 0 as
+/// [parent] runs from 0 to 1.
+class _CoverOpacity extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  _CoverOpacity(this.parent);
+
+  @override
+  final Animation<double> parent;
+
+  double from = 1.0;
+
+  @override
+  double get value => from * (1 - Curves.easeOut.transform(parent.value));
+}
+
+/// One of the five tabs. Hidden tabs stay alive (they keep their scroll
+/// position and state) but stop their animations and wait to redo work
+/// until they are shown again ([HpTabActive]).
+class _TabSlot extends StatelessWidget {
+  const _TabSlot({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TickerMode(
+    enabled: active,
+    child: HpTabActive(active: active, child: child),
+  );
+}
+
+/// 120 dp bottom fade & frosted blur strip sitting behind [HpBottomBar]
+/// (`SPEC-components-and-motion.md` §2).
+class HpBottomBarBlurStrip extends StatelessWidget {
+  const HpBottomBarBlurStrip({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final totalHeight = 120.0 + bottomInset;
+    final wash = tokens.navBlurWash;
+    final useBlur = tokens.barBlurSigma > 0;
+
+    return SizedBox(
+      key: const ValueKey('hp-nav-blur-strip'),
+      height: totalHeight,
+      child: BackdropGroup(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (useBlur) ...[
+              // Fine stepped blur bands feather smoothly from behind the bar up
+              // into the page canvas without a visible horizontal seam. They
+              // never overlap, so they share one copy of the page behind them
+              // (the BackdropGroup around them): the same picture, without copying
+              // the screen six times on every scrolling frame.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 54 + bottomInset,
+                child: ClipRect(
+                  child: BackdropFilter.grouped(
+                    filter: ImageFilter.blur(sigmaX: 4.5, sigmaY: 4.5),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+              for (final band in const [
+                // About half the earlier blur (the owner, 12 Dec 2026: "way
+                // too strong"): 8.5 / 6 / 4 / 2.5 / 1.4 / 0.6 before.
+                (offset: 54.0, h: 12.0, sigma: 3.2),
+                (offset: 66.0, h: 12.0, sigma: 2.1),
+                (offset: 78.0, h: 11.0, sigma: 1.3),
+                (offset: 89.0, h: 11.0, sigma: 0.7),
+                (offset: 100.0, h: 10.0, sigma: 0.3),
+              ])
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: band.offset + bottomInset,
+                  height: band.h,
+                  child: ClipRect(
+                    child: BackdropFilter.grouped(
+                      filter: ImageFilter.blur(
+                        sigmaX: band.sigma,
+                        sigmaY: band.sigma,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+            ],
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  stops: const [0.0, 0.30, 0.72, 1.0],
+                  colors: [
+                    wash,
+                    wash,
+                    wash.withValues(alpha: wash.a * 0.45),
+                    wash.withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Floating frosted bottom navigation bar across all 4 themes
+/// (`SPEC-components-and-motion.md` §2 & `nav-lab.html`):
+/// Today · Tiles · Journal · Stats · Settings, with a 52×30 sliding indicator
+/// pill behind the active icon only and per-tab micro-animations on tab change.
+class HpBottomBar extends StatelessWidget {
+  const HpBottomBar({
+    super.key,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  static const destinations = [
+    (label: 'Today', icon: HpIconName.today),
+    (label: 'Tiles', icon: HpIconName.tiles),
+    (label: 'Journal', icon: HpIconName.journal),
+    (label: 'Stats', icon: HpIconName.stats),
+    (label: 'Settings', icon: HpIconName.settings),
+  ];
+
+  static const _barRadius = BorderRadius.all(Radius.circular(26));
+  static const _pillRadius = BorderRadius.all(Radius.circular(15));
+  static const _pillWidth = 52.0;
+  static const _pillHeight = 30.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final barWidth = math.min(440.0, math.max(240.0, screenWidth - 24.0));
+    final bottomPad = bottomInset + 12.0;
+    final activeIndex = selected.clamp(0, destinations.length - 1);
+
+    // Clamp bar labels at 1.3× so all five 14 px labels stay crisp and never
+    // overflow even at 2.0× system text scale on 360×640 screens.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(12, 0, 12, bottomPad),
+        child: Center(
+          heightFactor: 1,
+          child: SizedBox(
+            width: barWidth,
+            child: HpFrost(
+              borderRadius: _barRadius,
+              sigma: tokens.barBlurSigma,
+              topHighlight: tokens.hairTopHighlight,
+              shadows: tokens.barShadows,
+              child: Container(
+                key: const ValueKey('hp-bottom-bar-surface'),
+                constraints: const BoxConstraints(minHeight: hpBottomBarHeight),
+                padding: const EdgeInsets.fromLTRB(4, 9, 4, 8),
+                decoration: BoxDecoration(
+                  color: tokens.srf,
+                  borderRadius: _barRadius,
+                  border: Border.all(color: tokens.hairBorder, width: 1),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final count = destinations.length;
+                    final slot = constraints.maxWidth / count;
+                    final indLeft = slot * (activeIndex + 0.5) - _pillWidth / 2;
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        // 52×30 sliding indicator pill behind the active icon only.
+                        AnimatedPositioned(
+                          duration: hpDuration(
+                            context,
+                            const Duration(milliseconds: 440),
+                          ),
+                          curve: HpCurves.navGlide,
+                          left: indLeft,
+                          top: 0,
+                          width: _pillWidth,
+                          height: _pillHeight,
+                          child: IgnorePointer(
+                            child: HpFrost(
+                              borderRadius: _pillRadius,
+                              topHighlight: tokens.raiseTopHighlight,
+                              child: DecoratedBox(
+                                key: const ValueKey('hp-nav-active-box'),
+                                decoration: BoxDecoration(
+                                  color: tokens.raise,
+                                  borderRadius: _pillRadius,
+                                  border: Border.all(
+                                    color: tokens.raiseBorder,
+                                    width: 1,
+                                  ),
+                                  boxShadow: tokens.raiseShadows,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < count; i++)
+                              Expanded(
+                                child: _NavButton(
+                                  key: ValueKey(
+                                    'hp-nav-${destinations[i].label.toLowerCase()}',
+                                  ),
+                                  label: destinations[i].label,
+                                  position: i + 1,
+                                  total: count,
+                                  icon: destinations[i].icon,
+                                  active: i == activeIndex,
+                                  onTap: () => onSelect(i),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavButton extends StatefulWidget {
+  const _NavButton({
+    super.key,
+    required this.label,
+    required this.position,
+    required this.total,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final int position;
+  final int total;
+  final HpIconName icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  State<_NavButton> createState() => _NavButtonState();
+}
+
+/// How long a tab's icon animation plays when the tab is chosen: 620 ms for
+/// Today and Settings, 880 ms for Tiles, Journal and Stats (about 40% slower
+/// than before; the owner, 12 Dec 2026: theirs felt too quick next to
+/// Today's and Settings', which stay as they were).
+Duration navIconMotionDuration(HpIconName icon) => switch (icon) {
+  HpIconName.tiles ||
+  HpIconName.journal ||
+  HpIconName.stats => const Duration(milliseconds: 880),
+  _ => const Duration(milliseconds: 620),
+};
+
+class _NavButtonState extends State<_NavButton>
+    with SingleTickerProviderStateMixin {
+  static bool _isSlow(HpIconName icon) =>
+      navIconMotionDuration(icon) > navIconMotionDuration(HpIconName.today);
+
+  Duration get _popDuration => navIconMotionDuration(widget.icon);
+
+  late final AnimationController _pop = AnimationController(
+    vsync: this,
+    duration: _popDuration,
+    value: 1.0,
+  );
+  bool _pressed = false;
+
+  @override
+  void didUpdateWidget(_NavButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _pop.duration = _popDuration;
+    if (!oldWidget.active && widget.active) {
+      if (!hpNoMotion(context) && hpRunAmbientLoops(context)) {
+        _pop.forward(from: 0.0);
+      } else {
+        _pop.value = 1.0;
+      }
+    } else if (oldWidget.active && !widget.active) {
+      _pop.value = 1.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  /// Evaluates normalized progress `[0..1]` for an animation window `[startMs, endMs]`.
+  double _window(int startMs, int endMs, Curve curve) {
+    final ms = _pop.value * _popDuration.inMilliseconds;
+    if (ms <= startMs) return 0.0;
+    if (ms >= endMs) return 1.0;
+    return curve.transform((ms - startMs) / (endMs - startMs));
+  }
+
+  HpIconMotionState? _motionState() {
+    if (!widget.active || _pop.value >= 0.999) return null;
+    return switch (widget.icon) {
+      HpIconName.today => HpIconMotionState(
+        koDraw: _window(120, 520, Curves.easeOut),
+      ),
+      HpIconName.tiles => HpIconMotionState(
+        dpScales: [
+          0.48 + 0.52 * _window(0, 460, HpCurves.springPop),
+          0.48 + 0.52 * _window(70, 530, HpCurves.springPop),
+          0.48 + 0.52 * _window(140, 600, HpCurves.springPop),
+          0.48 + 0.52 * _window(140, 600, HpCurves.springPop),
+        ],
+      ),
+      HpIconName.journal => HpIconMotionState(
+        ribbonClip: _window(180, 860, const Cubic(0.2, 0.8, 0.2, 1.0)),
+      ),
+      HpIconName.stats => HpIconMotionState(
+        barScales: [
+          0.55 + 0.45 * _window(0, 560, HpCurves.springPop),
+          0.55 + 0.45 * _window(80, 640, HpCurves.springPop),
+          0.55 + 0.45 * _window(160, 720, HpCurves.springPop),
+        ],
+      ),
+      HpIconName.settings => HpIconMotionState(
+        knob1Dx: -7.0 * (1.0 - _window(0, 500, HpCurves.springKnob)),
+        knob2Dx: 7.0 * (1.0 - _window(60, 560, HpCurves.springKnob)),
+      ),
+      _ => null,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final noMotion = hpNoMotion(context);
+    final fade = hpFadeDuration(context, const Duration(milliseconds: 300));
+    final targetColor = widget.active ? tokens.on2 : tokens.off;
+
+    return Semantics(
+      container: true,
+      button: true,
+      selected: widget.active,
+      label: '${widget.label}, tab ${widget.position} of ${widget.total}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 50),
+          child: TweenAnimationBuilder<Color?>(
+            tween: ColorTween(end: targetColor),
+            duration: fade,
+            curve: HpCurves.navGlide,
+            builder: (context, color, _) {
+              final c = color ?? targetColor;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  AnimatedScale(
+                    scale: _pressed && !noMotion ? 0.9 : 1.0,
+                    duration: noMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 150),
+                    curve: HpCurves.easeOut,
+                    child: SizedBox(
+                      width: 52,
+                      height: 30,
+                      child: Center(
+                        child: AnimatedBuilder(
+                          animation: _pop,
+                          builder: (context, _) {
+                            final tiltT = widget.active && _pop.value < 0.999
+                                ? _window(
+                                    0,
+                                    _isSlow(widget.icon) ? 560 : 420,
+                                    HpCurves.easeTilt,
+                                  )
+                                : 1.0;
+                            final angle =
+                                -3.0 * (math.pi / 180.0) * (1.0 - tiltT);
+                            final iconScale = 0.96 + 0.04 * tiltT;
+                            Widget icon = HpIcon(
+                              widget.icon,
+                              size: 23,
+                              strokeWidth: 1.8,
+                              color: c,
+                              active: widget.active,
+                              fillColor: tokens.navFill,
+                              accentColor: tokens.acc,
+                              motionState: _motionState(),
+                            );
+                            if (angle.abs() > 0.0001 ||
+                                (iconScale - 1.0).abs() > 0.0001) {
+                              icon = Transform(
+                                alignment: Alignment.bottomCenter,
+                                transform: Matrix4.identity()
+                                  ..rotateZ(angle)
+                                  ..scaleByDouble(
+                                    iconScale,
+                                    iconScale,
+                                    1.0,
+                                    1.0,
+                                  ),
+                                child: icon,
+                              );
+                            }
+                            return icon;
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      style: HpType.body(
+                        14,
+                        weight: FontWeight.w600,
+                        color: c,
+                        height: 1.15,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}

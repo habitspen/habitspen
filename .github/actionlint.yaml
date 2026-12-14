@@ -1,0 +1,5 @@
+# Labels of our own self-hosted runners, so actionlint accepts them in runs-on.
+self-hosted-runner:
+  labels:
+    - spot
+    - contabo

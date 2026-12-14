@@ -1,0 +1,55 @@
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-habits}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-habits}
+    volumes:
+      - habits_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-habits} -d ${POSTGRES_DB:-habits}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      HABITS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-habits}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-habits}
+      HABITS_PUBLIC_URL: ${HABITS_PUBLIC_URL:-http://localhost:3000}
+      HABITS_SECRET_KEY: ${HABITS_SECRET_KEY:?Set HABITS_SECRET_KEY in .env}
+      HABITS_MAIL_PROVIDER: ${HABITS_MAIL_PROVIDER:-off}
+      HABITS_MAIL_FROM: ${HABITS_MAIL_FROM:-Habits Pen <noreply@example.com>}
+      HABITS_SMTP_HOST: ${HABITS_SMTP_HOST:-}
+      HABITS_SMTP_PORT: ${HABITS_SMTP_PORT:-465}
+      HABITS_SMTP_SECURITY: ${HABITS_SMTP_SECURITY:-ssl}
+      HABITS_SMTP_USERNAME: ${HABITS_SMTP_USERNAME:-}
+      HABITS_SMTP_PASSWORD: ${HABITS_SMTP_PASSWORD:-}
+      HABITS_MCP_ENABLED: ${HABITS_MCP_ENABLED:-true}
+      HABITS_SIGNUP_OPEN: ${HABITS_SIGNUP_OPEN:-true}
+    ports:
+      - "${API_PORT:-8000}:8000"
+
+  web:
+    build:
+      context: ./frontends/browser
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      INTERNAL_API_URL: http://api:8000
+      NEXT_PUBLIC_SITE_ORIGIN: ${HABITS_PUBLIC_URL:-http://localhost:3000}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  habits_pgdata:

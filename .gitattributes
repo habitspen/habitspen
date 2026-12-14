@@ -1,0 +1,4 @@
+# Shell scripts run on Linux servers; never let them be checked out with Windows line endings.
+*.sh text eol=lf
+# The same for everything copied to the server (nginx files, the deploy check).
+deploy/** text eol=lf

@@ -1,0 +1,30 @@
+# CI-only override for backend/compose.dev.yml.
+#
+# Used only by .github/workflows/ci.yml (`-f compose.dev.yml -f compose.ci.yml`):
+# - Random free host port (127.0.0.1::5432) so concurrent runners never collide
+#   on the dev port 23174 (fixes P43).
+# - RAM-backed tmpfs + fsync=off / synchronous_commit=off for fast throwaway
+#   test databases (never used for local dev data or production).
+# - Explicit memory cap and project label for clean resource hygiene on spot.
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1::5432"
+    volumes: !override []
+    tmpfs:
+      - /var/lib/postgresql:size=512M
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=150
+    mem_limit: 768m
+    labels:
+      project: habit-tracker

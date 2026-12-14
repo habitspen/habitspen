@@ -1,0 +1,14 @@
+# pnpm settings for the web app (a single package, not a monorepo).
+
+peerDependencyRules:
+  # ESLint 10. These three plugins come with eslint-config-next and only
+  # declare support up to ESLint 9. Checked on 2026-11-16: the rules Next
+  # switches on don't use the APIs ESLint 10 removed (their shared helpers
+  # fall back safely), and they report exactly as on ESLint 9. Some rules Next
+  # leaves off do crash on ESLint 10 (e.g. react/forward-ref-uses-ref), so test
+  # before switching extra rules of these plugins on. Remove these lines once
+  # the plugins declare ESLint 10 support.
+  allowedVersions:
+    eslint-plugin-import>eslint: "10"
+    eslint-plugin-jsx-a11y>eslint: "10"
+    eslint-plugin-react>eslint: "10"

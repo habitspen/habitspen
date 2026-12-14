@@ -1,0 +1,32 @@
+# The local PostgreSQL server for development and tests, in Docker.
+#
+# You don't start it yourself: `pnpm dev`, the backend tests and the scripts/
+# runners start it through devdb.py when it isn't running. It listens on this
+# PC only (127.0.0.1:23174) and keeps its data in the Docker volume
+# "habits-dev_pgdata", so it survives restarts. Tests never use the "habits"
+# database: each run creates its own temporary database next to it and drops it.
+#
+# Keep PostgreSQL on the same version as production (deploy/postgres/Dockerfile).
+# CI starts this same file, so this is the one place the image is named.
+name: habits-dev
+
+services:
+  postgres:
+    image: postgres:18.7-alpine3.24@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015
+    environment:
+      POSTGRES_USER: habits
+      POSTGRES_PASSWORD: habits
+      POSTGRES_DB: habits
+    ports:
+      - "127.0.0.1:23174:5432"
+    volumes:
+      # PostgreSQL 18 images keep their data under /var/lib/postgresql/18/.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U habits -d habits"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

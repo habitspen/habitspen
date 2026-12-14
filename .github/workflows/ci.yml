@@ -1,0 +1,371 @@
+name: CI/CD
+
+on:
+  push:
+    branches-ignore: ["dependabot/**"]
+  pull_request:
+
+# Cancel superseded runs on feature/PR branches, but never cancel a push to
+# main (prevents interrupting image publishing or a live deploy mid-flight).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14"
+  NODE_VERSION: "24"
+  FLUTTER_VERSION: "3.47.9"
+  UV_VERSION: "0.13.9"
+  UV_PYTHON_DOWNLOADS: never
+  # Keep each Node process within a predictable memory cap.
+  NODE_OPTIONS: "--max-old-space-size=2048"
+
+jobs:
+  backend:
+    name: Server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PG_PROJECT: habit-tracker-ci-backend-${{ github.run_id }}-${{ github.run_attempt }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked
+      - name: Start the test database
+        run: |
+          set -euo pipefail
+          docker compose -p "$PG_PROJECT" -f compose.dev.yml -f compose.ci.yml up --detach --wait --quiet-pull
+          port="$(docker compose -p "$PG_PROJECT" -f compose.dev.yml -f compose.ci.yml port postgres 5432 | awk -F: '{print $NF}')"
+          echo "HABITS_TEST_POSTGRES_URL=postgresql://habits:habits@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
+      - name: Run the tests
+        run: .venv/bin/python -m pytest -n 3 --dist worksteal -q --durations=15
+      - name: Database migrations match the tables
+        run: .venv/bin/python devdb.py check-migrations
+      - name: Tear down the test database
+        if: always()
+        run: docker compose -p "$PG_PROJECT" -f compose.dev.yml -f compose.ci.yml down -v --remove-orphans
+
+  web:
+    name: Web app checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontends/browser
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontends/browser/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run test
+      - run: pnpm run build
+
+  mobile:
+    name: Android app checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontends/mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  sync:
+    name: Phone sync against a real server
+    needs: [backend, mobile]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PG_PROJECT: habit-tracker-ci-sync-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked
+        working-directory: backend
+      - name: Start the test database
+        run: |
+          set -euo pipefail
+          docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml up --detach --wait --quiet-pull
+          port="$(docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml port postgres 5432 | awk -F: '{print $NF}')"
+          echo "HABITS_TEST_POSTGRES_URL=postgresql://habits:habits@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - run: flutter pub get
+        working-directory: frontends/mobile
+      - run: backend/.venv/bin/python scripts/test_live_sync.py
+      - name: Tear down the test database
+        if: always()
+        run: docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml down -v --remove-orphans
+
+  e2e:
+    name: Web app in a real browser
+    needs: [backend, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PG_PROJECT: habit-tracker-ci-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked
+        working-directory: backend
+      - name: Start the test database
+        run: |
+          set -euo pipefail
+          docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml up --detach --wait --quiet-pull
+          port="$(docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml port postgres 5432 | awk -F: '{print $NF}')"
+          echo "HABITS_TEST_POSTGRES_URL=postgresql://habits:habits@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontends/browser/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontends/browser
+      - run: backend/.venv/bin/python scripts/test_web_e2e.py --built
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots
+          path: frontends/browser/e2e/shots
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Tear down the test database
+        if: always()
+        run: docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml down -v --remove-orphans
+
+  images:
+    name: Build and scan the server images
+    # Only spend VPS CPU/disk on Docker builds once all test suites pass.
+    needs: [backend, web, mobile, sync, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REGISTRY_PATH: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the vulnerability scanner ready (in the background)
+        run: |
+          (bash scripts/scan_vulnerabilities.sh --prepare >"$RUNNER_TEMP/scanner.log" 2>&1
+           echo $? >"$RUNNER_TEMP/scanner.done") &
+          echo $! >"$RUNNER_TEMP/scanner.pid"
+      # Native host daemon BuildKit: warm local layer cache, zero extra
+      # buildx_buildkit container RAM overhead, no slow tarball load step.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: docker
+      - name: Publish only from main
+        id: publish
+        run: echo "yes=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
+      - name: Today's date
+        id: day
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      # Tag only :$GITHUB_SHA during build so PR runs never overwrite :latest.
+      # Shared flock prevents overlapping builds with sibling runner jobs.
+      - name: Build server images (serialised across runners)
+        env:
+          OS_UPDATES: ${{ steps.day.outputs.date }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache"
+          # shellcheck disable=SC2016
+          flock -w 1200 "$HOME/.cache/docker-build.lock" bash -c '
+            set -euo pipefail
+            for target in \
+              "api:backend" \
+              "web:frontends/browser" \
+              "postgres:deploy/postgres"; do
+              name="${target%%:*}"
+              ctx="${target#*:}"
+              echo "::group::Building ${name} image"
+              docker buildx build \
+                --load \
+                --build-arg "OS_UPDATES=${OS_UPDATES}" \
+                --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+                -t "${REGISTRY_PATH}-${name}:${GITHUB_SHA}" \
+                "${ctx}"
+              echo "::endgroup::"
+            done
+          '
+      - name: Scan for known vulnerabilities
+        run: |
+          for _ in $(seq 1 180); do [ -f "$RUNNER_TEMP/scanner.done" ] && break; sleep 1; done
+          cat "$RUNNER_TEMP/scanner.log"
+          if [ ! -f "$RUNNER_TEMP/scanner.done" ] || [ "$(cat "$RUNNER_TEMP/scanner.done")" != "0" ]; then
+            echo "::error::Vulnerability scanner preparation failed or timed out."
+            exit 1
+          fi
+          bash scripts/scan_vulnerabilities.sh "$REGISTRY_PATH-api:$GITHUB_SHA" \
+            "$REGISTRY_PATH-web:$GITHUB_SHA" "$REGISTRY_PATH-postgres:$GITHUB_SHA"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.publish.outputs.yes == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+          logout: true
+      - name: Publish the images
+        if: steps.publish.outputs.yes == 'true'
+        run: |
+          for name in api web postgres; do
+            docker tag "$REGISTRY_PATH-$name:$GITHUB_SHA" "$REGISTRY_PATH-$name:latest"
+            docker push --quiet "$REGISTRY_PATH-$name:$GITHUB_SHA"
+            docker push --quiet "$REGISTRY_PATH-$name:latest"
+          done
+      - name: Clean up background scanner and unpublished images
+        if: always()
+        env:
+          SHOULD_PUBLISH: ${{ steps.publish.outputs.yes }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          if [ -f "$RUNNER_TEMP/scanner.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/scanner.pid")" 2>/dev/null || true
+          fi
+          # Remove local SHA tags immediately on PRs or failed runs; keep them
+          # on a passing main build.
+          if [ "$SHOULD_PUBLISH" != "true" ] || [ "$JOB_STATUS" != "success" ]; then
+            for name in api web postgres; do
+              docker rmi "$REGISTRY_PATH-$name:$GITHUB_SHA" 2>/dev/null || true
+            done
+          fi
+
+  deploy:
+    name: Deploy to the server
+    needs: [images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      REGISTRY_PATH: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Single step with umask 077 + mktemp + EXIT trap so no key or known_hosts
+      # file ever persists in /home/github-runner.
+      - name: Deploy over SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository secret $name is not set. See deploy/README.md."
+              exit 1
+            fi
+          done
+
+          umask 077
+          SSH_TMP="$(mktemp -d "${RUNNER_TEMP}/ssh-deploy.XXXXXX")"
+          KEY_FILE="$SSH_TMP/deploy_key"
+          KNOWN_HOSTS_FILE="$SSH_TMP/known_hosts"
+          trap 'rm -rf "$SSH_TMP"' EXIT
+
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | tr -d '\r' > "$KNOWN_HOSTS_FILE"
+
+          scripts="$(cat deploy/habits-deploy deploy/remote-deploy.sh deploy/compose-policy.py deploy/backups.sh deploy/habits-switch-slot \
+            | sha256sum | cut -d' ' -f1)"
+
+          # shellcheck disable=SC2029
+          { printf '%s\n' "$REGISTRY_TOKEN"; cat deploy/docker-compose.yml; } |
+            ssh -F /dev/null \
+              -i "$KEY_FILE" \
+              -p "${DEPLOY_PORT:-22}" \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$KNOWN_HOSTS_FILE" \
+              -o BatchMode=yes \
+              -o ConnectTimeout=15 \
+              "${DEPLOY_USER}@${DEPLOY_HOST}" \
+              "habits-deploy $GITHUB_SHA $scripts $REGISTRY_USER"
+
+      - name: Verify live deployment
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 6 --retry-delay 5 --retry-connrefused --max-time 10 \
+            https://web.habitspen.com/api/health | grep -q '"ok"'
+          echo "Verified https://web.habitspen.com/api/health returned ok."
+
+      # Surgically remove old habit-tracker SHA tags only (never touches
+      # sibling Next.js images or currently running containers).
+      - name: Prune superseded habit-tracker images
+        if: always()
+        run: |
+          for name in api web postgres; do
+            repo="$REGISTRY_PATH-$name"
+            docker images --format '{{.Repository}}:{{.Tag}}' "$repo" \
+              | grep -v -E ":(latest|${GITHUB_SHA}|<none>)$" \
+              | xargs -r docker rmi 2>/dev/null || true
+          done

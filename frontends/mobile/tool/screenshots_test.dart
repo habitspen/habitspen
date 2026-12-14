@@ -1,0 +1,1829 @@
+// Renders every screen with sample data to PNG files, to look at the design
+// without a phone (and for store screenshots). Not part of the normal test
+// run; start it explicitly:
+//
+//   flutter test tool/screenshots_test.dart --dart-define=SHOTS_DIR=<folder>
+//
+// Without SHOTS_DIR the images go to build/screenshots.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:habits/app_controller.dart';
+import 'package:habits/core/dates.dart';
+import 'package:habits/core/models.dart';
+import 'package:habits/data/api_client.dart';
+import 'package:habits/data/app_lock.dart';
+import 'package:habits/data/backup.dart';
+import 'package:habits/data/backup_files.dart';
+import 'package:habits/data/local_db.dart';
+import 'package:habits/data/reminders.dart';
+import 'package:habits/data/repository.dart';
+import 'package:habits/main.dart';
+import 'package:habits/ui/account_screens.dart';
+import 'package:habits/ui/home_shell.dart';
+import 'package:habits/ui/hp_controls.dart';
+import 'package:habits/ui/hp_icons.dart';
+import 'package:habits/ui/hp_theme.dart';
+import 'package:habits/ui/lock_screen.dart';
+import 'package:habits/ui/stats_screen.dart';
+import 'package:habits/ui/welcome_back_screen.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
+
+const _out = String.fromEnvironment(
+  'SHOTS_DIR',
+  defaultValue: 'build/screenshots',
+);
+
+/// A Pixel 7: 1080 x 2400 pixels (~411 logical px wide, close to 390 px canvas).
+const _size = Size(1080, 2400);
+const _ratio = 2.625;
+
+class _Auth implements Authenticator {
+  @override
+  Future<bool> available() async => true;
+
+  @override
+  Future<AuthOutcome> authenticate(String reason) async =>
+      AuthOutcome.cancelled;
+}
+
+class _FakeReminders implements ReminderPlatform {
+  @override
+  Future<bool> init({void Function(String? payload)? onNotificationTap}) async {
+    tzdata.initializeTimeZones();
+    tz.setLocalLocation(tz.UTC);
+    return true;
+  }
+
+  @override
+  Future<String> localTimezoneName() async => 'UTC';
+
+  @override
+  Future<String?> launchNotificationPayload() async => null;
+
+  @override
+  Future<bool> areNotificationsEnabled() async => true;
+
+  @override
+  Future<bool> canScheduleExactNotifications() async => true;
+
+  @override
+  Future<bool> requestNotificationsPermission() async => true;
+
+  @override
+  Future<void> openAppNotificationSettings() async {}
+
+  @override
+  Future<void> requestExactAlarmsPermission() async {}
+
+  @override
+  Future<void> ensureChannel(ReminderChannelSpec channel) async {}
+
+  @override
+  Future<List<String>> existingChannelIds() async => const [];
+
+  @override
+  Future<void> deleteChannel(String channelId) async {}
+
+  @override
+  Future<List<PendingReminder>> pendingNotificationRequests() async => const [];
+
+  @override
+  Future<void> cancel(int id) async {}
+
+  @override
+  Future<void> cancelAll() async {}
+
+  @override
+  Future<void> scheduleWeekly(
+    PlannedReminder item, {
+    required bool exact,
+    required tz.TZDateTime scheduledDate,
+  }) async {}
+}
+
+http.Client _server() => MockClient((request) async {
+  http.Response json(String body, [int status = 200]) => http.Response(
+    body,
+    status,
+    headers: {'content-type': 'application/json'},
+  );
+  final nowMs = DateTime.now().millisecondsSinceEpoch;
+  switch (request.url.path) {
+    case '/api/auth/features':
+      return json('{"signup":true,"email":true}');
+    case '/api/auth/me':
+      return json(
+        '{"id":1,"email":"me@example.com","display_name":"Sharjeel",'
+        '"sign_in_emails":true}',
+      );
+    case '/api/auth/password/code':
+      final code = (jsonDecode(request.body) as Map)['code'];
+      return code == '123456'
+          ? json('{"token":"secret","email":"sam@example.com"}')
+          : json(
+              '{"detail":"That code isn\'t right, or it ran out. 4 tries '
+              'left.","code":"code_wrong"}',
+              400,
+            );
+    case '/api/auth/signup':
+      return json(
+        '{"detail":"Check your email: we sent you a link to confirm your '
+        'address."}',
+        202,
+      );
+    case '/api/auth/password/forgot':
+      return json(
+        '{"detail":"If that address has an account, we sent it a 6-digit '
+        'code to choose a new password. Check your email."}',
+        202,
+      );
+    case '/api/sync':
+      return json(
+        '{"cursor":1,"more":false,"database":{"id":"11111111-1111-4111-8111-111111111111","after_restore":"resend"},'
+        '"changes":{"categories":[],"habits":[],"entries":[],"day_notes":[],"journal_prompts":[],"journal_entries":[]},"rejected":[]}',
+      );
+    case '/api/auth/sessions':
+      return json(
+        '[{"id":"s1","device_name":"Pixel 7","platform":"android","ip":"",'
+        '"created_at":0,"last_used_at":$nowMs,'
+        '"current":true},{"id":"s2","device_name":"Chrome on Windows",'
+        '"platform":"web","ip":"","created_at":0,"last_used_at":'
+        '${nowMs - 3600000},"current":false}]',
+      );
+    case '/api/auth/activity':
+      final items = [
+        {
+          'id': 10,
+          'at': nowMs - 10 * 60000,
+          'kind': 'sign_in',
+          'title': 'Signed in',
+          'device': 'Pixel 7',
+          'platform': 'android',
+          'ip': '198.51.100.14',
+          'count': 1,
+          'current': true,
+        },
+        {
+          'id': 9,
+          'at': nowMs - 4 * 3600000,
+          'kind': 'sign_in_failed',
+          'title': '2 failed sign-ins',
+          'device': 'Chrome on Windows',
+          'platform': 'web',
+          'ip': '203.0.113.42',
+          'count': 2,
+          'current': false,
+        },
+        {
+          'id': 8,
+          'at': nowMs - 26 * 3600000,
+          'kind': 'sign_in',
+          'title': 'Signed in',
+          'device': 'Chrome on Windows',
+          'platform': 'web',
+          'ip': '198.51.100.14',
+          'count': 1,
+          'current': false,
+        },
+        {
+          'id': 7,
+          'at': nowMs - 72 * 3600000,
+          'kind': 'password_changed',
+          'title': 'Password changed',
+          'device': 'Pixel 7',
+          'platform': 'android',
+          'ip': '198.51.100.14',
+          'count': 1,
+          'current': false,
+        },
+        {
+          'id': 6,
+          'at': nowMs - 120 * 3600000,
+          'kind': 'sign_in',
+          'title': 'Signed in',
+          'device': 'Firefox on Linux',
+          'platform': 'web',
+          'ip': '198.51.100.8',
+          'count': 1,
+          'current': false,
+        },
+        {
+          'id': 5,
+          'at': nowMs - 190 * 3600000,
+          'kind': 'sign_out_other',
+          'title': 'Signed out other devices',
+          'device': 'Pixel 7',
+          'platform': 'android',
+          'ip': '198.51.100.14',
+          'count': 1,
+          'current': false,
+        },
+      ];
+      return json(jsonEncode({'items': items, 'more': false}));
+    case '/api/mcp/connections':
+      return json(
+        jsonEncode({
+          'server_url': 'https://web.habitspen.com/mcp',
+          'max_connections': 20,
+          'connections': [
+            {
+              'id': 'mcp-1',
+              'kind': 'oauth',
+              'name': 'Claude',
+              'client_id': 'hp_client_1',
+              'token_prefix': 'hp_mcp_a1',
+              'permissions': {
+                'can_log_habits': true,
+                'can_write_habits': true,
+                'can_read_journal': true,
+                'can_write_journal': false,
+                'can_archive_habits': false,
+              },
+              'created_at': nowMs - 2 * 86400000,
+              'last_used_at': nowMs - 5 * 60000,
+              'last_ip': '198.51.100.14',
+              'expires_at': nowMs + 3600000,
+            },
+            {
+              'id': 'mcp-2',
+              'kind': 'key',
+              'name': 'Cursor Desktop',
+              'client_id': null,
+              'token_prefix': 'hp_pat_9z',
+              'permissions': {
+                'can_log_habits': true,
+                'can_write_habits': true,
+                'can_read_journal': false,
+                'can_write_journal': false,
+                'can_archive_habits': false,
+              },
+              'created_at': nowMs - 7 * 86400000,
+              'last_used_at': null,
+              'last_ip': '',
+              'expires_at': null,
+            },
+          ],
+        }),
+      );
+  }
+  throw http.ClientException('offline');
+});
+
+Future<AppController> _controller({
+  bool signedIn = true,
+  bool pro = true,
+  void Function(Repository) fill = _fill,
+}) async {
+  final reminders = Reminders(platform: _FakeReminders());
+  await reminders.init();
+  final controller = AppController(
+    repository: Repository(LocalDb.inMemory()),
+    api: ApiClient(client: _server())..baseUrl = 'https://web.habitspen.com',
+    reminders: reminders,
+    authenticator: _Auth(),
+  );
+  if (signedIn) {
+    final db = controller.repository.db;
+    db.setMeta('server_url', 'https://web.habitspen.com');
+    db.setMeta('user_email', 'me@example.com');
+    db.setMeta('user_name', 'Sharjeel');
+    controller.api.token = 'token';
+    controller.signedIn = true;
+    controller.repository.onLocalChange = null;
+    fill(controller.repository);
+    // Mark seeded data uploaded so Stats' Synced button shows "Synced".
+    db.markUploaded(db.dirtyRows());
+  }
+  return controller;
+}
+
+/// Three months of realistic history matching the Habits Pen sample account:
+/// Morning / Midday / Evening routines with reminder sounds & vibrations,
+/// custom icons, compact & wide tiles, archived habit, streaks, notes, and
+/// perfect days earlier this week so gold crowns appear.
+void _fill(Repository repo) {
+  final today = todayString();
+  final random = Random(7);
+  final morning = repo.addCategory(
+    'Morning',
+    color: 'orange',
+    startTime: '06:30',
+    endTime: '08:00',
+    icon: 'sunrise',
+    weekdays: everyDay,
+    sound: 'sunrise',
+    vibration: 'heartbeat',
+  );
+  final midday = repo.addCategory(
+    'Midday reset',
+    color: 'aqua',
+    startTime: '13:00',
+    endTime: '17:00',
+    icon: 'sun',
+    weekdays: 0x1F,
+    sound: 'chime',
+    vibration: 'pulse',
+  );
+  final evening = repo.addCategory(
+    'Wind down',
+    color: 'violet',
+    startTime: '21:00',
+    endTime: '22:30',
+    icon: 'moon',
+    weekdays: everyDay,
+    sound: 'soft_bell',
+    vibration: 'long_wave',
+  );
+
+  Habit add(
+    String name,
+    HabitKind kind,
+    String color, {
+    int weight = 2,
+    String icon = '',
+    String tileSize = 'compact',
+    List<HabitCategory> routines = const [],
+    String description = '',
+    int weekdays = everyDay,
+    String? reminderTime,
+  }) => repo.addHabit(
+    name: name,
+    kind: kind,
+    weight: weight,
+    weekdays: weekdays,
+    startDate: addDays(today, -100),
+    color: color,
+    icon: icon,
+    tileSize: tileSize,
+    categoryIds: [for (final r in routines) r.id],
+    description: description,
+    reminderTime: reminderTime,
+  );
+
+  final run = add(
+    'Morning run',
+    HabitKind.check,
+    'orange',
+    weight: 3,
+    icon: 'run',
+    tileSize: 'wide',
+    routines: [morning],
+    reminderTime: '06:45',
+  );
+  final water = add(
+    'Drink water',
+    HabitKind.check,
+    'aqua',
+    weight: 1,
+    icon: 'water',
+    routines: [morning, midday],
+  );
+  final meditate = add(
+    'Meditate',
+    HabitKind.check,
+    'violet',
+    icon: 'calm',
+    routines: [morning],
+  );
+  final read = add(
+    'Read 20 pages',
+    HabitKind.percent,
+    'blue',
+    icon: 'book',
+    tileSize: 'compact',
+    routines: [evening],
+    description: 'Non-fiction before bed',
+  );
+  final sugar = add(
+    'No sugar',
+    HabitKind.avoid,
+    'green',
+    icon: 'shield',
+    routines: [midday],
+    description: 'Fruit is fine',
+  );
+  final phone = add(
+    'No phone after 11',
+    HabitKind.avoid,
+    'magenta',
+    icon: 'phone',
+    routines: [evening],
+  );
+  final journal = add(
+    'Evening journal',
+    HabitKind.check,
+    'yellow',
+    weight: 1,
+    icon: 'pen',
+  );
+  repo.archiveHabit(journal, addDays(today, -12));
+
+  final habits = [run, water, meditate, read, sugar, phone];
+  for (var ago = 100; ago >= 1; ago--) {
+    final day = addDays(today, -ago);
+    final steadiness = 0.58 + 0.36 * (1 - ago / 100);
+    for (final habit in habits) {
+      if (random.nextDouble() > steadiness + (ago < 15 ? 0.08 : 0)) {
+        if (habit.kind == HabitKind.avoid && random.nextBool()) {
+          repo.logEntry(habit, day, 0);
+        }
+        continue;
+      }
+      final value = habit.kind == HabitKind.percent
+          ? [40, 60, 80, 100, 100][random.nextInt(5)]
+          : 100;
+      repo.logEntry(habit, day, value);
+    }
+  }
+  // Make yesterday and 2 days ago exact 100% perfect days for crowns & streak!
+  for (final ago in [1, 2]) {
+    final day = addDays(today, -ago);
+    for (final h in habits) {
+      repo.logEntry(h, day, 100);
+    }
+  }
+  // Strong unbroken streak on Morning run.
+  for (var ago = 14; ago >= 1; ago--) {
+    repo.logEntry(run, addDays(today, -ago), 100);
+  }
+  repo.logEntry(run, addDays(today, -3), 100, note: 'New route by the river.');
+  repo.logEntry(run, addDays(today, -7), 100, note: '5 km easy pace.');
+  repo.logEntry(read, addDays(today, -2), 100, note: 'Finished part two.');
+
+  // Today, in progress (~65%).
+  repo.logEntry(run, today, 100);
+  repo.logEntry(water, today, 100);
+  repo.logEntry(read, today, 60);
+  repo.logEntry(sugar, today, 100);
+
+  // Journals & Journal entries + custom prompt for Journal, Habit Detail, and Stats Mood.
+  const mainJ = Journal(
+    id: 'j-main',
+    name: 'Journal',
+    color: 'orange',
+    isMain: true,
+    updatedAt: 1,
+  );
+  const workJ = Journal(
+    id: 'j-work',
+    name: 'Work',
+    color: 'blue',
+    isMain: false,
+    position: 1,
+    updatedAt: 1,
+  );
+  repo.db.putJournal(mainJ, dirty: false, known: true);
+  repo.db.putJournal(workJ, dirty: false, known: true);
+  repo.addJournalPrompt('What gave you energy today?');
+  repo.addJournalEntry(
+    day: today,
+    journalId: mainJ.id,
+    entryAt: DateTime.now()
+        .subtract(const Duration(hours: 2))
+        .millisecondsSinceEpoch,
+    title: 'River run',
+    body: '**Strong morning run** by the river. #fitness\n- Kept a steady pace\n- Felt clear-headed after',
+    mood: JournalMood.great,
+    tags: const ['fitness', 'morning'],
+    habitId: run.id,
+    promptText:
+        'When did your energy feel highest today, and what were you doing?',
+  );
+  repo.db.putJournalEntry(
+    JournalEntry(
+      id: 'sample-ai-entry',
+      day: addDays(today, -1),
+      journalId: workJ.id,
+      entryAt: DateTime.now()
+          .subtract(const Duration(days: 1, hours: 3))
+          .millisecondsSinceEpoch,
+      title: 'Reading before bed',
+      body: 'Completed all habits yesterday. *Reading before bed* helped wind down. #reading',
+      mood: JournalMood.good,
+      tags: const ['evening', 'reading'],
+      habitId: read.id,
+      sourceLabel: 'Claude',
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    ),
+    dirty: false,
+    known: true,
+  );
+  repo.addJournalEntry(
+    day: addDays(today, -2),
+    journalId: mainJ.id,
+    entryAt: DateTime.now()
+        .subtract(const Duration(days: 2, hours: 4))
+        .millisecondsSinceEpoch,
+    title: 'Afternoon reset',
+    body: 'Afternoon slump after lunch, took a short walk to reset. #energy',
+    mood: JournalMood.okay,
+    tags: const ['energy'],
+    categoryId: midday.id,
+  );
+}
+
+/// A guest's first days: two routines, four habits and a journal entry.
+void _fillGuest(Repository repo) {
+  final today = todayString();
+  final morning = repo.addCategory(
+    'Morning',
+    color: 'orange',
+    startTime: '07:00',
+    weekdays: everyDay,
+  );
+  repo.addCategory('Evening', color: 'violet', startTime: '21:00');
+  final read = repo.addHabit(
+    name: 'Read 10 pages',
+    kind: HabitKind.check,
+    weight: 2,
+    weekdays: everyDay,
+    startDate: addDays(today, -6),
+    icon: 'book',
+    color: 'orange',
+    categoryId: morning.id,
+  );
+  final water = repo.addHabit(
+    name: 'Drink water',
+    kind: HabitKind.percent,
+    weight: 1,
+    weekdays: everyDay,
+    startDate: addDays(today, -6),
+    icon: 'water',
+    color: 'sky',
+    categoryId: morning.id,
+  );
+  repo.addHabit(
+    name: 'Stretch',
+    kind: HabitKind.check,
+    weight: 1,
+    weekdays: everyDay,
+    startDate: addDays(today, -6),
+    icon: 'calm',
+    color: 'green',
+  );
+  repo.addHabit(
+    name: 'No phone in bed',
+    kind: HabitKind.avoid,
+    weight: 2,
+    weekdays: everyDay,
+    startDate: addDays(today, -6),
+    icon: 'moon',
+    color: 'violet',
+  );
+  for (var i = 1; i < 6; i++) {
+    repo.logEntry(read, addDays(today, -i), 100);
+    repo.logEntry(water, addDays(today, -i), 60 + i * 5);
+  }
+  repo.logEntry(read, today, 100);
+  repo.addJournalEntry(
+    day: today,
+    body: 'First week without an account. Mornings are getting easier.',
+    mood: JournalMood.good,
+  );
+}
+
+/// A backup file holding [habits] active habits.
+List<int> _backupWith(int habits) {
+  final repo = Repository(LocalDb.inMemory());
+  repo.ensureMainJournal();
+  for (var i = 0; i < habits; i++) {
+    repo.addHabit(
+      name: 'Habit ${i + 1}',
+      kind: HabitKind.check,
+      weight: 2,
+      weekdays: everyDay,
+      startDate: todayString(),
+    );
+  }
+  return utf8.encode(encodeBackup(buildBackup(repo.db)));
+}
+
+Future<void> _loadFonts() async {
+  Future<ByteData> bytes(String path) async =>
+      ByteData.sublistView(File(path).readAsBytesSync());
+
+  final outfit = FontLoader(HpFonts.display);
+  for (final weight in ['Light', 'Regular', 'Medium', 'SemiBold']) {
+    outfit.addFont(bytes('assets/fonts/Outfit-$weight.ttf'));
+  }
+  await outfit.load();
+
+  final urbanist = FontLoader(HpFonts.body);
+  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    urbanist.addFont(bytes('assets/fonts/Urbanist-$weight.ttf'));
+  }
+  await urbanist.load();
+
+  final root =
+      Platform.environment['FLUTTER_ROOT'] ??
+      File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.path;
+  final icons = FontLoader('MaterialIcons');
+  icons.addFont(
+    bytes('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf'),
+  );
+  await icons.load();
+}
+
+final _boundary = GlobalKey();
+
+Future<void> _show(WidgetTester tester, AppController controller) async {
+  tester.view.physicalSize = _size;
+  tester.view.devicePixelRatio = _ratio;
+  tester.view.padding = const FakeViewPadding(top: 118, bottom: 63);
+  tester.view.viewPadding = const FakeViewPadding(top: 118, bottom: 63);
+  addTearDown(tester.view.reset);
+  addTearDown(controller.sync.stop);
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: _boundary,
+      child: HabitsApp(key: UniqueKey(), controller: controller),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _shot(
+  WidgetTester tester,
+  String name, {
+  bool settle = true,
+}) async {
+  if (settle) await tester.pumpAndSettle();
+  await tester.runAsync(() async {
+    final boundary =
+        _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: _ratio);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    final file = File('$_out/$name.png')..createSync(recursive: true);
+    file.writeAsBytesSync(data!.buffer.asUint8List());
+  });
+}
+
+/// The button itself under [key] (a key on a row's outer box can sit
+/// beside a left-aligned button).
+Finder tappable(String key) => find
+    .descendant(
+      of: find.byKey(ValueKey(key)),
+      matching: find.byType(HpPress),
+      matchRoot: true,
+    )
+    .first;
+
+Future<void> _tab(WidgetTester tester, String label) async {
+  await tester.tap(find.byKey(ValueKey('hp-nav-${label.toLowerCase()}')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _typeHp(WidgetTester tester, String label, String text) {
+  return tester.enterText(
+    find.descendant(
+      of: find.widgetWithText(HpAuthField, label),
+      matching: find.byType(TextField),
+    ),
+    text,
+  );
+}
+
+void main() {
+  setUpAll(_loadFonts);
+  // ignore: invalid_use_of_visible_for_testing_member
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  testWidgets('today, grid, edit layout & update required', (tester) async {
+    final now = DateTime.now();
+    clock = () => DateTime(now.year, now.month, now.day, 11, 50);
+    addTearDown(() => clock = DateTime.now);
+
+    await _show(tester, await _controller());
+    await _shot(tester, '01-today');
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -640));
+    await _shot(tester, '02-today-grid');
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+    await _shot(tester, '02c-today-grid-lower');
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, 420));
+    await tester.pumpAndSettle();
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Edit layout')),
+      alignment: 0.2,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit layout'));
+    await _shot(tester, '02b-today-edit-layout');
+
+    final outdated = (await _controller())..sync.outdated = true;
+    await _show(tester, outdated);
+    await _shot(tester, '01b-today-update-required');
+  });
+
+  testWidgets('Prompt 08 Today 4 themes & interactive states', (tester) async {
+    clock = () => DateTime(2026, 12, 8, 12, 30); // Tue Dec 8, 12:30
+    addTearDown(() => clock = DateTime.now);
+
+    for (final theme in HpThemeId.values) {
+      final ctrl = await _controller();
+      ctrl.selectTheme(theme);
+      await _show(tester, ctrl);
+      await _shot(tester, '20-today-top-${theme.name}');
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -340));
+      await _shot(tester, '20-today-habits-${theme.name}');
+    }
+
+    // Light interactive states matching reference PNGs:
+    final lightCtrl = await _controller();
+    lightCtrl.selectTheme(HpThemeId.light);
+    await _show(tester, lightCtrl);
+
+    // 1. Open Month Calendar
+    await tester.tap(find.byKey(const ValueKey('hp-today-cal-toggle')));
+    await _shot(tester, '20-today-calendar-light');
+    await tester.tap(find.byKey(const ValueKey('hp-today-cal-toggle')));
+    await tester.pumpAndSettle();
+
+    // 2. Open Routine Snap Card (swipe/dot to Wind down on page 2, matching reference)
+    await tester.tap(find.byKey(const ValueKey('hp-routine-dot-2')));
+    await tester.pumpAndSettle();
+    final eveningId = lightCtrl.repository.categories
+        .firstWhere((c) => c.name == 'Wind down')
+        .id;
+    await tester.tap(find.byKey(ValueKey('hp-routine-header-$eveningId')));
+    await _shot(tester, '20-today-routine-open-light');
+    await tester.tap(find.byKey(ValueKey('hp-routine-header-$eveningId')));
+    await tester.pumpAndSettle();
+
+    // 3. Edit Layout mode
+    await tester.drag(find.byType(ListView).first, const Offset(0, -280));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('hp-edit-layout-btn')));
+    await _shot(tester, '20-today-edit-layout-light');
+    await tester.tap(find.byKey(const ValueKey('hp-edit-layout-btn')));
+    await tester.pumpAndSettle();
+
+    // 4. Create FAB + blurred scrim + 2-row menu
+    await tester.tap(find.byKey(const ValueKey('hp-today-fab')));
+    await _shot(tester, '20-today-create-menu-light');
+  });
+
+  testWidgets('Today polish (12 Dec): Current, routine icons, tick, flame, '
+      '% bar in 4 themes', (tester) async {
+    clock = () => DateTime(2026, 12, 8, 12, 30); // Tue Dec 8, 12:30
+    addTearDown(() => clock = DateTime.now);
+
+    for (final theme in HpThemeId.values) {
+      final ctrl = await _controller();
+      ctrl.selectTheme(theme);
+      final repo = ctrl.repository;
+      final today = todayString();
+      await _show(tester, ctrl);
+      final light = theme == HpThemeId.light;
+
+      // Current: tinted while another card is centred, then the slide.
+      await _shot(tester, '23-current-before-${theme.name}');
+      await tester.tap(find.byKey(const ValueKey('hp-routine-current')));
+      await tester.pump();
+      if (light) {
+        await tester.pump(const Duration(milliseconds: 180));
+        await _shot(tester, '23-current-sliding-light', settle: false);
+      }
+      await _shot(tester, '23-current-rest-${theme.name}');
+
+      // The current routine opened: arrow turned over, rows with icons.
+      final current = repo.categories.firstWhere(
+        (c) => c.name == 'Midday reset',
+      );
+      await tester.tap(find.byKey(ValueKey('hp-routine-header-${current.id}')));
+      if (light) {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        await _shot(tester, '23-routine-opening-light', settle: false);
+      }
+      await _shot(tester, '23-routine-open-icons-${theme.name}');
+      if (light) {
+        await tester.tap(
+          find.byKey(ValueKey('hp-routine-header-${current.id}')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 110));
+        await _shot(tester, '23-routine-closing-light', settle: false);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(ValueKey('hp-routine-header-${current.id}')),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // Tick a habit inside the open card: fill, halo, count roll.
+      final rowHabit = repo.habits.firstWhere(
+        (h) =>
+            h.kind == HabitKind.check &&
+            h.effectiveCategoryIds.contains(current.id) &&
+            (repo.db.entry(h.id, today)?.value ?? 0) < 100,
+        orElse: () => repo.habits.firstWhere(
+          (h) => h.effectiveCategoryIds.contains(current.id),
+        ),
+      );
+      final row = find.byKey(
+        ValueKey('hp-routine-row-${current.id}-${rowHabit.id}'),
+      );
+      if ((repo.db.entry(rowHabit.id, today)?.value ?? 0) >= 100) {
+        // Already done: un-tick it first (and catch the fill shrinking).
+        await tester.tap(row);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 110));
+        if (light) {
+          await _shot(tester, '23-row-untick-110ms-light', settle: false);
+        }
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      await _shot(tester, '23-row-tick-120ms-${theme.name}', settle: false);
+      await tester.pump(const Duration(milliseconds: 180));
+      await _shot(tester, '23-row-tick-300ms-${theme.name}', settle: false);
+      await _shot(tester, '23-row-tick-rest-${theme.name}');
+
+      // A tile tick: the streak rolls and the flame lights.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+      await tester.pumpAndSettle();
+      final tileHabit = repo.habits.firstWhere(
+        (h) =>
+            h.kind == HabitKind.check &&
+            (repo.db.entry(h.id, today)?.value ?? 0) < 100 &&
+            find.byKey(ValueKey('hp-check-${h.id}')).evaluate().isNotEmpty,
+        orElse: () => repo.habits.firstWhere(
+          (h) => find.byKey(ValueKey('hp-check-${h.id}')).evaluate().isNotEmpty,
+        ),
+      );
+      await Scrollable.ensureVisible(
+        tester.element(find.byKey(ValueKey('hp-check-${tileHabit.id}'))),
+        alignment: 0.4,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('hp-check-${tileHabit.id}')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 140));
+      await _shot(tester, '23-tile-tick-140ms-${theme.name}', settle: false);
+      await tester.pump(const Duration(milliseconds: 160));
+      await _shot(tester, '23-tile-tick-300ms-${theme.name}', settle: false);
+      await _shot(tester, '23-tile-tick-rest-${theme.name}');
+
+      // The % bar mid-drag (fill between steps) and at rest.
+      final pctHabit = repo.habits.firstWhere(
+        (h) => h.kind == HabitKind.percent,
+      );
+      final bar = find.byKey(ValueKey('hp-percent-bar-${pctHabit.id}'));
+      await Scrollable.ensureVisible(tester.element(bar), alignment: 0.5);
+      await tester.pumpAndSettle();
+      final rect = tester.getRect(bar);
+      final gesture = await tester.startGesture(
+        Offset(rect.left + rect.width * 0.15, rect.center.dy),
+      );
+      for (var i = 1; i <= 6; i++) {
+        await gesture.moveTo(
+          Offset(rect.left + rect.width * (0.15 + 0.08 * i), rect.center.dy),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pump(const Duration(milliseconds: 120));
+      await _shot(tester, '23-percent-drag-${theme.name}', settle: false);
+      await gesture.up();
+      await _shot(tester, '23-percent-rest-${theme.name}');
+    }
+  });
+
+  testWidgets('tab switch mid-flight in 4 themes', (tester) async {
+    clock = () => DateTime(2026, 12, 8, 12, 30); // Tue Dec 8, 12:30
+    addTearDown(() => clock = DateTime.now);
+
+    for (final theme in HpThemeId.values) {
+      final ctrl = await _controller();
+      ctrl.selectTheme(theme);
+      await _show(tester, ctrl);
+      await _tab(tester, 'Tiles');
+      // Tiles to Stats: the cover (the page canvas) fading off Stats as it
+      // drifts in from the right.
+      await tester.tap(find.byKey(const ValueKey('hp-nav-stats')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      await _shot(tester, '22-tab-switch-40ms-${theme.name}', settle: false);
+      await tester.pump(const Duration(milliseconds: 60));
+      await _shot(tester, '22-tab-switch-100ms-${theme.name}', settle: false);
+      await _shot(tester, '22-tab-switch-rest-${theme.name}');
+    }
+  });
+
+  testWidgets('100% celebration mid-flight and rest state', (tester) async {
+    final now = DateTime.now();
+    clock = () => DateTime(now.year, now.month, now.day, 11, 50);
+    addTearDown(() => clock = DateTime.now);
+
+    final controller = await _controller();
+    final repo = controller.repository;
+    final today = todayString();
+    // Complete everything except Meditate so ticking it crosses into 100%.
+    for (final item in repo.dayView(today).items) {
+      if (item.habit.name == 'Meditate') {
+        repo.clearEntry(item.habit, today);
+      } else {
+        repo.logEntry(item.habit, today, 100);
+      }
+    }
+    await _show(tester, controller);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -480));
+    await tester.pumpAndSettle();
+
+    final semantics = tester.ensureSemantics();
+    await tester.tap(find.bySemanticsLabel('Meditate, not done').first);
+    await tester.pump();
+    // The celebration plays in the summary banner under the week strip
+    // (bug-fix prompt 07): back to the top to watch it.
+    tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .jumpTo(0);
+    await tester.pump(const Duration(milliseconds: 680));
+    await _shot(tester, '03-celebrate-mid', settle: false);
+
+    await tester.pumpAndSettle();
+    await _shot(tester, '03b-celebrate-rest');
+    semantics.dispose();
+  });
+
+  testWidgets('habit page & stats', (tester) async {
+    await _show(tester, await _controller());
+    await _tab(tester, 'Stats');
+    await _shot(tester, '08-stats');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -760));
+    await _shot(tester, '09-stats-lower');
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Morning run'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '04-habit-page');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -760));
+    await _shot(tester, '05-habit-page-lower');
+  });
+
+  testWidgets('habits, routines & editor sheets', (tester) async {
+    final now = DateTime.now();
+    clock = () => DateTime(now.year, now.month, now.day, 11, 50);
+    addTearDown(() => clock = DateTime.now);
+
+    await _show(tester, await _controller());
+    await _tab(tester, 'Tiles');
+    await _shot(tester, '06-habits');
+
+    // Edit habit sheet (top & lower)
+    await tester.tap(find.text('Morning run').first);
+    await tester.pumpAndSettle();
+    await _shot(tester, '07-edit-habit');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -640));
+    await _shot(tester, '07-edit-habit-lower');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // Routines tab & Edit routine sheet (top & Sound/Vibration)
+    await tester.tap(find.text('Routines'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '06b-routines');
+
+    await tester.tap(find.text('Morning').first);
+    await tester.pumpAndSettle();
+    await _shot(tester, '07b-edit-routine');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -780));
+    await _shot(tester, '07c-edit-routine-lower');
+  });
+
+  testWidgets('Prompt 09 Tiles, Timeline, Editors & Habit Detail 4 themes', (
+    tester,
+  ) async {
+    clock = () => DateTime(2026, 12, 8, 12, 30);
+    addTearDown(() => clock = DateTime.now);
+
+    for (final theme in HpThemeId.values) {
+      final ctrl = await _controller();
+      ctrl.selectTheme(theme);
+      await _show(tester, ctrl);
+      await _tab(tester, 'Tiles');
+      await _shot(tester, '21-tiles-habits-${theme.name}');
+
+      // Scroll to Today's timeline
+      await tester.drag(find.byType(ListView).first, const Offset(0, -480));
+      await _shot(tester, '21-tiles-timeline-${theme.name}');
+
+      // Scroll back up and switch to Routines
+      await tester.drag(find.byType(ListView).first, const Offset(0, 480));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Routines'));
+      await _shot(tester, '21-tiles-routines-${theme.name}');
+
+      // Open Routine editor (shows Snap Card preview, End time switch + stepper, Icon picker)
+      await tester.tap(find.text('Morning').first);
+      await tester.pumpAndSettle();
+      await _shot(tester, '21-editor-routine-${theme.name}');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // Switch back to Habits and open Habit editor
+      await tester.tap(find.text('Habits'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Morning run').first);
+      await tester.pumpAndSettle();
+      await _shot(tester, '21-editor-habit-${theme.name}');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // Open Habit Detail from Today
+      await _tab(tester, 'Today');
+      await tester.drag(find.byType(ListView).first, const Offset(0, -320));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Morning run').first);
+      await tester.pumpAndSettle();
+      await _shot(tester, '21-habit-detail-${theme.name}');
+    }
+  });
+
+  testWidgets('settings & every group page', (tester) async {
+    await _show(tester, await _controller());
+    await _tab(tester, 'Settings');
+    await _shot(tester, '10-settings');
+
+    for (final (label, shot) in const [
+      ('Account', '10a-settings-account'),
+      ('Plan', '10i-settings-plan'),
+      ('Appearance', '10b-settings-appearance'),
+      ('Notifications', '10c-settings-notifications'),
+      ('Privacy & security', '10d-settings-privacy'),
+      ('Data & sync', '10e-settings-data'),
+      ('AI & MCP', '10h-settings-ai'),
+      ('About', '10f-settings-about'),
+    ]) {
+      // Account opens from the profile card (bug-fix prompt 09 removed the
+      // duplicate Account row beneath it).
+      await tester.tap(
+        label == 'Account'
+            ? find.byKey(const ValueKey('hp-settings-profile-card'))
+            : find.text(label),
+      );
+      await tester.pumpAndSettle();
+      await _shot(tester, shot);
+      if (label == 'Plan') {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -680));
+        await tester.pumpAndSettle();
+        await _shot(tester, '10i-settings-plan-lower');
+        await tester.drag(find.byType(ListView).last, const Offset(0, 680));
+        await tester.pumpAndSettle();
+      }
+      if (label == 'Privacy & security') {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -760));
+        await tester.pumpAndSettle();
+        await _shot(tester, '10d-settings-privacy-lower');
+        await tester.ensureVisible(find.text('Show all activity'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Show all activity'));
+        await tester.pumpAndSettle();
+        await _shot(tester, '10g-activity-sheet');
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(ListView).last, const Offset(0, 900));
+        await tester.pumpAndSettle();
+      }
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('auth screens & lock screen', (tester) async {
+    await _show(tester, await _controller(signedIn: false));
+    await _shot(tester, '12a-welcome');
+    await tester.tap(find.byKey(const ValueKey('hp-welcome-login')));
+    await tester.pumpAndSettle();
+    await _shot(tester, '12-login');
+
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _boundary,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: hpLightTheme,
+          home: WelcomeBackScreen(displayName: 'Sharjeel', onDone: () {}),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 650));
+    await _shot(tester, '12b-welcome-back', settle: false);
+    await tester.pumpAndSettle();
+
+    await _show(tester, await _controller(signedIn: false));
+    await tester.tap(find.byKey(const ValueKey('hp-welcome-login')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign up').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await _shot(tester, '14b-signup-motion-blur', settle: false);
+    await tester.pumpAndSettle();
+    await _shot(tester, '14-signup');
+
+    await _typeHp(tester, 'Name (optional)', 'Sam');
+    await _typeHp(tester, 'Email', 'sam@example.com');
+    await _typeHp(tester, 'Password', 'a good password');
+    await tester.tap(find.widgetWithText(HpMainButton, 'Create account'));
+    await _shot(tester, '15-signup-sent');
+
+    await tester.tap(find.text('Back to log in'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '16-forgot-password');
+
+    await _typeHp(tester, 'Email', 'sam@example.com');
+    await tester.tap(find.widgetWithText(HpMainButton, 'Send reset code'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '16a-reset-code');
+
+    final box = find.byKey(const ValueKey('reset-code'));
+    await tester.enterText(box, '123');
+    await tester.pumpAndSettle();
+    await tester.enterText(box, '1234');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    await _shot(tester, '16b-reset-code-motion-blur', settle: false);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(box, '654321');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 300));
+    await _shot(tester, '16c-reset-code-failed', settle: false);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(box, '123456');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 420));
+    await tester.pump(const Duration(milliseconds: 300));
+    await _shot(tester, '16e-reset-code-accept', settle: false);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await _shot(tester, '16f-new-password');
+
+    final locked = (await _controller())..locked = true;
+    await _show(tester, locked);
+    await _shot(tester, '13-locked');
+  });
+
+  testWidgets('guest mode: settings, backup file & cloud sync', (tester) async {
+    addTearDown(() => BackupFiles.testHandler = null);
+    final guest = await _controller(signedIn: false);
+    await _show(tester, guest);
+    await tester.tap(find.byKey(const ValueKey('hp-welcome-guest')));
+    await tester.pumpAndSettle();
+    _fillGuest(guest.repository);
+    await tester.pumpAndSettle();
+    await _shot(tester, '18-guest-today');
+
+    await _tab(tester, 'Settings');
+    await _shot(tester, '18a-guest-settings');
+    for (final (label, shot) in const [
+      ('Account', '18b-guest-account'),
+      ('Plan', '18c-guest-plan'),
+      ('Privacy & security', '18d-guest-privacy'),
+      ('AI & MCP', '18f-guest-ai'),
+    ]) {
+      await tester.tap(
+        label == 'Account'
+            ? find.byKey(const ValueKey('hp-settings-profile-card'))
+            : find.text(label),
+      );
+      await tester.pumpAndSettle();
+      await _shot(tester, shot);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('Data & sync'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18e-guest-data');
+
+    BackupFiles.testHandler = (method, _) async => _backupWith(25);
+    await tester.tap(tappable('hp-backup-restore'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18h-guest-backup-refused');
+
+    BackupFiles.testHandler = (method, _) async => _backupWith(5);
+    await tester.tap(tappable('hp-backup-restore'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18g-guest-restore-question');
+    await tester.tap(find.byKey(const ValueKey('hp-backup-restore-cancel')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(tappable('hp-guest-delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(tappable('hp-guest-delete'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18i-guest-delete-question');
+    await tester.tap(find.byKey(const ValueKey('hp-guest-delete-cancel')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('hp-guest-cloud-sync')));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18j-cloud-sync');
+
+    await _typeHp(tester, 'Name (optional)', 'Sam');
+    await _typeHp(tester, 'Email', 'sam@example.com');
+    await _typeHp(tester, 'Password', 'a good password');
+    await tester.tap(find.widgetWithText(HpMainButton, 'Create account'));
+    await _shot(tester, '18k-cloud-sync-sent');
+    await tester.tap(find.text('Back to log in'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18l-cloud-sync-login');
+
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _boundary,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: hpLightTheme,
+          home: WelcomeBackScreen(
+            displayName: 'Sam',
+            moving: true,
+            onDone: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 650));
+    await _shot(tester, '18m-moving-data', settle: false);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('journal tab & composer', (tester) async {
+    final now = DateTime.now();
+    clock = () => DateTime(now.year, now.month, now.day, 11, 50);
+    addTearDown(() => clock = DateTime.now);
+
+    await _show(tester, await _controller());
+    await _tab(tester, 'Journal');
+    await _shot(tester, '11-journal');
+
+    await tester.tap(find.byKey(const ValueKey('hp-journal-switcher-btn')));
+    await tester.pumpAndSettle();
+    await _shot(tester, '11c-journal-switcher');
+
+    await tester.tap(find.byKey(const ValueKey('hp-journal-edit-item-j-work')));
+    await tester.pumpAndSettle();
+    await _shot(tester, '11d-journal-editor');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('hp-journal-new')));
+    await tester.pumpAndSettle();
+    await _shot(tester, '11b-journal-composer');
+  });
+
+  testWidgets(
+    'Prompt 10 Journal 4 themes, Entry Sheet, Focus Writer & Journals Sheet',
+    (tester) async {
+      clock = () => DateTime(2026, 12, 8, 12, 30);
+      addTearDown(() => clock = DateTime.now);
+
+      for (final theme in HpThemeId.values) {
+        final ctrl = await _controller(
+          pro: theme == HpThemeId.black || theme == HpThemeId.glass,
+        );
+        ctrl.selectTheme(theme);
+        await _show(tester, ctrl);
+        await _tab(tester, 'Journal');
+        await _shot(tester, '22-journal-${theme.name}');
+
+        // Journals sheet
+        await tester.tap(find.byKey(const ValueKey('hp-journal-switcher-btn')));
+        await _shot(tester, '22-journal-journals-sheet-${theme.name}');
+        await tester.tap(find.byKey(const ValueKey('hp-journal-tab-all')));
+        await tester.pumpAndSettle();
+
+        // Entry sheet (AI-attributed entry with title, mood, link, #tag, AI source)
+        await tester.tap(
+          find.byKey(const ValueKey('hp-journal-entry-sample-ai-entry')),
+        );
+        await _shot(tester, '22-journal-entry-sheet-${theme.name}');
+        await tester.tap(find.byKey(const ValueKey('hp-entry-sheet-close')));
+        await tester.pumpAndSettle();
+
+        // Focus writer composer (Free shows "1 of 3 today" counter)
+        await tester.tap(find.byKey(const ValueKey('hp-journal-new')));
+        await _shot(tester, '22-journal-composer-${theme.name}');
+        await tester.tap(find.byKey(const ValueKey('hp-composer-cancel')));
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'Prompt 11 Stats, Settings, Appearance, Plan, Welcome, Login & Lock 4 themes',
+    (tester) async {
+      clock = () => DateTime(2026, 12, 8, 12, 30);
+      addTearDown(() => clock = DateTime.now);
+
+      for (final theme in HpThemeId.values) {
+        final ctrl = await _controller(pro: true);
+        ctrl.selectTheme(theme);
+        await _show(tester, ctrl);
+
+        // Stats (top + scrolled lower section with Trends, Completion & Mood)
+        await _tab(tester, 'Stats');
+        await _shot(tester, '23-stats-${theme.name}');
+        final statsScroll = find
+            .descendant(
+              of: find.byType(StatsScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.drag(statsScroll, const Offset(0, -640));
+        await tester.pumpAndSettle();
+        await _shot(tester, '23-stats-lower-${theme.name}');
+
+        // Settings index (Profile card + 8-row grouped card)
+        await _tab(tester, 'Settings');
+        await _shot(tester, '23-settings-${theme.name}');
+
+        // Settings › Appearance (2×2 theme grid + Motion and feel)
+        await tester.tap(
+          find.byKey(const ValueKey('hp-settings-row-appearance')),
+        );
+        await tester.pumpAndSettle();
+        await _shot(tester, '23-appearance-${theme.name}');
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        // Settings › Plan (Free plan with solid orange Upgrade CTA)
+        final freeCtrl = await _controller(pro: false);
+        freeCtrl.repository.db.setMeta(AppController.themeMetaKey, theme.name);
+        if (theme.isPro) {
+          // For Black/Glass Plan shots, render with Pro account so the theme is active.
+          await tester.tap(find.byKey(const ValueKey('hp-settings-row-plan')));
+          await tester.pumpAndSettle();
+          await _shot(tester, '23-plan-${theme.name}');
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        } else {
+          await _show(tester, freeCtrl);
+          await _tab(tester, 'Settings');
+          await tester.tap(find.byKey(const ValueKey('hp-settings-row-plan')));
+          await tester.pumpAndSettle();
+          await _shot(tester, '23-plan-${theme.name}');
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+        }
+
+        // Theme-aware Welcome & Login screens
+        final signedOut = await _controller(signedIn: false);
+        signedOut.repository.db.setMeta(AppController.themeMetaKey, theme.name);
+        await _show(tester, signedOut);
+        await _shot(tester, '23-welcome-${theme.name}');
+        await tester.tap(find.byKey(const ValueKey('hp-welcome-login')));
+        await tester.pumpAndSettle();
+        await _shot(tester, '23-login-${theme.name}');
+      }
+
+      // Free user live-previewing Liquid Glass in Appearance (Pro preview banner)
+      final freePreview = await _controller(pro: false);
+      await _show(tester, freePreview);
+      await _tab(tester, 'Settings');
+      await tester.tap(
+        find.byKey(const ValueKey('hp-settings-row-appearance')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-theme-card-glass')));
+      await tester.pumpAndSettle();
+      await _shot(tester, '23-appearance-preview-glass');
+
+      // LockScreen in Liquid Glass (opaque backdrop hiding underlying content)
+      final lockedCtrl = await _controller(pro: true);
+      lockedCtrl.selectTheme(HpThemeId.glass);
+      tester.view.physicalSize = _size;
+      tester.view.devicePixelRatio = _ratio;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: _boundary,
+          child: AppScope(
+            controller: lockedCtrl,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: hpThemeData(HpThemeId.glass),
+              home: LockScreen(controller: lockedCtrl),
+            ),
+          ),
+        ),
+      );
+      await _shot(tester, '23-lock-glass');
+    },
+  );
+
+  testWidgets('plan over-limit, AI paused, limit sheet & upgrade sheet', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    clock = () => DateTime(now.year, now.month, now.day, 11, 50);
+    addTearDown(() => clock = DateTime.now);
+    final today = todayString();
+
+    final freeOver = await _controller(pro: false);
+    // Seed 25 active habits so over-limit banner appears on Free.
+    for (var i = 0; i < 25; i++) {
+      freeOver.repository.db.putHabit(
+        Habit(
+          id: 'over-$i',
+          name: 'Extra $i',
+          kind: HabitKind.check,
+          schedule: [Segment(today, 127)],
+          startDate: today,
+          updatedAt: 1,
+        ),
+        dirty: false,
+      );
+    }
+    await _show(tester, freeOver);
+    await _tab(tester, 'Settings');
+    await tester.tap(find.text('Plan'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '10j-settings-plan-overlimit');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('AI & MCP'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '10h-settings-ai-paused');
+
+    // Limit sheet when trying to restore/add past 24 active habits
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await _tab(tester, 'Tiles');
+    await tester.scrollUntilVisible(find.text('Archived · 1'), 400);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Archived · 1'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Restore'), 300);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '17-limit-sheet');
+
+    await tester.tap(find.byKey(const ValueKey('hp-limit-sheet-upgrade')));
+    await tester.pumpAndSettle();
+    await _shot(tester, '17b-upgrade-sheet');
+  });
+
+  testWidgets('4-theme foundation: bottom bar, blur strip & shared controls', (
+    tester,
+  ) async {
+    tester.view.physicalSize = _size;
+    tester.view.devicePixelRatio = _ratio;
+    addTearDown(tester.view.reset);
+
+    for (final themeId in HpThemeId.values) {
+      final controller = await _controller(pro: true);
+      controller.selectTheme(themeId);
+      controller.sync.outdated = true;
+
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: _boundary,
+          child: AppScope(
+            controller: controller,
+            child: MaterialApp(
+              key: ValueKey('shot-${themeId.name}'),
+              debugShowCheckedModeBanner: false,
+              theme: hpThemeData(themeId),
+              builder: (context, child) =>
+                  HpBackdrop(child: child ?? const SizedBox.shrink()),
+              home: _FoundationShowcase(themeId: themeId),
+            ),
+          ),
+        ),
+      );
+      await _shot(tester, '19-foundation-${themeId.name}');
+
+      if (themeId == HpThemeId.glass) {
+        await tester.tap(find.bySemanticsLabel('Open plan sheet'));
+        await _shot(tester, '19-foundation-sheet-glass');
+        await tester.tap(find.bySemanticsLabel('Not now'));
+        await tester.pumpAndSettle();
+      }
+      if (themeId == HpThemeId.light) {
+        await tester.tap(find.bySemanticsLabel('Show undo toast'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await _shot(tester, '19-foundation-toast-light', settle: false);
+      }
+    }
+  });
+}
+
+class _FoundationShowcase extends StatelessWidget {
+  const _FoundationShowcase({required this.themeId});
+
+  final HpThemeId themeId;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    return HpBottomBarScope(
+      child: Builder(
+        builder: (inner) => Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: SafeArea(
+                  bottom: false,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
+                    children: [
+                      // Today-style header row: title + calendar + Pro diamond + score ring.
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const HpPageTitle('Today'),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${themeId.label} · ${themeId.subtitle}',
+                                  style: HpType.body(
+                                    14,
+                                    weight: FontWeight.w500,
+                                    color: tokens.mute,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          HpCircleButton(
+                            icon: HpIconName.calendarMonth,
+                            size: 44,
+                            semanticLabel: 'Calendar',
+                            onTap: () {},
+                          ),
+                          const SizedBox(width: 10),
+                          const HpScoreRing(score: 75),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Shared button family matching button-lab.html.
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          HpSurfaceButton(
+                            icon: HpIconName.layout,
+                            label: 'Edit layout',
+                            onTap: () {},
+                          ),
+                          HpRaisedButton(
+                            icon: HpIconName.check,
+                            iconActive: true,
+                            label: 'Done',
+                            onTap: () {},
+                          ),
+                          HpPillButton(
+                            label: 'Today',
+                            variant: HpPillVariant.reversed,
+                            semanticLabel: 'Show undo toast',
+                            onTap: () => showHpToast(
+                              inner,
+                              'Habit archived',
+                              actionLabel: 'Undo',
+                              onAction: () {},
+                            ),
+                          ),
+                          HpPillButton(
+                            label: 'Upgrade to Pro',
+                            variant: HpPillVariant.accent,
+                            onTap: () {},
+                          ),
+                          HpCircleButton(
+                            icon: HpIconName.cl,
+                            size: 40,
+                            nudge: HpCircleNudge.left,
+                            semanticLabel: 'Previous',
+                            onTap: () {},
+                          ),
+                          HpCircleButton(
+                            icon: HpIconName.cr,
+                            size: 40,
+                            nudge: HpCircleNudge.right,
+                            semanticLabel: 'Next',
+                            onTap: () {},
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Switches & sliding segmented control.
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: tokens.card,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(color: tokens.hairBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Controls & Segmented',
+                                    style: HpType.body(
+                                      15,
+                                      weight: FontWeight.w700,
+                                      color: tokens.ink,
+                                    ),
+                                  ),
+                                ),
+                                HpSwitch(value: true, onChanged: (_) {}),
+                                HpSwitch(value: false, onChanged: (_) {}),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            HpSegmented<String>(
+                              value: 'check',
+                              options: const [
+                                HpSegmentOption(
+                                  value: 'check',
+                                  child: Text('Check'),
+                                ),
+                                HpSegmentOption(
+                                  value: 'percent',
+                                  child: Text('Percent'),
+                                ),
+                                HpSegmentOption(
+                                  value: 'avoid',
+                                  child: Text('Avoid'),
+                                ),
+                              ],
+                              onChanged: (_) {},
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Role-based icons & dual-tone 9-colour palette preview.
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: tokens.card,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(color: tokens.hairBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Role Icons (Active) & 9-Colour Palette',
+                              style: HpType.body(
+                                15,
+                                weight: FontWeight.w700,
+                                color: tokens.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 10,
+                              children: [
+                                for (final item in const [
+                                  (HpIconName.sunrise, 'orange'),
+                                  (HpIconName.sun, 'aqua'),
+                                  (HpIconName.moon, 'violet'),
+                                  (HpIconName.clock, 'gray'),
+                                  (HpIconName.heart, 'magenta'),
+                                  (HpIconName.water, 'aqua'),
+                                  (HpIconName.run, 'orange'),
+                                  (HpIconName.book, 'blue'),
+                                  (HpIconName.leaf, 'green'),
+                                  (HpIconName.calm, 'violet'),
+                                  (HpIconName.code, 'blue'),
+                                  (HpIconName.flame, 'red'),
+                                ])
+                                  HpIcon(
+                                    item.$1,
+                                    size: 24,
+                                    active: true,
+                                    color: hpHabitColor(
+                                      item.$2,
+                                      tokens.isDark,
+                                    ).color,
+                                    accentColor: hpHabitColor(
+                                      item.$2,
+                                      tokens.isDark,
+                                    ).color,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                for (final p in hpPalette)
+                                  Container(
+                                    width: 28,
+                                    height: 28,
+                                    decoration: BoxDecoration(
+                                      color: hpHabitColor(
+                                        p.key,
+                                        tokens.isDark,
+                                      ).color,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Update required banner & lower cards sitting behind the blur strip.
+                      const HpUpdateRequiredCard(),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          for (final pair in const [
+                            ('Morning run', 'orange'),
+                            ('Read 20 pages', 'blue'),
+                          ])
+                            Expanded(
+                              child: Container(
+                                margin: EdgeInsets.only(
+                                  right: pair.$2 == 'orange' ? 10 : 0,
+                                ),
+                                height: 120,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: hpHabitColor(pair.$2, tokens.isDark)
+                                      .color
+                                      .withValues(
+                                        alpha: tokens.isDark ? 0.25 : 0.16,
+                                      ),
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(color: tokens.hairBorder),
+                                ),
+                                child: Text(
+                                  pair.$1,
+                                  style: HpType.display(
+                                    17,
+                                    weight: FontWeight.w600,
+                                    color: tokens.ink,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(child: HpBottomBarBlurStrip()),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: HpBottomBar(selected: 0, onSelect: (_) {}),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

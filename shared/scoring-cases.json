@@ -1,0 +1,3200 @@
+{
+  "about": [
+    "Example cases for the scoring rules, which exist three times: backend/app/services/scoring.py (the server), frontends/mobile/lib/core/scoring.dart (the phone, offline) and frontends/browser/src/lib/habits.ts (the web, for instant updates). All three test suites read this file.",
+    "Generated from the server's rules by backend/tests/scoring_cases.py: change the cases there and run it, never edit this file by hand.",
+    "Days are YYYY-MM-DD (2026-03-02 is a Monday). weekdays is a bit mask, bit 0 = Monday, 127 = every day.",
+    "A habit: kind (check, percent, avoid), weight (1 low to 3 high), start_date, archived_on (null if not archived), schedule (parts {start, weekdays}: from start on, due on those weekdays). No two parts start on the same day: the copies would read that differently, so the server never stores it.",
+    "values: the value logged on each day. value_runs: [first day, last day, value] for long stretches; values win where both name a day.",
+    "days: which habits count on a day (due that day, or logged anyway) and the day's totals. done counts streak successes (any progress on a percentage habit); complete counts habits at 100 (the apps' 'x of y done'); score is null when nothing counts."
+  ],
+  "one_decimal": [
+    {
+      "numerator": 6500,
+      "denominator": 80,
+      "expected": 81.3,
+      "note": "81.25: a half rounds up"
+    },
+    {
+      "numerator": 305,
+      "denominator": 4,
+      "expected": 76.3,
+      "note": "76.25: a half rounds up"
+    },
+    {
+      "numerator": 45,
+      "denominator": 100,
+      "expected": 0.5,
+      "note": "0.45: a half rounds up"
+    },
+    {
+      "numerator": 15,
+      "denominator": 100,
+      "expected": 0.2,
+      "note": "0.15: rounding the decimal number would give 0.1 (it is stored as 0.1499...)"
+    },
+    {
+      "numerator": 35,
+      "denominator": 100,
+      "expected": 0.4,
+      "note": "0.35: rounding the decimal number would give 0.3"
+    },
+    {
+      "numerator": 105,
+      "denominator": 100,
+      "expected": 1.1,
+      "note": "1.05"
+    },
+    {
+      "numerator": 1,
+      "denominator": 20,
+      "expected": 0.1,
+      "note": "0.05: the smallest value that rounds up to 0.1"
+    },
+    {
+      "numerator": 1,
+      "denominator": 21,
+      "expected": 0.0,
+      "note": "0.0476"
+    },
+    {
+      "numerator": 35,
+      "denominator": 1000,
+      "expected": 0.0,
+      "note": "0.035"
+    },
+    {
+      "numerator": 100,
+      "denominator": 8,
+      "expected": 12.5,
+      "note": "12.5: already one decimal"
+    },
+    {
+      "numerator": 200,
+      "denominator": 3,
+      "expected": 66.7,
+      "note": "66.666..."
+    },
+    {
+      "numerator": 100,
+      "denominator": 3,
+      "expected": 33.3,
+      "note": "33.333..."
+    },
+    {
+      "numerator": 500,
+      "denominator": 6,
+      "expected": 83.3,
+      "note": "83.333..."
+    },
+    {
+      "numerator": 100,
+      "denominator": 6,
+      "expected": 16.7,
+      "note": "16.666..."
+    },
+    {
+      "numerator": 0,
+      "denominator": 7,
+      "expected": 0.0,
+      "note": "nothing"
+    },
+    {
+      "numerator": 700,
+      "denominator": 7,
+      "expected": 100.0,
+      "note": "everything"
+    },
+    {
+      "numerator": 8900,
+      "denominator": 90,
+      "expected": 98.9,
+      "note": "98.888...: 89 of 90 days"
+    },
+    {
+      "numerator": 19990,
+      "denominator": 200,
+      "expected": 100.0,
+      "note": "99.95 rounds up to 100.0"
+    },
+    {
+      "numerator": 19989,
+      "denominator": 200,
+      "expected": 99.9,
+      "note": "99.945 stays 99.9"
+    },
+    {
+      "numerator": 89999,
+      "denominator": 900,
+      "expected": 100.0,
+      "note": "99.9989 shows as 100.0"
+    },
+    {
+      "numerator": 89997,
+      "denominator": 900,
+      "expected": 100.0,
+      "note": "300 habits of weight 3, one of them at 99%: 99.9967 shows as 100.0"
+    },
+    {
+      "numerator": 30000,
+      "denominator": 900,
+      "expected": 33.3,
+      "note": "the most weight a day can carry (300 habits of weight 3)"
+    }
+  ],
+  "is_success": [
+    {
+      "kind": "check",
+      "value": null,
+      "expected": false
+    },
+    {
+      "kind": "check",
+      "value": 0,
+      "expected": false
+    },
+    {
+      "kind": "check",
+      "value": 100,
+      "expected": true
+    },
+    {
+      "kind": "avoid",
+      "value": null,
+      "expected": false
+    },
+    {
+      "kind": "avoid",
+      "value": 0,
+      "expected": false
+    },
+    {
+      "kind": "avoid",
+      "value": 100,
+      "expected": true
+    },
+    {
+      "kind": "percent",
+      "value": null,
+      "expected": false
+    },
+    {
+      "kind": "percent",
+      "value": 0,
+      "expected": false
+    },
+    {
+      "kind": "percent",
+      "value": 1,
+      "expected": true
+    },
+    {
+      "kind": "percent",
+      "value": 50,
+      "expected": true
+    },
+    {
+      "kind": "percent",
+      "value": 99,
+      "expected": true
+    },
+    {
+      "kind": "percent",
+      "value": 100,
+      "expected": true
+    }
+  ],
+  "scheduled": [
+    {
+      "name": "every day from its start date",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-01": false,
+        "2026-03-02": true,
+        "2026-03-03": true,
+        "2026-03-08": true,
+        "2026-03-09": true
+      }
+    },
+    {
+      "name": "Monday, Wednesday and Friday",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 21
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-02": true,
+        "2026-03-03": false,
+        "2026-03-04": true,
+        "2026-03-05": false,
+        "2026-03-06": true,
+        "2026-03-07": false,
+        "2026-03-08": false
+      }
+    },
+    {
+      "name": "weekends only",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 96
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-06": false,
+        "2026-03-07": true,
+        "2026-03-08": true,
+        "2026-03-09": false
+      }
+    },
+    {
+      "name": "Sundays only",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 64
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-07": false,
+        "2026-03-08": true,
+        "2026-03-09": false
+      }
+    },
+    {
+      "name": "archived: not due from the archive date on",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": "2026-03-05",
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-04": true,
+        "2026-03-05": false,
+        "2026-03-06": false
+      }
+    },
+    {
+      "name": "archived on its start date: never due",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": "2026-03-02",
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-02": false,
+        "2026-03-03": false
+      }
+    },
+    {
+      "name": "a schedule change applies from its own date; earlier days keep the old weekdays",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          },
+          {
+            "start": "2026-03-09",
+            "weekdays": 1
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-03": true,
+        "2026-03-08": true,
+        "2026-03-09": true,
+        "2026-03-10": false,
+        "2026-03-16": true
+      }
+    },
+    {
+      "name": "a change back to every day",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          },
+          {
+            "start": "2026-03-09",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-03-16",
+            "weekdays": 127
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-10": false,
+        "2026-03-16": true,
+        "2026-03-17": true
+      }
+    },
+    {
+      "name": "schedule parts given out of order are put in date order",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-09",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-03": true,
+        "2026-03-09": true,
+        "2026-03-10": false
+      }
+    },
+    {
+      "name": "an empty schedule means every day",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": []
+      },
+      "expected": {
+        "2026-03-02": true,
+        "2026-03-07": true
+      }
+    },
+    {
+      "name": "days between the start date and a later first part follow that first part",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-09",
+            "weekdays": 1
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-02": true,
+        "2026-03-03": false,
+        "2026-03-09": true,
+        "2026-03-10": false
+      }
+    },
+    {
+      "name": "the leap day (2028-02-28 is a Monday; Tuesdays only)",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2028-02-28",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2028-02-28",
+            "weekdays": 2
+          }
+        ]
+      },
+      "expected": {
+        "2028-02-28": false,
+        "2028-02-29": true,
+        "2028-03-01": false,
+        "2028-03-07": true
+      }
+    },
+    {
+      "name": "across New Year (Monday to Friday)",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-12-28",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-12-28",
+            "weekdays": 31
+          }
+        ]
+      },
+      "expected": {
+        "2026-12-31": true,
+        "2027-01-01": true,
+        "2027-01-02": false,
+        "2027-01-04": true
+      }
+    },
+    {
+      "name": "the days the clocks change in Europe (Sundays only)",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 64
+          }
+        ]
+      },
+      "expected": {
+        "2026-03-29": true,
+        "2026-03-30": false,
+        "2026-10-25": true,
+        "2026-10-26": false
+      }
+    }
+  ],
+  "change_weekdays": [
+    {
+      "name": "a change from a later day adds a part",
+      "schedule": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        }
+      ],
+      "weekdays": 1,
+      "effective_from": "2026-03-09",
+      "expected": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        },
+        {
+          "start": "2026-03-09",
+          "weekdays": 1
+        }
+      ]
+    },
+    {
+      "name": "changing to the weekdays already in force adds nothing",
+      "schedule": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        }
+      ],
+      "weekdays": 127,
+      "effective_from": "2026-03-09",
+      "expected": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        }
+      ]
+    },
+    {
+      "name": "a change on the day the last part starts replaces that part",
+      "schedule": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        },
+        {
+          "start": "2026-03-09",
+          "weekdays": 1
+        }
+      ],
+      "weekdays": 21,
+      "effective_from": "2026-03-09",
+      "expected": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        },
+        {
+          "start": "2026-03-09",
+          "weekdays": 21
+        }
+      ]
+    },
+    {
+      "name": "a change before later parts drops them",
+      "schedule": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        },
+        {
+          "start": "2026-03-09",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-03-16",
+          "weekdays": 21
+        }
+      ],
+      "weekdays": 31,
+      "effective_from": "2026-03-12",
+      "expected": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        },
+        {
+          "start": "2026-03-09",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-03-12",
+          "weekdays": 31
+        }
+      ]
+    },
+    {
+      "name": "changing back to what was in force before drops the later part and adds nothing",
+      "schedule": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        },
+        {
+          "start": "2026-03-09",
+          "weekdays": 1
+        }
+      ],
+      "weekdays": 127,
+      "effective_from": "2026-03-09",
+      "expected": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        }
+      ]
+    },
+    {
+      "name": "a change from the first day replaces everything",
+      "schedule": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 127
+        },
+        {
+          "start": "2026-03-09",
+          "weekdays": 1
+        }
+      ],
+      "weekdays": 21,
+      "effective_from": "2026-03-02",
+      "expected": [
+        {
+          "start": "2026-03-02",
+          "weekdays": 21
+        }
+      ]
+    },
+    {
+      "name": "an empty schedule gets its first part",
+      "schedule": [],
+      "weekdays": 1,
+      "effective_from": "2026-03-09",
+      "expected": [
+        {
+          "start": "2026-03-09",
+          "weekdays": 1
+        }
+      ]
+    }
+  ],
+  "day_score": [
+    {
+      "name": "weighted by importance; nothing logged counts as 0",
+      "items": [
+        [
+          3,
+          100
+        ],
+        [
+          1,
+          70
+        ],
+        [
+          2,
+          null
+        ]
+      ],
+      "expected": 61.7
+    },
+    {
+      "name": "every habit done",
+      "items": [
+        [
+          3,
+          100
+        ],
+        [
+          1,
+          70
+        ],
+        [
+          2,
+          100
+        ]
+      ],
+      "expected": 95.0
+    },
+    {
+      "name": "nothing counts: no score",
+      "items": [],
+      "expected": null
+    },
+    {
+      "name": "76.25 rounds up",
+      "items": [
+        [
+          1,
+          100
+        ],
+        [
+          1,
+          100
+        ],
+        [
+          1,
+          100
+        ],
+        [
+          1,
+          5
+        ]
+      ],
+      "expected": 76.3
+    },
+    {
+      "name": "logged zero and not logged are both 0",
+      "items": [
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          null
+        ]
+      ],
+      "expected": 0.0
+    },
+    {
+      "name": "one habit, done",
+      "items": [
+        [
+          1,
+          100
+        ]
+      ],
+      "expected": 100.0
+    },
+    {
+      "name": "a high-importance half and a low-importance miss",
+      "items": [
+        [
+          3,
+          50
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "expected": 37.5
+    },
+    {
+      "name": "300 habits of weight 3, one at 99%",
+      "items": [
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          3,
+          99
+        ]
+      ],
+      "expected": 100.0
+    }
+  ],
+  "days": [
+    {
+      "name": "habits due that day count, logged or not",
+      "day": "2026-03-02",
+      "habits": [
+        {
+          "id": "read",
+          "kind": "check",
+          "weight": 3,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        },
+        {
+          "id": "study",
+          "kind": "percent",
+          "weight": 1,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        },
+        {
+          "id": "sugar",
+          "kind": "avoid",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        }
+      ],
+      "values": {
+        "read": 100,
+        "study": 70
+      },
+      "expected": {
+        "counted": [
+          "read",
+          "study",
+          "sugar"
+        ],
+        "score": 61.7,
+        "due": 3,
+        "done": 2,
+        "complete": 1,
+        "logged": 2
+      }
+    },
+    {
+      "name": "a habit not due that day counts only when something was logged",
+      "day": "2026-03-03",
+      "habits": [
+        {
+          "id": "gym",
+          "kind": "check",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 21
+            }
+          ]
+        },
+        {
+          "id": "swim",
+          "kind": "check",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 21
+            }
+          ]
+        },
+        {
+          "id": "study",
+          "kind": "percent",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        }
+      ],
+      "values": {
+        "gym": 100,
+        "study": 40
+      },
+      "expected": {
+        "counted": [
+          "gym",
+          "study"
+        ],
+        "score": 70.0,
+        "due": 2,
+        "done": 2,
+        "complete": 1,
+        "logged": 2
+      }
+    },
+    {
+      "name": "before its start date, or once archived, a habit counts only when logged",
+      "day": "2026-03-05",
+      "habits": [
+        {
+          "id": "old",
+          "kind": "check",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": "2026-03-05",
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        },
+        {
+          "id": "old-logged",
+          "kind": "check",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": "2026-03-05",
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        },
+        {
+          "id": "new",
+          "kind": "check",
+          "weight": 2,
+          "start_date": "2026-03-06",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-06",
+              "weekdays": 127
+            }
+          ]
+        },
+        {
+          "id": "new-logged",
+          "kind": "check",
+          "weight": 2,
+          "start_date": "2026-03-06",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-06",
+              "weekdays": 127
+            }
+          ]
+        }
+      ],
+      "values": {
+        "old-logged": 100,
+        "new-logged": 100
+      },
+      "expected": {
+        "counted": [
+          "old-logged",
+          "new-logged"
+        ],
+        "score": 100.0,
+        "due": 2,
+        "done": 2,
+        "complete": 2,
+        "logged": 2
+      }
+    },
+    {
+      "name": "nothing due and nothing logged: no score",
+      "day": "2026-03-07",
+      "habits": [
+        {
+          "id": "work",
+          "kind": "check",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 31
+            }
+          ]
+        }
+      ],
+      "values": {},
+      "expected": {
+        "counted": [],
+        "score": null,
+        "due": 0,
+        "done": 0,
+        "complete": 0,
+        "logged": 0
+      }
+    },
+    {
+      "name": "a percentage habit at 40 is done (a streak success) but not complete",
+      "day": "2026-03-02",
+      "habits": [
+        {
+          "id": "study",
+          "kind": "percent",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        }
+      ],
+      "values": {
+        "study": 40
+      },
+      "expected": {
+        "counted": [
+          "study"
+        ],
+        "score": 40.0,
+        "due": 1,
+        "done": 1,
+        "complete": 0,
+        "logged": 1
+      }
+    },
+    {
+      "name": "a slip on an avoid habit is logged, but neither done nor complete",
+      "day": "2026-03-02",
+      "habits": [
+        {
+          "id": "sugar",
+          "kind": "avoid",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        }
+      ],
+      "values": {
+        "sugar": 0
+      },
+      "expected": {
+        "counted": [
+          "sugar"
+        ],
+        "score": 0.0,
+        "due": 1,
+        "done": 0,
+        "complete": 0,
+        "logged": 1
+      }
+    },
+    {
+      "name": "x of y done counts only full completion",
+      "day": "2026-03-02",
+      "habits": [
+        {
+          "id": "a",
+          "kind": "percent",
+          "weight": 1,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "kind": "percent",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        },
+        {
+          "id": "c",
+          "kind": "check",
+          "weight": 3,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        },
+        {
+          "id": "d",
+          "kind": "avoid",
+          "weight": 1,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        }
+      ],
+      "values": {
+        "a": 100,
+        "b": 99,
+        "c": 0,
+        "d": 100
+      },
+      "expected": {
+        "counted": [
+          "a",
+          "b",
+          "c",
+          "d"
+        ],
+        "score": 56.9,
+        "due": 4,
+        "done": 3,
+        "complete": 2,
+        "logged": 4
+      }
+    },
+    {
+      "name": "a schedule change: the old weekdays before it, the new ones from it",
+      "day": "2026-03-10",
+      "habits": [
+        {
+          "id": "changed",
+          "kind": "check",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            },
+            {
+              "start": "2026-03-09",
+              "weekdays": 1
+            }
+          ]
+        },
+        {
+          "id": "daily",
+          "kind": "check",
+          "weight": 2,
+          "start_date": "2026-03-02",
+          "archived_on": null,
+          "schedule": [
+            {
+              "start": "2026-03-02",
+              "weekdays": 127
+            }
+          ]
+        }
+      ],
+      "values": {
+        "daily": 100
+      },
+      "expected": {
+        "counted": [
+          "daily"
+        ],
+        "score": 100.0,
+        "due": 1,
+        "done": 1,
+        "complete": 1,
+        "logged": 1
+      }
+    }
+  ],
+  "streaks": [
+    {
+      "name": "today is pending until it is over",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-05",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100
+      },
+      "expected": {
+        "current": 3,
+        "best": 3
+      }
+    },
+    {
+      "name": "a missed day breaks the streak once it is over",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-06",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100
+      },
+      "expected": {
+        "current": 0,
+        "best": 3
+      }
+    },
+    {
+      "name": "today counts as soon as it is logged",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-06",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100,
+        "2026-03-06": 100
+      },
+      "expected": {
+        "current": 1,
+        "best": 3
+      }
+    },
+    {
+      "name": "days the habit isn't due never break it",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 21
+          }
+        ]
+      },
+      "today": "2026-03-08",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-04": 100,
+        "2026-03-06": 100
+      },
+      "expected": {
+        "current": 3,
+        "best": 3
+      }
+    },
+    {
+      "name": "a log on a day the habit isn't due still adds to it",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 21
+          }
+        ]
+      },
+      "today": "2026-03-04",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100
+      },
+      "expected": {
+        "current": 3,
+        "best": 3
+      }
+    },
+    {
+      "name": "a percentage habit: any progress keeps it going",
+      "habit": {
+        "kind": "percent",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-03",
+      "values": {
+        "2026-03-02": 5,
+        "2026-03-03": 100
+      },
+      "expected": {
+        "current": 2,
+        "best": 2
+      }
+    },
+    {
+      "name": "a percentage habit: a logged 0 breaks it, even today",
+      "habit": {
+        "kind": "percent",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-04",
+      "values": {
+        "2026-03-02": 5,
+        "2026-03-03": 100,
+        "2026-03-04": 0
+      },
+      "expected": {
+        "current": 0,
+        "best": 2
+      }
+    },
+    {
+      "name": "an avoid habit must be confirmed every day",
+      "habit": {
+        "kind": "avoid",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-04",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-04": 100
+      },
+      "expected": {
+        "current": 1,
+        "best": 1
+      }
+    },
+    {
+      "name": "a slip on an avoid habit breaks it, even today",
+      "habit": {
+        "kind": "avoid",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-04",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 0
+      },
+      "expected": {
+        "current": 0,
+        "best": 2
+      }
+    },
+    {
+      "name": "it survives a schedule change",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          },
+          {
+            "start": "2026-03-09",
+            "weekdays": 1
+          }
+        ]
+      },
+      "today": "2026-03-09",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100,
+        "2026-03-05": 100,
+        "2026-03-06": 100,
+        "2026-03-07": 100,
+        "2026-03-08": 100
+      },
+      "expected": {
+        "current": 7,
+        "best": 7
+      }
+    },
+    {
+      "name": "after a change to Mondays only, the days between Mondays don't break it",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          },
+          {
+            "start": "2026-03-09",
+            "weekdays": 1
+          }
+        ]
+      },
+      "today": "2026-03-15",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100,
+        "2026-03-05": 100,
+        "2026-03-06": 100,
+        "2026-03-07": 100,
+        "2026-03-08": 100,
+        "2026-03-09": 100
+      },
+      "expected": {
+        "current": 8,
+        "best": 8
+      }
+    },
+    {
+      "name": "the best streak is kept after a break",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-09",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100,
+        "2026-03-05": 100,
+        "2026-03-06": 100,
+        "2026-03-08": 100,
+        "2026-03-09": 100
+      },
+      "expected": {
+        "current": 2,
+        "best": 5
+      }
+    },
+    {
+      "name": "logs before the start date count",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-04",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-04",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-04",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100
+      },
+      "expected": {
+        "current": 3,
+        "best": 3
+      }
+    },
+    {
+      "name": "archived: the days after it don't break it",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": "2026-03-05",
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-10",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100
+      },
+      "expected": {
+        "current": 3,
+        "best": 3
+      }
+    },
+    {
+      "name": "archived: a log after archiving still adds to it",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": "2026-03-05",
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-10",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 100,
+        "2026-03-04": 100,
+        "2026-03-06": 100
+      },
+      "expected": {
+        "current": 4,
+        "best": 4
+      }
+    },
+    {
+      "name": "nothing logged yet, on the first day",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-02",
+      "values": {},
+      "expected": {
+        "current": 0,
+        "best": 0
+      }
+    },
+    {
+      "name": "nothing logged yet, a day later",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-03",
+      "values": {},
+      "expected": {
+        "current": 0,
+        "best": 0
+      }
+    },
+    {
+      "name": "a start date after today",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-09",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-09",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-05",
+      "values": {},
+      "expected": {
+        "current": 0,
+        "best": 0
+      }
+    },
+    {
+      "name": "a weekly habit (Mondays)",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 1
+          }
+        ]
+      },
+      "today": "2026-03-22",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-09": 100,
+        "2026-03-16": 100
+      },
+      "expected": {
+        "current": 3,
+        "best": 3
+      }
+    },
+    {
+      "name": "a streak never looks back more than 3,660 days",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2016-01-01",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2016-01-01",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-02",
+      "values": {},
+      "value_runs": [
+        [
+          "2016-01-01",
+          "2026-03-02",
+          100
+        ]
+      ],
+      "expected": {
+        "current": 3661,
+        "best": 3661
+      }
+    },
+    {
+      "name": "a best streak older than 3,660 days is forgotten",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2010-01-01",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2010-01-01",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-02",
+      "values": {},
+      "value_runs": [
+        [
+          "2010-01-01",
+          "2011-12-31",
+          100
+        ]
+      ],
+      "expected": {
+        "current": 0,
+        "best": 0
+      }
+    }
+  ],
+  "window_stats": [
+    {
+      "name": "a pending today is left out; days due count",
+      "habit": {
+        "kind": "percent",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-05",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 50
+      },
+      "window": 7,
+      "expected": {
+        "rate": 66.7,
+        "average": 50.0
+      }
+    },
+    {
+      "name": "before the start date nothing is due: no rate",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-01",
+      "values": {},
+      "window": 7,
+      "expected": {
+        "rate": null,
+        "average": null
+      }
+    },
+    {
+      "name": "days the habit isn't due are left out",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 21
+          }
+        ]
+      },
+      "today": "2026-03-08",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-06": 100
+      },
+      "window": 7,
+      "expected": {
+        "rate": 66.7,
+        "average": 66.7
+      }
+    },
+    {
+      "name": "a log on a day it isn't due counts as due and done",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 21
+          }
+        ]
+      },
+      "today": "2026-03-04",
+      "values": {
+        "2026-03-03": 100
+      },
+      "window": 7,
+      "expected": {
+        "rate": 50.0,
+        "average": 50.0
+      }
+    },
+    {
+      "name": "today counts once logged",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-05",
+      "values": {
+        "2026-03-05": 100
+      },
+      "window": 7,
+      "expected": {
+        "rate": 25.0,
+        "average": 25.0
+      }
+    },
+    {
+      "name": "misses count as 0 in the average",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-05",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 0,
+        "2026-03-04": 100
+      },
+      "window": 7,
+      "expected": {
+        "rate": 66.7,
+        "average": 66.7
+      }
+    },
+    {
+      "name": "a slip on an avoid habit is due and not done",
+      "habit": {
+        "kind": "avoid",
+        "weight": 2,
+        "start_date": "2026-03-02",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-04",
+      "values": {
+        "2026-03-02": 100,
+        "2026-03-03": 0
+      },
+      "window": 7,
+      "expected": {
+        "rate": 50.0,
+        "average": 50.0
+      }
+    },
+    {
+      "name": "a 30-day average of a percentage habit, rounded",
+      "habit": {
+        "kind": "percent",
+        "weight": 2,
+        "start_date": "2026-01-01",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2026-01-01",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-02",
+      "values": {
+        "2026-03-01": 100
+      },
+      "value_runs": [
+        [
+          "2026-02-01",
+          "2026-03-02",
+          33
+        ]
+      ],
+      "window": 30,
+      "expected": {
+        "rate": 100.0,
+        "average": 35.2
+      }
+    },
+    {
+      "name": "89 of 90 days",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2025-01-01",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2025-01-01",
+            "weekdays": 127
+          }
+        ]
+      },
+      "today": "2026-03-02",
+      "values": {},
+      "value_runs": [
+        [
+          "2025-12-03",
+          "2026-01-15",
+          100
+        ],
+        [
+          "2026-01-17",
+          "2026-03-02",
+          100
+        ]
+      ],
+      "window": 90,
+      "expected": {
+        "rate": 98.9,
+        "average": 98.9
+      }
+    },
+    {
+      "name": "a window reaching back before a schedule change and after archiving",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2026-01-05",
+        "archived_on": "2026-02-23",
+        "schedule": [
+          {
+            "start": "2026-01-05",
+            "weekdays": 127
+          },
+          {
+            "start": "2026-02-02",
+            "weekdays": 21
+          }
+        ]
+      },
+      "today": "2026-03-02",
+      "values": {
+        "2026-02-11": 0
+      },
+      "value_runs": [
+        [
+          "2026-01-05",
+          "2026-02-27",
+          100
+        ]
+      ],
+      "window": 90,
+      "expected": {
+        "rate": 98.1,
+        "average": 98.1
+      }
+    }
+  ]
+}

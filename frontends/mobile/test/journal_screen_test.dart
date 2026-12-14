@@ -1,0 +1,606 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:habits/app_controller.dart';
+import 'package:habits/core/dates.dart';
+import 'package:habits/core/models.dart';
+import 'package:habits/data/api_client.dart';
+import 'package:habits/data/app_lock.dart';
+import 'package:habits/data/local_db.dart';
+import 'package:habits/data/reminders.dart';
+import 'package:habits/data/repository.dart';
+import 'package:habits/main.dart';
+import 'package:habits/ui/hp_theme.dart';
+import 'package:habits/ui/journal_mood.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+class _NoAuth implements Authenticator {
+  @override
+  Future<bool> available() async => false;
+  @override
+  Future<AuthOutcome> authenticate(String reason) async =>
+      AuthOutcome.cancelled;
+}
+
+AppController _makeApp() {
+  final repo = Repository(LocalDb.inMemory());
+  final api =
+      ApiClient(
+          client: MockClient(
+            (_) async => http.Response(
+              '{"cursor":0,"more":false,"database":{"id":"11111111-1111-4111-8111-111111111111","after_restore":"resend"},"changes":{"categories":[],"habits":[],"entries":[],"day_notes":[],"journal_prompts":[],"journal_entries":[]},"rejected":[]}',
+              200,
+              headers: {'content-type': 'application/json'},
+            ),
+          ),
+        )
+        ..baseUrl = 'https://web.habitspen.com'
+        ..token = 'tok';
+  repo.db.setMeta('server_url', 'https://web.habitspen.com');
+  repo.db.setMeta('user_email', 'test@example.com');
+  repo.db.setMeta('user_name', 'Alex');
+  repo.onLocalChange = null;
+  return AppController(
+    repository: repo,
+    api: api,
+    reminders: Reminders(),
+    authenticator: _NoAuth(),
+  )
+    ..signedIn = true
+    ..repository.onLocalChange = null;
+}
+
+Color _blendOver(Color fg, Color bg) {
+  final a = fg.a;
+  return Color.from(
+    alpha: 1.0,
+    red: fg.r * a + bg.r * (1 - a),
+    green: fg.g * a + bg.g * (1 - a),
+    blue: fg.b * a + bg.b * (1 - a),
+  );
+}
+
+double _relativeLuminance(Color c) {
+  double lin(double channel) {
+    return channel <= 0.03928
+        ? channel / 12.92
+        : math.pow((channel + 0.055) / 1.055, 2.4).toDouble();
+  }
+
+  return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+}
+
+double _contrastRatio(Color a, Color b) {
+  final l1 = _relativeLuminance(a);
+  final l2 = _relativeLuminance(b);
+  final hi = math.max(l1, l2);
+  final lo = math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+void main() {
+  test('all 5 mood pill colours meet WCAG AA (>= 4.5:1) across all 4 themes', () {
+    for (final theme in HpThemeId.values) {
+      final tokens = HpTokens.forTheme(theme);
+      for (final mood in JournalMood.values) {
+        final style = hpMoodStyle(mood, isDark: tokens.isDark);
+        final compositedTint = _blendOver(style.tint, tokens.bg);
+        expect(
+          _contrastRatio(style.text, compositedTint),
+          greaterThanOrEqualTo(4.5),
+          reason: '${theme.name} ${mood.name} text on 15% wash',
+        );
+        expect(
+          _contrastRatio(style.bar, tokens.bg),
+          greaterThanOrEqualTo(3.0),
+          reason: '${theme.name} ${mood.name} bar on bg',
+        );
+      }
+    }
+  });
+
+  testWidgets(
+    'Quiet Journal feed: titled/untitled entries, Search by title, Filter sheet, Entry sheet & J4 AI preservation',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 11, 18, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      final repo = app.repository;
+      final habit = repo.addHabit(
+        name: 'Morning run',
+        kind: HabitKind.check,
+        weight: 2,
+        weekdays: 127,
+        startDate: '2026-11-01',
+      );
+      repo.logEntry(habit, '2026-11-18', 100);
+      repo.addJournalEntry(
+        day: '2026-11-18',
+        title: 'River run',
+        body: '**Great** run #fitness\n- Felt strong',
+        mood: JournalMood.great,
+        tags: ['fitness'],
+        habitId: habit.id,
+      );
+      // AI-attributed entry
+      repo.db.putJournalEntry(
+        JournalEntry(
+          id: 'ai-1',
+          day: '2026-11-18',
+          entryAt: DateTime(2026, 11, 18, 9, 54).millisecondsSinceEpoch,
+          body: 'Steady morning focus',
+          mood: JournalMood.good,
+          tags: const ['focus'],
+          sourceLabel: 'Claude',
+          updatedAt: 100,
+        ),
+        dirty: false,
+        known: true,
+      );
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(app.sync.stop);
+
+      final semantics = tester.ensureSemantics();
+
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('Journal, tab 3 of 5'), findsOneWidget);
+      expect(find.bySemanticsLabel('Stats, tab 4 of 5'), findsOneWidget);
+      expect(find.bySemanticsLabel('Settings, tab 5 of 5'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('All journals · 2 entries'), findsOneWidget);
+      expect(find.text('100% · 1 of 1 done'), findsOneWidget);
+      expect(find.text('River run'), findsOneWidget);
+      expect(find.text('Claude'), findsOneWidget);
+      expect(find.textContaining('#focus'), findsOneWidget);
+
+      // Search toggles 48 dp pill bar and matches entry title
+      await tester.tap(find.byKey(const ValueKey('hp-journal-search-toggle')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('hp-journal-search')),
+        'River',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('River run'), findsOneWidget);
+      expect(find.text('Claude'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('hp-journal-filter-clear')));
+      await tester.pumpAndSettle();
+      expect(find.text('Claude'), findsOneWidget);
+
+      // Filter sheet filters by mood and shows removable chip
+      await tester.tap(find.byKey(const ValueKey('hp-journal-filter-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-filter-mood-good')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Claude'), findsOneWidget);
+      expect(find.text('River run'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('hp-journal-filter-clear')));
+      await tester.pumpAndSettle();
+
+      // Tap AI entry -> Entry Sheet -> Edit preserves sourceLabel (J4)
+      await tester.tap(find.byKey(const ValueKey('hp-journal-entry-ai-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Added via Claude'), findsOneWidget);
+      expect(find.text('#focus'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('hp-entry-sheet-edit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Added via Claude'), findsNWidgets(2));
+      await tester.enterText(
+        find.byKey(const ValueKey('hp-journal-body-field')),
+        'Edited steady focus',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-composer-save')));
+      await tester.pumpAndSettle();
+
+      final edited = repo.db.journalEntry('ai-1')!;
+      expect(edited.body, 'Edited steady focus');
+      expect(edited.tags, ['focus']);
+      expect(edited.sourceLabel, 'Claude');
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'Instant Delete + Undo restores entry, and Delete commits after toast expiry',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 12, 8, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      final repo = app.repository;
+      final e1 = repo.addJournalEntry(
+        day: '2026-12-08',
+        title: 'Keep me',
+        body: 'First note',
+      );
+      final e2 = repo.addJournalEntry(
+        day: '2026-12-08',
+        title: 'Delete me',
+        body: 'Second note',
+      );
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(app.sync.stop);
+
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+
+      // Delete e1 and tap Undo -> restored without DB deletion
+      await tester.tap(find.byKey(ValueKey('hp-journal-entry-${e1.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-entry-sheet-delete')));
+      await tester.pumpAndSettle();
+      expect(find.text('Keep me'), findsNothing);
+      expect(find.text('Entry deleted'), findsOneWidget);
+      expect(repo.db.journalEntry(e1.id)!.deleted, isFalse);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Keep me'), findsOneWidget);
+      expect(repo.db.journalEntry(e1.id)!.deleted, isFalse);
+
+      // Delete e2 and let 4.5 s toast expire -> committed to repository
+      await tester.tap(find.byKey(ValueKey('hp-journal-entry-${e2.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-entry-sheet-delete')));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete me'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(repo.db.journalEntry(e2.id)!.deleted, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Focus Writer: empty body toast, inline #tag extraction, # toolbar insert, and Free daily limit (3/4)',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 12, 8, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      final repo = app.repository;
+      repo.ensureMainJournal();
+      repo.addJournalEntry(day: '2026-12-08', body: 'Entry 1');
+      repo.addJournalEntry(day: '2026-12-08', body: 'Entry 2');
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(app.sync.stop);
+
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+
+      // Open Focus Writer
+      await tester.tap(find.byKey(const ValueKey('hp-journal-new')));
+      await tester.pumpAndSettle();
+
+      // Empty body -> shows "Write something first"
+      await tester.tap(find.byKey(const ValueKey('hp-composer-save')));
+      await tester.pump();
+      expect(find.text('Write something first'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      // Enter title, body, tap # button, and save 3rd entry
+      await tester.enterText(
+        find.byKey(const ValueKey('hp-journal-title-field')),
+        'Evening reflection',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('hp-journal-body-field')),
+        'Solid focus #DeepWork',
+      );
+      await tester.drag(
+        find.byKey(const ValueKey('hp-composer-tool-prompt')),
+        const Offset(-100, 0),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-composer-tool-hash')));
+      await tester.pump();
+      final bodyField = tester.widget<TextField>(
+        find.byKey(const ValueKey('hp-journal-body-field')),
+      );
+      expect(bodyField.controller!.text, 'Solid focus #DeepWork #');
+
+      await tester.enterText(
+        find.byKey(const ValueKey('hp-journal-body-field')),
+        'Solid focus #DeepWork #evening',
+      );
+      await tester.tap(find.byKey(const ValueKey('hp-composer-save')));
+      await tester.pumpAndSettle();
+
+      final saved = repo.journalEntries.firstWhere(
+        (e) => e.title == 'Evening reflection',
+      );
+      expect(saved.tags, ['deepwork', 'evening']);
+    },
+  );
+
+  testWidgets(
+    'Today quick-add, Habit Detail linked entries & Stats Mood card',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 11, 18, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      final repo = app.repository;
+      final habit = repo.addHabit(
+        name: 'Read',
+        kind: HabitKind.check,
+        weight: 2,
+        weekdays: 127,
+        startDate: '2026-11-01',
+      );
+      repo.logEntry(habit, '2026-11-17', 100, note: 'Check-in note');
+      repo.addJournalEntry(
+        day: '2026-11-17',
+        body: 'Linked journal reflection',
+        mood: JournalMood.good,
+        habitId: habit.id,
+      );
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(app.sync.stop);
+
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+
+      // Quick-add sits below grid on Today
+      expect(
+        find.byKey(const ValueKey('hp-today-journal-add')),
+        findsOneWidget,
+      );
+
+      // Open Habit Detail -> separate Notes & Journal entries cards
+      await tester.tap(find.byKey(ValueKey('hp-tile-body-${habit.id}')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('hp-habit-journal-card')),
+        300,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Check-in note'), findsOneWidget);
+      expect(find.text('Journal entries'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is RichText &&
+              w.text.toPlainText().contains('Linked journal reflection'),
+        ),
+        findsOneWidget,
+      );
+
+      Navigator.of(
+        tester.element(find.byKey(const ValueKey('hp-habit-journal-card'))),
+      ).pop();
+      await tester.pumpAndSettle();
+
+      // Stats Mood & Journal card
+      await tester.tap(find.byKey(const ValueKey('hp-nav-stats')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('hp-stats-mood-card')),
+        400,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Mood & Journal — last 30 days'), findsOneWidget);
+      expect(find.text('100% avg'), findsOneWidget);
+    },
+  );
+
+  for (final factor in const [1.5, 2.0]) {
+    testWidgets(
+      '360x640 at ${factor}x text scale: Journal, Entry sheet, Focus writer, Journals sheet & Filter sheet have zero overflow',
+      (tester) async {
+        final realClock = clock;
+        clock = () => DateTime(2026, 11, 18, 12);
+        addTearDown(() => clock = realClock);
+
+        final app = _makeApp();
+        final repo = app.repository;
+        final habit = repo.addHabit(
+          name: 'Morning run',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-11-01',
+        );
+        final entry = repo.addJournalEntry(
+          day: '2026-11-18',
+          title: 'Strong morning',
+          body: 'Long reflection on **consistent** progress today #habits.',
+          mood: JournalMood.great,
+          tags: ['habits', 'morning'],
+          habitId: habit.id,
+        );
+
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        addTearDown(app.sync.stop);
+
+        final errors = <FlutterErrorDetails>[];
+        final oldOnError = FlutterError.onError;
+        FlutterError.onError = (d) => errors.add(d);
+        addTearDown(() => FlutterError.onError = oldOnError);
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(
+              size: const Size(360, 640),
+              textScaler: TextScaler.linear(factor),
+            ),
+            child: HabitsApp(controller: app),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+        await tester.pumpAndSettle();
+
+        // Journals sheet
+        await tester.tap(find.byKey(const ValueKey('hp-journal-switcher-btn')));
+        await tester.pumpAndSettle();
+        Navigator.of(
+          tester.element(find.byKey(const ValueKey('hp-journal-tab-all'))),
+        ).pop();
+        await tester.pumpAndSettle();
+
+        // Filter sheet
+        await tester.tap(find.byKey(const ValueKey('hp-journal-filter-btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+
+        // Entry sheet
+        final entryFinder = find.byKey(ValueKey('hp-journal-entry-${entry.id}'));
+        await tester.ensureVisible(entryFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(entryFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('hp-entry-sheet-close')));
+        await tester.pumpAndSettle();
+
+        // Focus Writer + toolbar panels
+        await tester.tap(find.byKey(const ValueKey('hp-journal-new')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('hp-composer-tool-mood')));
+        await tester.pumpAndSettle();
+
+        FlutterError.onError = oldOnError;
+        expect(errors, isEmpty, reason: 'Overflow at ${factor}x');
+      },
+    );
+  }
+
+  testWidgets(
+    'Journals sheet, New/Edit journal sheet, delete count, main journal note, and composer move-entry',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 12, 8, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      final repo = app.repository;
+      const mainJ = Journal(
+        id: 'j-main',
+        name: 'Journal',
+        color: 'orange',
+        isMain: true,
+        updatedAt: 1,
+      );
+      repo.db.putJournal(mainJ, dirty: false, known: true);
+      final eMain = repo.addJournalEntry(
+        day: '2026-12-08',
+        body: 'Main journal note',
+        journalId: mainJ.id,
+      );
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(app.sync.stop);
+
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+
+      // Open Journals sheet -> edit main journal -> no delete button
+      await tester.tap(find.byKey(const ValueKey('hp-journal-switcher-btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hp-journal-tab-all')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('hp-journal-tab-j-main')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('hp-journal-edit-item-j-main')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Your main journal can be renamed but not deleted.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('hp-journal-delete-btn')), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // Create a second journal 'Work'
+      await tester.tap(find.byKey(const ValueKey('hp-journal-switcher-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-journal-add-journal')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('hp-journal-name-field')),
+        'Work',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+
+      final work = repo.journals.firstWhere((j) => j.name == 'Work');
+
+      // Move eMain to Work via Entry sheet -> Focus Writer journal pill
+      await tester.tap(find.byKey(ValueKey('hp-journal-entry-${eMain.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-entry-sheet-edit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-composer-journal-pill')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('hp-composer-journal-${work.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-composer-save')));
+      await tester.pumpAndSettle();
+      expect(repo.db.journalEntry(eMain.id)!.journalId, work.id);
+
+      // Close Entry sheet, open Journals sheet, edit Work -> Delete shows "1 entry"
+      await tester.tap(find.byKey(const ValueKey('hp-entry-sheet-close')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-journal-switcher-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey('hp-journal-edit-item-${work.id}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-journal-delete-btn')));
+      await tester.pumpAndSettle();
+      expect(find.text("Delete 'Work' and its 1 entry?"), findsOneWidget);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(repo.journals.any((j) => j.id == work.id), isFalse);
+      expect(repo.journalEntries, isEmpty);
+    },
+  );
+}

@@ -1,0 +1,267 @@
+"""Run the phone app's live sync tests against a real, throwaway backend.
+
+Starts the API on a free port with an empty temporary database and a test
+account, runs `flutter test test/sync_live_test.dart` against it, then shuts
+the API down and drops the database. Your real data is never touched.
+
+The temporary database lives on the local PostgreSQL in Docker (started if
+needed; Docker Desktop must be running), or on the server named by
+HABITS_TEST_POSTGRES_URL (CI). See backend/devdb.py.
+
+Run it from anywhere with the backend's Python:
+
+    backend\\.venv\\Scripts\\python scripts\\test_live_sync.py      (Windows)
+    backend/.venv/bin/python scripts/test_live_sync.py             (Linux/macOS)
+
+Exit code 0 means every live test ran and passed.
+
+The phone tests simulate a restore from a backup through two commands of this
+script, which they run themselves against the temporary database:
+
+    python scripts/test_live_sync.py --simulate snapshot
+        Remember the sync data as it is now (like a backup).
+    python scripts/test_live_sync.py --simulate restore resend|discard
+        Put that data back and give the database a new identity, as
+        deploy/postgres/habits-backup.sh does after a real restore. Sessions
+        are kept, so the test phones stay signed in.
+
+and test the clean-up of deleted things with two more:
+
+    python scripts/test_live_sync.py --simulate housekeeping DAYS
+        Run the housekeeping job (backend/app/housekeeping.py) as if it were
+        DAYS days from now: deletion markers older than the retention period
+        then are removed, and so are sessions that will have ended by then.
+    python scripts/test_live_sync.py --simulate scan WORD
+        Fails if any text in the database contains WORD.
+
+and read a confirmation link for a sign-up made in a test:
+
+    python scripts/test_live_sync.py --simulate token EMAIL
+        Prints the secret of the newest "Confirm your email" link sent to
+        EMAIL. Emails go to a temporary folder (HABITS_MAIL_FOLDER), never out.
+"""
+
+import email
+import email.policy
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BACKEND = ROOT / "backend"
+MOBILE = ROOT / "frontends" / "mobile"
+
+sys.path.insert(0, str(BACKEND))
+import devdb  # noqa: E402
+
+EMAIL = "live-test@example.com"
+PASSWORD = "live-test-password"
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def wait_until_up(url: str, server: subprocess.Popen, seconds: float = 30) -> None:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if server.poll() is not None:
+            sys.exit(f"The backend stopped unexpectedly (exit code {server.returncode}).")
+        try:
+            with urllib.request.urlopen(f"{url}/api/health", timeout=2) as response:
+                if response.status == 200:
+                    return
+        except OSError:
+            time.sleep(0.3)
+    sys.exit("The backend did not start in time.")
+
+
+SYNCED = ("categories", "habits", "entries", "day_notes", "journal_prompts", "journal_entries")
+
+
+# The password of the throwaway accounts made with "--simulate account"
+# (test/sync_live_test.dart: throwawayPassword).
+THROWAWAY_PASSWORD = "throwaway-test-password"
+
+
+def simulate(action: str, mode: str | None) -> int:
+    """The restore simulation (see the top of this file), or "account EMAIL",
+    which creates a throwaway account for a test that deletes it. Runs with
+    the HABITS_*DATABASE_URL settings of the test's temporary database: the
+    account through the app's command line, the clean-up as its own login, and
+    the rest as the tables' owner, which sees every account."""
+    if action == "account" and mode:
+        subprocess.run(
+            [sys.executable, "-m", "app.cli", "create-user", "--email", mode, "--password", THROWAWAY_PASSWORD],
+            cwd=BACKEND,
+            check=True,
+        )
+        return 0
+    if action == "ai_journal" and mode:
+        import json as _json
+        import psycopg
+
+        url = os.environ["HABITS_OWNER_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
+        with psycopg.connect(url) as conn:
+            row = conn.execute("SELECT id, rev FROM users WHERE email = %s", (mode,)).fetchone()
+            if row is None:
+                sys.exit(f"user not found: {mode}")
+            user_id, rev = row
+            next_rev = rev + 1
+            now_ms = int(time.time() * 1000)
+            today = time.strftime("%Y-%m-%d")
+            conn.execute("UPDATE users SET rev = %s WHERE id = %s", (next_rev, user_id))
+            conn.execute(
+                """
+                INSERT INTO journal_entries
+                    (id, user_id, day, entry_at, body, mood, tags, habit_id, category_id,
+                     prompt_text, source_label, updated_at, rev, deleted)
+                VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, NULL, NULL, '', 'Claude', %s, %s, false)
+                """,
+                (
+                    "a0000000-0000-4000-8000-00000000cafe",
+                    user_id,
+                    today,
+                    now_ms,
+                    "AI-assisted evening check-in",
+                    "good",
+                    _json.dumps(["ai", "evening"]),
+                    now_ms,
+                    next_rev,
+                ),
+            )
+        return 0
+    if action == "token" and mode:
+        return print_confirmation_token(mode)
+    if action == "housekeeping" and mode:
+        sys.path.insert(0, str(BACKEND))
+        from app import housekeeping
+        from app.services.store import now_ms
+
+        counts = housekeeping.run(now=now_ms() + int(mode) * 24 * 3600 * 1000)
+        print(f"housekeeping {mode} days ahead: {counts}")
+        return 0 if counts is not None else 1
+    import psycopg
+
+    url = os.environ["HABITS_OWNER_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
+    with psycopg.connect(url) as conn:
+        if action == "scan" and mode:
+            columns = conn.execute(
+                "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'"
+                " AND data_type IN ('text', 'character varying', 'jsonb')"
+            ).fetchall()
+            found = []
+            for table, column in columns:
+                [(n,)] = conn.execute(
+                    f'SELECT count(*) FROM "{table}" WHERE "{column}"::text LIKE %s', (f"%{mode}%",)
+                ).fetchall()
+                if n:
+                    found.append(f"{table}.{column}: {n}")
+            print("found: " + (", ".join(found) or "nothing"))
+            return 1 if found else 0
+        if action == "snapshot":
+            conn.execute("DROP SCHEMA IF EXISTS snapshot CASCADE")
+            conn.execute("CREATE SCHEMA snapshot")
+            for table in ("users", *SYNCED):
+                conn.execute(f"CREATE TABLE snapshot.{table} AS TABLE public.{table}")
+        elif action == "restore" and mode in ("resend", "discard"):
+            # Children first when emptying, parents first when filling.
+            for table in reversed(SYNCED):
+                conn.execute(f"DELETE FROM public.{table}")
+            for table in SYNCED:
+                conn.execute(f"INSERT INTO public.{table} SELECT * FROM snapshot.{table}")
+            conn.execute("UPDATE public.users u SET rev = s.rev FROM snapshot.users s WHERE s.id = u.id")
+            conn.execute("UPDATE database_identity SET id = gen_random_uuid(), after_restore = %s", (mode,))
+        else:
+            sys.exit(f"unknown: {action} {mode}")
+    return 0
+
+
+def print_confirmation_token(address: str) -> int:
+    """The secret of the newest sign-up confirmation link sent to this address
+    (backend/app/emails.py: verify), read from the temporary mail folder."""
+    folder = Path(os.environ["HABITS_MAIL_FOLDER"])
+    for path in sorted(folder.glob("*.eml"), reverse=True):
+        message = email.message_from_bytes(path.read_bytes(), policy=email.policy.default)
+        if message["To"] != address or not message["Subject"].startswith("Confirm your email"):
+            continue
+        body = message.get_body(preferencelist=("plain",))
+        match = body and re.search(r"/verify-email#([A-Za-z0-9_-]+)", body.get_content())
+        if match:
+            print(match.group(1))
+            return 0
+    sys.exit(f"no confirmation email to {address}")
+
+
+def main() -> int:
+    if sys.argv[1:2] == ["--simulate"]:
+        return simulate(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+    flutter = shutil.which("flutter")
+    if flutter is None:
+        sys.exit("flutter was not found on PATH.")
+
+    with (
+        devdb.temporary_database("livesync", migrated=True) as database,
+        tempfile.TemporaryDirectory(prefix="habits-livesync-mail-") as mail_folder,
+    ):
+        # Emails (a guest's sign-up confirmation, say) are written to a
+        # temporary folder that is removed afterwards; nothing is sent.
+        mail = {"HABITS_MAIL_PROVIDER": "folder", "HABITS_MAIL_FOLDER": mail_folder}
+        return run(flutter, {**os.environ, **database.env, **mail})
+
+
+def run(flutter: str, env: dict) -> int:
+    url = f"http://127.0.0.1:{free_port()}"
+    server = None
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "app.cli", "create-user", "--email", EMAIL, "--password", PASSWORD],
+            cwd=BACKEND,
+            env=env,
+            check=True,
+        )
+        server = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
+             "--port", url.rsplit(":", 1)[1], "--log-level", "warning"],
+            cwd=BACKEND,
+            env=env,
+        )
+        wait_until_up(url, server)
+        print(f"Backend running at {url}; running the live sync tests...\n", flush=True)
+
+        tests = subprocess.run(
+            [
+                flutter, "test", "test/sync_live_test.dart",
+                f"--dart-define=HABITS_TEST_API={url}",
+                f"--dart-define=HABITS_TEST_EMAIL={EMAIL}",
+                f"--dart-define=HABITS_TEST_PASSWORD={PASSWORD}",
+                # For the restore simulation (see the top of this file).
+                f"--dart-define=HABITS_TEST_PYTHON={sys.executable}",
+                f"--dart-define=HABITS_TEST_SCRIPT={Path(__file__).resolve()}",
+                f"--dart-define=HABITS_TEST_DATABASE={env['HABITS_DATABASE_URL']}",
+            ],
+            cwd=MOBILE,
+            # The simulations it starts (simulate() above) need the other logins too.
+            env=env,
+        )
+        return tests.returncode
+    finally:
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,20 @@
+# Known findings the vulnerability scan (CI, "Build and scan the server
+# images") may skip. Each needs a reason and an expiry date: after it, the
+# finding fails CI again and has to be looked at anew. Keep this list short;
+# the normal fix is an update (Dependabot's monthly pull request, or an image
+# rebuilt with Debian's newest fixes).
+vulnerabilities:
+  # A 2021 bug in WAL-G versions before 1.1. The image has WAL-G 3.0.9, built
+  # from its source (deploy/postgres/Dockerfile), and a binary built that way
+  # records its version as "v0.0.0-<date>-<commit>", which the scanner compares
+  # with 1.1 and reports.
+  - id: CVE-2021-38599
+    paths:
+      - usr/local/bin/wal-g
+    statement: "false alarm, WAL-G 3.0.9 is far past the fixed 1.1"
+    expired_at: 2027-05-18
+  # WAL-G 3.0.9's release binary had 18 more findings in its Go and libraries
+  # (exceptions until 31 December 2026). Since prompt 10 it is built here with
+  # a current Go and those libraries at fixed releases, and they are gone. A
+  # new finding in WAL-G is fixed there (WALG_LIBRARIES, or the golang image
+  # that Dependabot updates), not here.

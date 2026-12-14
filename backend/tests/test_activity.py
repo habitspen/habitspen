@@ -1,0 +1,372 @@
+"""Recent activity and the security emails (app/activity.py): what is
+recorded, what each account sees, new-device emails, "This wasn't me", the
+export, and the clean-up after 90 days."""
+
+from sqlalchemy import select, text
+
+from app import housekeeping, limits
+from app.main import app
+from app.models import Activity, AuthSession, EmailLink
+from app.services.store import now_ms
+
+from fastapi.testclient import TestClient
+
+from .conftest import (
+    CSRF,
+    EMAIL,
+    PASSWORD,
+    PHONE_APP,
+    WEB_APP,
+    OwnerSession,
+    add_account,
+    reset_token,
+    sent,
+    user_id,
+)
+
+DAY_MS = 24 * 60 * 60 * 1000
+B_EMAIL = "b@example.com"
+B_PASSWORD = "b's long password"
+
+
+def rows(email: str = EMAIL) -> list[Activity]:
+    with OwnerSession() as db:
+        return list(
+            db.scalars(select(Activity).where(Activity.user_id == user_id(email)).order_by(Activity.at, Activity.id))
+        )
+
+
+def kinds(email: str = EMAIL) -> list[str]:
+    return [row.kind for row in rows(email)]
+
+
+def browser() -> TestClient:
+    return TestClient(app, headers={**CSRF, **WEB_APP})
+
+
+def sign_in(client: TestClient | None = None, email: str = EMAIL, password: str = PASSWORD, **extra) -> TestClient:
+    client = client or browser()
+    reply = client.post("/api/auth/login", json={"email": email, "password": password, **extra})
+    assert reply.status_code == 200, reply.text
+    if "token" in reply.json() and reply.json()["token"]:
+        client.headers["Authorization"] = f"Bearer {reply.json()['token']}"
+    return client
+
+
+def phone_sign_in(device_id: str = "", name: str = "Pixel 7", password: str = PASSWORD) -> TestClient:
+    return sign_in(
+        TestClient(app, headers=PHONE_APP),
+        password=password,
+        platform="android",
+        device_name=name,
+        device_id=device_id,
+    )
+
+
+def subjects(to: str = EMAIL) -> list[str]:
+    return [mail.subject for mail in sent(to)]
+
+
+def sign_in_emails(on: bool = True, email: str = EMAIL) -> None:
+    """Switch the account's new sign-in emails on (or off), as Settings does."""
+    with OwnerSession() as db:
+        db.execute(text("UPDATE users SET sign_in_emails = :on WHERE email = :email"), {"on": on, "email": email})
+        db.commit()
+
+
+def code_subject(subject: str) -> bool:
+    return subject.endswith("is your Habits Pen code") or subject.endswith("is your code to secure Habits Pen")
+
+
+# ---------------------------------------------------------------- what is recorded
+
+
+def test_sign_ins_are_recorded_with_device_and_address():
+    web = sign_in()
+    phone = phone_sign_in("phone-id-1")
+    recorded = rows()
+    assert [row.kind for row in recorded] == ["sign_in", "sign_in"]
+    assert recorded[0].platform == "web" and recorded[0].ip == "testclient" and recorded[0].device
+    assert recorded[1].device == "Pixel 7" and recorded[1].platform == "android"
+    listed = phone.get("/api/auth/activity").json()
+    assert not listed["more"] and [item["title"] for item in listed["items"]] == [
+        "Signed in from a new device",
+        "Signed in",
+    ]
+    # "current": done by the device asking.
+    assert [item["current"] for item in listed["items"]] == [True, False]
+    assert [item["current"] for item in web.get("/api/auth/activity").json()["items"]] == [False, True]
+
+
+def test_failed_sign_ins_count_up_per_address_and_unknown_addresses_leave_nothing():
+    anon = browser()
+    for _ in range(3):
+        assert anon.post("/api/auth/login", json={"email": EMAIL, "password": "wrong one"}).status_code == 401
+    assert anon.post("/api/auth/login", json={"email": "nobody@example.com", "password": "wrong"}).status_code == 401
+    recorded = rows()
+    assert [(row.kind, row.count, row.ip) for row in recorded] == [("sign_in_failed", 3, "testclient")]
+    with OwnerSession() as db:
+        assert db.scalar(text("SELECT count(*) FROM activity")) == 1
+    web = sign_in()
+    titles = [item["title"] for item in web.get("/api/auth/activity").json()["items"]]
+    assert titles == ["Signed in", "3 failed sign-ins"]
+
+
+def test_a_later_failed_sign_in_starts_a_new_row():
+    anon = browser()
+    anon.post("/api/auth/login", json={"email": EMAIL, "password": "wrong one"})
+    with OwnerSession() as db:  # as if it was more than an hour ago
+        db.execute(text("UPDATE activity SET at = at - 3700000"))
+        db.commit()
+    anon.post("/api/auth/login", json={"email": EMAIL, "password": "wrong again"})
+    assert [(row.kind, row.count) for row in rows()] == [("sign_in_failed", 1), ("sign_in_failed", 1)]
+
+
+def test_password_email_sign_out_export_and_request_events(monkeypatch):
+    web = sign_in()
+    phone = phone_sign_in("phone-id-1")
+    anon = browser()
+    assert anon.post("/api/auth/password/forgot", json={"email": EMAIL}).status_code == 202
+    # Wait past the 1-minute per-email cooldown before requesting deletion.
+    real_now = limits.now_ms
+    monkeypatch.setattr(limits, "now_ms", lambda: real_now() + 61_000)
+    assert anon.post("/api/auth/delete/request", json={"email": EMAIL}).status_code == 202
+    assert web.get("/api/export").status_code == 200
+    assert web.get("/api/export/entries.csv").status_code == 200
+    assert web.post("/api/auth/email", json={"new_email": "me2@example.com", "password": PASSWORD}).status_code == 202
+    session_id = next(s["id"] for s in web.get("/api/auth/sessions").json() if s["platform"] == "android")
+    assert web.delete(f"/api/auth/sessions/{session_id}").status_code == 204
+    third = phone_sign_in("phone-id-2", "Pixel 9")
+    assert web.post("/api/auth/sessions/revoke-others").status_code == 204
+    assert web.post(
+        "/api/auth/password", json={"current_password": PASSWORD, "new_password": "a new long password"}
+    ).status_code == 204
+    assert web.post("/api/auth/logout").status_code == 204
+    assert phone.get("/api/auth/me").status_code == third.get("/api/auth/me").status_code == 401
+
+    web = sign_in(password="a new long password")  # another browser: a new device
+    titles = [item["title"] for item in web.get("/api/auth/activity").json()["items"]]
+    assert titles == [
+        "Signed in from a new device",
+        "Signed out",
+        "Password changed",
+        "Signed out every other device",
+        "Signed in from a new device",
+        "Signed out Pixel 7",
+        "Email change requested",
+        "Data exported (CSV)",
+        "Data exported (JSON)",
+        "Account deletion link requested",
+        "Password reset code requested",
+        "Signed in from a new device",
+        "Signed in",
+    ]
+
+
+def test_a_reset_and_an_email_change_are_recorded():
+    anon = browser()
+    anon.post("/api/auth/password/forgot", json={"email": EMAIL})
+    token = reset_token(anon, EMAIL)
+    assert anon.post("/api/auth/password/reset", json={"token": token, "new_password": "fresh long password"}).status_code == 204
+    web = sign_in(password="fresh long password")
+    web.post("/api/auth/email", json={"new_email": "moved@example.com", "password": "fresh long password"})
+    change = sent("moved@example.com")[-1].token()
+    assert anon.post("/api/auth/email/confirm", json={"token": change}).status_code == 200
+    titles = [item["title"] for item in web.get("/api/auth/activity").json()["items"]]
+    assert titles[:2] == ["Email address changed to moved@example.com", "Email change requested"]
+    assert "Password reset by email" in titles
+
+
+# ---------------------------------------------------------------- new devices and security emails
+
+
+def test_new_device_emails_are_off_until_switched_on():
+    """The owner's choice: no "New sign-in" email unless Settings says so;
+    Recent activity still names the new device."""
+    web = sign_in()
+    assert web.get("/api/auth/me").json()["sign_in_emails"] is False
+    sign_in()
+    phone_sign_in("phone-id-1")
+    assert subjects() == []
+    assert [row.detail for row in rows()] == ["", "new", "new"]
+
+    # Switched on in Settings: the next new device gets the email.
+    on = web.patch("/api/auth/me", json={"sign_in_emails": True})
+    assert on.status_code == 200 and on.json()["sign_in_emails"] is True
+    assert on.json()["display_name"] == "Me"  # a field left out keeps its value
+    phone_sign_in("phone-id-2")
+    assert subjects() == ["New log-in to your Habits Pen account"]
+    # And off again: none.
+    assert web.patch("/api/auth/me", json={"sign_in_emails": False}).json()["sign_in_emails"] is False
+    phone_sign_in("phone-id-3")
+    assert subjects() == ["New log-in to your Habits Pen account"]
+    # Apps that only know the name keep the switch as it is.
+    assert web.patch("/api/auth/me", json={"display_name": "Renamed"}).json()["sign_in_emails"] is False
+    assert web.patch("/api/auth/me", json={"sign_in_emails": "maybe"}).status_code == 422
+
+
+def test_new_device_emails():
+    sign_in_emails()
+    sign_in()
+    # The account's first sign-in ever: the person who signed up. No email.
+    assert subjects() == []
+    known = browser()
+    sign_in(known)
+    assert subjects() == ["New log-in to your Habits Pen account"]  # another browser: no device cookie yet
+    sign_in(known)  # the same browser again
+    phone_sign_in("phone-id-1")
+    phone_sign_in("phone-id-1")  # the same phone again
+    phone_sign_in(name="Old phone")  # a phone before 1.4.0: known by its name
+    phone_sign_in(name="Old phone")
+    assert subjects() == ["New log-in to your Habits Pen account"] * 3
+    mail = sent(EMAIL)[1]
+    assert "Pixel 7" in mail.text and "testclient" in mail.text and "UTC" in mail.text
+    assert "https://habits.test/not-me#" in mail.text and "This wasn't me" in mail.text
+    with OwnerSession() as db:
+        links = db.scalars(select(EmailLink).where(EmailLink.purpose == "not_me")).all()
+        assert len(links) == 3 and all(6.9 * DAY_MS < link.expires_at - link.created_at <= 7 * DAY_MS for link in links)
+
+
+def test_an_existing_signed_in_account_counts_each_device_as_new_once():
+    """Accounts from before this version have sessions but no activity yet."""
+    with OwnerSession() as db:
+        db.add(
+            AuthSession(
+                id="11111111-1111-4111-8111-111111111111",
+                user_id=user_id(EMAIL),
+                token_hash="0" * 64,
+                device_name="Old browser",
+                platform="web",
+                created_at=now_ms(),
+                last_used_at=now_ms(),
+                expires_at=now_ms() + DAY_MS,
+            )
+        )
+        db.commit()
+    sign_in_emails()
+    client = sign_in()
+    sign_in(client)
+    assert subjects() == ["New log-in to your Habits Pen account"]
+
+
+def test_a_password_change_and_a_reset_send_a_notice_with_a_not_me_link():
+    web = sign_in()
+    web.post("/api/auth/password", json={"current_password": PASSWORD, "new_password": "a new long password"})
+    notice = sent(EMAIL)[-1]
+    assert notice.subject == "Your Habits Pen password was changed" and "in Settings" in notice.text
+    assert notice.link().startswith("https://habits.test/not-me#")
+    anon = browser()
+    anon.post("/api/auth/password/forgot", json={"email": EMAIL})
+    reset = reset_token(anon, EMAIL)
+    anon.post("/api/auth/password/reset", json={"token": reset, "new_password": "another long one"})
+    notice = sent(EMAIL)[-1]
+    assert notice.subject == "Your Habits Pen password was changed" and "code sent to this address" in notice.text
+
+
+# ---------------------------------------------------------------- "This wasn't me"
+
+
+def test_not_me_signs_out_everywhere_and_sends_a_reset_code():
+    sign_in_emails()
+    web = sign_in()
+    phone = phone_sign_in("phone-id-1")  # a new device: the email with the link
+    not_me = sent(EMAIL)[-1].token()
+    # Someone starts an email change meanwhile.
+    web.post("/api/auth/email", json={"new_email": "thief@example.com", "password": PASSWORD})
+    change = sent("thief@example.com")[-1].token()
+
+    anon = browser()
+    check = anon.post("/api/auth/links/check", json={"token": not_me})
+    assert check.status_code == 200 and check.json()["purpose"] == "not_me"
+    reply = anon.post("/api/auth/not-me", json={"token": not_me})
+    assert reply.status_code == 200, reply.text
+    assert reply.json() == {"email": EMAIL, "restored_email": False, "reset_sent": True}
+    # Every device out, the open email change cancelled, the link used up.
+    assert web.get("/api/auth/me").status_code == phone.get("/api/auth/me").status_code == 401
+    assert anon.post("/api/auth/email/confirm", json={"token": change}).status_code == 410
+    assert anon.post("/api/auth/not-me", json={"token": not_me}).status_code == 410
+    # A fresh reset code went to the account's address; it works.
+    mail = sent(EMAIL)[-1]
+    assert mail.subject == f"{mail.code()} is your code to secure Habits Pen"
+    assert "/reset-password" not in mail.text
+    token = reset_token(anon, EMAIL, mail.code())
+    assert anon.post(
+        "/api/auth/password/reset", json={"token": token, "new_password": "taken back long"}
+    ).status_code == 204
+    # Known devices are forgotten: even the same phone counts as new again.
+    assert sent(EMAIL)[-1].subject == "Your Habits Pen password was changed"
+    phone_sign_in("phone-id-1", password="taken back long")
+    assert sent(EMAIL)[-1].subject == "New log-in to your Habits Pen account"
+    assert "signed_out_everywhere" in kinds()
+
+
+def test_not_me_after_an_email_change_puts_the_old_address_back():
+    web = sign_in()
+    web.post("/api/auth/email", json={"new_email": "thief@example.com", "password": PASSWORD})
+    browser().post("/api/auth/email/confirm", json={"token": sent("thief@example.com")[-1].token()})
+    changed = sent(EMAIL)[-1]
+    assert changed.subject == "Your Habits Pen email address was changed" and "/not-me#" in changed.text
+    reply = browser().post("/api/auth/not-me", json={"token": changed.token()})
+    assert reply.json() == {"email": EMAIL, "restored_email": True, "reset_sent": True}
+    assert code_subject(sent(EMAIL)[-1].subject)
+    assert "changed back" in sent(EMAIL)[-1].text
+    assert user_id(EMAIL) is not None and user_id("thief@example.com") is None
+
+
+def test_not_me_keeps_an_address_another_account_took_meanwhile():
+    web = sign_in()
+    web.post("/api/auth/email", json={"new_email": "new@example.com", "password": PASSWORD})
+    browser().post("/api/auth/email/confirm", json={"token": sent("new@example.com")[-1].token()})
+    not_me = sent(EMAIL)[-1].token()
+    add_account(EMAIL, "someone else's password")  # someone signed up with the freed address
+    reply = browser().post("/api/auth/not-me", json={"token": not_me})
+    assert reply.json() == {"email": "new@example.com", "restored_email": False, "reset_sent": True}
+
+
+# ---------------------------------------------------------------- accounts kept apart, export, clean-up
+
+
+def test_each_account_sees_only_its_own_activity():
+    add_account(B_EMAIL, B_PASSWORD)
+    a = sign_in()
+    b = sign_in(email=B_EMAIL, password=B_PASSWORD)
+    # B, aiming at A's address: these show up in A's activity, as they should.
+    anon = browser()
+    anon.post("/api/auth/login", json={"email": EMAIL, "password": B_PASSWORD})
+    anon.post("/api/auth/password/forgot", json={"email": EMAIL})
+    b_items = b.get("/api/auth/activity").json()["items"]
+    assert [item["title"] for item in b_items] == ["Signed in"]
+    assert sorted(kinds()) == ["reset_requested", "sign_in", "sign_in_failed"]
+    assert [item["title"] for item in a.get("/api/auth/activity").json()["items"]] == [
+        "Password reset code requested",
+        "Failed sign-in",
+        "Signed in",
+    ]
+
+
+def test_activity_is_in_the_json_export():
+    web = sign_in()
+    browser().post("/api/auth/login", json={"email": EMAIL, "password": "wrong"})
+    exported = web.get("/api/export").json()["activity"]
+    assert [item["what"] for item in exported] == ["Signed in", "Failed sign-in"]
+    assert set(exported[0]) == {"at", "what", "kind", "device", "platform", "address", "count"}
+    assert exported[0]["at"].endswith("+00:00")
+
+
+def test_the_list_comes_in_pages():
+    web = sign_in()
+    for _ in range(4):
+        web.get("/api/export/entries.csv")
+    first = web.get("/api/auth/activity", params={"limit": 3}).json()
+    second = web.get("/api/auth/activity", params={"limit": 3, "offset": 3}).json()
+    assert first["more"] and not second["more"]
+    assert len(first["items"]) == 3 and len(second["items"]) == 2
+    assert web.get("/api/auth/activity", params={"limit": 101}).status_code == 422
+
+
+def test_the_clean_up_removes_activity_after_90_days():
+    sign_in()
+    housekeeping.run(now=now_ms() + 89 * DAY_MS)
+    assert kinds() == ["sign_in"]
+    counts = housekeeping.run(now=now_ms() + 91 * DAY_MS)
+    assert counts is not None and counts["activity"] == 1 and kinds() == []

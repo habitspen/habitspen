@@ -1,0 +1,644 @@
+@import "tailwindcss";
+
+/*
+ * Four-theme token engine (SPEC-tokens-and-icons.md §1) and base resets.
+ *
+ * Themes live on <html data-theme="light|dark|black|glass"> (set pre-paint
+ * by lib/startup-boot.ts; synced live by ThemeSync in components/providers.tsx).
+ * Marketing (/site) and public info pages ((info)/*) force Light tokens (U4).
+ *
+ * Tailwind is imported for its preflight only; all component rules are plain
+ * CSS outside every @layer in habits-pen.css, today.css, site.css, and app.css.
+ */
+
+/* ------------------------------------------------------------------ tokens */
+
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces & ink */
+  --bg: #ffffff;
+  --bg-canvas: #ffffff;
+  --desk-bg: #f7f7f8;
+  --panel: #ffffff;
+  --card: #f4f4f5;
+  --ink: #0a0a0a;
+  --mute: #5f6170;
+  --line: #e7e7ea;
+  --line2: #d4d4d8;
+
+  /* Accent & semantic */
+  --acc: #ea580c;
+  --acct: #c2410c;
+  --bacc: #ea580c;
+  --gold: #e0a100;
+  --rev: #0a0a0a;
+  --revi: #ffffff;
+  --srf: rgba(240, 240, 242, 0.94);
+  --hsrf: rgba(240, 240, 242, 0.94);
+  --raise: #ffffff;
+  --on2: #18181b;
+  --off: #676770; /* AA 4.96:1 on --srf */
+  --tint: rgba(24, 24, 27, 0.06);
+  --hov: #e6e6e9;
+  --del: #dc2626;
+  --del-fill: #b91c1c;
+  --cor: #b4443b;
+  --corb: rgba(220, 80, 70, 0.12);
+  --sxk: #ffffff;
+  --nav-fill: #18181b;
+
+  /* Elevation & hairlines */
+  --raisesh:
+    0 2px 8px -2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(10, 10, 10, 0.04);
+  --hair: inset 0 0 0 1px rgba(10, 10, 10, 0.05);
+  --focus-ring: #1d4ed8;
+
+  /* Bottom bar, blur strip, desktop rail, Pro diamond & sheets */
+  --bar-shadow:
+    0 10px 30px -12px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 1px rgba(10, 10, 10, 0.05);
+  --bar-blur: blur(16px) saturate(1.4);
+  --navblur-bg: linear-gradient(
+    to top,
+    rgba(240, 240, 242, 0.7) 25%,
+    transparent
+  );
+  --rail-bg: #0a0a0a;
+  --rail-border: none;
+  --rail-logo-bg: #ffffff;
+  --rail-logo-fg: #0a0a0a;
+  --rail-btn-off: #9c9ca6;
+  --rail-btn-hov-bg: #1c1c1f;
+  --rail-btn-hov-fg: #e4e4e7;
+  --rail-btn-on-bg: #ffffff;
+  --rail-btn-on-fg: #0a0a0a;
+  --rail-btn-on-sh: none;
+  --rail-avatar-bg: #27272a;
+  --rail-avatar-fg: #ffffff;
+  --gem-bg: #ffffff;
+  --gem-sh:
+    0 2px 8px -2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(10, 10, 10, 0.05);
+  --sheet-bg: var(--bg);
+  --sheet-sh: 0 -24px 50px -24px rgba(10, 10, 10, 0.35);
+  --scrim: rgba(10, 10, 10, 0.42);
+  --menu-scrim: rgba(10, 10, 12, 0.55);
+
+  /* Motion curves (SPEC-components-and-motion.md §1) */
+  --ease-slide: cubic-bezier(0.3, 0.8, 0.25, 1);
+  --ease-tilt: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --spring-soft: cubic-bezier(0.3, 1.25, 0.5, 1);
+  --spring: cubic-bezier(0.3, 1.3, 0.5, 1);
+  --spring-strong: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --spring-tick: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --spring-knob: cubic-bezier(0.3, 1.6, 0.5, 1);
+  --spring-pop: cubic-bezier(0.3, 1.2, 0.5, 1);
+
+  /* Legacy --hp-* aliases mapped onto the active theme tokens */
+  --hp-ink: var(--ink);
+  --hp-ink-2: #404040;
+  --hp-muted: var(--mute);
+  --hp-line: var(--line);
+  --hp-surface: var(--card);
+  --hp-page: var(--bg);
+  --hp-page-wide: var(--desk-bg);
+  --hp-accent: var(--acc);
+  --hp-accent-text: var(--acct);
+  --hp-accent-tint: color-mix(in srgb, var(--acc) 14%, transparent);
+  --hp-error: #b91c1c;
+  --hp-bnav-bg: var(--srf);
+  --hp-bnav-icon: var(--off);
+  --hp-placeholder: #5f6170;
+
+  /* 4-theme Stats & Habit Detail calendar/heatmap ramp (WCAG AA >= 4.5:1) */
+  --hp-cal-s0: var(--line);
+  --hp-cal-t0: #0a0a0a;
+  --hp-cal-s1: #fce6db;
+  --hp-cal-t1: #0a0a0a;
+  --hp-cal-s2: #f8c5aa;
+  --hp-cal-t2: #0a0a0a;
+  --hp-cal-s3: #f3a379;
+  --hp-cal-t3: #0a0a0a;
+  --hp-cal-s4: #ee7d40;
+  --hp-cal-t4: #0a0a0a;
+  --hp-cal-s5: #c2410c;
+  --hp-cal-t5: #ffffff;
+  --hp-trend-up: #15803d;
+  --hp-trend-down: #b91c1c;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0a0a0a;
+  --bg-canvas: #0a0a0a;
+  --desk-bg: #0a0a0a;
+  --panel: #0a0a0a;
+  --card: #19191c;
+  --ink: #f5f5f5;
+  --mute: #a3a3ad;
+  --line: #26262a;
+  --line2: #3a3a40;
+
+  --acc: #fb923c;
+  --acct: #fb923c;
+  --bacc: #fb923c;
+  --gold: #e0a100;
+  --rev: #2e2e33;
+  --revi: #f4f4f5;
+  --srf: rgba(28, 28, 31, 0.94);
+  --hsrf: rgba(28, 28, 31, 0.94);
+  --raise: #2e2e33;
+  --on2: #f4f4f5;
+  --off: #8e8e99;
+  --tint: rgba(255, 255, 255, 0.07);
+  --hov: #232327;
+  --del: #f87171;
+  --del-fill: #dc2626;
+  --cor: #fca5a5;
+  --corb: rgba(248, 113, 113, 0.16);
+  --sxk: #0a0a0a;
+  --nav-fill: #4a4a52;
+
+  --raisesh:
+    0 2px 8px -2px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --hair: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --focus-ring: #fb923c;
+
+  --bar-shadow:
+    0 10px 30px -10px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --bar-blur: blur(16px);
+  --navblur-bg: linear-gradient(
+    to top,
+    rgba(10, 10, 10, 0.75) 25%,
+    rgba(10, 10, 10, 0.3) 70%,
+    rgba(10, 10, 10, 0.02)
+  );
+  --rail-bg: #111113;
+  --rail-border: inset -1px 0 0 rgba(255, 255, 255, 0.06);
+  --rail-logo-bg: #1c1c1f;
+  --rail-logo-fg: #fb923c;
+  --rail-btn-off: #9c9ca6;
+  --rail-btn-hov-bg: #1c1c1f;
+  --rail-btn-hov-fg: #e4e4e7;
+  --rail-btn-on-bg: #2e2e33;
+  --rail-btn-on-fg: #e4e4e7;
+  --rail-btn-on-sh: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --rail-avatar-bg: #27272a;
+  --rail-avatar-fg: #ffffff;
+  --gem-bg: #2e2e33;
+  --gem-sh: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --sheet-bg: var(--bg);
+  --sheet-sh: 0 -24px 50px -24px rgba(0, 0, 0, 0.7);
+  --scrim: rgba(0, 0, 0, 0.56);
+  --menu-scrim: rgba(0, 0, 0, 0.6);
+
+  --hp-ink-2: #d4d4d8;
+  --hp-error: #f87171;
+  --hp-placeholder: #a3a3ad;
+  --hp-cal-s0: var(--line);
+  --hp-cal-t0: #f5f5f5;
+  --hp-cal-s1: #3a2215;
+  --hp-cal-t1: #f5f5f5;
+  --hp-cal-s2: #633116;
+  --hp-cal-t2: #f5f5f5;
+  --hp-cal-s3: #9a4315;
+  --hp-cal-t3: #ffffff;
+  --hp-cal-s4: #d96f26;
+  --hp-cal-t4: #0a0a0a;
+  --hp-cal-s5: #fb923c;
+  --hp-cal-t5: #0a0a0a;
+  --hp-trend-up: #4ade80;
+  --hp-trend-down: #f87171;
+}
+
+@media (min-width: 1024px) {
+  html[data-theme="dark"] {
+    --panel: #151517;
+  }
+}
+
+html[data-theme="black"] {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --bg-canvas: #000000;
+  --desk-bg: #000000;
+  --panel: #000000;
+  --card: #0e0e10;
+  --ink: #f5f5f5;
+  --mute: #a3a3ad;
+  --line: #1c1c1f;
+  --line2: #2e2e33;
+
+  --acc: #fb923c;
+  --acct: #fb923c;
+  --bacc: #fb923c;
+  --gold: #e0a100;
+  --rev: #18181b;
+  --revi: #f4f4f5;
+  --srf: #000000;
+  --hsrf: #0e0e10;
+  --raise: #18181b;
+  --on2: #e4e4e7;
+  --off: #787882; /* AA 4.81:1 on #000000 */
+  --tint: rgba(255, 255, 255, 0.07);
+  --hov: #141416;
+  --del: #f87171;
+  --del-fill: #dc2626;
+  --cor: #fca5a5;
+  --corb: rgba(248, 113, 113, 0.16);
+  --sxk: #0a0a0a;
+  --nav-fill: #2e2e33;
+
+  --raisesh: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --hair: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --focus-ring: #fb923c;
+
+  --bar-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --bar-blur: none;
+  --navblur-bg: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.8) 25%,
+    rgba(0, 0, 0, 0.3) 70%,
+    transparent
+  );
+  --rail-bg: #000000;
+  --rail-border: inset -1px 0 0 rgba(255, 255, 255, 0.1);
+  --rail-logo-bg: #0e0e10;
+  --rail-logo-fg: #fb923c;
+  --rail-btn-off: #787882;
+  --rail-btn-hov-bg: #141416;
+  --rail-btn-hov-fg: #e4e4e7;
+  --rail-btn-on-bg: #2e2e33;
+  --rail-btn-on-fg: #e4e4e7;
+  --rail-btn-on-sh: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --rail-avatar-bg: #18181b;
+  --rail-avatar-fg: #f4f4f5;
+  --gem-bg: #18181b;
+  --gem-sh: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --sheet-bg: var(--bg);
+  --sheet-sh: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --scrim: rgba(0, 0, 0, 0.68);
+  --menu-scrim: rgba(0, 0, 0, 0.7);
+
+  --hp-ink-2: #d4d4d8;
+  --hp-error: #f87171;
+  --hp-placeholder: #a3a3ad;
+  --hp-cal-s0: var(--line);
+  --hp-cal-t0: #f5f5f5;
+  --hp-cal-s1: #3a2215;
+  --hp-cal-t1: #f5f5f5;
+  --hp-cal-s2: #633116;
+  --hp-cal-t2: #f5f5f5;
+  --hp-cal-s3: #9a4315;
+  --hp-cal-t3: #ffffff;
+  --hp-cal-s4: #d96f26;
+  --hp-cal-t4: #0a0a0a;
+  --hp-cal-s5: #fb923c;
+  --hp-cal-t5: #0a0a0a;
+  --hp-trend-up: #4ade80;
+  --hp-trend-down: #f87171;
+}
+
+@media (min-width: 1024px) {
+  html[data-theme="black"] {
+    --panel: #0a0a0c;
+  }
+}
+
+html[data-theme="glass"] {
+  color-scheme: dark;
+
+  --bg: #0b0b10;
+  --bg-canvas:
+    radial-gradient(
+      60% 40% at 15% 10%,
+      rgba(234, 88, 12, 0.28),
+      transparent 70%
+    ),
+    radial-gradient(
+      55% 45% at 90% 35%,
+      rgba(59, 130, 246, 0.22),
+      transparent 70%
+    ),
+    radial-gradient(
+      60% 45% at 30% 85%,
+      rgba(124, 58, 237, 0.22),
+      transparent 70%
+    ),
+    #0b0b10;
+  --desk-bg: #0b0b10;
+  --panel: rgba(255, 255, 255, 0.05);
+  --card: rgba(255, 255, 255, 0.06);
+  --ink: #f5f5f5;
+  --mute: #a3a3ad;
+  --line: rgba(255, 255, 255, 0.09);
+  --line2: rgba(255, 255, 255, 0.22);
+
+  --acc: #fb923c;
+  --acct: #fb923c;
+  --bacc: #fb923c;
+  --gold: #e0a100;
+  --rev: rgba(255, 255, 255, 0.12);
+  --revi: #f4f4f5;
+  --srf: rgba(40, 40, 46, 0.5);
+  --hsrf: rgba(255, 255, 255, 0.07);
+  --raise: rgba(255, 255, 255, 0.12);
+  --on2: #fafafa;
+  --off: #a1a1aa;
+  --tint: rgba(255, 255, 255, 0.08);
+  --hov: rgba(255, 255, 255, 0.06);
+  --del: #f87171;
+  --del-fill: #dc2626;
+  --cor: #fca5a5;
+  --corb: rgba(248, 113, 113, 0.16);
+  --sxk: #0a0a0a;
+  --nav-fill: rgba(255, 255, 255, 0.16);
+
+  --raisesh:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --hair:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --focus-ring: #fb923c;
+
+  --bar-shadow:
+    0 10px 30px -10px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --bar-blur: blur(22px) saturate(1.7);
+  --navblur-bg: linear-gradient(
+    to top,
+    rgba(11, 11, 16, 0.55) 25%,
+    transparent
+  );
+  --rail-bg: rgba(20, 20, 26, 0.55);
+  --rail-border: inset -1px 0 0 rgba(255, 255, 255, 0.08);
+  --rail-logo-bg: rgba(255, 255, 255, 0.1);
+  --rail-logo-fg: #fb923c;
+  --rail-btn-off: #a1a1aa;
+  --rail-btn-hov-bg: rgba(255, 255, 255, 0.08);
+  --rail-btn-hov-fg: #fafafa;
+  --rail-btn-on-bg: rgba(255, 255, 255, 0.12);
+  --rail-btn-on-fg: #fafafa;
+  --rail-btn-on-sh:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --rail-avatar-bg: rgba(255, 255, 255, 0.14);
+  --rail-avatar-fg: #fafafa;
+  --gem-bg: rgba(255, 255, 255, 0.12);
+  --gem-sh:
+    0 8px 20px -8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --sheet-bg: rgba(20, 20, 26, 0.85);
+  --sheet-sh:
+    0 -24px 50px -24px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --scrim: rgba(5, 5, 10, 0.48);
+  --menu-scrim: rgba(5, 5, 10, 0.48);
+
+  --hp-ink-2: #d4d4d8;
+  --hp-error: #f87171;
+  --hp-placeholder: #a3a3ad;
+  --hp-cal-s0: var(--line);
+  --hp-cal-t0: #f5f5f5;
+  --hp-cal-s1: #3a2215;
+  --hp-cal-t1: #f5f5f5;
+  --hp-cal-s2: #633116;
+  --hp-cal-t2: #f5f5f5;
+  --hp-cal-s3: #9a4315;
+  --hp-cal-t3: #ffffff;
+  --hp-cal-s4: #d96f26;
+  --hp-cal-t4: #0a0a0a;
+  --hp-cal-s5: #fb923c;
+  --hp-cal-t5: #0a0a0a;
+  --hp-trend-up: #4ade80;
+  --hp-trend-down: #f87171;
+}
+
+/* Forced light on marketing site (/site) & public legal/info pages (U4). */
+html:has(.hp-site),
+html:has(.hp-doc-page),
+.hp-site,
+.hp-doc-page {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-canvas: #ffffff;
+  --desk-bg: #f7f7f8;
+  --panel: #ffffff;
+  --card: #f4f4f5;
+  --ink: #0a0a0a;
+  --mute: #5f6170;
+  --line: #e7e7ea;
+  --line2: #d4d4d8;
+  --acc: #ea580c;
+  --acct: #c2410c;
+  --bacc: #ea580c;
+  --rev: #0a0a0a;
+  --revi: #ffffff;
+  --srf: rgba(240, 240, 242, 0.94);
+  --hsrf: rgba(240, 240, 242, 0.94);
+  --raise: #ffffff;
+  --on2: #18181b;
+  --off: #676770;
+  --del: #dc2626;
+  --focus-ring: #1d4ed8;
+  --hp-ink: #0a0a0a;
+  --hp-ink-2: #404040;
+  --hp-muted: #5f6170;
+  --hp-line: #e7e7ea;
+  --hp-surface: #f4f4f5;
+  --hp-page: #ffffff;
+  --hp-page-wide: #f7f7f8;
+  --hp-accent: #ea580c;
+  --hp-accent-text: #c2410c;
+  --hp-error: #b91c1c;
+  --hp-placeholder: #5f6170;
+}
+
+/* Dual Light/Dark habit & routine colour resolution (--hcl / --hcd -> --c). */
+.hp-tinted {
+  --c: var(--hcl);
+}
+html[data-theme="dark"] .hp-tinted,
+html[data-theme="black"] .hp-tinted,
+html[data-theme="glass"] .hp-tinted {
+  --c: var(--hcd);
+}
+
+/* Liquid Glass backdrop & surface frost rules (SPEC-tokens-and-icons.md §1). */
+html[data-theme="glass"]:not(:has(.hp-site)):not(:has(.hp-doc-page)) {
+  background: var(--bg-canvas);
+  background-attachment: fixed;
+}
+html[data-theme="glass"]:not(:has(.hp-site)):not(:has(.hp-doc-page)) body {
+  background: transparent;
+}
+html[data-theme="glass"]
+  :is(
+    .hp-surf,
+    .hp-raised,
+    .hp-pill,
+    .hp-seg,
+    .hp-seg__pill,
+    .hp-box,
+    .hp-scard,
+    .hp-statcard,
+    .hp-tile-stat,
+    .hp-arow,
+    .hp-hrow,
+    .hp-tv-c,
+    .hp-reorder-row,
+    .hp-hdetail__rchip,
+    .hp-journal__card,
+    .hp-editor-panel,
+    .hp-cover__card,
+    .hp-profile-card,
+    .hp-glist,
+    .hp-tabs,
+    .hp-thm__btn,
+    .hp-plan__banner,
+    .hp-glance,
+    .hp-oauth__meta,
+    .hp-card,
+    .hp-field,
+    .hp-toggle,
+    .hp-code-box,
+    .hp-nav__app,
+    .hp-tags li
+  ) {
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+}
+html[data-theme="glass"] :is(.hp-bnav, .hp-rail, .hp-gem) {
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+}
+html[data-theme="glass"] :is(.hp-modal__panel, .hp-confirm__card) {
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
+@layer base {
+  html {
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  body {
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-urbanist), system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* The design's focus ring, for anything that doesn't draw its own. */
+  :focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--acc) 28%, transparent);
+    color: var(--ink);
+  }
+}
+
+/* ---------------------------------------------------------------- page transitions */
+
+/* Clicks during a transition reach the page instead of the overlay. */
+::view-transition {
+  pointer-events: none;
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Only the page content animates. Everything around it stays put and
+   updates live (the rail, the bottom bar and the toast have layers of their
+   own: app.css, "page transitions"). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* Logging in: the account page fades out as Today fades in
+   (components/auth/auth-frame.tsx). The content's layer takes its new place
+   at once; left to itself the browser would glide it there. */
+::view-transition-group(.tab) {
+  animation: none;
+}
+::view-transition-old(.tab) {
+  animation: vt-fade-out 90ms ease-out both;
+}
+::view-transition-new(.tab) {
+  animation: vt-fade-in 200ms ease-out 40ms both;
+}
+
+/* ---------------------------------------------------------- sign-in check */
+
+/*
+ * Until the server has answered /auth/me (lib/sign-in-check.ts), the app's
+ * content is hidden: the frame (components/hp-frame.tsx) has the class
+ * signin-hidden, and the answer (or a 10-second safety net) marks <html> with
+ * data-signed-in. There is no cover and no spinner (the owner's choice, 26
+ * November 2026: no loading screen); the page's own background shows meanwhile.
+ */
+html:not([data-signed-in]) .signin-hidden {
+  visibility: hidden;
+}
+
+/* ---------------------------------------------------------- less motion */
+
+/* The device asks for less motion: nothing animates (the design's rule;
+   habits-pen.css and app.css switch every animation of their pages off, and
+   this catches the rest, page transitions included). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Settings › Appearance › "Reduce motion" (lib/appearance.ts; on <html>
+   before the first paint, lib/startup-boot.ts): fades only, no sliding,
+   bouncing or celebrations. Every keyframe animation stops (a celebration,
+   a screen sliding in, a pulse, a chart drawing itself), and transitions
+   keep only what fades or changes colour (120 ms at most), so a sheet appears in place, a
+   switch's knob jumps, and a carousel moves without gliding. */
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  animation: none !important;
+  transition-property:
+    opacity, color, background-color, border-color, outline-color, box-shadow,
+    fill, stroke !important;
+  /* ...and those fades last 120 ms at most. */
+  transition-duration: 120ms !important;
+  transition-delay: 0s !important;
+}
+html[data-motion="reduce"],
+html[data-motion="reduce"]:has(.hp-site) {
+  scroll-behavior: auto !important;
+}

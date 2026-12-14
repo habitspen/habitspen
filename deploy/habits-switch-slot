@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Switches nginx atomically between the blue (18000/13000) and green
+# (18001/13001) slots for zero-downtime deploys.
+#
+# Installed into /usr/local/lib/habits-deploy/habits-switch-slot (owned by
+# root) by deploy-install.sh, which grants the deploy user a sudoers rule
+# limited strictly to these three literal invocations:
+#   sudo -n /usr/local/lib/habits-deploy/habits-switch-slot blue
+#   sudo -n /usr/local/lib/habits-deploy/habits-switch-slot green
+#   sudo -n /usr/local/lib/habits-deploy/habits-switch-slot check
+#
+# Reads no user-writable files and accepts no arbitrary arguments.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+NGINX_DIR=/etc/nginx
+TARGET="$NGINX_DIR/conf.d/habits-upstreams.conf"
+TMP="$NGINX_DIR/conf.d/.habits-upstreams.tmp"
+PREV="$NGINX_DIR/conf.d/.habits-upstreams.prev"
+
+say() { printf '[slot] %s\n' "$*"; }
+fail() { printf '[slot] ERROR: %s\n' "$*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || fail "must run as root"
+[ "$#" -eq 1 ] || fail "usage: habits-switch-slot blue|green|check"
+
+case "$1" in
+    check)
+        [ -f "$TARGET" ] || fail "$TARGET is missing (run sudo bash deploy/nginx-install.sh)"
+        nginx -t >/dev/null 2>&1 || fail "nginx -t failed"
+        exit 0
+        ;;
+    blue)
+        SLOT=blue
+        API_PORT=18000
+        WEB_PORT=13000
+        ;;
+    green)
+        SLOT=green
+        API_PORT=18001
+        WEB_PORT=13001
+        ;;
+    *)
+        fail "unknown slot '$1' (expected blue, green, or check)"
+        ;;
+esac
+
+[ -d "$NGINX_DIR/conf.d" ] || fail "$NGINX_DIR/conf.d does not exist"
+[ -f "$TARGET" ] || fail "$TARGET is missing (run sudo bash deploy/nginx-install.sh)"
+
+cp -p "$TARGET" "$PREV"
+cat >"$TMP" <<EOF
+# Active blue/green upstream slots for habitspen.com and web.habitspen.com ($SLOT).
+# Managed by /usr/local/lib/habits-deploy/habits-switch-slot.
+upstream habits_api_upstream {
+    server 127.0.0.1:${API_PORT};
+}
+upstream habits_web_upstream {
+    server 127.0.0.1:${WEB_PORT};
+}
+EOF
+chmod 644 "$TMP"
+mv -f "$TMP" "$TARGET"
+
+if ! nginx -t >/dev/null 2>&1; then
+    mv -f "$PREV" "$TARGET"
+    fail "nginx -t failed after writing $TARGET; restored previous upstreams"
+fi
+rm -f "$PREV"
+
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet nginx; then
+    systemctl reload nginx
+else
+    nginx -s reload
+fi
+
+say "nginx switched to $SLOT (api 127.0.0.1:$API_PORT, web 127.0.0.1:$WEB_PORT)"

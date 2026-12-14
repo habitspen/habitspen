@@ -1,0 +1,242 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../app_controller.dart';
+import '../data/repository.dart';
+import '../data/sync_service.dart';
+import 'hp_icons.dart';
+import 'hp_theme.dart';
+
+/// Brief Habits Pen greeting shown right after logging in while the first sync
+/// pulls down the account's data. Tapping or pressing Back skips straight to Today.
+///
+/// With [moving], it is the screen shown while a guest's data moves into a
+/// new account ("Moving your phone's data to your account…"), and it waits
+/// longer for that first sync.
+class WelcomeBackScreen extends StatefulWidget {
+  const WelcomeBackScreen({
+    super.key,
+    required this.displayName,
+    required this.onDone,
+    this.moving = false,
+  });
+
+  final String displayName;
+  final VoidCallback onDone;
+  final bool moving;
+
+  static const movingTitle = "Moving your phone's data to your account…";
+
+  @override
+  State<WelcomeBackScreen> createState() => _WelcomeBackScreenState();
+}
+
+class _WelcomeBackScreenState extends State<WelcomeBackScreen>
+    with SingleTickerProviderStateMixin {
+  static const _maxSyncWait = Duration(milliseconds: 2100);
+  static const _maxMoveWait = Duration(seconds: 12);
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+  SyncService? _sync;
+  Repository? _repo;
+  Timer? _capTimer;
+  bool _started = false;
+  bool _finished = false;
+  bool _waitingForSync = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed) _onAnimationDone();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final app = AppScope.maybeOf(context);
+    if (_sync != app?.sync) {
+      _sync?.removeListener(_onSyncChanged);
+      _sync = app?.sync;
+      _sync?.addListener(_onSyncChanged);
+    }
+    if (_repo != app?.repository) {
+      _repo?.removeListener(_onRepoChanged);
+      _repo = app?.repository;
+      _repo?.addListener(_onRepoChanged);
+    }
+    if (_started) return;
+    _started = true;
+    if (hpNoMotion(context)) {
+      _controller.duration = const Duration(milliseconds: 550);
+    }
+    _controller.forward();
+  }
+
+  void _onRepoChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onSyncChanged() {
+    if (!mounted) return;
+    if (_waitingForSync && (_sync == null || !_sync!.syncing)) {
+      _finish();
+      return;
+    }
+    setState(() {});
+  }
+
+  void _onAnimationDone() {
+    if (_finished || !mounted) return;
+    final sync = _sync;
+    if (sync != null && sync.syncing) {
+      setState(() => _waitingForSync = true);
+      _capTimer ??= Timer(widget.moving ? _maxMoveWait : _maxSyncWait, _finish);
+      return;
+    }
+    _finish();
+  }
+
+  void _finish() {
+    if (_finished || !mounted) return;
+    _finished = true;
+    _capTimer?.cancel();
+    widget.onDone();
+  }
+
+  @override
+  void dispose() {
+    _capTimer?.cancel();
+    _sync?.removeListener(_onSyncChanged);
+    _repo?.removeListener(_onRepoChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool get _isFirstLogin => _repo != null && _repo!.habits.isEmpty;
+
+  String _greetingTitle() {
+    if (widget.moving) return WelcomeBackScreen.movingTitle;
+    final trimmed = widget.displayName.trim();
+    final prefix = _isFirstLogin ? 'Welcome' : 'Welcome back';
+    if (trimmed.isEmpty) return '$prefix.';
+    final first = trimmed.split(RegExp(r'\s+')).first;
+    return first.length <= 18 ? '$prefix,\n$first.' : '$prefix.';
+  }
+
+  String _subtitle() {
+    if (widget.moving) return 'Your habits stay on this phone too.';
+    if (_isFirstLogin) return 'Getting things ready.';
+    return 'Your habits are ready.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final noMotion = hpNoMotion(context);
+    final title = _greetingTitle();
+    final subtitle = _subtitle();
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _finish();
+      },
+      child: HpBackdrop(
+        child: HpSurface(
+          background: Colors.transparent,
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: Semantics(
+              button: true,
+              label: '$title $subtitle',
+              hint: 'Tap to skip',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _finish,
+                child: SafeArea(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      child: AnimatedBuilder(
+                        animation: _controller,
+                        builder: (context, child) {
+                          final v = _controller.value;
+                          final double opacity;
+                          final double dy;
+                          final double scale;
+                          if (noMotion || _waitingForSync) {
+                            opacity = 1.0;
+                            dy = 0.0;
+                            scale = 1.0;
+                          } else if (v < 0.30) {
+                            final t = HpCurves.easeOut.transform(
+                              (v / 0.30).clamp(0.0, 1.0),
+                            );
+                            opacity = t;
+                            dy = 14.0 * (1.0 - t);
+                            scale = 0.92 + 0.08 * t;
+                          } else if (v > 0.84 &&
+                              (_sync == null || !_sync!.syncing)) {
+                            final t = HpCurves.easeIn.transform(
+                              ((v - 0.84) / 0.16).clamp(0.0, 1.0),
+                            );
+                            opacity = (1.0 - t).clamp(0.0, 1.0);
+                            dy = -8.0 * t;
+                            scale = 1.0;
+                          } else {
+                            opacity = 1.0;
+                            dy = 0.0;
+                            scale = 1.0;
+                          }
+                          return Opacity(
+                            opacity: opacity,
+                            child: Transform.translate(
+                              offset: Offset(0, dy),
+                              child: Transform.scale(
+                                scale: scale,
+                                child: child,
+                              ),
+                            ),
+                          );
+                        },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const HpBrandMark(size: 84),
+                            const SizedBox(height: 24),
+                            HpPageTitle(
+                              title,
+                              fontSize: widget.moving ? 30 : 38,
+                              letterSpacing: -1.1,
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              subtitle,
+                              textAlign: TextAlign.center,
+                              style: HpType.body(
+                                16,
+                                weight: FontWeight.w500,
+                                color: tokens.mute,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

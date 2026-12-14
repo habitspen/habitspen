@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# The one thing GitHub's deploy key may run on the server (deploy/README.md,
+# "The deploy key"). deploy-install.sh installs it, with the scripts it runs,
+# into /usr/local/lib/habits-deploy/ (owned by root), and ties the key to it in
+# ~/.ssh/authorized_keys:
+#   restrict,command="/usr/local/bin/habits-deploy" ssh-ed25519 AAAA... habits-deploy
+# Whatever the key asks to run then arrives here in SSH_ORIGINAL_COMMAND, and
+# only one request is accepted:
+#   habits-deploy <image tag> <sha256 of the deploy scripts> <registry user>
+# with, on stdin, a registry token for ghcr.io (first line), then the new
+# docker-compose.yml. Everything else is refused.
+#
+# It never runs code it receives. The deploy scripts are the ones installed
+# next to it; the request names their checksum so that a version needing
+# newer scripts stops here, before changing anything. The compose file is only
+# used after compose-policy.py allows it (remote-deploy.sh).
+set -euo pipefail
+# Not whatever PATH the SSH server happens to give a forced command.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+LIB="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+SCRIPTS=(habits-deploy remote-deploy.sh compose-policy.py backups.sh habits-switch-slot)
+INCOMING="$HOME/habit-tracker/incoming"
+
+refuse() {
+    printf '[deploy] REFUSED: %s\n' "$*" >&2
+    exit 2
+}
+
+# Through the restricted key the request is in SSH_ORIGINAL_COMMAND; run by
+# hand (or through a key that isn't restricted yet) it is the arguments.
+if [ -n "${SSH_ORIGINAL_COMMAND+set}" ]; then
+    request="$SSH_ORIGINAL_COMMAND"
+else
+    request="habits-deploy $*"
+fi
+read -r -a words <<<"$request"
+[ "${#words[@]}" -eq 4 ] && [ "${words[0]}" = habits-deploy ] ||
+    refuse "this key can only deploy: habits-deploy <image tag> <scripts sha256> <registry user>"
+TAG="${words[1]}" EXPECTED="${words[2]}" REGISTRY_USER="${words[3]}"
+[[ "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || refuse "not an image tag"
+[[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || refuse "not a sha256"
+[[ "$REGISTRY_USER" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?$ ]] || refuse "not a GitHub user name"
+
+installed="$(cd "$LIB" && cat "${SCRIPTS[@]}" | sha256sum | cut -d' ' -f1)"
+if [ "$installed" != "$EXPECTED" ]; then
+    printf '\n[deploy] STOPPED before changing anything: the deploy scripts on the server are not the ones this version needs.\n'
+    printf '[deploy] Install them first (deploy/README.md, "Updating the deploy scripts"), then re-run this deploy.\n'
+    printf '[deploy] The site keeps running the version it had.\n'
+    exit 1
+fi
+
+# The registry token, then the compose file (at most 1 MB).
+IFS= read -r token || true
+token="${token%$'\r'}"
+# (The length is checked apart: some regex libraries allow at most {,255}.)
+[[ "$token" =~ ^[A-Za-z0-9_.-]+$ ]] && [ "${#token}" -ge 17 ] && [ "${#token}" -le 400 ] ||
+    refuse "no registry token on the first line of the input"
+mkdir -p "$INCOMING"
+head -c 1048577 >"$INCOMING/docker-compose.yml.new"
+size="$(wc -c <"$INCOMING/docker-compose.yml.new")"
+if [ "$size" -eq 0 ] || [ "$size" -gt 1048576 ]; then
+    rm -f "$INCOMING/docker-compose.yml.new"
+    refuse "the compose file must follow the token, and be under 1 MB"
+fi
+mv -f "$INCOMING/docker-compose.yml.new" "$INCOMING/docker-compose.yml"
+
+# Lets this deploy pull the private images; forgotten again when it ends.
+# "no-registry-login" skips it (the rehearsal's images are already there).
+if [ "$token" != no-registry-login ]; then
+    printf '%s' "$token" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin >/dev/null
+    trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+fi
+unset token
+
+status=0
+bash "$LIB/remote-deploy.sh" "$TAG" </dev/null || status=$?
+exit "$status"

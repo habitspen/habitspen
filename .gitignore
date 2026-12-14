@@ -1,0 +1,39 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.hypothesis/
+
+# Backend data and secrets
+backend/data/
+backend/mail/
+backend/.env
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+frontends/browser/.env.local
+
+# Flutter
+frontends/mobile/build/
+frontends/mobile/.dart_tool/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Before-and-after screenshots of design work (kept on the PC, not in git)
+/screenshots/
+
+/habits-pen-claude-artifacts
+
+/Notes-for-me.md
+
+/BUILD_PROMPT.md
+
+/habits-pen-build-prompt
+.claude/

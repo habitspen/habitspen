@@ -1,0 +1,90 @@
+{
+  "format": "habits-pen-backup",
+  "version": 2,
+  "exported_at": "2026-12-01T12:00:00+00:00",
+  "categories": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "name": "Morning",
+      "color": "orange",
+      "position": 0,
+      "start_time": "07:00",
+      "end_time": "08:00",
+      "icon": "sunrise",
+      "weekdays": 127,
+      "sound": "chime",
+      "vibration": "pulse",
+      "updated_at": 1764590400000
+    }
+  ],
+  "habits": [
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "category_id": "11111111-1111-4111-8111-111111111111",
+      "category_ids": ["11111111-1111-4111-8111-111111111111"],
+      "name": "Read",
+      "description": "20 pages",
+      "kind": "check",
+      "weight": 2,
+      "schedule": [{"start": "2026-11-01", "weekdays": 127}],
+      "reminder_time": null,
+      "color": "blue",
+      "icon": "book",
+      "tile_size": "compact",
+      "position": 0,
+      "start_date": "2026-11-01",
+      "archived_on": null,
+      "updated_at": 1764590400000
+    }
+  ],
+  "entries": [
+    {
+      "habit_id": "22222222-2222-4222-8222-222222222222",
+      "day": "2026-12-01",
+      "value": 100,
+      "note": "Chapter 3",
+      "updated_at": 1764590400000
+    }
+  ],
+  "day_notes": [
+    {
+      "day": "2026-12-01",
+      "note": "Focused day",
+      "updated_at": 1764590400000
+    }
+  ],
+  "journals": [
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "name": "Journal",
+      "color": "orange",
+      "is_main": true,
+      "position": 0,
+      "updated_at": 1764590400000
+    }
+  ],
+  "journal_entries": [
+    {
+      "id": "44444444-4444-4444-8444-444444444444",
+      "journal_id": "33333333-3333-4333-8333-333333333333",
+      "day": "2026-12-01",
+      "entry_at": 1764590400000,
+      "title": "Evening note",
+      "body": "Good progress #reading",
+      "mood": "good",
+      "tags": ["reading"],
+      "habit_id": "22222222-2222-4222-8222-222222222222",
+      "category_id": null,
+      "prompt_text": "",
+      "updated_at": 1764590400000
+    }
+  ],
+  "journal_prompts": [
+    {
+      "id": "55555555-5555-4555-8555-555555555555",
+      "text": "What mattered today?",
+      "position": 0,
+      "updated_at": 1764590400000
+    }
+  ]
+}

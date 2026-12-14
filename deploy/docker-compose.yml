@@ -1,0 +1,428 @@
+# Production stack, run on the server from ~/habit-tracker with its .env file
+# (created by setup-server.sh). Every deploy copies this file there and runs
+# remote-deploy.sh; see deploy/README.md.
+#
+#   postgres       the database; sends every finished WAL file to the backup bucket
+#   api-blue/green the API (FastAPI) in two blue/green slots (18000 / 18001) for
+#                  zero-downtime deploys; never changes the database layout itself
+#   web-blue/green the web app (Next.js) in matching blue/green slots (13000 / 13001)
+#   backup         daily base backups, the status file, the monthly restore check
+#   watchdog       checks everything each minute and alerts the owner (Discord,
+#                  email); the API's image, no ports, no Docker access
+#   migrate        one-off, run by each deploy before the new api starts: the
+#                  database's roles, then the migrations
+#   import-sqlite  one-off, run by the deploy: copies the old SQLite database once
+#   restore        one-off, used by backups.sh to restore into the data folder
+#
+# COMPOSE_PROFILES in .env names the active slot ("blue" or "green"). Both slots
+# advertise the Docker network aliases "api" and "web" so the watchdog always
+# reaches whichever slot is live. All containers run as the server user
+# (APP_UID), with no Linux capabilities, no privilege escalation, a read-only
+# filesystem, memory/process ceilings and a capped log. Only the api and web
+# slots listen, and only on 127.0.0.1 (nginx switches between them atomically).
+#
+# The deploy checks this file before using it (compose-policy.py): only this
+# app's images, only the postgres/, backup/ and data/ folders (and
+# backup/status, read-only), every capability dropped, ports on 127.0.0.1. A
+# setting it doesn't allow yet stops the deploy; see deploy/README.md, "The
+# deploy key".
+name: habit-tracker
+
+# The stack's own network, with a fixed address range. nginx runs on the server
+# itself and reaches the api through its published port, so the api sees every
+# request from nginx as coming from this network's gateway (.1). That is the
+# only address whose X-Forwarded-For the api believes (FORWARDED_ALLOW_IPS
+# below): a container, of this stack or of another app, can't claim to be
+# someone else. Change HABITS_SUBNET_PREFIX in .env only if the range is taken
+# (remote-deploy.sh checks before it changes anything).
+#
+# A network of its own ("habits"), joined by every service, not a changed
+# "default": Compose would try to delete and recreate the default network
+# while the running version still uses it, and fail (the first deploy of this
+# change did). The old default network stays for a rollback; nothing uses it.
+networks:
+  habits:
+    name: habit-tracker-net
+    ipam:
+      config:
+        - subnet: ${HABITS_SUBNET_PREFIX:-10.89.47}.0/24
+          gateway: ${HABITS_SUBNET_PREFIX:-10.89.47}.1
+
+# Every container's log is capped: Docker keeps at most 5 files of 10 MB,
+# compressed, and drops the oldest. Without a cap, logs grow until the disk
+# is full, and a request flood writes a lot of them. "docker compose logs"
+# reads them as before.
+x-logging: &logging
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "5"
+
+x-hardening: &hardening
+  <<: *logging
+  user: "${APP_UID:-1000}:${APP_GID:-1000}"
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+
+# How each part reaches the database: one login per job, each allowed only
+# what that job needs (backend/app/db_roles.py, deploy/README.md "Database
+# roles"). The passwords come from the server's .env; setup-server.sh creates
+# them (hex, so they fit a URL).
+#   habits               the superuser: creates the roles below (migrate), restores
+#   habits_owner         owns the tables: migrations, the one-time SQLite copy
+#   habits_app           the api: only the signed-in account's rows, never the layout
+#   habits_housekeeping  the api's clean-up job: only deletion markers and leftovers
+#   habits_backup        the backups: reads everything, changes nothing
+#   habits_watchdog      the watchdog: what the api counted, its alerts; no account data
+x-admin-database: &admin-database
+  HABITS_ADMIN_DATABASE_URL: postgresql+psycopg://habits:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md)}@postgres:5432/habits
+x-owner-database: &owner-database
+  HABITS_OWNER_DATABASE_URL: postgresql+psycopg://habits_owner:${DB_OWNER_PASSWORD:?DB_OWNER_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}@postgres:5432/habits
+
+# Email (deploy/README.md, "Email"): the api's emails and the watchdog's
+# alerts. Without HABITS_MAIL_PROVIDER=smtp in .env nothing is sent: sign-up
+# and the emailed links then say email isn't set up yet, and everything else
+# works as before.
+x-mail: &mail
+  HABITS_PUBLIC_URL: ${HABITS_PUBLIC_URL:-https://web.habitspen.com}
+  HABITS_MAIL_PROVIDER: ${HABITS_MAIL_PROVIDER:-off}
+  HABITS_MAIL_FROM: ${HABITS_MAIL_FROM:-Habits Pen <noreply@habitspen.com>}
+  HABITS_SMTP_HOST: ${HABITS_SMTP_HOST:-}
+  HABITS_SMTP_PORT: ${HABITS_SMTP_PORT:-465}
+  HABITS_SMTP_SECURITY: ${HABITS_SMTP_SECURITY:-ssl}
+  HABITS_SMTP_USERNAME: ${HABITS_SMTP_USERNAME:-}
+  HABITS_SMTP_PASSWORD: ${HABITS_SMTP_PASSWORD:-}
+  # The provider's daily allowance, shared out (app/email_guard.py): emails a
+  # stranger can trigger (sign-up confirmations), and every email together.
+  # Resend's free plan allows 100 a day; raise both with a bigger plan.
+  HABITS_SIGNUP_EMAILS_PER_DAY: ${HABITS_SIGNUP_EMAILS_PER_DAY:-60}
+  HABITS_EMAILS_PER_DAY: ${HABITS_EMAILS_PER_DAY:-100}
+
+# Monitoring (deploy/README.md, "Monitoring and alerts"): errors to Sentry
+# when HABITS_SENTRY_DSN is in .env, the running version, and the backup
+# container's status files (read-only), whose disk is the database's.
+x-monitoring: &monitoring
+  HABITS_SENTRY_DSN: ${HABITS_SENTRY_DSN:-}
+  HABITS_RELEASE: ${IMAGE_TAG:-}
+  HABITS_STATUS_DIR: /status
+
+# WAL-G's settings: where backups go and the key that encrypts them on this
+# server before upload. The BACKUP_ values are in the server's .env.
+x-backup-env: &backup-env
+  WALG_S3_PREFIX: s3://${BACKUP_S3_BUCKET:-}/${BACKUP_S3_FOLDER:-habits}
+  AWS_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+  AWS_REGION: ${BACKUP_S3_REGION:-}
+  AWS_ACCESS_KEY_ID: ${BACKUP_S3_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET:-}
+  AWS_S3_FORCE_PATH_STYLE: "true"
+  WALG_LIBSODIUM_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+  WALG_LIBSODIUM_KEY_TRANSFORM: hex
+  WALG_COMPRESSION_METHOD: zstd
+  # Don't look before each WAL file's upload whether the bucket has a file of
+  # that name already: WAL-G tries every compression's name (about 8 reads a
+  # file), which used up the daily reads of a Backblaze account without a
+  # card (deploy/README.md, "Backblaze's limits"). Two databases
+  # can't share the folder anyway: every deploy refuses a folder holding
+  # another database's backups, a new server must restore first
+  # (habits-backup.sh check-storage), and after a restore the database
+  # writes a new timeline, whose files have new names. Object lock keeps any
+  # replaced file's old version 30 days.
+  WALG_PREVENT_WAL_OVERWRITE: "false"
+
+# The backup tools connect to the database like any client (PGUSER and
+# PGPASSWORD per service, below). A restored copy, which has the roles of its
+# own time, is reached as its superuser over its own socket (POSTGRES_USER).
+x-backup-client: &backup-client
+  <<: *backup-env
+  PGHOST: postgres
+  PGDATABASE: habits
+  POSTGRES_USER: habits
+  BACKUP_EVERY_HOURS: ${BACKUP_EVERY_HOURS:-24}
+  RESTORE_CHECK_EVERY_DAYS: ${RESTORE_CHECK_EVERY_DAYS:-30}
+  # Seconds between the backup container's rounds (the status file). The
+  # rehearsal shortens it to count what a round asks of the bucket.
+  BACKUP_LOOP_SECONDS: ${BACKUP_LOOP_SECONDS:-300}
+
+# Shared settings for the blue and green API and web slots (zero-downtime
+# deploys: remote-deploy.sh starts the inactive slot, checks its health, tells
+# nginx to switch atomically via habits-switch-slot, then drains and stops the
+# old slot).
+x-api: &api-service
+  image: ghcr.io/habitspen/habitspen-api:${IMAGE_TAG:-latest}
+  restart: unless-stopped
+  <<: *hardening
+  tmpfs:
+    - /tmp
+  # Two processes (WEB_CONCURRENCY), each with at most one password check
+  # (64 MB) and one statistics request or export at a time. Measured with
+  # scripts/test_flood.py (deploy/README.md, "Two API processes"); this
+  # leaves room above the worst case.
+  mem_limit: 768m
+  pids_limit: 200
+  environment:
+    <<: [*mail, *monitoring]
+    # Its own login, and the clean-up job's (a thread in each process).
+    HABITS_DATABASE_URL: postgresql+psycopg://habits_app:${DB_APP_PASSWORD:?DB_APP_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}@postgres:5432/habits
+    HABITS_HOUSEKEEPING_DATABASE_URL: postgresql+psycopg://habits_housekeeping:${DB_HOUSEKEEPING_PASSWORD:?DB_HOUSEKEEPING_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}@postgres:5432/habits
+    # The site is served over HTTPS, so the sign-in cookie is HTTPS-only.
+    HABITS_COOKIE_SECURE: "true"
+    # Two API processes: one heavy request (statistics) never holds up others.
+    WEB_CONCURRENCY: "2"
+    # Believe X-Forwarded-For only from nginx (see "networks" above).
+    FORWARDED_ALLOW_IPS: ${HABITS_SUBNET_PREFIX:-10.89.47}.1
+    HABITS_SIGNUP_OPEN: ${HABITS_SIGNUP_OPEN:-true}
+  volumes:
+    # The backup container's status files and the database's disk, for
+    # the detailed health check (backend/app/health.py). Read-only.
+    - ./backup/status:/status:ro
+  depends_on:
+    postgres:
+      condition: service_healthy
+  networks:
+    habits:
+      aliases:
+        - api
+
+x-web: &web-service
+  image: ghcr.io/habitspen/habitspen-web:${IMAGE_TAG:-latest}
+  restart: unless-stopped
+  <<: *logging
+  # Same hardening as the api. Next.js keeps its runtime cache in
+  # /app/.next/cache; it is owned by the image's "node" user (uid 1000).
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+  tmpfs:
+    - /tmp
+    - /app/.next/cache:uid=1000,gid=1000
+  mem_limit: 512m
+  pids_limit: 200
+  networks:
+    habits:
+      aliases:
+        - web
+
+services:
+  postgres:
+    image: ghcr.io/habitspen/habitspen-postgres:${IMAGE_TAG:-latest}
+    networks: [habits]
+    restart: unless-stopped
+    <<: *hardening
+    # It runs as the server user, so it needs no capabilities at all (the
+    # official image only needs them to switch users when started as root).
+    # Writable: its data folder, plus memory-backed /tmp and socket folder.
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    shm_size: 128m
+    mem_limit: 512m
+    pids_limit: 100
+    stop_grace_period: 60s
+    environment:
+      <<: *backup-env
+      POSTGRES_USER: habits
+      POSTGRES_DB: habits
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md)}
+      # Used once, when the data folder is empty. PostgreSQL's own C.UTF-8
+      # locale: text sorts the same whatever the operating system's libraries.
+      # Connections over the network need the password (scram-sha-256).
+      POSTGRES_INITDB_ARGS: --locale-provider=builtin --builtin-locale=C.UTF-8 --locale=C.UTF-8 --encoding=UTF8 --auth-host=scram-sha-256
+    command:
+      - postgres
+      - -c
+      - password_encryption=scram-sha-256
+      # Continuous backup: each finished WAL file goes to the bucket (WAL-G,
+      # through habits-backup), and a file is finished at the latest 60 s
+      # after a change. wal_recycle=off gives each new WAL file a zeroed
+      # start, so a file finished early compresses to almost nothing.
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=habits-backup wal-push %p
+      - -c
+      - archive_timeout=60
+      - -c
+      - wal_recycle=off
+    volumes:
+      # The database itself: ~/habit-tracker/postgres (PostgreSQL 18 keeps it
+      # in its 18/docker subfolder). No port is published.
+      - ./postgres:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: while the image sets up a new database it only listens on
+      # its socket, so this stays unhealthy until it's really ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "habits", "-d", "habits"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 120s
+
+  # One-off: before the new api starts (remote-deploy.sh, and backups.sh
+  # after a restore), the superuser makes or corrects the roles and gives the
+  # owner whatever it doesn't own yet (backend/app/db_roles.py); then the
+  # owner brings the tables up to date. Migrations must keep the previous
+  # version working, because a failed deploy goes back to it (backend/AGENTS.md).
+  migrate:
+    image: ghcr.io/habitspen/habitspen-api:${IMAGE_TAG:-latest}
+    networks: [habits]
+    profiles: ["deploy"]
+    <<: *hardening
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 50
+    environment:
+      <<: [*admin-database, *owner-database]
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?DB_OWNER_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}
+      DB_HOUSEKEEPING_PASSWORD: ${DB_HOUSEKEEPING_PASSWORD:?DB_HOUSEKEEPING_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}
+      DB_WATCHDOG_PASSWORD: ${DB_WATCHDOG_PASSWORD:?DB_WATCHDOG_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}
+    command: ["sh", "-c", "python -m app.db_roles && exec python -m alembic upgrade head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-off: copies the old SQLite database (~/habit-tracker/data/habits.db)
+  # into PostgreSQL once (backend/app/sqlite_import.py). Its folder is mounted
+  # read-only: the copy can't change it.
+  import-sqlite:
+    image: ghcr.io/habitspen/habitspen-api:${IMAGE_TAG:-latest}
+    networks: [habits]
+    profiles: ["deploy"]
+    <<: *hardening
+    tmpfs:
+      - /tmp:size=1g
+    mem_limit: 1g
+    pids_limit: 50
+    environment:
+      <<: *owner-database
+      HABITS_SQLITE_PATH: /sqlite/habits.db
+    command: ["python", "-m", "app.sqlite_import", "copy"]
+    volumes:
+      - ./data:/sqlite:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Reachable from this machine only (nginx switches atomically between blue
+  # and green), never directly from the internet.
+  api-blue:
+    <<: *api-service
+    profiles: ["blue"]
+    ports:
+      - "127.0.0.1:${API_PORT:-18000}:8000"
+
+  api-green:
+    <<: *api-service
+    profiles: ["green"]
+    ports:
+      - "127.0.0.1:${API_GREEN_PORT:-18001}:8000"
+
+  web-blue:
+    <<: *web-service
+    profiles: ["blue"]
+    ports:
+      - "127.0.0.1:${WEB_PORT:-13000}:3000"
+
+  web-green:
+    <<: *web-service
+    profiles: ["green"]
+    ports:
+      - "127.0.0.1:${WEB_GREEN_PORT:-13001}:3000"
+
+  # Backups, outside the api: a daily base backup, the status file
+  # (~/habit-tracker/backup/status/backup.json, with the time of the last good
+  # backup) and a restore check every 30 days. It reads the database folder
+  # read-only; restore checks use ~/habit-tracker/backup/scratch.
+  backup:
+    image: ghcr.io/habitspen/habitspen-postgres:${IMAGE_TAG:-latest}
+    networks: [habits]
+    restart: unless-stopped
+    <<: *hardening
+    init: true
+    tmpfs:
+      - /tmp
+    shm_size: 128m
+    mem_limit: 512m
+    pids_limit: 100
+    environment:
+      <<: *backup-client
+      # Reads everything (to compare restore checks with the live database),
+      # changes nothing; may start base backups and mark restore points.
+      PGUSER: habits_backup
+      PGPASSWORD: ${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}
+    command: ["habits-backup", "run"]
+    volumes:
+      - ./postgres:/var/lib/postgresql:ro
+      - ./backup:/backup
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Checks everything once a minute and tells the owner when something is
+  # wrong, by Discord and email (backend/app/watchdog.py, deploy/README.md
+  # "Monitoring and alerts"): the database, the api and the web app
+  # answering, server errors, failed sign-ins, disk space, backups, the
+  # restore check, the clean-up job, parts that keep restarting. Its own
+  # container, so it keeps watching when the api is down; the api's image.
+  # No ports, no Docker access, no account data (its own database login).
+  watchdog:
+    image: ghcr.io/habitspen/habitspen-api:${IMAGE_TAG:-latest}
+    networks: [habits]
+    restart: unless-stopped
+    <<: *hardening
+    # Small init process so SIGTERM exits immediately instead of waiting for
+    # Docker's 10-second SIGKILL timeout during deploys.
+    init: true
+    tmpfs:
+      - /tmp
+    mem_limit: 160m
+    pids_limit: 30
+    command: ["python", "-m", "app.watchdog", "run"]
+    # The image's own check asks the api's port, which the watchdog doesn't have.
+    healthcheck:
+      disable: true
+    environment:
+      <<: [*mail, *monitoring]
+      HABITS_WATCHDOG_DATABASE_URL: postgresql+psycopg://habits_watchdog:${DB_WATCHDOG_PASSWORD:?DB_WATCHDOG_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}@postgres:5432/habits
+      HABITS_WATCHDOG_API_URL: http://api:8000/api/health
+      HABITS_WATCHDOG_WEB_URL: http://web:3000/login
+      # Where alerts go (deploy/README.md, "Monitoring and alerts"). Each
+      # channel is off while its lines are empty; with none, alerts only
+      # reach the log.
+      HABITS_ALERT_EMAIL: ${HABITS_ALERT_EMAIL:-}
+      HABITS_DISCORD_WEBHOOK_URL: ${HABITS_DISCORD_WEBHOOK_URL:-}
+    volumes:
+      - ./backup/status:/status:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-off: writes a restored database into the data folder (backups.sh
+  # restore, or the deploy after losing the server). Never runs on its own.
+  restore:
+    image: ghcr.io/habitspen/habitspen-postgres:${IMAGE_TAG:-latest}
+    networks: [habits]
+    profiles: ["tools"]
+    <<: *hardening
+    init: true
+    tmpfs:
+      - /tmp
+    shm_size: 128m
+    mem_limit: 512m
+    pids_limit: 100
+    environment:
+      <<: *backup-client
+      # A restore gives the restored copy this server's superuser password;
+      # the migrate step that follows sets the other roles' passwords.
+      PGUSER: habits
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md)}
+    volumes:
+      - ./postgres:/var/lib/postgresql
+      - ./backup:/backup

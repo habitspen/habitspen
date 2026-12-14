@@ -1,0 +1,14 @@
+.venv/
+data/
+tests/
+**/__pycache__/
+*.egg-info/
+.pytest_cache/
+.env
+# Local development and test tools
+devdb.py
+compose.dev.yml
+Dockerfile
+.dockerignore
+# Emails written by the "folder" mail provider in development (app/mail.py)
+mail/

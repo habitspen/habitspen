@@ -1,0 +1,2263 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+
+import '../core/models.dart';
+import '../data/device_feedback.dart';
+import 'hp_controls.dart';
+import 'hp_icons.dart';
+import 'hp_theme.dart';
+import 'today_view.dart';
+import 'today_week_header.dart';
+
+/// 2-column pure-Flutter masonry Today habit grid with wide & compact tiles,
+/// animated streaks (`🔥` + roll/ignite/extinguish), Check TickCircle, Avoid
+/// sliding Clean/Slip pill with 135° Slip stripes, Percent interactive fill
+/// bar, and Edit Layout mode (jiggle, top-right resize badge, immediate-move
+/// drag-to-reorder with FLIP slot swap & auto-scroll, plus accessible move).
+class TodayHabitGrid extends StatefulWidget {
+  const TodayHabitGrid({
+    super.key,
+    required this.habits,
+    required this.hasAnyHabits,
+    this.selectedDay,
+    this.isFuture = false,
+    this.scrollController,
+    required this.onTick,
+    required this.onSetValue,
+    required this.onSetTileSize,
+    required this.onOpenHabit,
+    required this.onAddHabit,
+    this.onReorder,
+    this.onMove,
+  });
+
+  final List<TodayHabitTile> habits;
+  final bool hasAnyHabits;
+  final String? selectedDay;
+  final bool isFuture;
+  final ScrollController? scrollController;
+  final ValueChanged<TodayHabitTile> onTick;
+  final void Function(TodayHabitTile tile, int value) onSetValue;
+  final void Function(TodayHabitTile tile, String tileSize) onSetTileSize;
+  final ValueChanged<TodayHabitTile> onOpenHabit;
+  final VoidCallback onAddHabit;
+
+  /// Persists a completed drag-to-reorder (ordered list of visible tiles).
+  final ValueChanged<List<TodayHabitTile>>? onReorder;
+
+  /// Accessible move fallback (-1 earlier, +1 later).
+  final void Function(TodayHabitTile tile, int delta)? onMove;
+
+  @override
+  State<TodayHabitGrid> createState() => _TodayHabitGridState();
+}
+
+class _TodayHabitGridState extends State<TodayHabitGrid>
+    with TickerProviderStateMixin {
+  static const _gridGap = 10.0;
+  static const _horizPad = 18.0;
+  static const _topPad = 14.0;
+
+  bool _editing = false;
+
+  /// Each tile's card, built once per change of the habits or of Edit layout
+  /// and reused by every frame of the jiggle and reorder animations, which
+  /// then only move it (its pixels are kept by a [RepaintBoundary]).
+  final _cards = <String, Widget>{};
+
+  // Jiggle: ±0.5° over 320 ms alternating (even tiles offset -160 ms).
+  late final AnimationController _jiggle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  );
+
+  // Edit button check draw & tilt (420 ms) + resize badge spring pop.
+  late final AnimationController _editAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+    value: 0.0,
+  );
+
+  // FLIP slot-swap animation (260 ms ease-slide) for neighbours shifting during drag.
+  late final AnimationController _flipCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    value: 1.0,
+  );
+
+  // Layout rects in masonry coordinates (origin = top-left of inner masonry box).
+  Map<String, Rect> _tileRects = const {};
+  Map<String, Rect> _beforeFlipRects = const {};
+  Map<String, Offset> _flipOffsets = const {};
+  bool _pendingFlip = false;
+
+  // Drag-to-reorder state.
+  String? _draggingId;
+  List<TodayHabitTile>? _draftOrder;
+  Rect? _dragStartRect;
+  Offset _dragOffset = Offset.zero;
+  double? _lastGlobalY;
+  Offset _lastPressOffset = Offset.zero;
+  Timer? _autoScrollTimer;
+
+  List<TodayHabitTile> get _visibleTiles => _draftOrder ?? widget.habits;
+
+  void _syncJiggle() {
+    if (_editing && hpRunAmbientLoops(context)) {
+      if (!_jiggle.isAnimating) _jiggle.repeat(reverse: true);
+    } else if (_jiggle.isAnimating) {
+      _jiggle.stop();
+      _jiggle.value = 0.5;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncJiggle();
+  }
+
+  @override
+  void didUpdateWidget(covariant TodayHabitGrid old) {
+    super.didUpdateWidget(old);
+    _cards.clear();
+    if (_draggingId != null && !widget.habits.any((t) => t.id == _draggingId)) {
+      _cancelDrag();
+    }
+  }
+
+  @override
+  void dispose() {
+    _autoScrollTimer?.cancel();
+    _jiggle.dispose();
+    _editAnim.dispose();
+    _flipCtrl.dispose();
+    super.dispose();
+  }
+
+  void _toggleEditing() {
+    if (_draggingId != null) _cancelDrag();
+    final next = !_editing;
+    setState(() {
+      _editing = next;
+      _cards.clear();
+    });
+    _syncJiggle();
+    if (next) {
+      if (hpNoMotion(context)) {
+        _editAnim.value = 1.0;
+      } else {
+        _editAnim.forward(from: 0.0);
+      }
+    } else {
+      _editAnim.value = 0.0;
+    }
+  }
+
+  void _onLayoutRects(Map<String, Rect> rects) {
+    final prev = _tileRects;
+    _tileRects = rects;
+    if (_pendingFlip && !hpNoMotion(context)) {
+      _pendingFlip = false;
+      final deltas = <String, Offset>{};
+      for (final entry in rects.entries) {
+        if (entry.key == _draggingId) continue;
+        final oldRect = _beforeFlipRects[entry.key];
+        if (oldRect != null) {
+          final d = oldRect.topLeft - entry.value.topLeft;
+          if (d.distance > 1.0) {
+            deltas[entry.key] = d;
+          }
+        }
+      }
+      if (deltas.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() => _flipOffsets = deltas);
+          _flipCtrl.forward(from: 0.0);
+        });
+      }
+    } else if (prev.length != rects.length && _editing) {
+      // Refresh badge positions when a tile's size/count changes.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else if (_editing) {
+      var moved = false;
+      for (final entry in rects.entries) {
+        final old = prev[entry.key];
+        if (old == null ||
+            (old.topLeft - entry.value.topLeft).distance > 0.5 ||
+            (old.size.width - entry.value.size.width).abs() > 0.5 ||
+            (old.size.height - entry.value.size.height).abs() > 0.5) {
+          moved = true;
+          break;
+        }
+      }
+      if (moved) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() {});
+        });
+      }
+    }
+  }
+
+  void _startDrag(TodayHabitTile tile, LongPressStartDetails details) {
+    if (!_editing || widget.onReorder == null) return;
+    final rect = _tileRects[tile.id];
+    if (rect == null) return;
+    DeviceFeedback.tick(enabled: hpHapticsOn(context));
+    setState(() {
+      _draggingId = tile.id;
+      _draftOrder = List<TodayHabitTile>.of(widget.habits);
+      _dragStartRect = rect;
+      _dragOffset = Offset.zero;
+      _lastPressOffset = Offset.zero;
+      _lastGlobalY = details.globalPosition.dy;
+    });
+    _startAutoScrollLoop();
+  }
+
+  void _updateDrag(LongPressMoveUpdateDetails details) {
+    if (_draggingId == null || _draftOrder == null || _dragStartRect == null) {
+      return;
+    }
+    final delta = details.offsetFromOrigin - _lastPressOffset;
+    _lastPressOffset = details.offsetFromOrigin;
+    setState(() {
+      _dragOffset += delta;
+      _lastGlobalY = details.globalPosition.dy;
+    });
+    _maybeSwapDuringDrag();
+  }
+
+  void _maybeSwapDuringDrag() {
+    final dragId = _draggingId;
+    final order = _draftOrder;
+    final startRect = _dragStartRect;
+    if (dragId == null || order == null || startRect == null) return;
+
+    final currentIdx = order.indexWhere((t) => t.id == dragId);
+    if (currentIdx < 0) return;
+
+    final draggedCenter = startRect.center + _dragOffset;
+    int? targetIdx;
+    for (var i = 0; i < order.length; i++) {
+      if (i == currentIdx) continue;
+      final r = _tileRects[order[i].id];
+      if (r != null && r.contains(draggedCenter)) {
+        targetIdx = i;
+        break;
+      }
+    }
+    if (targetIdx == null) return;
+
+    _beforeFlipRects = Map<String, Rect>.of(_tileRects);
+    _pendingFlip = true;
+    final next = List<TodayHabitTile>.of(order);
+    final moved = next.removeAt(currentIdx);
+    next.insert(targetIdx, moved);
+    if (hpHapticsOn(context)) {
+      HapticFeedback.selectionClick();
+    }
+    setState(() => _draftOrder = next);
+  }
+
+  void _endDrag() {
+    _autoScrollTimer?.cancel();
+    _autoScrollTimer = null;
+    final finalOrder = _draftOrder;
+    final hadDrag = _draggingId != null;
+    setState(() {
+      _draggingId = null;
+      _draftOrder = null;
+      _dragStartRect = null;
+      _dragOffset = Offset.zero;
+      _lastGlobalY = null;
+      _flipOffsets = const {};
+    });
+    if (hadDrag && finalOrder != null) {
+      widget.onReorder?.call(finalOrder);
+    }
+  }
+
+  void _cancelDrag() {
+    _autoScrollTimer?.cancel();
+    _autoScrollTimer = null;
+    setState(() {
+      _draggingId = null;
+      _draftOrder = null;
+      _dragStartRect = null;
+      _dragOffset = Offset.zero;
+      _lastGlobalY = null;
+      _flipOffsets = const {};
+    });
+  }
+
+  void _startAutoScrollLoop() {
+    _autoScrollTimer?.cancel();
+    final ctrl = widget.scrollController;
+    if (ctrl == null || !ctrl.hasClients) return;
+    _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (!mounted || _draggingId == null || _lastGlobalY == null) {
+        _autoScrollTimer?.cancel();
+        return;
+      }
+      final sc = widget.scrollController;
+      if (sc == null || !sc.hasClients) return;
+      final viewH = MediaQuery.sizeOf(context).height;
+      final y = _lastGlobalY!;
+      double delta = 0;
+      if (y < 60.0) {
+        delta = -((60.0 - y) / 60.0).clamp(0.2, 1.0) * 10.0;
+      } else if (y > viewH - 150.0) {
+        delta = ((y - (viewH - 150.0)) / 150.0).clamp(0.2, 1.0) * 10.0;
+      }
+      if (delta == 0) return;
+      final pos = sc.position;
+      final target = (pos.pixels + delta).clamp(
+        pos.minScrollExtent,
+        pos.maxScrollExtent,
+      );
+      final applied = target - pos.pixels;
+      if (applied.abs() < 0.2) return;
+      sc.jumpTo(target);
+      setState(() {
+        _dragOffset = Offset(_dragOffset.dx, _dragOffset.dy + applied);
+      });
+      _maybeSwapDuringDrag();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final ambientOn = hpRunAmbientLoops(context);
+    final noMotion = hpNoMotion(context);
+    final tiles = _visibleTiles;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Heading "Habits" + Edit layout ↔ Done button
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _horizPad),
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Text(
+                  'Habits',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: HpType.display(
+                    22,
+                    weight: FontWeight.w600,
+                    color: tokens.ink,
+                    height: 1.2,
+                  ),
+                ),
+                if (widget.habits.isNotEmpty)
+                  AnimatedBuilder(
+                    animation: _editAnim,
+                    builder: (context, _) {
+                      if (!_editing) {
+                        return HpSurfaceButton(
+                          key: const ValueKey('hp-edit-layout-btn'),
+                          icon: HpIconName.layout,
+                          iconSize: 19,
+                          label: 'Edit layout',
+                          semanticLabel: 'Edit layout',
+                          onTap: _toggleEditing,
+                        );
+                      }
+                      final t = noMotion
+                          ? 1.0
+                          : HpCurves.easeTilt.transform(_editAnim.value);
+                      return HpRaisedButton(
+                        key: const ValueKey('hp-edit-layout-btn'),
+                        icon: HpIconName.check,
+                        iconSize: 19,
+                        iconActive: true,
+                        iconColor: tokens.bacc,
+                        iconAccentColor: tokens.bacc,
+                        iconDrawProgress: t,
+                        label: 'Done',
+                        semanticLabel: 'Done editing layout',
+                        onTap: _toggleEditing,
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+
+        if (_editing) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _horizPad),
+            child: Container(
+              key: const ValueKey('hp-edit-layout-hint'),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: tokens.card,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: tokens.hairBorder),
+              ),
+              child: Text(
+                'Hold a tile, then drag to reorder. Tap Done when finished.',
+                style: HpType.body(
+                  14,
+                  weight: FontWeight.w500,
+                  color: tokens.mute,
+                ),
+              ),
+            ),
+          ),
+        ],
+
+        if (widget.habits.isEmpty) ...[
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _horizPad),
+            child: _EmptyHabitsCard(
+              hasAnyHabits: widget.hasAnyHabits,
+              selectedDay: widget.selectedDay,
+              onAddHabit: widget.onAddHabit,
+            ),
+          ),
+        ] else
+          // Outer Stack includes horizontal & top padding so protruding top-right
+          // 32 dp resize badges (with 48×48 tap targets) remain 100% hit-testable.
+          AnimatedBuilder(
+            animation: Listenable.merge([_jiggle, _flipCtrl, _editAnim]),
+            builder: (context, _) {
+              final flipT = noMotion
+                  ? 1.0
+                  : HpCurves.easeSlide.transform(_flipCtrl.value);
+              final badgeScale = _editing
+                  ? (noMotion
+                        ? 1.0
+                        : (0.6 +
+                                  0.4 *
+                                      HpCurves.spring.transform(
+                                        _editAnim.value,
+                                      ))
+                              .clamp(0.0, 1.15))
+                  : 0.0;
+
+              TodayHabitTile? draggingTile;
+              if (_draggingId != null) {
+                for (final t in tiles) {
+                  if (t.id == _draggingId) {
+                    draggingTile = t;
+                    break;
+                  }
+                }
+              }
+
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      _horizPad,
+                      _topPad,
+                      _horizPad,
+                      0,
+                    ),
+                    child: _HpMasonryLayout(
+                      gap: _gridGap,
+                      onLayoutRects: _onLayoutRects,
+                      children: [
+                        for (var i = 0; i < tiles.length; i++)
+                          _MasonryTileEntry(
+                            key: ValueKey('hp-masonry-${tiles[i].id}'),
+                            tileId: tiles[i].id,
+                            wide: tiles[i].wide,
+                            child: _wrapTile(
+                              tile: tiles[i],
+                              index: i,
+                              total: tiles.length,
+                              ambientOn: ambientOn,
+                              flipT: flipT,
+                              isDraggingSlot: tiles[i].id == _draggingId,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  // Edit layout: top-right 32 dp raised resize badges (48×48 tap box)
+                  if (_editing)
+                    for (final tile in tiles)
+                      if (tile.id != _draggingId &&
+                          _tileRects.containsKey(tile.id))
+                        () {
+                          final r = _tileRects[tile.id]!;
+                          final flipDelta =
+                              (_flipOffsets[tile.id] ?? Offset.zero) *
+                              (1.0 - flipT);
+                          final left =
+                              _horizPad + r.right - 34.0 + flipDelta.dx;
+                          final top = _topPad + r.top - 14.0 + flipDelta.dy;
+                          return Positioned(
+                            key: ValueKey('hp-resize-pos-${tile.id}'),
+                            left: left,
+                            top: top,
+                            width: 48,
+                            height: 48,
+                            child: Transform.scale(
+                              scale: badgeScale,
+                              child: _ResizeBadge(
+                                key: ValueKey('hp-resize-${tile.id}'),
+                                habitName: tile.name,
+                                wide: tile.wide,
+                                onTap: () => widget.onSetTileSize(
+                                  tile,
+                                  tile.wide ? 'compact' : 'wide',
+                                ),
+                              ),
+                            ),
+                          );
+                        }(),
+
+                  // Floating elevated dragged tile
+                  if (draggingTile != null && _dragStartRect != null)
+                    Positioned(
+                      left: _horizPad + _dragStartRect!.left + _dragOffset.dx,
+                      top: _topPad + _dragStartRect!.top + _dragOffset.dy,
+                      width: _dragStartRect!.width,
+                      child: IgnorePointer(
+                        child: Transform.scale(
+                          scale: 1.04,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                draggingTile.wide ? 20 : 22,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: tokens.isDark ? 0.55 : 0.22,
+                                  ),
+                                  blurRadius: 24,
+                                  spreadRadius: -4,
+                                  offset: const Offset(0, 12),
+                                ),
+                              ],
+                            ),
+                            child: _HabitTileCard(
+                              tile: draggingTile,
+                              editing: true,
+                              isFuture: widget.isFuture,
+                              onTick: () {},
+                              onSetValue: (_) {},
+                              onOpenHabit: () {},
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _wrapTile({
+    required TodayHabitTile tile,
+    required int index,
+    required int total,
+    required bool ambientOn,
+    required double flipT,
+    required bool isDraggingSlot,
+  }) {
+    final flipDelta = (_flipOffsets[tile.id] ?? Offset.zero) * (1.0 - flipT);
+
+    // ±0.5° alternating jiggle (`320 ms`, even tiles phase-shifted by -160 ms).
+    double jiggleAngle = 0.0;
+    if (_editing && ambientOn && !isDraggingSlot) {
+      final raw = index.isEven ? 1.0 - _jiggle.value : _jiggle.value;
+      jiggleAngle = (raw * 2.0 - 1.0) * (0.5 * math.pi / 180.0);
+    }
+
+    Widget card = _cards[tile.id] ??= RepaintBoundary(
+      child: _HabitTileCard(
+        key: ValueKey('hp-tile-${tile.id}'),
+        tile: tile,
+        editing: _editing,
+        isFuture: widget.isFuture,
+        onTick: () {
+          if (!widget.isFuture) widget.onTick(tile);
+        },
+        onSetValue: (v) {
+          if (!widget.isFuture) widget.onSetValue(tile, v);
+        },
+        onOpenHabit: () => widget.onOpenHabit(tile),
+      ),
+    );
+
+    if (isDraggingSlot) {
+      card = Opacity(opacity: 0.22, child: card);
+    }
+
+    // Always present (identity at rest), so starting or ending a jiggle or a
+    // reorder slide never rebuilds the card underneath.
+    card = Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.translationValues(flipDelta.dx, flipDelta.dy, 0)
+        ..rotateZ(jiggleAngle),
+      child: card,
+    );
+
+    if (_editing) {
+      final actions = <CustomSemanticsAction, VoidCallback>{};
+      if (widget.onMove != null) {
+        if (index > 0) {
+          actions[CustomSemanticsAction(
+            label: 'Move ${tile.name} earlier',
+          )] = () =>
+              widget.onMove!(tile, -1);
+        }
+        if (index < total - 1) {
+          actions[CustomSemanticsAction(
+            label: 'Move ${tile.name} later',
+          )] = () =>
+              widget.onMove!(tile, 1);
+        }
+      }
+      card = Semantics(
+        container: true,
+        label: '${tile.name}, hold and drag to reorder',
+        customSemanticsActions: actions,
+        child: RawGestureDetector(
+          gestures: <Type, GestureRecognizerFactory>{
+            LongPressGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                  LongPressGestureRecognizer
+                >(() => LongPressGestureRecognizer(duration: tileHoldToDrag), (
+                  LongPressGestureRecognizer instance,
+                ) {
+                  instance.onLongPressStart = (d) => _startDrag(tile, d);
+                  instance.onLongPressMoveUpdate = _updateDrag;
+                  instance.onLongPressEnd = (_) => _endDrag();
+                  instance.onLongPressCancel = _cancelDrag;
+                }),
+          },
+          child: card,
+        ),
+      );
+    }
+
+    return card;
+  }
+}
+
+/// How long a finger rests on a tile in Edit layout before it lifts and can
+/// be dragged (the owner, 12 Dec 2026: "hold to drag"; a quick swipe on a
+/// tile scrolls the page instead of moving the tile).
+const tileHoldToDrag = Duration(milliseconds: 300);
+
+// ---------------------------------------------------------------- Masonry
+
+class _MasonryParentData extends ContainerBoxParentData<RenderBox> {
+  String tileId = '';
+  bool wide = false;
+}
+
+class _MasonryTileEntry extends ParentDataWidget<_MasonryParentData> {
+  const _MasonryTileEntry({
+    super.key,
+    required this.tileId,
+    required this.wide,
+    required super.child,
+  });
+
+  final String tileId;
+  final bool wide;
+
+  @override
+  void applyParentData(RenderObject renderObject) {
+    final data = renderObject.parentData! as _MasonryParentData;
+    var needsLayout = false;
+    if (data.tileId != tileId) {
+      data.tileId = tileId;
+      needsLayout = true;
+    }
+    if (data.wide != wide) {
+      data.wide = wide;
+      needsLayout = true;
+    }
+    if (needsLayout) {
+      renderObject.parent?.markNeedsLayout();
+    }
+  }
+
+  @override
+  Type get debugTypicalAncestorWidgetClass => _HpMasonryLayout;
+}
+
+class _HpMasonryLayout extends MultiChildRenderObjectWidget {
+  const _HpMasonryLayout({
+    required this.gap,
+    required this.onLayoutRects,
+    required super.children,
+  });
+
+  final double gap;
+  final ValueChanged<Map<String, Rect>> onLayoutRects;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMasonry(gap, onLayoutRects);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMasonry renderObject) {
+    renderObject
+      ..gap = gap
+      ..onLayoutRects = onLayoutRects;
+  }
+}
+
+class _RenderMasonry extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _MasonryParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _MasonryParentData> {
+  _RenderMasonry(this._gap, this.onLayoutRects);
+
+  double _gap;
+  double get gap => _gap;
+  set gap(double value) {
+    if (_gap == value) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  ValueChanged<Map<String, Rect>> onLayoutRects;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _MasonryParentData) {
+      child.parentData = _MasonryParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final maxW = constraints.maxWidth;
+    final colW = math.max(0.0, (maxW - _gap) / 2.0);
+    var col0Y = 0.0;
+    var col1Y = 0.0;
+    final rects = <String, Rect>{};
+
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final data = child.parentData! as _MasonryParentData;
+      if (data.wide) {
+        final top = math.max(col0Y, col1Y);
+        final y = top > 0 ? top + _gap : 0.0;
+        child.layout(
+          BoxConstraints(minWidth: maxW, maxWidth: maxW),
+          parentUsesSize: true,
+        );
+        data.offset = Offset(0, y);
+        final bottom = y + child.size.height;
+        col0Y = bottom;
+        col1Y = bottom;
+        rects[data.tileId] = data.offset & child.size;
+      } else {
+        final useCol0 = col0Y <= col1Y;
+        final colTop = useCol0 ? col0Y : col1Y;
+        final y = colTop > 0 ? colTop + _gap : 0.0;
+        final x = useCol0 ? 0.0 : colW + _gap;
+        child.layout(
+          BoxConstraints(minWidth: colW, maxWidth: colW),
+          parentUsesSize: true,
+        );
+        data.offset = Offset(x, y);
+        final bottom = y + child.size.height;
+        if (useCol0) {
+          col0Y = bottom;
+        } else {
+          col1Y = bottom;
+        }
+        rects[data.tileId] = data.offset & child.size;
+      }
+      child = data.nextSibling;
+    }
+
+    size = constraints.constrain(Size(maxW, math.max(col0Y, col1Y)));
+    onLayoutRects(rects);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
+// ---------------------------------------------------------------- Resize Badge
+
+class _ResizeBadge extends StatelessWidget {
+  const _ResizeBadge({
+    super.key,
+    required this.habitName,
+    required this.wide,
+    required this.onTap,
+  });
+
+  final String habitName;
+  final bool wide;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final radius = BorderRadius.circular(16);
+    return HpPress(
+      pressedScale: 0.92,
+      minTap: 48,
+      semanticLabel: 'Make $habitName ${wide ? 'compact' : 'wide'}',
+      onTap: onTap,
+      child: HpFrost(
+        borderRadius: radius,
+        sigma: tokens.surfaceBlurSigma,
+        topHighlight: tokens.raiseTopHighlight,
+        shadows: tokens.raiseShadows,
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: tokens.raise,
+            shape: BoxShape.circle,
+            border: Border.all(color: tokens.raiseBorder, width: 1),
+          ),
+          alignment: Alignment.center,
+          child: HpIcon(
+            wide ? HpIconName.shrink : HpIconName.grow,
+            size: 16,
+            strokeWidth: 1.8,
+            color: tokens.on2,
+            active: true,
+            accentColor: tokens.bacc,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- Habit Tile
+
+class _HabitTileCard extends StatefulWidget {
+  const _HabitTileCard({
+    super.key,
+    required this.tile,
+    required this.editing,
+    required this.isFuture,
+    required this.onTick,
+    required this.onSetValue,
+    required this.onOpenHabit,
+  });
+
+  final TodayHabitTile tile;
+  final bool editing;
+  final bool isFuture;
+  final VoidCallback onTick;
+  final ValueChanged<int> onSetValue;
+  final VoidCallback onOpenHabit;
+
+  @override
+  State<_HabitTileCard> createState() => _HabitTileCardState();
+}
+
+class _HabitTileCardState extends State<_HabitTileCard> {
+  int? _draggingPct;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final h = widget.tile;
+    final locked = widget.isFuture || widget.editing;
+    final habitColor = h.palette.color;
+    final cleanOn = h.kind == HabitKind.avoid && h.logged && h.value >= 100;
+    final slipOn = h.kind == HabitKind.avoid && h.logged && h.value == 0;
+    final pct = _draggingPct ?? h.value;
+    final pctFull = h.kind == HabitKind.percent && pct >= 100;
+    final checkDone = h.kind == HabitKind.check && h.complete;
+    final iconActive = checkDone || cleanOn || pctFull;
+
+    final radius = BorderRadius.circular(h.wide ? 20 : 22);
+
+    Color bg = tokens.hsrf;
+    if (checkDone || cleanOn) {
+      bg = Color.lerp(tokens.hsrf, habitColor, 0.14)!;
+    } else if (pctFull) {
+      bg = Color.lerp(tokens.hsrf, habitColor, 0.09)!;
+    }
+
+    final iconTile = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: slipOn
+            ? tokens.tint
+            : habitColor.withValues(alpha: tokens.isDark ? 0.22 : 0.16),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      alignment: Alignment.center,
+      child: HpIcon(
+        h.icon,
+        size: 22,
+        strokeWidth: 1.8,
+        color: slipOn ? tokens.mute : habitColor,
+        active: iconActive && !slipOn,
+        fillColor: habitColor.withValues(alpha: 0.28),
+        accentColor: habitColor,
+      ),
+    );
+
+    final streak = _HabitStreak(
+      key: ValueKey('hp-streak-${h.id}'),
+      count: h.streak,
+      lit: h.streakLit,
+      onTintedLight: !tokens.isDark && (checkDone || cleanOn || pctFull),
+    );
+
+    final nameStyle = HpType.body(
+      16,
+      weight: FontWeight.w500,
+      color: tokens.ink,
+      height: 1.25,
+    );
+
+    Widget checkButton() => ExcludeSemantics(
+      excluding: widget.editing,
+      child: IgnorePointer(
+        ignoring: widget.editing,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.isFuture ? () {} : null,
+          child: HpPress(
+            key: ValueKey('hp-check-${h.id}'),
+            pressedScale: 0.92,
+            minTap: 48,
+            semanticLabel: '${h.name}, ${h.complete ? 'done' : 'not done'}',
+            toggled: h.complete,
+            enabled: !widget.isFuture,
+            onTap: widget.isFuture ? null : widget.onTick,
+            child: HpTickCircle(
+              checked: h.complete,
+              color: habitColor,
+              size: 40,
+              disabled: widget.isFuture,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Widget buildBody() {
+      if (h.wide) {
+        return _buildWideBody(
+          tokens: tokens,
+          h: h,
+          habitColor: habitColor,
+          cleanOn: cleanOn,
+          slipOn: slipOn,
+          pct: pct,
+          locked: locked,
+          iconTile: iconTile,
+          streak: streak,
+          nameStyle: nameStyle,
+          checkButton: checkButton,
+        );
+      }
+      return _buildCompactBody(
+        tokens: tokens,
+        h: h,
+        habitColor: habitColor,
+        cleanOn: cleanOn,
+        slipOn: slipOn,
+        pct: pct,
+        locked: locked,
+        iconTile: iconTile,
+        streak: streak,
+        nameStyle: nameStyle,
+        checkButton: checkButton,
+      );
+    }
+
+    Widget surface = HpFrost(
+      borderRadius: radius,
+      sigma: tokens.surfaceBlurSigma,
+      topHighlight: tokens.hairTopHighlight,
+      child: AnimatedContainer(
+        duration: hpFadeDuration(context, const Duration(milliseconds: 240)),
+        curve: HpCurves.easeSlide,
+        constraints: BoxConstraints(minHeight: h.wide ? 64 : 114),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: radius,
+          border: Border.all(color: tokens.hairBorder, width: 1),
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: CustomPaint(
+            painter: slipOn ? _SlipStripesPainter(color: tokens.tint) : null,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: buildBody(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (widget.editing) {
+      return surface;
+    }
+
+    return HpPress(
+      key: ValueKey('hp-tile-body-${h.id}'),
+      pressedScale: 0.97,
+      onTap: widget.onOpenHabit,
+      child: surface,
+    );
+  }
+
+  Widget _buildWideBody({
+    required HpTokens tokens,
+    required TodayHabitTile h,
+    required Color habitColor,
+    required bool cleanOn,
+    required bool slipOn,
+    required int pct,
+    required bool locked,
+    required Widget iconTile,
+    required Widget streak,
+    required TextStyle nameStyle,
+    required Widget Function() checkButton,
+  }) {
+    if (h.kind == HabitKind.percent) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              iconTile,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      h.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: nameStyle,
+                    ),
+                    const SizedBox(height: 3),
+                    streak,
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _AnimatedPercentText(
+                value: pct,
+                color: habitColor,
+                immediate: _draggingPct != null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ExcludeSemantics(
+            excluding: widget.editing,
+            child: IgnorePointer(
+              ignoring: widget.editing,
+              child: _PercentFillBar(
+                key: ValueKey('hp-percent-bar-${h.id}'),
+                habitName: h.name,
+                value: pct,
+                color: habitColor,
+                locked: locked,
+                onDragChanged: (v) => setState(() => _draggingPct = v),
+                onCommit: (v) {
+                  setState(() => _draggingPct = null);
+                  widget.onSetValue(v);
+                },
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (h.kind == HabitKind.avoid) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          iconTile,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  h.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: nameStyle,
+                ),
+                const SizedBox(height: 3),
+                streak,
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ExcludeSemantics(
+            excluding: widget.editing,
+            child: IgnorePointer(
+              ignoring: widget.editing,
+              child: SizedBox(
+                width: 104,
+                child: _AvoidToggle(
+                  key: ValueKey('hp-avoid-${h.id}'),
+                  habitName: h.name,
+                  habitColor: habitColor,
+                  cleanOn: cleanOn,
+                  slipOn: slipOn,
+                  locked: locked,
+                  forceIconOnly: true,
+                  onPick: widget.onSetValue,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Wide Check row
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        iconTile,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                h.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: nameStyle,
+              ),
+              const SizedBox(height: 3),
+              streak,
+            ],
+          ),
+        ),
+        const SizedBox(width: 4),
+        checkButton(),
+      ],
+    );
+  }
+
+  Widget _buildCompactBody({
+    required HpTokens tokens,
+    required TodayHabitTile h,
+    required Color habitColor,
+    required bool cleanOn,
+    required bool slipOn,
+    required int pct,
+    required bool locked,
+    required Widget iconTile,
+    required Widget streak,
+    required TextStyle nameStyle,
+    required Widget Function() checkButton,
+  }) {
+    final topRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        iconTile,
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            h.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: nameStyle,
+          ),
+        ),
+      ],
+    );
+
+    if (h.kind == HabitKind.check) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          topRow,
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: streak,
+                ),
+              ),
+              checkButton(),
+            ],
+          ),
+        ],
+      );
+    }
+
+    if (h.kind == HabitKind.avoid) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          topRow,
+          const SizedBox(height: 10),
+          streak,
+          const SizedBox(height: 10),
+          ExcludeSemantics(
+            excluding: widget.editing,
+            child: IgnorePointer(
+              ignoring: widget.editing,
+              child: _AvoidToggle(
+                key: ValueKey('hp-avoid-${h.id}'),
+                habitName: h.name,
+                habitColor: habitColor,
+                cleanOn: cleanOn,
+                slipOn: slipOn,
+                locked: locked,
+                forceIconOnly: false,
+                onPick: widget.onSetValue,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Compact Percent tile
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        topRow,
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: streak,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: _AnimatedPercentText(
+                  value: pct,
+                  color: habitColor,
+                  immediate: _draggingPct != null,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        ExcludeSemantics(
+          excluding: widget.editing,
+          child: IgnorePointer(
+            ignoring: widget.editing,
+            child: _PercentFillBar(
+              key: ValueKey('hp-percent-bar-${h.id}'),
+              habitName: h.name,
+              value: pct,
+              color: habitColor,
+              locked: locked,
+              onDragChanged: (v) => setState(() => _draggingPct = v),
+              onCommit: (v) {
+                setState(() => _draggingPct = null);
+                widget.onSetValue(v);
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------- Streak
+
+const _grayscaleMatrixValues = <double>[
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0, 0, 0, 1, 0,
+];
+
+/// Habit streak indicator (`🔥` + bold tabular count). Only when changed,
+/// never on the first build (phone, 12 Dec 2026, "feel premium"):
+/// - the count rolls like an odometer ([HpRollingNumber]) 120 ms after the
+///   tick, so it reads as the tick's result;
+/// - lighting (700 ms): the colour warms from grey over 280 ms, the flame
+///   grows up from its base, a soft warm glow blooms and fades, and one small
+///   flicker settles it;
+/// - going out (450 ms): it sinks a little while the colour drains to grey.
+class _HabitStreak extends StatefulWidget {
+  const _HabitStreak({
+    super.key,
+    required this.count,
+    required this.lit,
+    this.onTintedLight = false,
+  });
+
+  final int count;
+  final bool lit;
+  final bool onTintedLight;
+
+  static const igniteDuration = Duration(milliseconds: 700);
+  static const outDuration = Duration(milliseconds: 450);
+
+  @override
+  State<_HabitStreak> createState() => _HabitStreakState();
+}
+
+class _HabitStreakState extends State<_HabitStreak>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _flameCtrl = AnimationController(
+    vsync: this,
+    duration: _HabitStreak.igniteDuration,
+    value: 1.0,
+  );
+
+  @override
+  void didUpdateWidget(covariant _HabitStreak old) {
+    super.didUpdateWidget(old);
+    if (widget.lit != old.lit) {
+      _flameCtrl.duration = widget.lit
+          ? _HabitStreak.igniteDuration
+          : _HabitStreak.outDuration;
+      if (hpNoMotion(context)) {
+        _flameCtrl.value = 1.0;
+      } else {
+        _flameCtrl.forward(from: 0.0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _flameCtrl.dispose();
+    super.dispose();
+  }
+
+  static double _seg(double ms, double from, double to, Curve curve) {
+    if (ms <= from) return 0.0;
+    if (ms >= to) return 1.0;
+    return curve.transform((ms - from) / (to - from));
+  }
+
+  /// A colour matrix between full colour (0) and the unlit grey (1).
+  static ColorFilter _greyFilter(double amount) {
+    final a = amount.clamp(0.0, 1.0);
+    final m = <double>[];
+    for (var row = 0; row < 4; row++) {
+      for (var col = 0; col < 5; col++) {
+        final id = row == col ? 1.0 : 0.0;
+        final grey = _grayscaleMatrixValues[row * 5 + col];
+        m.add(id + (grey - id) * a);
+      }
+    }
+    return ColorFilter.matrix(m);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final mutedColor = widget.onTintedLight
+        ? const Color(0xFF52525B)
+        : tokens.mute;
+    final numStyle = HpType.body(
+      15.5,
+      weight: FontWeight.w700,
+      color: widget.lit ? tokens.ink : mutedColor,
+      tabular: true,
+      height: 1.15,
+    );
+
+    final flame = RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _flameCtrl,
+        builder: (context, _) {
+          final animating = _flameCtrl.value < 0.999;
+          final ms =
+              _flameCtrl.value * _flameCtrl.duration!.inMilliseconds;
+          double grey = widget.lit ? 0.0 : 1.0;
+          double opacity = widget.lit ? 1.0 : 0.55;
+          double sx = 1.0;
+          double sy = 1.0;
+          double glow = 0.0;
+          if (animating) {
+            if (widget.lit) {
+              grey = 1.0 - _seg(ms, 0, 280, Curves.easeOut);
+              opacity = 0.55 + 0.45 * _seg(ms, 0, 280, Curves.easeOut);
+              final grow = _seg(ms, 0, 380, Curves.easeOutCubic);
+              sx = 0.85 + 0.15 * grow;
+              sy = 0.6 + 0.4 * grow;
+              if (ms > 380) {
+                // One settling flicker: 1 -> 1.06 -> 0.98 -> 1.
+                final f = (ms - 380) / 320;
+                sy = 1.0 + 0.06 * math.sin(f * math.pi) * (1.0 - f) -
+                    0.02 * math.sin(f * 2 * math.pi) * f;
+              }
+              final bloom = _seg(ms, 0, 220, Curves.easeOut);
+              final fade = _seg(ms, 220, 700, Curves.easeInOut);
+              glow = bloom * (1.0 - fade);
+            } else {
+              final e = _seg(ms, 0, 450, Curves.easeInOutCubic);
+              grey = e;
+              opacity = 1.0 - 0.45 * e;
+              sy = 1.0 - 0.15 * math.sin(e * math.pi);
+              sx = 1.0 - 0.06 * math.sin(e * math.pi);
+            }
+          }
+
+          Widget glyph = const _StreakFlameGlyph(size: 17);
+          if (grey > 0.001) {
+            glyph = ColorFiltered(colorFilter: _greyFilter(grey), child: glyph);
+          }
+          if (opacity < 0.999) {
+            glyph = Opacity(opacity: opacity, child: glyph);
+          }
+          if (sx != 1.0 || sy != 1.0) {
+            glyph = Transform(
+              alignment: Alignment.bottomCenter,
+              transform: Matrix4.diagonal3Values(sx, sy, 1.0),
+              child: glyph,
+            );
+          }
+          return SizedBox.square(
+            dimension: 17,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                if (glow > 0.01)
+                  Positioned(
+                    left: -9,
+                    top: -9,
+                    right: -9,
+                    bottom: -9,
+                    child: CustomPaint(painter: _FlameGlowPainter(glow)),
+                  ),
+                glyph,
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    return Semantics(
+      label: '${widget.count}-day streak',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          flame,
+          const SizedBox(width: 4),
+          HpRollingNumber(
+            value: widget.count,
+            style: numStyle,
+            delay: const Duration(milliseconds: 120),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A soft warm bloom behind a lighting flame: a radial gradient, no blur.
+class _FlameGlowPainter extends CustomPainter {
+  const _FlameGlowPainter(this.strength);
+
+  final double strength;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawCircle(
+      rect.center.translate(0, size.height * 0.06),
+      size.shortestSide / 2,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFFFB923C).withValues(alpha: 0.42 * strength),
+            const Color(0xFFFDE047).withValues(alpha: 0.16 * strength),
+            const Color(0x00FB923C),
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FlameGlowPainter old) => old.strength != strength;
+}
+
+/// Crisp vector flame matching `🔥` across every Android device and headless
+/// screenshot environment (tinted grayscale + 0.55 opacity when unlit).
+class _StreakFlameGlyph extends StatelessWidget {
+  const _StreakFlameGlyph({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: const _StreakFlamePainter(),
+    );
+  }
+}
+
+class _StreakFlamePainter extends CustomPainter {
+  const _StreakFlamePainter();
+
+  static final _outer = parseSvgPath(
+    'M12 22c-4.7 0-8-3.2-8-7.8 0-3.8 2.1-6.2 3.8-8.1.3 2.1 1.3 3.1 2.4 3.4'
+    '-.6-3-.2-6.1 1.4-9.1 2.4 3.9 7.8 6.8 7.8 13.8 0 4.6-3.1 7.8-7.4 7.8z',
+  );
+  static final _mid = parseSvgPath(
+    'M12 22c-3.1 0-5.4-2.1-5.4-5.2 0-2.5 1.5-4.1 2.7-5.4.2 1.5.9 2.2 1.8 2.4'
+    '-.4-2.1-.1-4.1 1.0-6.1 1.7 2.8 4.7 4.8 4.7 9.1 0 3.1-2.1 5.2-4.8 5.2z',
+  );
+  static final _core = parseSvgPath(
+    'M12 21.5c-1.7 0-3-1.2-3-2.9 0-1.5.9-2.5 1.8-3.4.2.9.6 1.3 1.2 1.5'
+    '-.2-1.1 0-2.2.7-3.3 1.0 1.6 2.3 2.8 2.3 5.2 0 1.7-1.3 2.9-3 2.9z',
+  );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24.0, size.height / 24.0);
+    canvas.drawPath(_outer, Paint()..color = const Color(0xFFEA580C));
+    canvas.drawPath(_mid, Paint()..color = const Color(0xFFF97316));
+    canvas.drawPath(_core, Paint()..color = const Color(0xFFFDE047));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_StreakFlamePainter old) => false;
+}
+
+// ---------------------------------------------------------------- Avoid Toggle
+
+enum _AvoidChoice { none, clean, slip }
+
+class _AvoidToggle extends StatefulWidget {
+  const _AvoidToggle({
+    super.key,
+    required this.habitName,
+    required this.habitColor,
+    required this.cleanOn,
+    required this.slipOn,
+    required this.locked,
+    required this.forceIconOnly,
+    required this.onPick,
+  });
+
+  final String habitName;
+  final Color habitColor;
+  final bool cleanOn;
+  final bool slipOn;
+  final bool locked;
+  final bool forceIconOnly;
+  final ValueChanged<int> onPick;
+
+  @override
+  State<_AvoidToggle> createState() => _AvoidToggleState();
+}
+
+class _AvoidToggleState extends State<_AvoidToggle>
+    with TickerProviderStateMixin {
+  late _AvoidChoice _choice = _choiceOf(widget.cleanOn, widget.slipOn);
+  late _AvoidChoice _lastNonNone = _choice == _AvoidChoice.none
+      ? _AvoidChoice.clean
+      : _choice;
+
+  late final AnimationController _popCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+    value: _choice == _AvoidChoice.none ? 0.0 : 1.0,
+  );
+
+  static _AvoidChoice _choiceOf(bool clean, bool slip) => clean
+      ? _AvoidChoice.clean
+      : slip
+      ? _AvoidChoice.slip
+      : _AvoidChoice.none;
+
+  @override
+  void didUpdateWidget(covariant _AvoidToggle old) {
+    super.didUpdateWidget(old);
+    final next = _choiceOf(widget.cleanOn, widget.slipOn);
+    if (next == _choice) return;
+    final prev = _choice;
+    _choice = next;
+    if (next != _AvoidChoice.none) {
+      _lastNonNone = next;
+    }
+    final noMotion = hpNoMotion(context);
+    if (prev == _AvoidChoice.none && next != _AvoidChoice.none) {
+      if (noMotion) {
+        _popCtrl.value = 1.0;
+      } else {
+        _popCtrl.forward(from: 0.0);
+      }
+    } else if (prev != _AvoidChoice.none && next == _AvoidChoice.none) {
+      if (noMotion) {
+        _popCtrl.value = 0.0;
+      } else {
+        _popCtrl.reverse();
+      }
+    } else {
+      // Clean <-> Slip: keep knob at full scale while AnimatedAlign slides it.
+      _popCtrl.value = 1.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _popCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final noMotion = hpNoMotion(context);
+    final slideDur = noMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 380);
+    final knobChoice = _choice == _AvoidChoice.none ? _lastNonNone : _choice;
+    final isSlipKnob = knobChoice == _AvoidChoice.slip;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.locked ? () {} : null,
+      child: Opacity(
+        opacity: widget.locked ? 0.55 : 1.0,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final showLabels =
+                !widget.forceIconOnly && constraints.maxWidth > 150.0;
+            const trackHeight = 48.0;
+            final knobWidth = math.max(0.0, (constraints.maxWidth - 8.0) / 2.0);
+            const knobHeight = trackHeight - 8.0;
+
+            return SizedBox(
+              height: trackHeight,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Track + sliding/popping knob (visual 40 dp knob inside 48 dp track)
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: tokens.tint,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: tokens.line2, width: 1),
+                    ),
+                    child: AnimatedAlign(
+                      duration: _choice == _AvoidChoice.none
+                          ? Duration.zero
+                          : slideDur,
+                      curve: HpCurves.easeSlide,
+                      alignment: isSlipKnob
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: AnimatedBuilder(
+                        animation: _popCtrl,
+                        builder: (context, child) {
+                          if (_popCtrl.value <= 0.001) {
+                            return const SizedBox.shrink();
+                          }
+                          final t = noMotion
+                              ? 1.0
+                              : HpCurves.spring.transform(_popCtrl.value);
+                          final scale = 0.72 + 0.28 * t;
+                          return Opacity(
+                            opacity: _popCtrl.value.clamp(0.0, 1.0),
+                            child: Transform.scale(scale: scale, child: child),
+                          );
+                        },
+                        child: AnimatedContainer(
+                          duration: hpFadeDuration(
+                            context,
+                            const Duration(milliseconds: 200),
+                          ),
+                          width: knobWidth,
+                          height: knobHeight,
+                          decoration: BoxDecoration(
+                            color: isSlipKnob
+                                ? tokens.cor.withValues(alpha: 0.24)
+                                : widget.habitColor,
+                            borderRadius: BorderRadius.circular(999),
+                            border: isSlipKnob
+                                ? Border.all(
+                                    color: tokens.cor.withValues(alpha: 0.55),
+                                    width: 1.5,
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Two full-48 dp-tall buttons (Clean | Slip) for Android tap-target compliance
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: HpPress(
+                          key: ValueKey('hp-avoid-clean-${widget.habitName}'),
+                          pressedScale: 0.94,
+                          semanticLabel: '${widget.habitName}, stayed clean',
+                          toggled: widget.cleanOn,
+                          enabled: !widget.locked,
+                          onTap: widget.locked
+                              ? null
+                              : () => widget.onPick(100),
+                          child: Center(
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                HpIcon(
+                                  HpIconName.shield,
+                                  size: 18,
+                                  strokeWidth: 1.8,
+                                  color: widget.cleanOn
+                                      ? tokens.sxk
+                                      : tokens.mute,
+                                ),
+                                if (showLabels) ...[
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      'Clean',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: HpType.body(
+                                        14,
+                                        weight: FontWeight.w700,
+                                        color: widget.cleanOn
+                                            ? tokens.sxk
+                                            : tokens.mute,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: HpPress(
+                          key: ValueKey('hp-avoid-slip-${widget.habitName}'),
+                          pressedScale: 0.94,
+                          semanticLabel: '${widget.habitName}, slipped',
+                          toggled: widget.slipOn,
+                          enabled: !widget.locked,
+                          onTap: widget.locked ? null : () => widget.onPick(0),
+                          child: Center(
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                HpIcon(
+                                  HpIconName.slip,
+                                  size: 18,
+                                  strokeWidth: 1.8,
+                                  color: widget.slipOn
+                                      ? tokens.cor
+                                      : tokens.mute,
+                                ),
+                                if (showLabels) ...[
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      'Slip',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: HpType.body(
+                                        14,
+                                        weight: FontWeight.w700,
+                                        color: widget.slipOn
+                                            ? tokens.cor
+                                            : tokens.mute,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Diagonal `135°` subtle stripes rendered behind a Slipped Avoid habit tile.
+class _SlipStripesPainter extends CustomPainter {
+  const _SlipStripesPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 5.0
+      ..style = PaintingStyle.stroke;
+    const step = 13.0;
+    final diag = size.width + size.height;
+    for (var d = -size.height; d < diag; d += step) {
+      canvas.drawLine(
+        Offset(d, 0),
+        Offset(d - size.height, size.height),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SlipStripesPainter old) => old.color != color;
+}
+
+// ---------------------------------------------------------------- Percent
+
+/// Tabular `Outfit 600 21` + `14 dp %` label tweening smoothly over `280 ms`
+/// (turns habit colour at `100%`).
+class _AnimatedPercentText extends StatelessWidget {
+  const _AnimatedPercentText({
+    required this.value,
+    required this.color,
+    required this.immediate,
+  });
+
+  final int value;
+  final Color color;
+  final bool immediate;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final dur = immediate || hpNoMotion(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 280);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: value.toDouble()),
+      duration: dur,
+      curve: Curves.easeOutCubic,
+      builder: (context, animVal, _) {
+        final shown = animVal.round();
+        final full = shown >= 100;
+        return Text.rich(
+          TextSpan(
+            text: '$shown',
+            style: HpType.display(
+              21,
+              weight: FontWeight.w600,
+              color: full ? color : tokens.ink,
+              letterSpacing: -0.4,
+              height: 1.0,
+            ),
+            children: [
+              TextSpan(
+                text: '%',
+                style: HpType.body(
+                  14,
+                  weight: FontWeight.w600,
+                  color: full ? color : tokens.mute,
+                ),
+              ),
+            ],
+          ),
+          maxLines: 1,
+          softWrap: false,
+        );
+      },
+    );
+  }
+}
+
+/// Interactive `28 dp` fill bar (`radius 14`, `18%` fill + `3 dp` leading edge;
+/// `38%` fill and hidden edge at `100%`), snapping to steps of `5` on tap or
+/// horizontal drag inside a `48 dp` tall touch zone.
+class _PercentFillBar extends StatefulWidget {
+  const _PercentFillBar({
+    super.key,
+    required this.habitName,
+    required this.value,
+    required this.color,
+    required this.locked,
+    required this.onDragChanged,
+    required this.onCommit,
+  });
+
+  final String habitName;
+  final int value;
+  final Color color;
+  final bool locked;
+  final ValueChanged<int> onDragChanged;
+  final ValueChanged<int> onCommit;
+
+  @override
+  State<_PercentFillBar> createState() => _PercentFillBarState();
+}
+
+/// Smooth fill (phone, 12 Dec 2026): while a finger drags, the fill follows
+/// it exactly and only the number snaps to steps of 5 (a light tick every
+/// 10%); on release the fill glides to the saved step. Only the bar repaints
+/// on a drag frame ([_fill] drives a painter); the tile rebuilds per step.
+class _PercentFillBarState extends State<_PercentFillBar>
+    with SingleTickerProviderStateMixin {
+  static const _catchUp = Duration(milliseconds: 100);
+  static const _release = Duration(milliseconds: 180);
+  static const _external = Duration(milliseconds: 220);
+
+  late final ValueNotifier<double> _fill = ValueNotifier(
+    widget.value.clamp(0, 100) / 100.0,
+  );
+  late final AnimationController _glide = AnimationController(vsync: this)
+    ..addListener(_onGlide);
+  Curve _glideCurve = Curves.easeOutCubic;
+  double _from = 0;
+  double _to = 0;
+  bool _dragging = false;
+  int? _activeDrag;
+
+  @override
+  void didUpdateWidget(covariant _PercentFillBar old) {
+    super.didUpdateWidget(old);
+    if (!_dragging && widget.value != old.value) {
+      final target = widget.value.clamp(0, 100) / 100.0;
+      final settledThere =
+          !_glide.isAnimating && (target - _fill.value).abs() < 0.0001;
+      final glidingThere =
+          _glide.isAnimating && (target - _to).abs() < 0.0001;
+      if (!settledThere && !glidingThere) {
+        _glideTo(target, _external, HpCurves.easeSlide);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _glide.dispose();
+    _fill.dispose();
+    super.dispose();
+  }
+
+  void _onGlide() {
+    _fill.value = _from + (_to - _from) * _glideCurve.transform(_glide.value);
+  }
+
+  void _glideTo(double target, Duration duration, Curve curve) {
+    if (hpNoMotion(context)) {
+      _glide.stop();
+      _from = _to = target;
+      _fill.value = target;
+      return;
+    }
+    _from = _fill.value;
+    _to = target;
+    _glideCurve = curve;
+    _glide.duration = duration;
+    _glide.forward(from: 0.0);
+  }
+
+  void _follow(double fraction) {
+    // Catching up after the drag starts: move the glide's end with the finger.
+    if (_glide.isAnimating) {
+      _to = fraction;
+      _onGlide();
+    } else {
+      _fill.value = fraction;
+    }
+  }
+
+  static int _snap(double fraction) =>
+      ((fraction * 100.0 / 5.0).round() * 5).clamp(0, 100);
+
+  double _fractionOf(double dx, double width) =>
+      width <= 0 ? _fill.value : (dx / width).clamp(0.0, 1.0);
+
+  void _stepTo(int next) {
+    if (next == _activeDrag) return;
+    final prev = _activeDrag;
+    _activeDrag = next;
+    if (prev != null && prev ~/ 10 != next ~/ 10 && hpHapticsOn(context)) {
+      HapticFeedback.selectionClick();
+    }
+    widget.onDragChanged(next);
+  }
+
+  void _endDrag() {
+    if (!_dragging) return;
+    _dragging = false;
+    final commit = _activeDrag ?? widget.value;
+    _activeDrag = null;
+    _glideTo(commit / 100.0, _release, Curves.easeOutCubic);
+    widget.onCommit(commit);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final pct = widget.value.clamp(0, 100);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return Semantics(
+          container: true,
+          slider: true,
+          enabled: !widget.locked,
+          label: '${widget.habitName} progress',
+          value: '$pct%',
+          increasedValue: '${math.min(100, pct + 5)}%',
+          decreasedValue: '${math.max(0, pct - 5)}%',
+          onIncrease: widget.locked
+              ? null
+              : () => widget.onCommit(math.min(100, pct + 5)),
+          onDecrease: widget.locked
+              ? null
+              : () => widget.onCommit(math.max(0, pct - 5)),
+          child: Opacity(
+            opacity: widget.locked ? 0.55 : 1.0,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.locked ? () {} : null,
+              onTapUp: widget.locked
+                  ? null
+                  : (details) => widget.onCommit(
+                      _snap(_fractionOf(details.localPosition.dx, width)),
+                    ),
+              onHorizontalDragStart: widget.locked
+                  ? null
+                  : (details) {
+                      _dragging = true;
+                      final f = _fractionOf(details.localPosition.dx, width);
+                      _glideTo(f, _catchUp, Curves.easeOutCubic);
+                      _stepTo(_snap(f));
+                    },
+              onHorizontalDragUpdate: widget.locked
+                  ? null
+                  : (details) {
+                      final f = _fractionOf(details.localPosition.dx, width);
+                      _follow(f);
+                      _stepTo(_snap(f));
+                    },
+              onHorizontalDragEnd: widget.locked ? null : (_) => _endDrag(),
+              onHorizontalDragCancel: widget.locked ? null : _endDrag,
+              child: SizedBox(
+                height: 48,
+                child: Center(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      key: const ValueKey('hp-percent-fill'),
+                      size: Size(width, 28),
+                      painter: _PercentFillPainter(
+                        fill: _fill,
+                        track: tokens.tint,
+                        color: widget.color,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The % bar: track, fill (stronger at 100%) and the edge handle, all eased
+/// by the fill itself so the 100% change never jumps.
+class _PercentFillPainter extends CustomPainter {
+  _PercentFillPainter({
+    required this.fill,
+    required this.track,
+    required this.color,
+  }) : super(repaint: fill);
+
+  final ValueNotifier<double> fill;
+  final Color track;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final f = fill.value.clamp(0.0, 1.0);
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(14),
+    );
+    canvas.save();
+    canvas.clipRRect(rrect);
+    canvas.drawRect(Offset.zero & size, Paint()..color = track);
+    final w = size.width * f;
+    if (w > 0) {
+      // 0 below 97%, 1 at 100%: the fill deepens and the handle fades out.
+      final full = ((f - 0.97) / 0.03).clamp(0.0, 1.0);
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, w, size.height),
+        Paint()..color = color.withValues(alpha: 0.18 + 0.20 * full),
+      );
+      final handle = (1.0 - full) * (w / 6.0).clamp(0.0, 1.0);
+      if (handle > 0.01) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(
+              math.max(0, w - 3),
+              5,
+              3,
+              size.height - 10,
+            ),
+            const Radius.circular(2),
+          ),
+          Paint()..color = color.withValues(alpha: handle),
+        );
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PercentFillPainter old) =>
+      old.fill != fill || old.track != track || old.color != color;
+}
+
+// ---------------------------------------------------------------- Empty State
+
+class _EmptyHabitsCard extends StatelessWidget {
+  const _EmptyHabitsCard({
+    required this.hasAnyHabits,
+    required this.selectedDay,
+    required this.onAddHabit,
+  });
+
+  final bool hasAnyHabits;
+  final String? selectedDay;
+  final VoidCallback onAddHabit;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final radius = BorderRadius.circular(22);
+    return HpFrost(
+      borderRadius: radius,
+      sigma: tokens.surfaceBlurSigma,
+      topHighlight: tokens.hairTopHighlight,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: tokens.card,
+          borderRadius: radius,
+          border: Border.all(color: tokens.hairBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              hasAnyHabits
+                  ? 'Rest day — nothing scheduled'
+                  : 'No habits yet — add your first habit',
+              style: HpType.display(
+                18,
+                weight: FontWeight.w600,
+                color: tokens.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              hasAnyHabits
+                  ? 'Nothing is due${selectedDay != null ? ' on ${longWeekdayMonthDay(selectedDay!)}' : ''}. Enjoy the day off.'
+                  : 'Habits you add show up here, ready to tick off.',
+              style: HpType.body(
+                14,
+                weight: FontWeight.w500,
+                color: tokens.mute,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 14),
+            HpPillButton(
+              label: 'New habit',
+              icon: HpIconName.plus,
+              variant: HpPillVariant.reversed,
+              semanticLabel: 'New habit',
+              onTap: onAddHabit,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,75 @@
+# Testing, CI, Dependencies & Performance Baselines
+
+Complete test catalog, local Docker runners, CI pipeline, dependency supply-chain rules, and measured performance baselines for **Habits Pen**.
+
+All backend tests and `scripts/` runners create and drop their own temporary PostgreSQL databases (never touching your local `habits` database).
+
+---
+
+## Test Suite & Runner Catalog
+
+| Suite / Runner | Command (from repo root) | Requirements & Notes |
+|---|---|---|
+| **Backend unit/integration** (586 tests) | `cd backend; .venv\Scripts\python -m pytest` | Docker Desktop running. Runs as `habits_app` / `habits_housekeeping`. |
+| **Migration drift check** | `cd backend; .venv\Scripts\python devdb.py check-migrations` | Docker Desktop. Migrates empty DB and fails if `models.py` lacks a migration. |
+| **Backend long fuzz run** (~15 min) | `cd backend; $env:HABITS_FUZZ_EXAMPLES=1000; .venv\Scripts\python -m pytest tests\test_random_input.py; Remove-Item Env:HABITS_FUZZ_EXAMPLES` | Docker Desktop. 1,000 Schemathesis random inputs per route (normal run uses 25). |
+| **Web static & unit tests** (441 tests / 52 files) | `cd frontends\browser; pnpm lint; pnpm test; pnpm build` | Nothing running. Includes shared scoring, timeline, contrast, a11y, marketing, stats. |
+| **Web E2E (dev / built)** (223 Edge checks) | `backend\.venv\Scripts\python scripts\test_web_e2e.py` (add `--built` for prod build; `--serve` for `node e2e/design.mjs`) | Docker Desktop; Edge or Chrome. `--built` works alongside `pnpm dev` and catches prefetch/build-only bugs. |
+| **Mobile static & widget tests** (488 tests) | `cd frontends\mobile; flutter analyze; flutter test` | Nothing running. 14 live sync tests are skipped here. `perf_budget_test.dart` prints the tick cost (`PERF` line). |
+| **Mobile screenshots** | `cd frontends\mobile; flutter test tool\screenshots_test.dart` | Outputs PNGs of every screen to `frontends\mobile\build\screenshots`. |
+| **Mobile live sync** (13 tests) | `backend\.venv\Scripts\python scripts\test_live_sync.py` | Docker Desktop. Spins up throwaway backend and compares server vs. phone state. |
+| **Production deploy rehearsal** (10–20 min) | `backend\.venv\Scripts\python scripts\test_production_stack.py` | Docker Desktop; internet. Update `PREVIOUS_RELEASE` at top to live `main` SHA first (`gh run list --branch main`). |
+| **nginx & security headers** (~1 min) | `backend\.venv\Scripts\python scripts\test_nginx.py` (`--skip-build` reuses images) | Docker Desktop. Installs repo nginx files into nginx 1.24, checks `nginx -t`, headers, request IDs, rollback, and the Google Play billing routes' own rate limits and 64 KB body cap. |
+| **Flood & rate-limit check** (~15 min) | `backend\.venv\Scripts\python scripts\test_flood.py` | Docker Desktop. Runs review attacks against `main` (before) vs. working tree (after) alongside a normal user. |
+| **Watchdog alerts check** (~4 min) | `backend\.venv\Scripts\python scripts\test_alerts.py` | Docker Desktop. Triggers every watchdog alert against fake Discord webhook & mail folder; expects 1 open + 1 fixed each. |
+| **Blocking measurement** | `backend\.venv\Scripts\python scripts\measure_blocking.py` (`--habits 300 --workers 2`) | Docker Desktop. Measures cross-account wait behind heavy stats queries. |
+| **Load test (k6)** (~40 min, pre-release) | `backend\.venv\Scripts\python scripts\test_load.py` | Docker Desktop; PC otherwise idle (mains power!). Runs against 2-core / 8 GB prod copy (`launch_stack.py`). |
+| **OWASP attack pass** (~20 min, pre-release) | `backend\.venv\Scripts\python scripts\test_attacks.py` | Docker Desktop. Same prod copy: OWASP API Top 10 + every tested finding from the Nov 2026 backend review. |
+| **CVE vulnerability scan** | `bash scripts/scan_vulnerabilities.sh <image>...` (Git Bash) | Docker Desktop; internet. Build images first; matches CI Trivy gate. |
+| **Workflow & shellcheck lint** (Git Bash) | `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/repo -w /repo <actionlint-image> -no-color`<br>`MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/mnt -w /mnt <shellcheck-image> deploy/*.sh deploy/habits-deploy deploy/habits-switch-slot deploy/postgres/*.sh scripts/*.sh` | Pinned tool images live in [scripts/images/Dockerfile](../../scripts/images/Dockerfile). |
+
+### Manual Mobile Live-Sync Invocation
+
+To run the 13 skipped Flutter live-sync tests manually against a local backend (use a throwaway account — tests create and delete data):
+
+```powershell
+cd frontends\mobile
+flutter test test/sync_live_test.dart `
+  --dart-define=HABITS_TEST_API=http://127.0.0.1:8000 `
+  --dart-define=HABITS_TEST_EMAIL=test@example.com `
+  --dart-define=HABITS_TEST_PASSWORD=...
+```
+
+---
+
+## What Each Major Runner Verifies
+
+- **`scripts/test_production_stack.py`:** Docker-in-Docker fake server with MinIO + an nginx stand-in rejecting conditional `If-None-Match` PUTs with `501` (matching Backblaze B2). Follows production history from SQLite → `PREVIOUS_RELEASE` → current working tree via restricted SSH `habits-deploy` calls. Verifies: forced-command SSH key refusal (no shell/tunnels), policy rejection of unsafe compose files, script-checksum and missing-env stops, zero-downtime blue/green switches (0 nginx 502s across thousands of live HTTPS probes), SQLite migration + rollback, role switch-over + rollback, disabled `/api/docs` + capped logs, idle WAL count (step 5b), backups as `habits_backup`, PITR restore, failed-deploy rollback, server rebuild from bucket (incl. failed-restore recovery), client restore signals, and forged `X-Forwarded-For` rejection.
+- **`scripts/test_web_e2e.py` (`frontends/browser/e2e/web.mjs`):** 223 checks across phone, desktop, and ultra-wide layouts (incl. habitspen.com pricing in USD and PKR): Today (celebration, slider alignment, equal-size routine carousel, 320 px no overflow), Habits & editors (icons, multi-routines, Rings on/Sound/Vibration, archive/Undo/restore/delete), Stats (month swipe, 7-column phone calendars, year heatmap/Open day, 7/30/90 chart + tooltip + table), habit page (calendar/notes/Edit), Settings (groups, gliding tabs pill, devices, password form, Notifications › What rings, Appearance Celebrations & pre-paint Reduce motion, absence of dark look), `habitspen.com` landing + SEO (`robots.txt`, `sitemap.xml`, `manifest.webmanifest`, `og-image.png`, JSON-LD), full email-backed account lifecycle (sections 20–21: sign-up, verify, reset code, change email, delete, `"I didn't sign up"`, Recent activity, `"This wasn't me"`), sign-in check with no flash, and the 14 px design scan (section 22).
+- **`scripts/test_live_sync.py`:** Covers missing fields from older clients, per-row rejections, paginated large first syncs, `resend` and `discard` server restores, remote account deletion wiping the phone, and a phone >90 days offline (simulated housekeeping 91 days ahead: fresh start, preserves offline edits, prevents resurrection of purged rows, zero deleted text in DB).
+- **`scripts/test_alerts.py`:** Starts throwaway stack + real watchdog (2 s interval) + fake Discord webhook (refusing Python default User-Agent) + mail folder; triggers every alert (stale backup, failed restore check, 5xx spike, 40 wrong passwords, 3 restarts, API stopped, disk threshold), holds, resolves, and verifies exactly 1 open + 1 fixed message per channel.
+- **`scripts/test_load.py` & `scripts/test_attacks.py` (`scripts/launch_stack.py`):** Provisions a 2-core / 8 GB production copy with real compose + HTTPS nginx + 1,000+ seeded accounts across 500 distinct IPs. `test_load.py` ramps mixed phone syncs, web logging, Settings, first syncs, and sign-ins until p95 > 1 s or errors > 1%, then tests sign-ins alone. `test_attacks.py` runs OWASP API Top 10 checks (cross-account, unauthenticated, injection, mass assignment, rate-limit evasion, CSRF, revoked sessions, malformed bodies, headers, log-secret leak scan) + every tested finding of the Nov 2026 backend review.
+
+---
+
+## CI Pipeline & Locked Dependencies
+
+- **CI ([.github/workflows/ci.yml](../../.github/workflows/ci.yml)):** Runs on two capped self-hosted Linux runners on `spot` (`[self-hosted, Linux, X64, spot]`, configured with `.github/actionlint.yaml`) on every push and PR: `backend` (parallel `pytest -n 3 --dist worksteal`), `web`, `mobile`, `sync`, `e2e` (uploading `e2e/shots` on failure/completion), then `images` (builds `api`, `web`, `postgres` serialized via `flock`, scans with Trivy, publishes to `ghcr.io` on `main`), then `deploy` (single restricted SSH call + live `https://web.habitspen.com/api/health` verification + old SHA image pruning). Database jobs overlay `backend/compose.ci.yml` on `backend/compose.dev.yml` for per-job random ports (P43) and RAM-backed throwaway Postgres.
+- **Locked packages:** `backend/uv.lock` (`uv sync --locked`), `frontends/browser/pnpm-lock.yaml` (`pnpm install --frozen-lockfile`), `frontends/mobile/pubspec.lock`. Add/upgrade server packages with `uv add <pkg>` (`--dev` for test tools) or `uv lock --upgrade-package <pkg>`, committing `pyproject.toml` + `uv.lock` together.
+- **Vulnerability gate ([scripts/scan_vulnerabilities.sh](../../scripts/scan_vulnerabilities.sh)):** Fails CI on fixable HIGH/CRITICAL CVEs in lockfiles or built images; timed exceptions live in [.trivyignore.yaml](../../.trivyignore.yaml) with reason and expiry. Images pull latest Debian security updates via `OS_UPDATES` build arg.
+- **Monthly Dependabot ([.github/dependabot.yml](../../.github/dependabot.yml)):** Opens one grouped PR on the 1st of each month (releases ≥7 days old), intentionally skipping major Python, Node, PostgreSQL, TypeScript (`>=7`), and `@types/node` (`>=25`) bumps.
+
+---
+
+## Measured Performance & Capacity Baselines
+
+Consolidated from completed prompt logs so future regressions have hard numbers to compare against:
+
+- **PostgreSQL move & GIL switch interval (Prompt 1):** Behind a heavy 1,500-habit × 10-year `/api/stats/habits` request, another account's `/api/auth/me` dropped from **2.2 s** (SQLite single lock) → **0.6–0.7 s** (PostgreSQL with Python default 5 ms GIL interval) → **0.03 s** after setting `sys.setswitchinterval(0.0005)` in `backend/app/main.py` (0.013 s idle).
+- **Two API workers & flood limits (Prompt 4):** On 2 cores, 8-account light throughput rose from **119 → 152 req/s** (`WEB_CONCURRENCY=2`) while normal users stayed `<0.2 s` during attacks. Peak API memory reached **349 MB** (two concurrent 38 MB full exports) under a 768 MB limit.
+- **PostgreSQL Row-Level Security overhead (Prompt 8):** On 2×(300 habits, 270k entries), RLS added ~5% on full stats reads (**523 vs. 499 ms**) and <1.2 ms on routine reads (sync page `3.0 vs. 3.1 ms`, day view `2.7 vs. 2.0 ms`, habit list `5.4 vs. 4.2 ms`).
+- **Production capacity (k6 load test, Prompt 10 & 22 Nov readiness check — 2 cores / 8 GB, 1,050 seeded accounts, 17,292 habits, 2.03M entries, 500 IPs):**
+  - **Mixed visits:** Comfortable up to **8 app openings/s** (~64–65 req/s, median 40–53 ms, p95 143–161 ms, p99 274 ms, 0 errors, API 242 MB / DB 313 MB). Degrades at **10–13/s** (p95 242–507 ms, 0.5–3.4% `503 busy`, 0 `500`s) — projects comfortably for **~25,000 daily active users**.
+  - **Sign-ins alone (Argon2id):** Comfortable up to **8 sign-ins/s** (p95 151 ms); queues at **10/s** (p95 2.2–6.7 s, 0 errors, API 375 MB).
+- **Web bundle reduction (Frontend Prompt 4 — after removing dark look, shadcn/ui, Radix, Lucide, recharts):** Total JS **1,165.5 KB → 957.0 KB** (375.1 → 303.4 KB gz, −19%); `/settings` JS −22%; total CSS **194.4 → 77.5 KB** (−60%); 82 packages removed.
+- **Note on local hardware benchmarks:** Running Docker rehearsals/load tests on laptop battery slows them ~3× (67 min vs. 19.4 min on mains power). Always plug in mains power for `test_load.py` and `test_production_stack.py`.

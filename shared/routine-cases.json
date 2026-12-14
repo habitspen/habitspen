@@ -1,0 +1,201 @@
+{
+  "about": "Today's timeline: which collection is Now, which is Next, which have passed, in what order. Written by hand; read by frontends/mobile/test/routine_test.dart and frontends/browser/src/lib/routine.test.ts, so the phone and the web follow the same rules. Each case logs values for some habits (100 = done; avoid habits count once logged either way), sets the time now (minutes since midnight, or null for a past day) and lists the stops expected, in order. A case may replace the collections.",
+  "collections": [
+    { "id": "isha", "name": "Isha", "position": 0, "start_time": "18:40" },
+    { "id": "fajr", "name": "Fajr", "position": 1, "start_time": "05:20" },
+    { "id": "anytime", "name": "Anytime", "position": 2, "start_time": null },
+    { "id": "zohr", "name": "Zohr", "position": 3, "start_time": "12:05" },
+    { "id": "asr", "name": "Asr", "position": 4, "start_time": "15:15" },
+    { "id": "maghrib", "name": "Maghrib", "position": 5, "start_time": "17:10" },
+    { "id": "empty", "name": "Nothing due", "position": 6, "start_time": "09:00" },
+    { "id": "learning", "name": "Learning", "position": 7, "start_time": null }
+  ],
+  "habits": [
+    { "id": "fajr-prayer", "collection": "fajr", "kind": "check" },
+    { "id": "adhkar", "collection": "fajr", "kind": "check" },
+    { "id": "quran", "collection": "fajr", "kind": "percent" },
+    { "id": "zohr-prayer", "collection": "zohr", "kind": "check" },
+    { "id": "walk", "collection": "zohr", "kind": "check" },
+    { "id": "asr-prayer", "collection": "asr", "kind": "check" },
+    { "id": "maghrib-prayer", "collection": "maghrib", "kind": "check" },
+    { "id": "call", "collection": "maghrib", "kind": "check" },
+    { "id": "isha-prayer", "collection": "isha", "kind": "check" },
+    { "id": "no-phone", "collection": "isha", "kind": "avoid" },
+    { "id": "water", "collection": "anytime", "kind": "check" },
+    { "id": "course", "collection": "learning", "kind": "percent" },
+    { "id": "stretch", "collection": null, "kind": "check" },
+    { "id": "orphan", "collection": "deleted-elsewhere", "kind": "check" }
+  ],
+  "cases": [
+    {
+      "name": "morning: Fajr under way with one left, Zohr next",
+      "minute": 450,
+      "logged": { "fajr-prayer": 100, "adhkar": 100, "quran": 60 },
+      "expect": [
+        { "stop": "fajr", "mark": "now", "featured": true, "passed": false, "finished": 2, "total": 3 },
+        { "stop": "zohr", "mark": "next", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "asr", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "maghrib", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "isha", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "anytime", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "learning", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": null, "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 }
+      ]
+    },
+    {
+      "name": "morning: Fajr finished, so Zohr is next and stands out",
+      "minute": 450,
+      "logged": { "fajr-prayer": 100, "adhkar": 100, "quran": 100 },
+      "expect": [
+        { "stop": "fajr", "mark": "none", "featured": false, "passed": false, "finished": 3, "total": 3 },
+        { "stop": "zohr", "mark": "next", "featured": true, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "asr", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "maghrib", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "isha", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "anytime", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "learning", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": null, "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 }
+      ]
+    },
+    {
+      "name": "evening: Isha under way, earlier ones passed, some with habits left; Next skips a finished one",
+      "minute": 1170,
+      "logged": {
+        "fajr-prayer": 100, "adhkar": 100, "quran": 100,
+        "zohr-prayer": 100, "asr-prayer": 100, "maghrib-prayer": 100,
+        "no-phone": 0, "water": 100
+      },
+      "expect": [
+        { "stop": "fajr", "mark": "none", "featured": false, "passed": true, "finished": 3, "total": 3 },
+        { "stop": "zohr", "mark": "none", "featured": false, "passed": true, "finished": 1, "total": 2 },
+        { "stop": "asr", "mark": "none", "featured": false, "passed": true, "finished": 1, "total": 1 },
+        { "stop": "maghrib", "mark": "none", "featured": false, "passed": true, "finished": 1, "total": 2 },
+        { "stop": "isha", "mark": "now", "featured": true, "passed": false, "finished": 1, "total": 2 },
+        { "stop": "anytime", "mark": "none", "featured": false, "passed": false, "finished": 1, "total": 1 },
+        { "stop": "learning", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": null, "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 }
+      ]
+    },
+    {
+      "name": "afternoon: Asr finished early, so Maghrib is next and stands out",
+      "minute": 960,
+      "logged": { "asr-prayer": 100 },
+      "expect": [
+        { "stop": "fajr", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 3 },
+        { "stop": "zohr", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 2 },
+        { "stop": "asr", "mark": "none", "featured": false, "passed": false, "finished": 1, "total": 1 },
+        { "stop": "maghrib", "mark": "next", "featured": true, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "isha", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "anytime", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "learning", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": null, "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 }
+      ]
+    },
+    {
+      "name": "before the first time: nothing under way, the first one is next",
+      "minute": 240,
+      "logged": {},
+      "expect": [
+        { "stop": "fajr", "mark": "next", "featured": true, "passed": false, "finished": 0, "total": 3 },
+        { "stop": "zohr", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "asr", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "maghrib", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "isha", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "anytime", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "learning", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": null, "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 }
+      ]
+    },
+    {
+      "name": "exactly at a start time, that one is under way",
+      "minute": 725,
+      "logged": {},
+      "expect": [
+        { "stop": "fajr", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 3 },
+        { "stop": "zohr", "mark": "now", "featured": true, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "asr", "mark": "next", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "maghrib", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "isha", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "anytime", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "learning", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": null, "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 }
+      ]
+    },
+    {
+      "name": "a past day: no Now or Next, everything has passed",
+      "minute": null,
+      "logged": { "fajr-prayer": 100, "adhkar": 100, "quran": 100 },
+      "expect": [
+        { "stop": "fajr", "mark": "none", "featured": false, "passed": true, "finished": 3, "total": 3 },
+        { "stop": "zohr", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 2 },
+        { "stop": "asr", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 1 },
+        { "stop": "maghrib", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 2 },
+        { "stop": "isha", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 2 },
+        { "stop": "anytime", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 1 },
+        { "stop": "learning", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 1 },
+        { "stop": null, "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 2 }
+      ]
+    },
+    {
+      "name": "no times at all: the collections' own order, and the first with habits left is next",
+      "minute": 450,
+      "collections": [
+        { "id": "isha", "name": "Isha", "position": 0, "start_time": null },
+        { "id": "fajr", "name": "Fajr", "position": 1, "start_time": null },
+        { "id": "anytime", "name": "Anytime", "position": 2, "start_time": null },
+        { "id": "zohr", "name": "Zohr", "position": 3, "start_time": null },
+        { "id": "asr", "name": "Asr", "position": 4, "start_time": null },
+        { "id": "maghrib", "name": "Maghrib", "position": 5, "start_time": null },
+        { "id": "learning", "name": "Learning", "position": 7, "start_time": null }
+      ],
+      "logged": { "isha-prayer": 100, "no-phone": 100 },
+      "expect": [
+        { "stop": "isha", "mark": "none", "featured": false, "passed": false, "finished": 2, "total": 2 },
+        { "stop": "fajr", "mark": "next", "featured": true, "passed": false, "finished": 0, "total": 3 },
+        { "stop": "anytime", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "zohr", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "asr", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": "maghrib", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 },
+        { "stop": "learning", "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 1 },
+        { "stop": null, "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 2 }
+      ]
+    },
+    {
+      "name": "two collections at the same time keep their own order",
+      "minute": 450,
+      "collections": [
+        { "id": "isha", "name": "Isha", "position": 0, "start_time": "05:20" },
+        { "id": "fajr", "name": "Fajr", "position": 1, "start_time": "05:20" }
+      ],
+      "logged": {},
+      "expect": [
+        { "stop": "isha", "mark": "none", "featured": false, "passed": true, "finished": 0, "total": 2 },
+        { "stop": "fajr", "mark": "now", "featured": true, "passed": false, "finished": 0, "total": 3 },
+        { "stop": null, "mark": "none", "featured": false, "passed": false, "finished": 0, "total": 9 }
+      ]
+    }
+  ],
+  "current_about": "currentRoutineIndex (the Current button, 12 December 2026): Today's cards in day order, the time now, and the ids of the routines with habits due; expect is the id of the routine whose time it is, or null when no counted routine has a start time. Read by the same two tests.",
+  "current_collections": [
+    { "id": "morning", "start_time": "06:00", "end_time": "07:00" },
+    { "id": "work", "start_time": "09:00", "end_time": "17:00" },
+    { "id": "gym", "start_time": "09:00", "end_time": null },
+    { "id": "lunch", "start_time": "12:00", "end_time": "13:00" },
+    { "id": "evening", "start_time": "18:00", "end_time": null },
+    { "id": "night", "start_time": "22:00", "end_time": "02:00" },
+    { "id": "anytime", "start_time": null, "end_time": null }
+  ],
+  "current_cases": [
+    { "name": "before the day's first routine: the next one to start", "minute": 300, "due": ["morning", "work", "evening", "night", "anytime"], "expect": "morning" },
+    { "name": "inside a routine's window, even if all its habits are done", "minute": 390, "due": ["morning", "work", "evening", "night", "anytime"], "expect": "morning" },
+    { "name": "in a gap after an end time: the next one to start", "minute": 450, "due": ["morning", "work", "evening", "night", "anytime"], "expect": "work" },
+    { "name": "at the end time exactly, the routine has ended", "minute": 420, "due": ["morning", "work", "evening", "night", "anytime"], "expect": "work" },
+    { "name": "two routines started at the same time: the first card wins", "minute": 600, "due": ["morning", "work", "gym", "evening", "night", "anytime"], "expect": "work" },
+    { "name": "windows overlap: the one that started latest wins", "minute": 750, "due": ["morning", "work", "lunch", "evening"], "expect": "lunch" },
+    { "name": "after an earlier routine ends, one with no end time lasts until a later one starts", "minute": 1230, "due": ["morning", "work", "evening", "night", "anytime"], "expect": "evening" },
+    { "name": "an end before the start runs past midnight", "minute": 1400, "due": ["morning", "work", "evening", "night", "anytime"], "expect": "night" },
+    { "name": "routines with no habits due are skipped (Work is under way but empty)", "minute": 600, "due": ["morning", "evening", "night", "anytime"], "expect": "evening" },
+    { "name": "no routine has habits due: all count", "minute": 600, "due": [], "expect": "work" },
+    { "name": "only routines without a start time: none (use the featured card)", "minute": 600, "due": ["anytime"], "expect": null }
+  ]
+}
