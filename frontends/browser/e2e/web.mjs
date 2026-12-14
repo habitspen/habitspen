@@ -8,7 +8,6 @@
 // elsewhere; override with E2E_BROWSER=chrome|msedge) and saves screenshots
 // of every screen to e2e/shots/ for a visual check.
 import { chromium } from "playwright-core";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,8 +30,6 @@ const ROUTINE_EMAIL = process.env.E2E_ROUTINE_EMAIL;
 // A third, with the design's sample-like data (section 22, design.mjs).
 const DESIGN_EMAIL = process.env.E2E_DESIGN_EMAIL;
 const PLAN_EMAIL = process.env.E2E_PLAN_EMAIL;
-const E2E_PYTHON = process.env.E2E_PYTHON;
-const E2E_BACKEND_DIR = process.env.E2E_BACKEND_DIR;
 const CHANNEL =
   process.env.E2E_BROWSER ??
   (process.platform === "win32" ? "msedge" : "chrome");
@@ -538,6 +535,22 @@ await page
   .click();
 await page.getByRole("slider", { name: "Study progress" }).fill("70");
 {
+  await page
+    .waitForFunction(
+      () => {
+        const input = document.querySelector(
+          'input[aria-label="Study progress"]',
+        );
+        const wrap = input?.closest(".hp-fb");
+        const fill = wrap?.querySelector(".hp-fb__fill");
+        if (!wrap || !fill) return false;
+        const wb = wrap.getBoundingClientRect();
+        const fb = fill.getBoundingClientRect();
+        return wb.width > 0 && fb.width / wb.width >= 0.65;
+      },
+      { timeout: 3000 },
+    )
+    .catch(() => {});
   const fillCheck = await page.evaluate(() => {
     const input = document.querySelector('input[aria-label="Study progress"]');
     const wrap = input?.closest(".hp-fb");
