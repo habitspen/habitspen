@@ -61,7 +61,7 @@ Without a complete `key.properties`, a release build stops at its first step (`p
 ## Each Google Play Upload
 
 1. Raise the version in **both** files. Play needs a strictly higher build number (after the `+`) on every upload, and `flutter test` checks the two match:
-   - `frontends\mobile\pubspec.yaml` (e.g. `version: 4.0.1+20`)
+   - `frontends\mobile\pubspec.yaml` (e.g. `version: 4.0.2+21`)
    - `frontends\mobile\lib\core\version.dart` (`appVersion`)
    The first upload can use the current `4.0.0+19`.
 2. Run the checks, then build the signed bundle:
