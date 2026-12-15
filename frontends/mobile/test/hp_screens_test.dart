@@ -4030,6 +4030,204 @@ void main() {
       },
     );
 
+    // ---- calendar days: taps in the gaps (owner, 15 Dec 2026) ---------------
+
+    /// The text that ends a calendar's picked-day footer ("… · November 10").
+    Finder pickedFooter(String day) => find.byWidgetPredicate(
+      (w) =>
+          w is Text &&
+          (w.data ?? '').endsWith('· ${dateWithMonthLabel(day, '2026-11-18')}'),
+    );
+
+    /// Scrolls the page so [key]'s day sits mid-screen, its neighbours too.
+    Future<void> centre(WidgetTester tester, String key) async {
+      final day = find.byKey(ValueKey(key));
+      await tester.ensureVisible(day);
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(day), alignment: 0.4);
+      await tester.pumpAndSettle();
+    }
+
+    /// Taps just inside the 6 dp gap beside / below the days and expects
+    /// the nearer day to be picked. Days 10 and 11 share a row; 17 and 18
+    /// sit below them. Rects are re-read before each tap: the picked day's ring
+    /// makes its row 8 dp taller.
+    Future<void> tapGaps(
+      WidgetTester tester,
+      String Function(String day) key,
+    ) async {
+      Rect at(String day) => tester.getRect(find.byKey(ValueKey(key(day))));
+      final taps = <(Offset Function(), String)>[
+        (
+          () => Offset(at('2026-11-10').right + 1, at('2026-11-10').center.dy),
+          '2026-11-10',
+        ),
+        (
+          () => Offset(at('2026-11-11').left - 1, at('2026-11-10').center.dy),
+          '2026-11-11',
+        ),
+        (
+          () => Offset(at('2026-11-10').center.dx, at('2026-11-10').bottom + 1),
+          '2026-11-10',
+        ),
+        (
+          () => Offset(at('2026-11-10').center.dx, at('2026-11-17').top - 1),
+          '2026-11-17',
+        ),
+        (
+          () => Offset(at('2026-11-10').right + 1, at('2026-11-10').bottom + 1),
+          '2026-11-10',
+        ),
+        (
+          () => Offset(at('2026-11-11').left - 1, at('2026-11-17').top - 1),
+          '2026-11-18',
+        ),
+      ];
+      expect(
+        at('2026-11-11').left - at('2026-11-10').right,
+        closeTo(6, 0.5),
+        reason: 'a 6 dp gap between days',
+      );
+      for (final (point, opens) in taps) {
+        final p = point();
+        await tester.tapAt(p);
+        await tester.pumpAndSettle();
+        expect(pickedFooter(opens), findsOneWidget, reason: '$p');
+      }
+    }
+
+    testWidgets(
+      'on a 360 dp phone, a tap between two calendar days on Stats and the habit page opens the nearer day',
+      (tester) async {
+        fixNoon();
+        final app = seeded();
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await pumpApp(tester, app);
+
+        await tester.tap(find.byKey(const ValueKey('hp-nav-stats')));
+        await tester.pumpAndSettle();
+        await centre(tester, 'hp-stats-day-2026-11-10');
+        await tapGaps(tester, (day) => 'hp-stats-day-$day');
+
+        await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
+        await tester.pumpAndSettle();
+        final id = app.repository.habits.first.id;
+        final body = find.byKey(ValueKey('hp-tile-body-$id'));
+        await tester.ensureVisible(body);
+        await tester.pumpAndSettle();
+        await tester.tap(body);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('hp-habit-day-2026-11-10')),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await centre(tester, 'hp-habit-day-2026-11-10');
+        await tapGaps(tester, (day) => 'hp-habit-day-$day');
+      },
+    );
+
+    // ---- Liquid Glass blurs only what floats (owner, 15 Dec 2026) -----------
+
+    /// Blurs on screen that sit in the page rather than float over it. Only
+    /// the bar, the strip above it and the Create / New entry buttons float.
+    List<String> inPageBlurs() {
+      final found = <String>[];
+      for (final blur in find.byType(BackdropFilter).evaluate()) {
+        var floats = false;
+        String? near;
+        blur.visitAncestorElements((a) {
+          final w = a.widget;
+          if (w is HpBottomBarBlurStrip ||
+              w is HpBottomBar ||
+              w.runtimeType.toString() == '_CreateFab' ||
+              w.key == const ValueKey('hp-journal-new')) {
+            floats = true;
+            return false;
+          }
+          near ??= w.key is ValueKey<String> ? '${w.key}' : null;
+          return true;
+        });
+        if (!floats) found.add(near ?? '${blur.widget}');
+      }
+      return found;
+    }
+
+    testWidgets(
+      'Liquid Glass: cards, tiles and buttons in the page do not blur; the bar, strip and Create button do',
+      (tester) async {
+        fixNoon();
+        final app = seeded()..selectTheme(HpThemeId.glass);
+        await pumpPhone390(tester, app);
+        for (final tab in const [
+          'today',
+          'tiles',
+          'journal',
+          'stats',
+          'settings',
+        ]) {
+          await tester.tap(find.byKey(ValueKey('hp-nav-$tab')));
+          await tester.pumpAndSettle();
+          expect(inPageBlurs(), isEmpty, reason: tab);
+        }
+        await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(HpBottomBar),
+            matching: find.byType(BackdropFilter),
+          ),
+          findsOneWidget,
+          reason: "Glass's see-through bar keeps its own frost",
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == '_CreateFab',
+          ),
+          findsOneWidget,
+        );
+
+        // The habit page.
+        final id = app.repository.habits.first.id;
+        final body = find.byKey(ValueKey('hp-tile-body-$id'));
+        await tester.ensureVisible(body);
+        await tester.pumpAndSettle();
+        await tester.tap(body);
+        await tester.pumpAndSettle();
+        expect(inPageBlurs(), isEmpty, reason: 'habit page');
+      },
+    );
+
+    testWidgets(
+      'Light and Dark: the bar itself does not blur (its fill is 94% solid); the strip still does',
+      (tester) async {
+        fixNoon();
+        for (final theme in const [HpThemeId.light, HpThemeId.dark]) {
+          final app = seeded()..selectTheme(theme);
+          await pumpPhone390(tester, app);
+          expect(
+            find.descendant(
+              of: find.byType(HpBottomBar),
+              matching: find.byType(BackdropFilter),
+            ),
+            findsNothing,
+            reason: theme.name,
+          );
+          expect(
+            find.descendant(
+              of: find.byType(HpBottomBarBlurStrip),
+              matching: find.byType(BackdropFilter),
+            ),
+            findsNWidgets(4),
+            reason: theme.name,
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
+
     // ---- reduce motion: fades stay, movement goes --------------------------
 
     testWidgets(
@@ -4228,10 +4426,7 @@ void main() {
       expect(find.text('Match my phone'), findsNothing);
 
       await pumpGroup(SettingsGroup.privacy);
-      expect(
-        find.textContaining('Up to 8 signed-in devices.'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Up to 8 signed-in devices.'), findsOneWidget);
 
       await pumpGroup(SettingsGroup.about);
       expect(find.text('Terms of use'), findsOneWidget);

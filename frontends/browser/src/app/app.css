@@ -384,6 +384,13 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
   height: max(100%, 44px);
   transform: translate(-50%, -50%);
 }
+/* Month calendar days (Stats, habit page): the touch layer also covers the
+   6px gaps around a day, so a tap between two days opens the nearer one
+   instead of nothing (as on Android). */
+.hp-cal__day.hp-hit::after {
+  width: max(calc(100% + 6px), 44px);
+  height: max(calc(100% + 6px), 44px);
+}
 @media (min-width: 1024px) {
   .hp-shell {
     background: var(--desk-bg);

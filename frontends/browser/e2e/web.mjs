@@ -2967,6 +2967,57 @@ if (DESIGN_EMAIL) {
         );
       return { ok, week: weeks[0] };
     });
+  // A tap in the gap between two days (beside or below) still lands on a day:
+  // each day's touch layer covers the gaps around it, as on Android.
+  const gapTaps = (gridSelector, daySelector) =>
+    tab.evaluate(
+      ([g, d]) => {
+        const grid = [...document.querySelectorAll(g)].find(
+          (el) => el.offsetParent,
+        );
+        if (!grid) return { ok: false, why: "no calendar" };
+        grid.scrollIntoView({ block: "center" });
+        const rects = [...grid.querySelectorAll(d)]
+          .filter(
+            (b) => !b.disabled && b.getAttribute("aria-disabled") !== "true",
+          )
+          .map((b) => b.getBoundingClientRect());
+        // Clear of the sticky top and the floating bottom bar.
+        const top = 90;
+        const bottom = innerHeight - 150;
+        let checked = 0;
+        const misses = [];
+        const probe = (x, y) => {
+          if (y < top || y > bottom) return;
+          checked++;
+          const hit = document.elementFromPoint(x, y)?.closest(d);
+          if (!hit || !grid.contains(hit))
+            misses.push([Math.round(x), Math.round(y)]);
+        };
+        for (let i = 0; i < rects.length; i++) {
+          const a = rects[i];
+          for (const b of rects.slice(i + 1)) {
+            const sameRow = Math.abs(a.top - b.top) < 1;
+            const sameColumn = Math.abs(a.left - b.left) < 1;
+            if (sameRow && b.left > a.right && b.left - a.right < 30) {
+              probe((a.right + b.left) / 2, (a.top + a.bottom) / 2);
+            } else if (
+              sameColumn &&
+              b.top > a.bottom &&
+              b.top - a.bottom < 30
+            ) {
+              probe((a.left + a.right) / 2, (a.bottom + b.top) / 2);
+            }
+          }
+        }
+        return {
+          ok: checked > 0 && misses.length === 0,
+          checked,
+          misses: misses.slice(0, 4),
+        };
+      },
+      [gridSelector, daySelector],
+    );
   const box = (selector) =>
     tab.evaluate((s) => {
       const el = document.querySelector(s);
@@ -3217,6 +3268,13 @@ if (DESIGN_EMAIL) {
         statsColumns.ok,
         JSON.stringify(statsColumns),
       );
+      const statsGaps = await gapTaps("[role=grid].hp-cal", ".hp-cal__day");
+      check(
+        "Stats phone: a tap between two calendar days lands on a day",
+        statsGaps.ok,
+        JSON.stringify(statsGaps),
+      );
+      await tab.evaluate(() => scrollTo(0, 0));
       await tab.screenshot({
         path: path.join(SHOTS, "design-p-stats.png"),
         fullPage: false,
@@ -3248,10 +3306,39 @@ if (DESIGN_EMAIL) {
         habitColumns.ok,
         JSON.stringify(habitColumns),
       );
+      const habitGaps = await gapTaps("[role=grid].hp-cal", ".hp-cal__day");
+      check(
+        "habit page phone: a tap between two calendar days lands on a day",
+        habitGaps.ok,
+        JSON.stringify(habitGaps),
+      );
+      await tab.evaluate(() => scrollTo(0, 0));
       await tab.screenshot({
         path: path.join(SHOTS, "design-p-habit-page.png"),
         fullPage: true,
       });
+
+      // Today's week strip and month calendar on a phone.
+      await tab.goto(BASE + "/");
+      await tab.locator("h1.hp-thd__month").waitFor();
+      await tab.locator(".hp-week .hp-week__day").first().waitFor();
+      const weekGaps = await gapTaps(".hp-week", ".hp-week__day");
+      check(
+        "Today phone: a tap between two days of the week strip lands on a day",
+        weekGaps.ok,
+        JSON.stringify(weekGaps),
+      );
+      await tab.getByRole("button", { name: "Open calendar" }).click();
+      await tab.locator(".hp-mcal .hp-mcal__day").first().waitFor();
+      await tab.waitForTimeout(500);
+      const monthGaps = await gapTaps(".hp-mcal", ".hp-mcal__day");
+      check(
+        "Today phone: a tap between two days of the month calendar lands on a day",
+        monthGaps.ok,
+        JSON.stringify(monthGaps),
+      );
+      await tab.getByRole("button", { name: "Close calendar" }).click();
+      await tab.evaluate(() => scrollTo(0, 0));
     }
 
     // The narrowest phones (320 px): no screen scrolls sideways.

@@ -5,6 +5,8 @@ import 'package:habits/ui/frame_stats.dart';
 import 'package:habits/ui/home_shell.dart';
 import 'package:habits/ui/hp_theme.dart';
 import 'package:habits/ui/links.dart';
+import 'package:habits/ui/today_celebration.dart';
+import 'package:habits/ui/today_week_header.dart';
 
 /// The pieces that keep the app smooth: hidden tabs wait, the frosted strip
 /// above the tab bar copies the page once for all its blur bands, and the
@@ -89,6 +91,56 @@ void main() {
     );
   });
 
+  testWidgets(
+    'the perfect-day flame flickers about 10 s, then rests until Today is shown again',
+    (tester) async {
+      final before = hpForceAmbientLoopsForTest;
+      hpForceAmbientLoopsForTest = true;
+      addTearDown(() => hpForceAmbientLoopsForTest = before);
+      Widget ring(bool shown) => MaterialApp(
+        theme: hpThemeData(HpThemeId.light),
+        home: Scaffold(
+          body: Center(
+            child: HpTabActive(
+              active: shown,
+              child: const HpScoreRingCelebration(
+                score: 100,
+                empty: false,
+                perfect: true,
+                isToday: true,
+                celebrations: 0,
+                live: true,
+                celebrationsEnabled: true,
+                streak: 3,
+              ),
+            ),
+          ),
+        ),
+      );
+      final binding = tester.binding;
+
+      await tester.pumpWidget(ring(true));
+      await tester.pump(const Duration(seconds: 9));
+      expect(binding.hasScheduledFrame, isTrue, reason: 'still flickering');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(binding.hasScheduledFrame, isFalse, reason: 'at rest after ~10 s');
+      await tester.pump(const Duration(seconds: 30));
+      expect(binding.hasScheduledFrame, isFalse, reason: 'stays at rest');
+
+      // Another tab, then Today again: one more ~10 s turn.
+      await tester.pumpWidget(ring(false));
+      await tester.pump();
+      expect(binding.hasScheduledFrame, isFalse, reason: 'hidden');
+      await tester.pumpWidget(ring(true));
+      await tester.pump(const Duration(seconds: 5));
+      expect(binding.hasScheduledFrame, isTrue, reason: 'shown again');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(binding.hasScheduledFrame, isFalse, reason: 'rests again');
+    },
+  );
+
   testWidgets('the strip\'s blur bands share one copy of the page', (
     tester,
   ) async {
@@ -108,7 +160,8 @@ void main() {
         of: find.byType(HpBottomBarBlurStrip),
         matching: find.byType(BackdropFilter),
       );
-      expect(blurs, findsNWidgets(6), reason: theme.name);
+      // At most 4: with a 5th the page is copied again on every frame.
+      expect(blurs, findsNWidgets(4), reason: theme.name);
       // Every band reads the page through the strip's one BackdropGroup.
       final group = tester.widget<BackdropGroup>(
         find.descendant(

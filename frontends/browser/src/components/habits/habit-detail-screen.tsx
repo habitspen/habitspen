@@ -996,7 +996,7 @@ function HabitMonthCalendar({
               {...nav}
               aria-selected={sel}
               onClick={() => onPick(cell.day)}
-              className="hp-cal__day"
+              className="hp-cal__day hp-hit"
               aria-label={`${longDateLabel(cell.day, today)}${cell.isToday ? " (today)" : ""}: ${habitDayStatusText(cell).toLowerCase()}${cell.note ? `, note: ${cell.note}` : ""}`}
               style={{
                 background:
@@ -1654,7 +1654,9 @@ export function HabitJournalCard({
                   }}
                 >
                   <span
-                    className={colorLight && colorDark ? "hp-tinted" : undefined}
+                    className={
+                      colorLight && colorDark ? "hp-tinted" : undefined
+                    }
                     style={dateColorStyle}
                   >
                     {longDateLabel(entry.day, today)} ·{" "}

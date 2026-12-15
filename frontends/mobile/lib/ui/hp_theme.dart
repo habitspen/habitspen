@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../app_controller.dart';
@@ -190,9 +191,22 @@ class HpTokens extends ThemeExtension<HpTokens> {
 
   /// The tab bar's frost: 8 Light/Dark, 12 Liquid Glass, 0 Black (halved on
   /// the phone on 12 Dec 2026, the owner: "way too strong"; the web keeps
-  /// 16 / 22 px).
+  /// 16 / 22 px). The strip above the bar blurs in all three; the bar itself
+  /// only in Liquid Glass, where its fill is see-through ([HpBottomBar]).
   final double barBlurSigma;
+
+  /// Blur behind cards, tiles, pills and buttons that sit in the page: 0 in
+  /// every theme. In Liquid Glass they sit on [HpBackdrop]'s fixed, soft
+  /// glows, and blurring a soft gradient gives back the same gradient, while
+  /// each blur costs a copy of the whole screen on every frame (the jank on
+  /// mid-range phones, 15 Dec 2026). Surfaces that float over moving content
+  /// (the bar, sheets, the Create and New entry buttons) still blur.
   final double surfaceBlurSigma;
+
+  /// Frost for a small surface lifted over other content (the tile being
+  /// dragged in Edit layout, the resize badges on tile corners): 18 in Liquid
+  /// Glass, whose fills are see-through, and 0 in the solid themes.
+  double get liftedBlurSigma => isGlass ? 18.0 : 0.0;
   final Color sheetBg;
   final double sheetBlurSigma;
   final Color scrim;
@@ -511,7 +525,8 @@ class HpTokens extends ThemeExtension<HpTokens> {
       ),
     ],
     barBlurSigma: 12.0,
-    surfaceBlurSigma: 18.0,
+    // Was 18: invisible over the fixed glows, and the main cost on weak GPUs.
+    surfaceBlurSigma: 0.0,
     sheetBg: Color(0xD914141A),
     sheetBlurSigma: 24.0,
     scrim: Color(0x7305050A),
@@ -1543,6 +1558,51 @@ class _HpPressState extends State<HpPress> {
       excludeSemantics: widget.semanticLabel != null,
       child: content,
     );
+  }
+}
+
+/// Lets a tap up to [slop] outside its child land on the child, as if it had
+/// hit the child's nearest edge. Layout and painting don't change.
+///
+/// For grids with gaps (the Stats and habit page calendars): give each day
+/// half the gap on every side, and each week row half the gap above and
+/// below, so a tap between two days opens the nearer one instead of nothing.
+/// Only points inside the parent can reach it, so the parent (the Row or
+/// Column holding the cells and their gaps) must contain the gap.
+class HpHitSlop extends SingleChildRenderObjectWidget {
+  const HpHitSlop({super.key, required this.slop, super.child});
+
+  final EdgeInsets slop;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      RenderHpHitSlop(slop);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderHpHitSlop renderObject) {
+    renderObject.slop = slop;
+  }
+}
+
+class RenderHpHitSlop extends RenderProxyBox {
+  RenderHpHitSlop(this.slop);
+
+  /// Read only while hit testing, so changing it needs no layout or paint.
+  EdgeInsets slop;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!slop.inflateRect(Offset.zero & size).contains(position)) return false;
+    // Just inside the far edges: a Size contains 0 <= x < width.
+    final inside = Offset(
+      position.dx.clamp(0.0, math.max(0.0, size.width - 0.001)),
+      position.dy.clamp(0.0, math.max(0.0, size.height - 0.001)),
+    );
+    if (hitTestChildren(result, position: inside)) {
+      result.add(BoxHitTestEntry(this, inside));
+      return true;
+    }
+    return false;
   }
 }
 
