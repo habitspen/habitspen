@@ -219,8 +219,9 @@ class SyncService extends ChangeNotifier {
     return ok;
   }
 
-  /// Set in `meta` when a guest's data has just moved into a brand-new
-  /// account (AppController.login): the next round downloads first.
+  /// Set in `meta` when a guest's data has just moved into an account
+  /// (AppController.login, AppController.finishGuestLogin): the next round
+  /// downloads first.
   static const guestMoveKey = 'guest_move';
 
   /// The first round after a guest's data moved into a brand-new account
@@ -261,7 +262,7 @@ class SyncService extends ChangeNotifier {
         continue;
       }
       db.transaction(() {
-        _applyChanges(db, response);
+        _applyChanges(db, response, joinDayNotes: true);
         db.setMeta('cursor', '${response['cursor']}');
       });
       if (response['more'] != true) {
@@ -277,8 +278,16 @@ class SyncService extends ChangeNotifier {
     return false;
   }
 
-  /// Applies a reply's `changes` (inside the caller's transaction).
-  static void _applyChanges(LocalDb db, Map<String, dynamic> response) {
+  /// Applies a reply's `changes` (inside the caller's transaction). With
+  /// [joinDayNotes] (the download before a guest's data moves in), a day
+  /// with a note on the phone and in the account keeps both
+  /// ([LocalDb.joinRemoteDayNote]).
+  static void _applyChanges(
+    LocalDb db,
+    Map<String, dynamic> response, {
+    bool joinDayNotes = false,
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
     final changes = response['changes'] as Map<String, dynamic>;
     for (final row in changes['categories'] as List) {
       db.applyRemoteCategory(
@@ -292,7 +301,12 @@ class SyncService extends ChangeNotifier {
       db.applyRemoteEntry(Entry.fromJson(row as Map<String, dynamic>));
     }
     for (final row in changes['day_notes'] as List) {
-      db.applyRemoteDayNote(DayNote.fromJson(row as Map<String, dynamic>));
+      final note = DayNote.fromJson(row as Map<String, dynamic>);
+      if (joinDayNotes) {
+        db.joinRemoteDayNote(note, now);
+      } else {
+        db.applyRemoteDayNote(note);
+      }
     }
     for (final row in changes['journals'] as List? ?? const []) {
       db.applyRemoteJournal(Journal.fromJson(row as Map<String, dynamic>));

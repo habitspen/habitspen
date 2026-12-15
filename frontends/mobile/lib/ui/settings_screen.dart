@@ -102,99 +102,121 @@ class SettingsScreen extends StatelessWidget {
                         : 'No account · this phone only'
                   : app.email;
 
+              final profileRow = Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEA580C),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: guest
+                        ? const HpIcon(
+                            HpIconName.phone,
+                            size: 22,
+                            strokeWidth: 2.1,
+                            color: Colors.white,
+                          )
+                        : Text(
+                            _accountInitial(app),
+                            style: HpType.display(
+                              20,
+                              weight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          shownName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: HpType.body(
+                            18,
+                            weight: FontWeight.w700,
+                            color: tokens.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: HpType.body(
+                            14,
+                            weight: FontWeight.w500,
+                            color: tokens.mute,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  HpIcon(
+                    HpIconName.cr,
+                    size: 18,
+                    strokeWidth: 2.1,
+                    color: tokens.off,
+                  ),
+                ],
+              );
+
+              Widget profileFrame(Widget child) => HpFrost(
+                borderRadius: cardRadius,
+                sigma: tokens.surfaceBlurSigma,
+                topHighlight: tokens.hairTopHighlight,
+                child: Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: tokens.card,
+                    borderRadius: cardRadius,
+                    border: Border.all(color: tokens.hairBorder, width: 1),
+                  ),
+                  child: child,
+                ),
+              );
+
               return ListView(
                 padding: EdgeInsets.fromLTRB(18, 16, 18, 120 + bottomPad),
                 children: [
                   const HpPageTitle('Settings.', fontSize: 40),
                   const SizedBox(height: 18),
 
-                  // Profile card (--card, radius 24, padding 18, 52 dp orange avatar)
-                  HpPress(
-                    key: const ValueKey('hp-settings-profile-card'),
-                    pressedScale: 0.98,
-                    semanticLabel: 'Account: $shownName, $subtitle',
-                    onTap: () => _openGroup(context, SettingsGroup.account),
-                    child: HpFrost(
-                      borderRadius: cardRadius,
-                      sigma: tokens.surfaceBlurSigma,
-                      topHighlight: tokens.hairTopHighlight,
-                      child: Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: tokens.card,
-                          borderRadius: cardRadius,
-                          border: Border.all(
-                            color: tokens.hairBorder,
-                            width: 1,
+                  // Profile card (--card, radius 24, padding 18, 52 dp orange
+                  // avatar). A guest's also holds Log in | Create account,
+                  // below the part that opens Account.
+                  if (guest)
+                    profileFrame(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          HpPress(
+                            key: const ValueKey('hp-settings-profile-card'),
+                            pressedScale: 0.98,
+                            semanticLabel: 'Account: $shownName, $subtitle',
+                            onTap: () =>
+                                _openGroup(context, SettingsGroup.account),
+                            child: profileRow,
                           ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 52,
-                              height: 52,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFEA580C),
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: guest
-                                  ? const HpIcon(
-                                      HpIconName.phone,
-                                      size: 22,
-                                      strokeWidth: 2.1,
-                                      color: Colors.white,
-                                    )
-                                  : Text(
-                                      _accountInitial(app),
-                                      style: HpType.display(
-                                        20,
-                                        weight: FontWeight.w600,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    shownName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: HpType.body(
-                                      18,
-                                      weight: FontWeight.w700,
-                                      color: tokens.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    subtitle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: HpType.body(
-                                      14,
-                                      weight: FontWeight.w500,
-                                      color: tokens.mute,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            HpIcon(
-                              HpIconName.cr,
-                              size: 18,
-                              strokeWidth: 2.1,
-                              color: tokens.off,
-                            ),
-                          ],
-                        ),
+                          const SizedBox(height: 16),
+                          _GuestAccountButtons(pending: pending),
+                        ],
                       ),
+                    )
+                  else
+                    HpPress(
+                      key: const ValueKey('hp-settings-profile-card'),
+                      pressedScale: 0.98,
+                      semanticLabel: 'Account: $shownName, $subtitle',
+                      onTap: () => _openGroup(context, SettingsGroup.account),
+                      child: profileFrame(profileRow),
                     ),
-                  ),
 
                   const SizedBox(height: 14),
 
@@ -723,9 +745,7 @@ class _ExportNoteText extends StatelessWidget {
             text: 'web.habitspen.com',
             style: TextStyle(fontWeight: FontWeight.w700, color: tokens.ink),
           ),
-          const TextSpan(
-            text: ' in any browser under Settings › Data & sync.',
-          ),
+          const TextSpan(text: ' in any browser under Settings › Data & sync.'),
         ],
       ),
     );

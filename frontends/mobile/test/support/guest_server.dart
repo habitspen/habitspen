@@ -42,6 +42,9 @@ class SyncServer {
   final signUps = <Map<String, dynamic>>[];
   final refusals = <Refusal>[];
 
+  /// Accounts whose session was ended by `POST /api/auth/logout`.
+  final loggedOut = <String>[];
+
   /// How often each row was written by an upload, by "table:key".
   final writes = <String, int>{};
 
@@ -71,6 +74,13 @@ class SyncServer {
     accounts[email.toLowerCase()] = account;
     _createMainJournal(account, null);
     return account;
+  }
+
+  /// Puts [row] straight into [email]'s account, as if another device had
+  /// synced it: an account that already holds data.
+  void addRow(String email, String table, Map<String, dynamic> row) {
+    final account = accounts[email.toLowerCase()]!;
+    _store(account.id, table, _key(table, account.id, row), row);
   }
 
   /// The emailed link was opened.
@@ -266,11 +276,46 @@ class SyncServer {
           'session_id': 's${account.id}',
           'token': 'token-${account.id}',
         });
+      case '/api/habits' ||
+          '/api/categories' ||
+          '/api/journals' ||
+          '/api/journal/prompts':
+        final account = _signedIn(request);
+        if (account == null) return json({'detail': 'Not signed in'}, 401);
+        final table = switch (request.url.path) {
+          '/api/habits' => 'habits',
+          '/api/categories' => 'categories',
+          '/api/journals' => 'journals',
+          _ => 'journal_prompts',
+        };
+        return json(rowsOf(account.email, table).values.toList());
+      case '/api/journal':
+        final account = _signedIn(request);
+        if (account == null) return json({'detail': 'Not signed in'}, 401);
+        final query = request.url.queryParameters;
+        final start = query['start'];
+        final end = query['end'];
+        final rows =
+            rowsOf(account.email, 'journal_entries').values
+                .where(
+                  (j) =>
+                      (start == null ||
+                          (j['day'] as String).compareTo(start) >= 0) &&
+                      (end == null || (j['day'] as String).compareTo(end) <= 0),
+                )
+                .toList()
+              ..sort((a, b) => (b['day'] as String).compareTo(a['day']));
+        final offset = int.parse(query['offset'] ?? '0');
+        final limit = int.parse(query['limit'] ?? '50');
+        final page = rows.skip(offset).take(limit).toList();
+        return json({
+          'items': page,
+          'total': rows.length,
+          'has_more': offset + page.length < rows.length,
+          'tags': <String>[],
+        });
       case '/api/sync':
-        final token = request.headers['authorization']?.split(' ').last;
-        final account = accounts.values
-            .where((a) => 'token-${a.id}' == token)
-            .firstOrNull;
+        final account = _signedIn(request);
         if (account == null) return json({'detail': 'Not signed in'}, 401);
         final reply = _sync(account, body);
         final uploaded = (body['changes'] as Map<String, dynamic>).values.any(
@@ -282,10 +327,18 @@ class SyncServer {
         }
         return json(reply);
       case '/api/auth/logout':
+        final account = _signedIn(request);
+        if (account != null) loggedOut.add(account.email);
         return http.Response('', 204);
     }
     return json({'detail': 'Not found'}, 404);
   });
+
+  /// The account whose session token [request] carries.
+  ServerAccount? _signedIn(http.BaseRequest request) {
+    final token = request.headers['authorization']?.split(' ').last;
+    return accounts.values.where((a) => 'token-${a.id}' == token).firstOrNull;
+  }
 }
 
 /// Records what the app would schedule with Android's alarms.

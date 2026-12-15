@@ -141,10 +141,10 @@ void main() {
     },
   );
 
-  testWidgets('the strip\'s blur bands share one copy of the page', (
+  testWidgets('the strip has one blur, and its edge stays behind the bar', (
     tester,
   ) async {
-    for (final theme in [HpThemeId.light, HpThemeId.dark, HpThemeId.glass]) {
+    for (final theme in HpThemeId.values) {
       await tester.pumpWidget(
         MaterialApp(
           theme: hpThemeData(theme),
@@ -156,27 +156,39 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle(); // the theme cross-fade from the last one
       final blurs = find.descendant(
         of: find.byType(HpBottomBarBlurStrip),
         matching: find.byType(BackdropFilter),
       );
-      // At most 4: with a 5th the page is copied again on every frame.
-      expect(blurs, findsNWidgets(4), reason: theme.name);
-      // Every band reads the page through the strip's one BackdropGroup.
-      final group = tester.widget<BackdropGroup>(
-        find.descendant(
-          of: find.byType(HpBottomBarBlurStrip),
-          matching: find.byType(BackdropGroup),
-        ),
-      );
-      for (final element in blurs.evaluate()) {
-        expect(
-          BackdropGroup.of(element)?.backdropKey,
-          group.backdropKey,
-          reason: theme.name,
-        );
+      if (theme == HpThemeId.black) {
+        expect(blurs, findsNothing, reason: theme.name);
+        continue;
       }
+      // One: on a Galaxy A15 each band after the first cost 8-16 ms a frame.
+      expect(blurs, findsOneWidget, reason: theme.name);
+      final screen = tester.getRect(find.byType(Scaffold));
+      final blur = tester.getRect(blurs);
+      expect(blur.bottom, screen.bottom, reason: theme.name);
+      // The bar starts 12 dp up; the blur's top edge must stay under it.
+      expect(blur.height, lessThan(12 + hpBottomBarHeight), reason: theme.name);
+      expect(blur.height, hpStripBlurHeight, reason: theme.name);
     }
+  });
+
+  testWidgets('Liquid Glass draws its glows from one picture, not each frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: hpThemeData(HpThemeId.glass),
+        home: const HpBackdropFill(),
+      ),
+    );
+    final canvas = find.byKey(const ValueKey('hp-glass-backdrop'));
+    // The gradients went into the picture; a frame only draws the picture.
+    expect(canvas, paints..drawImageRect());
+    expect(canvas, isNot(paints..circle()));
   });
 
   test('a late frame is measured against the screen\'s own refresh rate', () {
@@ -193,6 +205,48 @@ void main() {
       identical(hpThemeData(HpThemeId.dark), hpThemeData(HpThemeId.dark)),
       isTrue,
     );
+  });
+
+  group('page transitions', () {
+    /// Whether each page on the stack shows as a picture now, bottom first.
+    List<bool> pictures(WidgetTester tester) => [
+      for (final w in tester.widgetList<SnapshotWidget>(
+        find.byType(SnapshotWidget, skipOffstage: false),
+      ))
+        w.controller.allowSnapshotting,
+    ];
+
+    testWidgets('the page being covered, uncovered or closed is a picture '
+        'while it moves; the opening page and pages at rest are live', (
+      tester,
+    ) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: hpThemeData(HpThemeId.light),
+          home: const Text('Home'),
+        ),
+      );
+      expect(pictures(tester), [false]);
+
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const Text('Page')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(pictures(tester), [true, false], reason: 'opening');
+      await tester.pumpAndSettle();
+      expect(pictures(tester), [false, false], reason: 'at rest');
+
+      navigator.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(pictures(tester), [true, true], reason: 'closing');
+      await tester.pumpAndSettle();
+      expect(pictures(tester), [false]);
+      expect(find.text('Home'), findsOneWidget);
+    });
   });
 
   group('system channel', () {

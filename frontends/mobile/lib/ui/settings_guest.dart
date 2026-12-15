@@ -1,9 +1,9 @@
 part of 'settings_screen.dart';
 
 // Settings for a guest (T6): the phone has no account, so Account offers
-// "Turn on cloud sync", Plan shows the free usage, Privacy keeps only the
-// fingerprint lock, AI & MCP needs an account, and Data & sync holds the
-// backup file (T7) and "Delete guest data".
+// Log in and Create account (both bring the phone's data along), Privacy
+// keeps only the fingerprint lock, AI & MCP needs an account, and Data &
+// sync holds the backup file (T7) and "Delete guest data".
 
 /// The profile card's and Account page's name for a guest.
 const guestTitle = 'Guest on this phone';
@@ -20,34 +20,90 @@ const _guestDeleteTitle = 'Delete everything on this phone?';
 const _guestDeleteBody = 'Save a backup file first if you may want it.';
 const _restoreTitle = 'Replace everything on this phone with this backup?';
 
-class _GuestCloudSyncButton extends StatelessWidget {
-  const _GuestCloudSyncButton({this.label = 'Turn on cloud sync'});
+/// Log in | Create account for a guest (the owner's choice, 15 December
+/// 2026), in the profile card and on the Account, Data & sync and AI & MCP
+/// pages. While a sign-up waits for its emailed confirmation ([pending]),
+/// one "Log in to finish" instead.
+class _GuestAccountButtons extends StatelessWidget {
+  const _GuestAccountButtons({required this.pending});
+
+  final String? pending;
+
+  @override
+  Widget build(BuildContext context) {
+    if (pending != null) {
+      return _GuestButton(
+        key: const ValueKey('hp-guest-finish'),
+        label: 'Log in to finish',
+        reversed: true,
+        onTap: () => openGuestAccount(context, signUp: false),
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: _GuestButton(
+            key: const ValueKey('hp-guest-log-in'),
+            label: 'Log in',
+            reversed: false,
+            onTap: () => openGuestAccount(context, signUp: false),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _GuestButton(
+            key: const ValueKey('hp-guest-create-account'),
+            label: 'Create account',
+            reversed: true,
+            onTap: () => openGuestAccount(context, signUp: true),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A 48 dp pill: outlined, or [reversed] (ink background) for the main one.
+class _GuestButton extends StatelessWidget {
+  const _GuestButton({
+    super.key,
+    required this.label,
+    required this.reversed,
+    required this.onTap,
+  });
 
   final String label;
+  final bool reversed;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: HpPress(
-        key: const ValueKey('hp-guest-cloud-sync'),
-        pressedScale: 0.96,
-        semanticLabel: label,
-        onTap: () => openCloudSync(context),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          decoration: BoxDecoration(
-            color: tokens.rev,
-            borderRadius: BorderRadius.circular(24),
-            border: tokens.isGlass
-                ? Border.all(color: tokens.raiseBorder, width: 1)
-                : null,
-          ),
-          child: Text(
-            label,
-            style: HpType.body(15, weight: FontWeight.w700, color: tokens.revi),
+    return HpPress(
+      pressedScale: 0.96,
+      semanticLabel: label,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: reversed ? tokens.rev : tokens.raise,
+          borderRadius: BorderRadius.circular(24),
+          border: reversed
+              ? tokens.isGlass
+                    ? Border.all(color: tokens.raiseBorder, width: 1)
+                    : null
+              : Border.all(color: tokens.line2, width: 1.5),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: HpType.body(
+            15,
+            weight: FontWeight.w700,
+            color: reversed ? tokens.revi : tokens.ink,
           ),
         ),
       ),
@@ -101,9 +157,9 @@ class _GuestAccountBody extends StatelessWidget {
                         ? 'Waiting for you to confirm $pending. Open the '
                               "emailed link, then log in to move this phone's "
                               'data into your account.'
-                        : 'Create a free account and everything on this phone '
-                              'moves into it, then stays in step with the web '
-                              'app and your other devices.',
+                        : 'Log in to an account you already have, or create a '
+                              'free one. Your habits come with you, then stay '
+                              'in step with the web app and your other devices.',
                     key: const ValueKey('hp-guest-account-line'),
                     style: HpType.body(
                       14,
@@ -113,24 +169,11 @@ class _GuestAccountBody extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _GuestCloudSyncButton(
-                    label: pending != null
-                        ? 'Log in to finish'
-                        : 'Turn on cloud sync',
-                  ),
+                  _GuestAccountButtons(pending: pending),
                 ],
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 26),
-        const _SettingsSection(
-          label: 'Already have an account?',
-          description:
-              'This phone’s data can only move into a new account. To use an '
-              'existing one, save a backup file if you want one, then delete '
-              'the guest data in Data & sync and log in.',
-          child: SizedBox.shrink(),
         ),
       ],
     );
@@ -148,8 +191,7 @@ class _GuestPrivacyBody extends StatelessWidget {
       children: [
         const _SettingsSection(
           label: 'Fingerprint lock',
-          description:
-              'Protect the app with your phone’s biometrics every time it opens.',
+          description: 'Protect the app with your phone’s biometrics every time it opens.',
           child: _LockCard(),
         ),
         const SizedBox(height: 26),
@@ -207,7 +249,9 @@ class _GuestAiBody extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              const _GuestCloudSyncButton(),
+              _GuestAccountButtons(
+                pending: AppScope.of(context).pendingGuestEmail,
+              ),
             ],
           ),
         ),
@@ -441,19 +485,21 @@ class _GuestDataBodyState extends State<_GuestDataBody> {
           ),
         ),
         const SizedBox(height: 26),
-        const _SettingsSection(
+        _SettingsSection(
           label: 'Cloud sync',
           description:
-              'Sync with the web app and your other devices by moving this '
-              'phone’s data into a new free account.',
-          child: _GuestCloudSyncButton(),
+              'Sync with the web app and your other devices: log in, or '
+              'create a free account. This phone’s data comes with you.',
+          child: _GuestAccountButtons(
+            pending: AppScope.of(context).pendingGuestEmail,
+          ),
         ),
         const SizedBox(height: 26),
         _SettingsSection(
           label: 'Delete guest data',
           description:
               'Remove everything from this phone and go back to the first '
-              'screen, where you can log in to an existing account.',
+              'screen.',
           child: _OutlinePillButton(
             key: const ValueKey('hp-guest-delete'),
             label: 'Delete guest data',

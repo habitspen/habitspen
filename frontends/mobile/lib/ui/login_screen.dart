@@ -8,18 +8,22 @@ import 'package:flutter/services.dart';
 import '../app_controller.dart';
 import '../data/api_client.dart';
 import 'account_screens.dart';
+import 'guest_login_sheet.dart';
 import 'hp_icons.dart';
 import 'hp_theme.dart';
 import 'links.dart';
 import 'reset_code_screen.dart';
 
-/// Opens "Turn on cloud sync" for a guest (T8): the sign-up screen, whose
-/// new account receives everything on this phone once it logs in.
-Future<void> openCloudSync(BuildContext context) {
+/// Opens Log in or Create account for a guest (Settings, the owner's choice
+/// of 15 December 2026), on the mode that was tapped. A new account receives
+/// everything on this phone once it logs in; logging in to an existing one
+/// asks what happens to the phone's data ([askGuestLoginChoice]).
+Future<void> openGuestAccount(BuildContext context, {required bool signUp}) {
   return Navigator.of(context).push<void>(
     MaterialPageRoute(
       settings: const RouteSettings(name: loginRouteName),
-      builder: (_) => const LoginScreen(showBack: true, guest: true),
+      builder: (_) =>
+          LoginScreen(showBack: true, guest: true, initialSignUp: signUp),
     ),
   );
 }
@@ -29,9 +33,10 @@ Future<void> openCloudSync(BuildContext context) {
 /// single message/error line, black CTA + grey secondary button, and Terms &
 /// Privacy Policy links.
 ///
-/// With [guest], it is "Turn on cloud sync": it opens on Sign up (or on Log
-/// in with the address already signed up with), creates the account with
-/// the phone's main journal, and refuses any other account (T8).
+/// With [guest], the phone's data comes along: Sign up creates the account
+/// with the phone's main journal (T8), logging in to the address signed up
+/// with moves everything into it, and logging in to any other account asks
+/// first ([askGuestLoginChoice]).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
@@ -47,7 +52,7 @@ class LoginScreen extends StatefulWidget {
   /// Opened on top of another screen (the welcome screen, guest Settings).
   final bool showBack;
 
-  /// A guest moving its data to a new account.
+  /// A guest, whose data on this phone comes along.
   final bool guest;
 
   @override
@@ -60,7 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
 
-  late bool _signup = widget.initialSignUp || widget.guest;
+  late bool _signup = widget.initialSignUp;
   bool _showSelfHost = false;
   bool _busy = false;
   bool _prefilled = false;
@@ -68,7 +73,6 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _error;
   bool _unverified = false;
   bool _emailTaken = false;
-  bool _guestBlocked = false;
   bool _passwordOnlyError = false;
   String? _resentMessage;
 
@@ -154,7 +158,6 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
       _unverified = false;
       _emailTaken = false;
-      _guestBlocked = false;
       _passwordOnlyError = false;
       _resentMessage = null;
     });
@@ -164,14 +167,12 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_error != null ||
         _unverified ||
         _emailTaken ||
-        _guestBlocked ||
         _passwordOnlyError ||
         _resentMessage != null) {
       setState(() {
         _error = null;
         _unverified = false;
         _emailTaken = false;
-        _guestBlocked = false;
         _passwordOnlyError = false;
         _resentMessage = null;
       });
@@ -273,20 +274,25 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
       _unverified = false;
       _emailTaken = false;
-      _guestBlocked = false;
       _passwordOnlyError = false;
       _resentMessage = null;
     });
     try {
-      // On success the app swaps this screen for HomeShell.
-      await AppScope.read(context).login(_server.text, email, password);
+      // On success the app swaps this screen for HomeShell. A guest logging
+      // in to an account it didn't create here chooses first what happens
+      // to the phone's data.
+      final choice = await AppScope.read(context)
+          .login(_server.text, email, password);
       TextInput.finishAutofillContext();
+      if (choice != null && mounted) {
+        setState(() => _busy = false);
+        await askGuestLoginChoice(context, choice);
+      }
     } on ApiException catch (error) {
       if (mounted) {
         setState(() {
           _error = error.message;
           _unverified = error.emailUnverified;
-          _guestBlocked = error.code == 'guest_login_blocked';
         });
       }
     } finally {
@@ -429,11 +435,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (_error != null && !_unverified) {
       msgError = _error;
-      if (_guestBlocked) {
-        msgErrorActions = [
-          HpInlineAction(label: 'Sign up', onTap: () => _switchMode(true)),
-        ];
-      } else if (_emailTaken && !widget.guest) {
+      if (_emailTaken) {
         msgErrorActions = [
           HpInlineAction(label: 'Log in', onTap: () => _switchMode(false)),
           if (canReset)
@@ -478,15 +480,21 @@ class _LoginScreenState extends State<LoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 HpPageTitle(
-                  widget.guest ? 'Log in to finish.' : 'Welcome back.',
+                  !widget.guest
+                      ? 'Welcome back.'
+                      : app.pendingGuestEmail != null
+                      ? 'Log in to finish.'
+                      : 'Log in.',
                   fontSize: 42,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  widget.guest
+                  !widget.guest
+                      ? 'Pick up your streaks where you left them.'
+                      : app.pendingGuestEmail != null
                       ? 'Log in to the account you just created. '
                             "This phone's data moves into it."
-                      : 'Pick up your streaks where you left them.',
+                      : 'Your habits on this phone can come with you.',
                   style: HpType.body(
                     17,
                     weight: FontWeight.w400,
@@ -499,14 +507,13 @@ class _LoginScreenState extends State<LoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 HpPageTitle(
-                  widget.guest ? 'Turn on cloud sync.' : 'Start fresh.',
+                  widget.guest ? 'Create an account.' : 'Start fresh.',
                   fontSize: 42,
                 ),
                 const SizedBox(height: 6),
                 Text(
                   widget.guest
-                      ? "Create a free account. Everything on this phone "
-                            'moves into it.'
+                      ? 'Free. Everything on this phone moves into it.'
                       : 'One small habit a day.',
                   style: HpType.body(
                     17,
@@ -618,11 +625,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      HpIcon(
-                        HpIconName.info,
-                        size: 16,
-                        color: tokens.acc,
-                      ),
+                      HpIcon(HpIconName.info, size: 16, color: tokens.acc),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -777,9 +780,14 @@ class _LoginScreenState extends State<LoginScreen> {
               semanticLabel: 'Self-hosted server',
               onTap: () => setState(() => _showSelfHost = !_showSelfHost),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 child: Text(
-                  _showSelfHost ? 'Hide self-hosted server' : 'Self-hosted server',
+                  _showSelfHost
+                      ? 'Hide self-hosted server'
+                      : 'Self-hosted server',
                   style: HpType.body(
                     14,
                     weight: FontWeight.w600,
@@ -800,7 +808,11 @@ class _LoginScreenState extends State<LoginScreen> {
               textInputAction: TextInputAction.done,
               onChanged: (_) => _clearFeedback(),
               onEditingComplete: _askServer,
-              style: HpType.body(15, weight: FontWeight.w500, color: tokens.ink),
+              style: HpType.body(
+                15,
+                weight: FontWeight.w500,
+                color: tokens.ink,
+              ),
               decoration: InputDecoration(
                 labelText: 'Server URL (HTTPS)',
                 hintText: AppController.defaultServer,

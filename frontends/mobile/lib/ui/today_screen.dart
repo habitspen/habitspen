@@ -1007,20 +1007,24 @@ class _CreateMenuOverlay extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Full-screen blurred scrim (blurs bottom bar too, matching reference)
+              // Full-screen blurred scrim (blurs bottom bar too, matching
+              // reference). The blur and the tint grow with the animation
+              // themselves: an Opacity around a full-screen blur would add
+              // an offscreen copy of the whole screen to every frame.
               Positioned.fill(
                 child: GestureDetector(
                   key: const ValueKey('hp-create-scrim'),
                   behavior: HitTestBehavior.opaque,
                   onTap: onClose,
-                  child: Opacity(
-                    opacity: scrimT.clamp(0.0, 1.0),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(
-                        sigmaX: 8.0 * scrimT,
-                        sigmaY: 8.0 * scrimT,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: 8.0 * scrimT,
+                      sigmaY: 8.0 * scrimT,
+                    ),
+                    child: ColoredBox(
+                      color: tokens.menuScrim.withValues(
+                        alpha: tokens.menuScrim.a * scrimT.clamp(0.0, 1.0),
                       ),
-                      child: ColoredBox(color: tokens.menuScrim),
                     ),
                   ),
                 ),

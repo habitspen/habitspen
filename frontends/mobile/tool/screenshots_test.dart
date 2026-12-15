@@ -122,6 +122,21 @@ http.Client _server() => MockClient((request) async {
   switch (request.url.path) {
     case '/api/auth/features':
       return json('{"signup":true,"email":true}');
+    case '/api/auth/login':
+      return json(
+        '{"user":{"id":1,"email":"me@example.com","display_name":"Sharjeel"},'
+        '"session_id":"s1","token":"token"}',
+      );
+    case '/api/habits' || '/api/categories' || '/api/journal/prompts':
+      return json('[]');
+    case '/api/journals':
+      return json(
+        '[{"id":"j-main","name":"Journal","is_main":true,"updated_at":0}]',
+      );
+    case '/api/journal':
+      return json('{"items":[],"total":0,"has_more":false,"tags":[]}');
+    case '/api/auth/logout':
+      return http.Response('', 204);
     case '/api/auth/me':
       return json(
         '{"id":1,"email":"me@example.com","display_name":"Sharjeel",'
@@ -1114,6 +1129,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('hp-welcome-login')));
     await tester.pumpAndSettle();
     await _shot(tester, '12-login');
+    // The password dots beside the email's letters, hidden and shown.
+    await _typeHp(tester, 'Email', 'sharjeel@example.com');
+    await _typeHp(tester, 'Password', 'river-run-2026');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await _shot(tester, '12c-login-typed');
+    await tester.tap(
+      find.ancestor(of: find.byType(HpEyeIcon), matching: find.byType(HpPress)),
+    );
+    await _shot(tester, '12d-login-shown');
 
     await tester.pumpWidget(
       RepaintBoundary(
@@ -1187,7 +1211,9 @@ void main() {
     await _shot(tester, '13-locked');
   });
 
-  testWidgets('guest mode: settings, backup file & cloud sync', (tester) async {
+  testWidgets('guest mode: settings, backup file & create account', (
+    tester,
+  ) async {
     addTearDown(() => BackupFiles.testHandler = null);
     final guest = await _controller(signedIn: false);
     await _show(tester, guest);
@@ -1201,7 +1227,6 @@ void main() {
     await _shot(tester, '18a-guest-settings');
     for (final (label, shot) in const [
       ('Account', '18b-guest-account'),
-      ('Plan', '18c-guest-plan'),
       ('Privacy & security', '18d-guest-privacy'),
       ('AI & MCP', '18f-guest-ai'),
     ]) {
@@ -1220,7 +1245,7 @@ void main() {
     await tester.pumpAndSettle();
     await _shot(tester, '18e-guest-data');
 
-    BackupFiles.testHandler = (method, _) async => _backupWith(25);
+    BackupFiles.testHandler = (method, _) async => _backupWith(257);
     await tester.tap(tappable('hp-backup-restore'));
     await tester.pumpAndSettle();
     await _shot(tester, '18h-guest-backup-refused');
@@ -1240,18 +1265,20 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('hp-guest-delete-cancel')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('hp-guest-cloud-sync')));
+    await tester.ensureVisible(tappable('hp-guest-create-account'));
     await tester.pumpAndSettle();
-    await _shot(tester, '18j-cloud-sync');
+    await tester.tap(tappable('hp-guest-create-account'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18j-create-account');
 
     await _typeHp(tester, 'Name (optional)', 'Sam');
     await _typeHp(tester, 'Email', 'sam@example.com');
     await _typeHp(tester, 'Password', 'a good password');
     await tester.tap(find.widgetWithText(HpMainButton, 'Create account'));
-    await _shot(tester, '18k-cloud-sync-sent');
+    await _shot(tester, '18k-create-account-sent');
     await tester.tap(find.text('Back to log in'));
     await tester.pumpAndSettle();
-    await _shot(tester, '18l-cloud-sync-login');
+    await _shot(tester, '18l-create-account-login');
 
     await tester.pumpWidget(
       RepaintBoundary(
@@ -1269,6 +1296,32 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 650));
     await _shot(tester, '18m-moving-data', settle: false);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('guest mode: log in to an existing account', (tester) async {
+    final guest = await _controller(signedIn: false);
+    await _show(tester, guest);
+    await tester.tap(find.byKey(const ValueKey('hp-welcome-guest')));
+    await tester.pumpAndSettle();
+    _fillGuest(guest.repository);
+    await tester.pumpAndSettle();
+    await _tab(tester, 'Settings');
+    await tester.tap(tappable('hp-guest-log-in'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18n-guest-log-in');
+
+    await _typeHp(tester, 'Email', 'me@example.com');
+    await _typeHp(tester, 'Password', 'a good password');
+    await tester.tap(find.widgetWithText(HpMainButton, 'Log in'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18o-guest-bring-data');
+    await tester.tap(tappable('hp-guest-choice-replace'));
+    await tester.pumpAndSettle();
+    await _shot(tester, '18p-guest-remove-data');
+    await tester.tap(tappable('hp-guest-choice-back'));
+    await tester.pumpAndSettle();
+    await tester.tap(tappable('hp-guest-choice-cancel'));
     await tester.pumpAndSettle();
   });
 

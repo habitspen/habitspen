@@ -2273,8 +2273,8 @@ if (!MAIL) {
   const tab = await acct.newPage();
   try {
     // These refusals are the point of some steps: not confirmed yet (403), a
-    // used link (410), a common password (422), a wrong password (400), and
-    // the 1-minute per-email cooldown (429).
+    // used link (410), the email address as the password (422), a wrong
+    // password (400), and the 1-minute per-email cooldown (429).
     tab.on("console", (m) => {
       if (m.type() !== "error") return;
       if (/status of (400|401|403|410|422|429)/.test(m.text())) return;
@@ -2524,11 +2524,11 @@ if (!MAIL) {
     await codeBox.fill(reset.code);
     await heading("Choose a new password").waitFor();
     await snap("accounts-08b-reset");
-    await tab.getByLabel("New password", { exact: true }).fill("password123");
-    await tab.getByLabel("Repeat new password").fill("password123");
+    await tab.getByLabel("New password", { exact: true }).fill(SAM2);
+    await tab.getByLabel("Repeat new password").fill(SAM2);
     await tab.getByRole("button", { name: "Set new password" }).click();
-    await tab.getByText("too common").waitFor();
-    check("a common password is refused, and the code still counts", true);
+    await tab.getByText("Don't use your email address").waitFor();
+    check("a refused password (the email) keeps the code usable", true);
     await tab
       .getByLabel("New password", { exact: true })
       .fill(SAM_NEW_PASSWORD);

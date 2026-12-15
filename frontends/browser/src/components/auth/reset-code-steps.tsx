@@ -6,7 +6,7 @@
 //
 // The server swaps the right code for a reset secret (lib/otp.ts,
 // resetCodeService), and the secret goes back with the new password
-// (api.resetPassword). So a password the server refuses (too common, say)
+// (api.resetPassword). So a password the server refuses (the email address, say)
 // can be tried again without a new code; the secret works for 30 minutes.
 
 import { useMutation } from "@tanstack/react-query";

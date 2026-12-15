@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:sqlite3/sqlite3.dart';
 
@@ -441,7 +442,6 @@ class LocalDb {
       ]);
     }
   }
-
 
   // ---------------------------------------------------------------- reading
 
@@ -1283,6 +1283,43 @@ class LocalDb {
     if (_acceptsRemote('day_notes', 'day = ?', [n.day], n.updatedAt)) {
       putDayNote(n, dirty: false, known: true);
     }
+  }
+
+  /// The longest day note the server keeps (`Note`, in characters).
+  static const maxDayNoteLength = 5000;
+
+  /// The first download after a guest's data moved into an account (by the
+  /// guest's choice, also one that already had data, 15 December 2026): a
+  /// day with a note in both places keeps both, the account's text first,
+  /// then a blank line, then the phone's, cut at [maxDayNoteLength]. The
+  /// joined note waits to upload. Anything else is [applyRemoteDayNote].
+  void joinRemoteDayNote(DayNote n, int now) {
+    final local = dayNote(n.day);
+    final rows = _db.select(
+      'SELECT dirty, known FROM day_notes WHERE day = ?',
+      [n.day],
+    );
+    final account = n.note.trim();
+    final phone = local?.note.trim() ?? '';
+    final isGuestNote =
+        rows.isNotEmpty && rows.first['dirty'] == 1 && rows.first['known'] == 0;
+    if (!isGuestNote ||
+        local!.deleted ||
+        n.deleted ||
+        account.isEmpty ||
+        phone.isEmpty ||
+        account.contains(phone)) {
+      applyRemoteDayNote(n);
+      return;
+    }
+    final joined = String.fromCharCodes(
+      '$account\n\n$phone'.runes.take(maxDayNoteLength),
+    );
+    putDayNote(
+      DayNote(day: n.day, note: joined, updatedAt: max(n.updatedAt + 1, now)),
+      dirty: true,
+      known: true,
+    );
   }
 
   void applyRemoteJournal(Journal j) {

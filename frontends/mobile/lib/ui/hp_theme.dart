@@ -1212,6 +1212,127 @@ final _hpThemeDataCache = <HpThemeId, ThemeData>{};
 ///
 /// Built once per theme and reused: a new [ThemeData] on every app-level
 /// rebuild would make every widget that reads the theme rebuild with it.
+/// Opening and closing a page on Android (15 December 2026): Flutter's own
+/// transition (the predictive back preview while swiping, otherwise a 450 ms
+/// fade and slide of both pages), with the page that is being covered,
+/// uncovered or closed drawn once as a picture for the animation, as
+/// Flutter's zoom transition does. Fading a live page puts the whole screen
+/// in an offscreen layer on every frame and redoes every blur on it (the
+/// strip above the tab bar). The opening page stays live.
+class HpPageTransitionsBuilder extends PageTransitionsBuilder {
+  const HpPageTransitionsBuilder();
+
+  static const _flutter = PredictiveBackPageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => _flutter.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _flutter.reverseTransitionDuration;
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition =>
+      _flutter.delegatedTransition;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _flutter.buildTransitions(
+    route,
+    context,
+    animation,
+    secondaryAnimation,
+    HpPageSnapshot(
+      route: route,
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      child: child,
+    ),
+  );
+}
+
+/// Shows [child] as a picture while its page is being covered, uncovered or
+/// closed ([HpPageTransitionsBuilder]); live otherwise, and during a back
+/// swipe on the page itself.
+class HpPageSnapshot extends StatefulWidget {
+  const HpPageSnapshot({
+    super.key,
+    required this.route,
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.child,
+  });
+
+  final PageRoute<Object?> route;
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Widget child;
+
+  @override
+  State<HpPageSnapshot> createState() => _HpPageSnapshotState();
+}
+
+class _HpPageSnapshotState extends State<HpPageSnapshot> {
+  final _controller = SnapshotController();
+
+  @override
+  void initState() {
+    super.initState();
+    _listen(widget);
+    _update();
+  }
+
+  @override
+  void didUpdateWidget(HpPageSnapshot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.secondaryAnimation != widget.secondaryAnimation) {
+      _unlisten(oldWidget);
+      _listen(widget);
+    }
+    _update();
+  }
+
+  @override
+  void dispose() {
+    _unlisten(widget);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _listen(HpPageSnapshot w) {
+    w.animation.addStatusListener(_onStatus);
+    w.secondaryAnimation.addStatusListener(_onStatus);
+  }
+
+  void _unlisten(HpPageSnapshot w) {
+    w.animation.removeStatusListener(_onStatus);
+    w.secondaryAnimation.removeStatusListener(_onStatus);
+  }
+
+  void _onStatus(AnimationStatus _) => _update();
+
+  void _update() {
+    final route = widget.route;
+    final moving =
+        widget.secondaryAnimation.isAnimating ||
+        widget.animation.status == AnimationStatus.reverse;
+    _controller.allowSnapshotting =
+        moving && route.allowSnapshotting && !route.popGestureInProgress;
+  }
+
+  @override
+  Widget build(BuildContext context) => SnapshotWidget(
+    controller: _controller,
+    mode: SnapshotMode.permissive,
+    child: widget.child,
+  );
+}
+
 ThemeData hpThemeData(HpThemeId theme) =>
     _hpThemeDataCache[theme] ??= _buildHpThemeData(theme);
 
@@ -1251,6 +1372,9 @@ ThemeData _buildHpThemeData(HpThemeId theme) {
     useMaterial3: true,
     brightness: tokens.isDark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {TargetPlatform.android: HpPageTransitionsBuilder()},
+    ),
     fontFamily: HpFonts.body,
     scaffoldBackgroundColor: tokens.isGlass ? Colors.transparent : tokens.bg,
     canvasColor: tokens.isGlass ? Colors.transparent : tokens.bg,
@@ -1314,19 +1438,39 @@ class HpBackdropFill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = tokens ?? context.hp;
+    if (!t.isGlass) _HpGlassBackdropPainter.release();
+    final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
     return RepaintBoundary(
       child: t.isGlass
-          ? const CustomPaint(
-              key: ValueKey('hp-glass-backdrop'),
-              painter: _HpGlassBackdropPainter(),
+          ? CustomPaint(
+              key: const ValueKey('hp-glass-backdrop'),
+              painter: _HpGlassBackdropPainter(pixelRatio: ratio),
             )
           : ColoredBox(key: ValueKey('hp-backdrop-${t.id.name}'), color: t.bg),
     );
   }
 }
 
+/// Liquid Glass's canvas: `#0B0B10` and three soft colour glows.
+///
+/// Drawn once into a picture the size of the screen and reused (15 Dec
+/// 2026): Impeller works the three screen-sized gradients out again on every
+/// frame, which cost a Galaxy A15 about 4 ms a frame (Today scrolling 19.8 ms
+/// -> 15.5 ms; switching tabs 18.1 -> 12.2). The picture has the screen's own
+/// pixels, so it looks the same (checked pixel by pixel on the phone).
 class _HpGlassBackdropPainter extends CustomPainter {
-  const _HpGlassBackdropPainter();
+  const _HpGlassBackdropPainter({this.pixelRatio = 1.0});
+
+  final double pixelRatio;
+
+  /// The glows drawn once, for one size and pixel ratio.
+  static ({ui.Image image, Size size, double ratio})? _cached;
+
+  /// Frees the picture (a screen's worth of memory) once no theme needs it.
+  static void release() {
+    _cached?.image.dispose();
+    _cached = null;
+  }
 
   static const _base = Color(0xFF0B0B10);
   static const _glows = [
@@ -1340,6 +1484,31 @@ class _HpGlassBackdropPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    var cached = _cached;
+    if (cached == null || cached.size != size || cached.ratio != pixelRatio) {
+      cached?.image.dispose();
+      final recorder = ui.PictureRecorder();
+      final c = Canvas(recorder)..scale(pixelRatio);
+      _paintGlows(c, size);
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(
+        (size.width * pixelRatio).ceil(),
+        (size.height * pixelRatio).ceil(),
+      );
+      picture.dispose();
+      _cached = cached = (image: image, size: size, ratio: pixelRatio);
+    }
+    final image = cached.image;
+    canvas.drawImageRect(
+      image,
+      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & Size(image.width / pixelRatio, image.height / pixelRatio),
+      Paint()..filterQuality = FilterQuality.none,
+    );
+  }
+
+  void _paintGlows(Canvas canvas, Size size) {
     final bounds = Offset.zero & size;
     canvas.drawRect(bounds, Paint()..color = _base);
     if (size.width <= 0 || size.height <= 0) return;
@@ -1364,7 +1533,8 @@ class _HpGlassBackdropPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_HpGlassBackdropPainter oldDelegate) => false;
+  bool shouldRepaint(_HpGlassBackdropPainter oldDelegate) =>
+      oldDelegate.pixelRatio != pixelRatio;
 }
 
 /// Applies frosted backdrop blur & Liquid Glass top specular edge when active.

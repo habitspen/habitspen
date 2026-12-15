@@ -316,6 +316,16 @@ class _TabSlot extends StatelessWidget {
 
 /// 120 dp bottom fade & frosted blur strip sitting behind [HpBottomBar]
 /// (`SPEC-components-and-motion.md` §2).
+///
+/// One blur band (15 Dec 2026). It reaches [hpStripBlurHeight] dp above the
+/// bottom inset, so its top edge stays behind the bar (which starts 12 dp up
+/// and is [hpBottomBarHeight] tall); above it the colour wash alone fades
+/// the page out. Measured on a Galaxy A15 (Mali-G57, 90 Hz): Today took
+/// 42 ms a frame with the 4 stepped bands used before, 26 ms with 2, and
+/// 9.5 ms with 1 (no blur: 8.8 ms). Each band after the first cost the A15
+/// 8-16 ms, with or without a shared `BackdropGroup`. On a Pixel 7 one band
+/// and four cost the same (~7 ms). The only visible change is that the page
+/// in the ~28 dp just above the bar is no longer faintly softened.
 class HpBottomBarBlurStrip extends StatelessWidget {
   const HpBottomBarBlurStrip({super.key});
 
@@ -325,81 +335,53 @@ class HpBottomBarBlurStrip extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final totalHeight = 120.0 + bottomInset;
     final wash = tokens.navBlurWash;
-    final useBlur = tokens.barBlurSigma > 0;
-
+    final sigma = tokens.barBlurSigma > 0 ? hpStripBlurSigma : 0.0;
     return SizedBox(
       key: const ValueKey('hp-nav-blur-strip'),
       height: totalHeight,
-      child: BackdropGroup(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (useBlur) ...[
-              // Fine stepped blur bands feather smoothly from behind the bar up
-              // into the page canvas without a visible horizontal seam. They
-              // never overlap, so they share one copy of the page behind them
-              // (the BackdropGroup around them): the same picture, without copying
-              // the screen four times on every scrolling frame.
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 54 + bottomInset,
-                child: ClipRect(
-                  child: BackdropFilter.grouped(
-                    filter: ImageFilter.blur(sigmaX: 4.5, sigmaY: 4.5),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-              for (final band in const [
-                // About half the earlier blur (the owner, 12 Dec 2026: "way
-                // too strong"): 8.5 / 6 / 4 / 2.5 / 1.4 / 0.6 before.
-                // At most 4 blurs in the group (15 Dec 2026): with a 5th,
-                // Impeller stops sharing the page copy and every frame on a
-                // Pixel 7 took 13 ms instead of 7 (the 11 ms budget at 90 Hz).
-                // Was 3.2 / 2.1 / 1.3 / 0.7 / 0.3 in five 12 dp bands.
-                (offset: 54.0, h: 13.0, sigma: 3.2),
-                (offset: 67.0, h: 15.0, sigma: 2.0),
-                (offset: 82.0, h: 20.0, sigma: 0.9),
-              ])
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: band.offset + bottomInset,
-                  height: band.h,
-                  child: ClipRect(
-                    child: BackdropFilter.grouped(
-                      filter: ImageFilter.blur(
-                        sigmaX: band.sigma,
-                        sigmaY: band.sigma,
-                      ),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
-            ],
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  stops: const [0.0, 0.30, 0.72, 1.0],
-                  colors: [
-                    wash,
-                    wash,
-                    wash.withValues(alpha: wash.a * 0.45),
-                    wash.withValues(alpha: 0.0),
-                  ],
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (sigma > 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: hpStripBlurHeight + bottomInset,
+              child: ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                  child: const SizedBox.expand(),
                 ),
               ),
             ),
-          ],
-        ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                stops: const [0.0, 0.30, 0.72, 1.0],
+                colors: [
+                  wash,
+                  wash,
+                  wash.withValues(alpha: wash.a * 0.45),
+                  wash.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
+
+/// How far the strip's blur reaches above the bottom inset, in dp: below the
+/// top of the bar (12 dp up, [hpBottomBarHeight] tall), so no blur edge shows.
+const hpStripBlurHeight = 54.0;
+
+/// The strip's blur, in Light, Dark and Liquid Glass (Black has none).
+const hpStripBlurSigma = 4.5;
 
 /// Floating frosted bottom navigation bar across all 4 themes
 /// (`SPEC-components-and-motion.md` §2 & `nav-lab.html`):

@@ -913,318 +913,316 @@ class _JournalScreenState extends State<JournalScreen> {
                       : 'entries';
                   final searchActive = _searchOpen || _query.isNotEmpty;
 
-                  return ListView(
+                  // The header's parts, then one item per day: built only as
+                  // they scroll into view (a year of days, each with its
+                  // score, made the tab and every search keystroke slow).
+                  final header = <Widget>[
+                    // Header: "Journal." + chevron / sub-line · Search & Filter circles
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              HpPress(
+                                key: const ValueKey('hp-journal-switcher-btn'),
+                                pressedScale: 0.97,
+                                minTap: 48,
+                                semanticLabel:
+                                    '$scopeName. Tap to switch journal',
+                                onTap: () => _openJournalsSheet(repo),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: HpPageTitle(
+                                          headerTitle,
+                                          fontSize: 40,
+                                          maxLines: 1,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: HpIcon(
+                                        HpIconName.down,
+                                        size: 22,
+                                        color: tokens.ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '$scopeName · ${filtered.length} $entryCountWord',
+                                style: HpType.body(
+                                  14,
+                                  weight: FontWeight.w500,
+                                  color: tokens.mute,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _HeaderActionCircle(
+                          key: const ValueKey('hp-journal-search-toggle'),
+                          icon: HpIconName.search,
+                          active: searchActive,
+                          semanticLabel: 'Search entries',
+                          onTap: _toggleSearch,
+                        ),
+                        const SizedBox(width: 8),
+                        _HeaderActionCircle(
+                          key: const ValueKey('hp-journal-filter-btn'),
+                          icon: HpIconName.filter,
+                          active: _hasSheetFilters,
+                          semanticLabel: 'Filter entries',
+                          onTap: () => _openFilterSheet(
+                            repo.habits.where((h) => !h.archived).toList(),
+                            repo.categories,
+                            sortedTags,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    // Collapsible 48 dp pill search bar
+                    if (_searchOpen) ...[
+                      const SizedBox(height: 12),
+                      HpFrost(
+                        borderRadius: BorderRadius.circular(999),
+                        sigma: tokens.surfaceBlurSigma,
+                        topHighlight: tokens.hairTopHighlight,
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          decoration: BoxDecoration(
+                            color: tokens.card,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: tokens.hairBorder),
+                          ),
+                          child: TextField(
+                            key: const ValueKey('hp-journal-search'),
+                            controller: _searchController,
+                            focusNode: _searchFocus,
+                            style: HpType.body(
+                              15,
+                              weight: FontWeight.w500,
+                              color: tokens.ink,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Search entries, prompts, or #tags',
+                              hintStyle: HpType.body(
+                                14,
+                                weight: FontWeight.w500,
+                                color: tokens.placeholder,
+                              ),
+                              prefixIcon: Padding(
+                                padding: const EdgeInsets.only(
+                                  left: 16,
+                                  right: 10,
+                                ),
+                                child: HpIcon(
+                                  HpIconName.search,
+                                  size: 18,
+                                  color: tokens.mute,
+                                ),
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 44,
+                                minHeight: 44,
+                              ),
+                              suffixIcon: _query.isNotEmpty
+                                  ? HpPress(
+                                      key: const ValueKey(
+                                        'hp-journal-search-clear',
+                                      ),
+                                      minTap: 48,
+                                      semanticLabel: 'Clear search',
+                                      onTap: () {
+                                        _searchController.clear();
+                                        setState(() => _query = '');
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                        child: HpIcon(
+                                          HpIconName.close,
+                                          size: 16,
+                                          color: tokens.mute,
+                                        ),
+                                      ),
+                                    )
+                                  : null,
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 13,
+                              ),
+                            ),
+                            onChanged: (v) => setState(() => _query = v),
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    // Removable active filter chips
+                    if (_hasFilters) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (_moodFilter != null)
+                            _ActiveFilterChip(
+                              label: hpMoodStyle(
+                                _moodFilter!,
+                                isDark: tokens.isDark,
+                              ).label,
+                              onRemove: () =>
+                                  setState(() => _moodFilter = null),
+                            ),
+                          if (activeLinkLabel != null)
+                            _ActiveFilterChip(
+                              label: activeLinkLabel,
+                              onRemove: () => setState(() {
+                                _habitFilter = null;
+                                _categoryFilter = null;
+                              }),
+                            ),
+                          if (_tagFilter != null)
+                            _ActiveFilterChip(
+                              label: '#$_tagFilter',
+                              onRemove: () => setState(() => _tagFilter = null),
+                            ),
+                          if (_dayFilter != null)
+                            _ActiveFilterChip(
+                              label: journalDayLabel(_dayFilter!, today),
+                              onRemove: () => setState(() => _dayFilter = null),
+                            ),
+                          HpPress(
+                            key: const ValueKey('hp-journal-filter-clear'),
+                            minTap: 48,
+                            semanticLabel: 'Clear all filters',
+                            onTap: _clearFilters,
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 36),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.srf,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: tokens.hairBorder),
+                              ),
+                              child: Text(
+                                'Clear',
+                                style: HpType.body(
+                                  14,
+                                  weight: FontWeight.w600,
+                                  color: tokens.on2,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+
+                    const SizedBox(height: 20),
+                  ];
+                  Widget emptyCard() => Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 32,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.card,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: tokens.hairBorder),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          _hasFilters ? 'No matches' : 'Your journal is empty',
+                          textAlign: TextAlign.center,
+                          style: HpType.display(
+                            22,
+                            weight: FontWeight.w600,
+                            color: tokens.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _hasFilters
+                              ? 'Try clearing a filter or searching for a different word.'
+                              : 'Write a quick reflection, tag your mood, or link an entry to a habit.',
+                          textAlign: TextAlign.center,
+                          style: HpType.body(
+                            15,
+                            weight: FontWeight.w500,
+                            color: tokens.mute,
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        HpPillButton(
+                          label: _hasFilters ? 'Clear filters' : 'New entry',
+                          variant: HpPillVariant.reversed,
+                          onTap: _hasFilters
+                              ? _clearFilters
+                              : () => openJournalComposer(
+                                  context,
+                                  initialDay: today,
+                                  initialJournalId:
+                                      selectedJournal?.id ?? mainJournal?.id,
+                                ),
+                        ),
+                      ],
+                    ),
+                  );
+
+                  return ListView.builder(
                     padding: EdgeInsets.fromLTRB(
                       18,
                       22,
                       18,
                       hpBottomBarTop(bottomPad) + 84,
                     ),
-                    children: [
-                      // Header: "Journal." + chevron / sub-line · Search & Filter circles
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                HpPress(
-                                  key: const ValueKey(
-                                    'hp-journal-switcher-btn',
-                                  ),
-                                  pressedScale: 0.97,
-                                  minTap: 48,
-                                  semanticLabel:
-                                      '$scopeName. Tap to switch journal',
-                                  onTap: () => _openJournalsSheet(repo),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      Flexible(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment: Alignment.centerLeft,
-                                          child: HpPageTitle(
-                                            headerTitle,
-                                            fontSize: 40,
-                                            maxLines: 1,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 4),
-                                        child: HpIcon(
-                                          HpIconName.down,
-                                          size: 22,
-                                          color: tokens.ink,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '$scopeName · ${filtered.length} $entryCountWord',
-                                  style: HpType.body(
-                                    14,
-                                    weight: FontWeight.w500,
-                                    color: tokens.mute,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          _HeaderActionCircle(
-                            key: const ValueKey('hp-journal-search-toggle'),
-                            icon: HpIconName.search,
-                            active: searchActive,
-                            semanticLabel: 'Search entries',
-                            onTap: _toggleSearch,
-                          ),
-                          const SizedBox(width: 8),
-                          _HeaderActionCircle(
-                            key: const ValueKey('hp-journal-filter-btn'),
-                            icon: HpIconName.filter,
-                            active: _hasSheetFilters,
-                            semanticLabel: 'Filter entries',
-                            onTap: () => _openFilterSheet(
-                              repo.habits.where((h) => !h.archived).toList(),
-                              repo.categories,
-                              sortedTags,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      // Collapsible 48 dp pill search bar
-                      if (_searchOpen) ...[
-                        const SizedBox(height: 12),
-                        HpFrost(
-                          borderRadius: BorderRadius.circular(999),
-                          sigma: tokens.surfaceBlurSigma,
-                          topHighlight: tokens.hairTopHighlight,
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            decoration: BoxDecoration(
-                              color: tokens.card,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: tokens.hairBorder),
-                            ),
-                            child: TextField(
-                              key: const ValueKey('hp-journal-search'),
-                              controller: _searchController,
-                              focusNode: _searchFocus,
-                              style: HpType.body(
-                                15,
-                                weight: FontWeight.w500,
-                                color: tokens.ink,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Search entries, prompts, or #tags',
-                                hintStyle: HpType.body(
-                                  14,
-                                  weight: FontWeight.w500,
-                                  color: tokens.placeholder,
-                                ),
-                                prefixIcon: Padding(
-                                  padding: const EdgeInsets.only(
-                                    left: 16,
-                                    right: 10,
-                                  ),
-                                  child: HpIcon(
-                                    HpIconName.search,
-                                    size: 18,
-                                    color: tokens.mute,
-                                  ),
-                                ),
-                                prefixIconConstraints: const BoxConstraints(
-                                  minWidth: 44,
-                                  minHeight: 44,
-                                ),
-                                suffixIcon: _query.isNotEmpty
-                                    ? HpPress(
-                                        key: const ValueKey(
-                                          'hp-journal-search-clear',
-                                        ),
-                                        minTap: 48,
-                                        semanticLabel: 'Clear search',
-                                        onTap: () {
-                                          _searchController.clear();
-                                          setState(() => _query = '');
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                          ),
-                                          child: HpIcon(
-                                            HpIconName.close,
-                                            size: 16,
-                                            color: tokens.mute,
-                                          ),
-                                        ),
-                                      )
-                                    : null,
-                                border: InputBorder.none,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 13,
-                                ),
-                              ),
-                              onChanged: (v) => setState(() => _query = v),
-                            ),
-                          ),
-                        ),
-                      ],
-
-                      // Removable active filter chips
-                      if (_hasFilters) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            if (_moodFilter != null)
-                              _ActiveFilterChip(
-                                label: hpMoodStyle(
-                                  _moodFilter!,
-                                  isDark: tokens.isDark,
-                                ).label,
-                                onRemove: () =>
-                                    setState(() => _moodFilter = null),
-                              ),
-                            if (activeLinkLabel != null)
-                              _ActiveFilterChip(
-                                label: activeLinkLabel,
-                                onRemove: () => setState(() {
-                                  _habitFilter = null;
-                                  _categoryFilter = null;
-                                }),
-                              ),
-                            if (_tagFilter != null)
-                              _ActiveFilterChip(
-                                label: '#$_tagFilter',
-                                onRemove: () =>
-                                    setState(() => _tagFilter = null),
-                              ),
-                            if (_dayFilter != null)
-                              _ActiveFilterChip(
-                                label: journalDayLabel(_dayFilter!, today),
-                                onRemove: () =>
-                                    setState(() => _dayFilter = null),
-                              ),
-                            HpPress(
-                              key: const ValueKey('hp-journal-filter-clear'),
-                              minTap: 48,
-                              semanticLabel: 'Clear all filters',
-                              onTap: _clearFilters,
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  minHeight: 36,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tokens.srf,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: tokens.hairBorder),
-                                ),
-                                child: Text(
-                                  'Clear',
-                                  style: HpType.body(
-                                    14,
-                                    weight: FontWeight.w600,
-                                    color: tokens.on2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-
-                      const SizedBox(height: 20),
-
-                      if (days.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 32,
-                          ),
-                          decoration: BoxDecoration(
-                            color: tokens.card,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: tokens.hairBorder),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                _hasFilters
-                                    ? 'No matches'
-                                    : 'Your journal is empty',
-                                textAlign: TextAlign.center,
-                                style: HpType.display(
-                                  22,
-                                  weight: FontWeight.w600,
-                                  color: tokens.ink,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                _hasFilters
-                                    ? 'Try clearing a filter or searching for a different word.'
-                                    : 'Write a quick reflection, tag your mood, or link an entry to a habit.',
-                                textAlign: TextAlign.center,
-                                style: HpType.body(
-                                  15,
-                                  weight: FontWeight.w500,
-                                  color: tokens.mute,
-                                  height: 1.45,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              HpPillButton(
-                                label: _hasFilters
-                                    ? 'Clear filters'
-                                    : 'New entry',
-                                variant: HpPillVariant.reversed,
-                                onTap: _hasFilters
-                                    ? _clearFilters
-                                    : () => openJournalComposer(
-                                        context,
-                                        initialDay: today,
-                                        initialJournalId:
-                                            selectedJournal?.id ??
-                                            mainJournal?.id,
-                                      ),
-                              ),
-                            ],
-                          ),
-                        )
-                      else
-                        for (var i = 0; i < days.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 22),
-                          _DayGroupSection(
-                            day: days[i],
-                            today: today,
-                            entries: grouped[days[i]]!,
-                            dayView: repo.dayView(days[i]),
-                            habitsById: habitsById,
-                            categoriesById: categoriesById,
-                            showJournalName:
-                                selectedJournal == null && journals.length > 1,
-                            journalsById: journalsById,
-                            mainJournal: mainJournal,
-                            onTapEntry: (entry) => _openEntrySheet(repo, entry),
-                          ),
-                        ],
-                    ],
+                    itemCount: header.length + (days.isEmpty ? 1 : days.length),
+                    itemBuilder: (context, index) {
+                      if (index < header.length) return header[index];
+                      if (days.isEmpty) return emptyCard();
+                      final i = index - header.length;
+                      final section = _DayGroupSection(
+                        day: days[i],
+                        today: today,
+                        entries: grouped[days[i]]!,
+                        dayView: repo.dayView(days[i]),
+                        habitsById: habitsById,
+                        categoriesById: categoriesById,
+                        showJournalName:
+                            selectedJournal == null && journals.length > 1,
+                        journalsById: journalsById,
+                        mainJournal: mainJournal,
+                        onTapEntry: (entry) => _openEntrySheet(repo, entry),
+                      );
+                      return i == 0
+                          ? section
+                          : Padding(
+                              padding: const EdgeInsets.only(top: 22),
+                              child: section,
+                            );
+                    },
                   );
                 },
               ),

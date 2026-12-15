@@ -11,6 +11,7 @@ import 'data/app_lock.dart';
 import 'data/backup.dart';
 import 'data/backup_files.dart';
 import 'data/csv_export.dart';
+import 'data/guest_merge.dart';
 import 'data/importers/importers.dart';
 import 'data/reminders.dart';
 import 'data/repository.dart';
@@ -185,17 +186,11 @@ class AppController extends ChangeNotifier {
   bool get movingGuestData => showWelcomeBack && _movingGuestData;
 
   /// What a guest is told when it signs up with an address that already has
-  /// an account (a 409 at sign-up): its data goes only to a new account (T8).
+  /// an account (a 409 at sign-up). Since 15 December 2026 a guest can log in
+  /// to that account instead, and choose what happens to the phone's data.
   static const accountExistsMessage =
-      'An account already exists on this email. Choose another.';
-
-  /// What a guest is told when it tries to log in to any account but the new
-  /// one it created on this phone (T8, wording changed 8 Dec 2026): true
-  /// whether or not that address has an account, and says what to do.
-  static const guestLoginBlockedMessage =
-      'Your data on this phone can only move into a new account. Sign up to '
-      'create one, or delete guest data in Settings to log in to an existing '
-      'account.';
+      'An account already exists on this email. Log in to it, or choose '
+      'another.';
 
   /// True when a notification tap is waiting to be navigated to once the app
   /// is signed in, unlocked, and past [WelcomeBackScreen].
@@ -338,7 +333,7 @@ class AppController extends ChangeNotifier {
     _updateReminders();
   }
 
-  /// "Turn on cloud sync" (T8): creates a brand-new account for this
+  /// Create account, for a guest (T8): creates a brand-new account for this
   /// guest's data, sending the phone's main journal id so it becomes the
   /// account's. The phone stays a guest, with everything on it, until it
   /// logs in to that account (after the emailed link confirms the address).
@@ -632,23 +627,22 @@ class AppController extends ChangeNotifier {
 
   /// Signs in. Throws [ApiException] with a readable message on failure.
   ///
-  /// A guest may log in only to the brand-new account it signed up for on
-  /// this phone ([pendingGuestEmail]); any other address is refused before
-  /// asking the server, with [guestLoginBlockedMessage] (T8: guest data never
-  /// goes into an existing account). Logging in to that account keeps every
-  /// record: they upload to it as an ordinary first sync.
-  Future<void> login(String server, String email, String password) async {
+  /// From guest mode, logging in to the account the guest created on this
+  /// phone ([pendingGuestEmail]) moves every record into it, as before (T8).
+  /// Any other account (the owner's choice, 15 December 2026): when the
+  /// phone holds nothing, it simply becomes that account's; otherwise the
+  /// session is made but the phone stays the guest's, untouched, and a
+  /// [GuestLoginChoice] comes back for the log-in screen to ask what happens
+  /// to the phone's data: [finishGuestLogin] or [cancelGuestLogin].
+  Future<GuestLoginChoice?> login(
+    String server,
+    String email,
+    String password,
+  ) async {
     final fromGuest = isGuest;
-    if (fromGuest) {
-      final pending = repository.db.meta(pendingEmailKey)?.trim().toLowerCase();
-      if (pending == null || pending != email.trim().toLowerCase()) {
-        throw const ApiException(
-          409,
-          guestLoginBlockedMessage,
-          code: 'guest_login_blocked',
-        );
-      }
-    }
+    final pending = repository.db.meta(pendingEmailKey)?.trim().toLowerCase();
+    final toNewAccount =
+        fromGuest && pending != null && pending == email.trim().toLowerCase();
     final url = ApiClient.normalizeUrl(server);
     if (url.isEmpty) throw const ApiException(0, 'Enter the server address.');
     api.baseUrl = url;
@@ -658,22 +652,21 @@ class AppController extends ChangeNotifier {
       'Android phone',
       deviceId: await _tokens.deviceId(),
     );
-    final user = result['user'] as Map<String, dynamic>;
-
     final db = repository.db;
+    if (fromGuest && isGuest && !toNewAccount) {
+      final choice = GuestLoginChoice(
+        serverUrl: url,
+        login: result,
+        phone: GuestPhoneData.of(db),
+      );
+      if (!choice.phone.isEmpty) return choice;
+      await finishGuestLogin(choice, addPhoneData: false);
+      return null;
+    }
+    final user = result['user'] as Map<String, dynamic>;
     final userId = '${user['id']}';
     if (fromGuest && isGuest) {
-      // The guest's data moves into its new account. Nothing is wiped: the
-      // next sync downloads the account, then uploads every record once
-      // (SyncService.guestMoveKey).
-      sync.stop();
-      db.transaction(() {
-        db.prepareGuestMove(DateTime.now().millisecondsSinceEpoch);
-        db.setMeta(SyncService.guestMoveKey, '1');
-        db.setMeta(Repository.modeKey, null);
-        db.setMeta(pendingEmailKey, null);
-      });
-      _movingGuestData = true;
+      _startGuestMove();
     } else {
       // Data left over from another account or another server must not mix
       // in. The account is known by its id: its email may have changed
@@ -690,8 +683,83 @@ class AppController extends ChangeNotifier {
         _wipePhone();
       }
     }
+    await _finishLogin(url, result);
+    return null;
+  }
+
+  /// The guest's answer to a [GuestLoginChoice]. With [addPhoneData], the
+  /// phone's data goes into the account: first a read-only check that it
+  /// all fits the account's limits (throws [GuestDataDoesNotFit], nothing
+  /// changed, the guest stays a guest), then the same move as into a new
+  /// account: the next sync downloads the account, then uploads every record
+  /// once (SyncService.guestMoveKey). Without it, the phone's data is
+  /// removed and the account's downloads, as at any log-in.
+  Future<void> finishGuestLogin(
+    GuestLoginChoice choice, {
+    required bool addPhoneData,
+  }) async {
+    if (!isGuest) throw StateError('Only a guest chooses this.');
+    api.baseUrl = choice.serverUrl;
+    if (addPhoneData) {
+      api.token = choice.token;
+      try {
+        final problem = await guestDataDoesNotFit(
+          api,
+          GuestPhoneData.of(repository.db),
+        );
+        if (problem != null) throw GuestDataDoesNotFit(problem);
+      } finally {
+        api.token = null;
+      }
+      if (!isGuest) throw StateError('Only a guest chooses this.');
+      _startGuestMove();
+    } else {
+      sync.stop();
+      _wipePhone();
+    }
+    await _finishLogin(choice.serverUrl, choice.login);
+  }
+
+  /// The guest closed the choice without picking: the session just made
+  /// ends, and the phone stays the guest's, unchanged.
+  Future<void> cancelGuestLogin(GuestLoginChoice choice) async {
+    if (signedIn) return;
+    api.baseUrl = choice.serverUrl;
+    api.token = choice.token;
+    try {
+      await api.logout();
+    } on ApiException {
+      // Offline: the session stays listed under the account's devices until
+      // it expires or is signed out there; nothing on this phone uses it.
+    } finally {
+      api.token = null;
+    }
+  }
+
+  /// The guest's data moves into the account being logged in to. Nothing is
+  /// wiped: the next sync downloads the account, then uploads every record
+  /// once (SyncService.guestMoveKey).
+  void _startGuestMove() {
+    final db = repository.db;
+    sync.stop();
+    db.transaction(() {
+      db.prepareGuestMove(DateTime.now().millisecondsSinceEpoch);
+      db.setMeta(SyncService.guestMoveKey, '1');
+      db.setMeta(Repository.modeKey, null);
+      db.setMeta(pendingEmailKey, null);
+    });
+    _movingGuestData = true;
+  }
+
+  /// The end of every log-in: the phone remembers the account, keeps the
+  /// session, and starts syncing.
+  Future<void> _finishLogin(String url, Map<String, dynamic> result) async {
+    final db = repository.db;
+    final user = result['user'] as Map<String, dynamic>;
+    db.setMeta(Repository.modeKey, null);
+    db.setMeta(pendingEmailKey, null);
     db.setMeta('server_url', url);
-    db.setMeta('user_id', userId);
+    db.setMeta('user_id', '${user['id']}');
     db.setMeta('user_email', user['email'] as String);
     db.setMeta('user_name', user['display_name'] as String? ?? '');
     _rememberSignInEmails(user);

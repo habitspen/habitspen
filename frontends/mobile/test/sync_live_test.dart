@@ -835,11 +835,10 @@ void main() {
       expect(await b.sync.sync(), isTrue);
 
       final catOnB = b.repo.db.category(cat.id)!;
-      expect((catOnB.startTime, catOnB.endTime, catOnB.icon), (
-        '06:30',
-        '08:00',
-        'sunrise',
-      ));
+      expect(
+        (catOnB.startTime, catOnB.endTime, catOnB.icon),
+        ('06:30', '08:00', 'sunrise'),
+      );
       final entryOnB = b.repo.db.journalEntry(entry.id)!;
       expect(entryOnB.title, 'Morning check-in');
       expect(entryOnB.tags, ['clarity', 'morning']);
@@ -864,19 +863,15 @@ void main() {
         clearEndTime: true,
         icon: '',
       );
-      a.repo.updateJournalEntry(
-        a.repo.db.journalEntry(entry.id)!,
-        title: '',
-      );
+      a.repo.updateJournalEntry(a.repo.db.journalEntry(entry.id)!, title: '');
       expect(await a.sync.sync(), isTrue);
       expect(await b.sync.sync(), isTrue);
 
       final clearedCatOnB = b.repo.db.category(cat.id)!;
-      expect((clearedCatOnB.startTime, clearedCatOnB.endTime, clearedCatOnB.icon), (
-        '06:30',
-        null,
-        '',
-      ));
+      expect(
+        (clearedCatOnB.startTime, clearedCatOnB.endTime, clearedCatOnB.icon),
+        ('06:30', null, ''),
+      );
       final clearedEntryOnB = b.repo.db.journalEntry(entry.id)!;
       expect(clearedEntryOnB.title, '');
     },
@@ -1046,6 +1041,127 @@ void main() {
         (export['habits'] as List).map((h) => h['name']),
         unorderedEquals(['Read', 'Water', 'Old']),
       );
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    "a guest's data added to an account it already had: both kept, "
+    'same-day notes joined, and Cancel ends the session',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const mail = 'guest.joins@example.com';
+      await simulate('account', mail);
+
+      // The account already has data, made elsewhere (the web app, say).
+      final web = Phone();
+      await web.login(accountEmail: mail, accountPassword: throwawayPassword);
+      expect(await web.sync.sync(), isTrue);
+      web.repo.ensureMainJournal();
+      final webHabit = web.repo.addHabit(
+        name: 'Web habit',
+        kind: HabitKind.check,
+        weight: 1,
+        weekdays: 127,
+        startDate: addDays(today, -5),
+      );
+      web.repo.logEntry(webHabit, yesterday, 100);
+      web.repo.setDayNote(today, 'From the web.');
+      web.repo.addJournalEntry(day: yesterday, body: 'Web entry');
+      expect(await web.sync.sync(), isTrue);
+      final accountMain = web.repo.db.mainJournal()!.id;
+
+      // A guest phone with data of its own.
+      final app = AppController(
+        repository: Repository(LocalDb.inMemory()),
+        api: ApiClient(),
+        reminders: Reminders(),
+      );
+      addTearDown(app.sync.stop);
+      app.repository.db.setMeta('server_url', apiUrl);
+      app.startGuest();
+      final repo = app.repository;
+      final read = repo.addHabit(
+        name: 'Read',
+        kind: HabitKind.check,
+        weight: 2,
+        weekdays: 127,
+        startDate: addDays(today, -5),
+      );
+      repo.logEntry(read, today, 100);
+      repo.setDayNote(today, 'A good day.');
+      repo.addJournalPrompt('What went well?');
+      repo.addJournalEntry(day: today, body: 'Phone entry');
+
+      // Logging in asks first. Cancel: the phone stays a guest, untouched,
+      // and the session that log-in made is ended on the server.
+      var choice = await app.login(apiUrl, mail, throwawayPassword);
+      expect(choice, isNotNull);
+      expect(app.mode, AppMode.guest);
+      expect(choice!.phone.summary, contains('1 habit'));
+      final cancelled = choice.token;
+      await app.cancelGuestLogin(choice);
+      expect(app.mode, AppMode.guest);
+      expect(app.api.token, isNull);
+      expect(repo.habits.map((h) => h.name), ['Read']);
+      final ended = await http.get(
+        Uri.parse('$apiUrl/api/habits'),
+        headers: {
+          'Authorization': 'Bearer $cancelled',
+          'X-Habits-Client': clientName,
+        },
+      );
+      expect(ended.statusCode, 401, reason: ended.body);
+
+      // Then "Add them to my account": the fit check reads the account's
+      // real lists, then the phone's data moves in.
+      choice = await app.login(apiUrl, mail, throwawayPassword);
+      await app.finishGuestLogin(choice!, addPhoneData: true);
+      expect(app.mode, AppMode.signedIn);
+      var synced = false;
+      for (var i = 0; i < 200 && !synced; i++) {
+        synced = !app.sync.syncing && await app.sync.sync();
+        if (!synced) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+      expect(synced, isTrue);
+      expect(app.sync.rejectedNote, isNull); // zero refusals
+      expect(repo.pendingChanges, 0);
+      expect(repo.db.meta('guest_move'), isNull);
+
+      // The server holds both sides, once each, in the account's journal.
+      final export = await web.get('/export') as Map<String, dynamic>;
+      List<Map<String, dynamic>> rows(String table) =>
+          (export[table] as List).cast<Map<String, dynamic>>();
+      expect(
+        rows('habits').map((h) => h['name']),
+        unorderedEquals(['Web habit', 'Read']),
+      );
+      expect(rows('day_notes').map((n) => '${n['day']}|${n['note']}'), [
+        '$today|From the web.\n\nA good day.',
+      ]);
+      expect(rows('journals').single['id'], accountMain);
+      expect(
+        rows('journal_entries').map((e) => e['body']),
+        unorderedEquals(['Web entry', 'Phone entry']),
+      );
+      expect(
+        rows('journal_entries').map((e) => e['journal_id']),
+        everyElement(accountMain),
+      );
+      expect(
+        rows('journal_prompts').map((p) => p['text']),
+        contains('What went well?'),
+      );
+      // ...and so does the phone.
+      expect(
+        repo.habits.where((h) => !h.deleted).map((h) => h.name),
+        unorderedEquals(['Web habit', 'Read']),
+      );
+      expect(repo.db.mainJournal()!.id, accountMain);
+      expect(repo.db.dayNote(today)!.note, 'From the web.\n\nA good day.');
     },
     skip: skip,
     timeout: const Timeout(Duration(minutes: 2)),

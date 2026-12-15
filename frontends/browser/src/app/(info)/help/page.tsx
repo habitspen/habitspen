@@ -56,7 +56,7 @@ export default function HelpPage() {
           <h2>Creating an account</h2>
           <p>
             <a href="/signup">Sign up</a> with your email address and a password
-            of at least 8 characters (very common passwords are refused). A name
+            of at least 8 characters that isn&apos;t your email address. A name
             is optional. We email you a link to confirm the address; it works
             for 24 hours. Once it&apos;s confirmed, log in on the web or in the
             Android app.

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 
+import '../core/models.dart';
 import '../core/version.dart';
 
 /// A failed request. [status] is the HTTP status, or 0 when the server could
@@ -229,6 +230,21 @@ class McpKeyCreateResult {
 
   final McpConnection connection;
   final String secret;
+}
+
+/// One page of the account's journal entries (`GET /api/journal`).
+class JournalEntriesPage {
+  const JournalEntriesPage({
+    required this.items,
+    required this.total,
+    required this.hasMore,
+  });
+
+  final List<JournalEntry> items;
+
+  /// How many entries match, on every page together.
+  final int total;
+  final bool hasMore;
 }
 
 /// Talks to the Habits Pen server.
@@ -505,6 +521,53 @@ class ApiClient {
       timeout: const Duration(seconds: 60),
     );
     return result as Map<String, dynamic>;
+  }
+
+  // ---------------------------------------------------------------- the account's lists
+  // Read only, before a guest's data goes into an account that already has
+  // some (data/guest_merge.dart): what is there, to check it all fits.
+
+  /// Every habit, archived ones included (`archived_on` set).
+  Future<List<Map<String, dynamic>>> accountHabits() async =>
+      ((await _send('GET', '/habits')) as List).cast<Map<String, dynamic>>();
+
+  Future<List<Map<String, dynamic>>> accountRoutines() async =>
+      ((await _send('GET', '/categories')) as List)
+          .cast<Map<String, dynamic>>();
+
+  /// Every journal, the main one included (`is_main`).
+  Future<List<Map<String, dynamic>>> accountJournals() async =>
+      ((await _send('GET', '/journals')) as List).cast<Map<String, dynamic>>();
+
+  Future<List<Map<String, dynamic>>> accountJournalPrompts() async =>
+      ((await _send('GET', '/journal/prompts')) as List)
+          .cast<Map<String, dynamic>>();
+
+  /// Journal entries from [start] to [end] (days, both included; all when
+  /// null), newest first.
+  Future<JournalEntriesPage> accountJournalEntries({
+    String? start,
+    String? end,
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    final query = Uri(
+      queryParameters: {
+        'start': ?start,
+        'end': ?end,
+        'offset': '$offset',
+        'limit': '$limit',
+      },
+    ).query;
+    final result = await _send('GET', '/journal?$query') as Map<String, dynamic>;
+    return JournalEntriesPage(
+      items: [
+        for (final row in result['items'] as List)
+          JournalEntry.fromJson(row as Map<String, dynamic>),
+      ],
+      total: result['total'] as int,
+      hasMore: result['has_more'] == true,
+    );
   }
 
   Future<List<DeviceSession>> sessions() async {

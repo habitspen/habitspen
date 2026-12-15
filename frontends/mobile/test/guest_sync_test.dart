@@ -1,7 +1,10 @@
-// "Turn on cloud sync" (DECISIONS.md T8) against an in-memory server that
-// behaves like the real one: a guest signs up to a brand-new account with
-// its main journal's id, logs in once the address is confirmed, and its
-// data moves into the account, every record once, with zero refusals.
+// A guest's data moving into an account, against an in-memory server that
+// behaves like the real one. Create account (DECISIONS.md T8): a guest signs
+// up to a brand-new account with its main journal's id, logs in once the
+// address is confirmed, and its data moves into the account, every record
+// once, with zero refusals. Log in (the owner's choice, 15 December 2026):
+// to an account it already had, after asking whether to add the phone's
+// data, use only the account's, or cancel.
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habits/app_controller.dart';
@@ -9,6 +12,7 @@ import 'package:habits/core/dates.dart';
 import 'package:habits/core/models.dart';
 import 'package:habits/data/api_client.dart';
 import 'package:habits/data/app_lock.dart';
+import 'package:habits/data/guest_merge.dart';
 import 'package:habits/data/local_db.dart';
 import 'package:habits/data/reminders.dart';
 import 'package:habits/data/repository.dart';
@@ -248,7 +252,7 @@ void main() {
         isA<ApiException>().having(
           (e) => e.message,
           'message',
-          'An account already exists on this email. Choose another.',
+          AppController.accountExistsMessage,
         ),
       ),
     );
@@ -257,43 +261,263 @@ void main() {
     expect(snapshot(app.repository), before);
   });
 
-  test('logging in from guest mode is refused before asking the server; '
-      'everything stays', () async {
-    final app = makeGuest();
-    seed(app);
-    final before = snapshot(app.repository);
-    server.addAccount('mine@example.com');
+  group('a guest logging in to an account it already had', () {
+    const mine = 'mine@example.com';
 
-    await expectLater(
-      app.login(app.serverUrl, 'mine@example.com', 'right'),
-      throwsA(
-        isA<ApiException>().having(
-          (e) => e.message,
-          'message',
-          AppController.guestLoginBlockedMessage,
+    /// An account with data of its own: a habit, a day note today and a
+    /// journal entry in its main journal.
+    void accountWithData() {
+      final account = server.addAccount(mine);
+      final now = DateTime.now().millisecondsSinceEpoch - 30000;
+      server.addRow(mine, 'habits', {
+        ...Habit(
+          id: '44444444-4444-4444-8444-000000000001',
+          name: 'Account habit',
+          kind: HabitKind.check,
+          weight: 1,
+          schedule: const [Segment('2026-10-01', everyDay)],
+          startDate: '2026-10-01',
+          updatedAt: now,
+        ).toJson(),
+      });
+      server.addRow(mine, 'day_notes', {
+        ...DayNote(
+          day: todayString(),
+          note: 'From the web.',
+          updatedAt: now,
+        ).toJson(),
+      });
+      server.addRow(mine, 'journal_entries', {
+        ...JournalEntry(
+          id: '55555555-5555-4555-8555-000000000001',
+          day: todayString(),
+          entryAt: now,
+          body: 'Written on the web',
+          journalId: account.mainJournalId,
+          updatedAt: now,
+        ).toJson(),
+      });
+    }
+
+    test('asks first: the session exists, the phone is untouched', () async {
+      final app = makeGuest();
+      seed(app);
+      final before = snapshot(app.repository);
+      accountWithData();
+
+      final choice = await app.login(app.serverUrl, mine, 'right');
+      expect(choice, isNotNull);
+      expect(choice!.email, mine);
+      expect(choice.phone.habits, 3); // Read, Water, Old (archived)
+      expect(choice.phone.routines, 1);
+      expect(choice.phone.journalEntries, 3);
+      expect(
+        choice.phone.summary,
+        '3 habits, 1 routine, 3 journal entries, 1 reflection prompt and '
+        '1 day note',
+      );
+      expect(app.mode, AppMode.guest);
+      expect(app.api.token, isNull);
+      expect(snapshot(app.repository), before);
+      expect(server.requests.where((r) => r.contains('/sync')), isEmpty);
+    });
+
+    test('Add: everything goes into the account next to its own data, the '
+        "same day's notes are joined, zero refusals", () async {
+      final app = makeGuest();
+      seed(app);
+      final before = snapshot(app.repository);
+      accountWithData();
+      final accountJournal = server.accounts[mine]!.mainJournalId;
+
+      final choice = await app.login(app.serverUrl, mine, 'right');
+      await app.finishGuestLogin(choice!, addPhoneData: true);
+      expect(app.mode, AppMode.signedIn);
+      expect(app.movingGuestData, isTrue);
+      expect(app.repository.db.meta(Repository.modeKey), isNull);
+      await settled(app.sync);
+
+      expect(app.sync.lastError, isNull);
+      expect(server.refusals, isEmpty);
+      expect(app.repository.pendingChanges, 0);
+      // The account's habit and the phone's three.
+      expect(
+        server.rowsOf(mine, 'habits').values.map((h) => h['name']).toSet(),
+        {'Account habit', 'Read', 'Water', 'Old'},
+      );
+      expect(server.rowsOf(mine, 'entries'), hasLength(6));
+      expect(server.rowsOf(mine, 'categories'), hasLength(1));
+      expect(server.rowsOf(mine, 'journal_prompts'), hasLength(1));
+      // Every entry is in the account's main journal; the phone's is gone.
+      final entries = server.rowsOf(mine, 'journal_entries');
+      expect(entries, hasLength(4));
+      expect(entries.values.map((j) => j['journal_id']).toSet(), {
+        accountJournal,
+      });
+      expect(server.rowsOf(mine, 'journals').keys, [accountJournal]);
+      expect(app.repository.db.journals().single.id, accountJournal);
+      // Today's note: the account's text, a blank line, then the phone's.
+      final note = 'From the web.\n\nA good day.';
+      expect(server.rowsOf(mine, 'day_notes').values.single['note'], note);
+      expect(app.repository.db.dayNote(todayString())!.note, note);
+      // The phone now holds the account's data too.
+      final after = snapshot(app.repository);
+      expect(
+        (after['habits']! as Map).length,
+        (before['habits']! as Map).length + 1,
+      );
+      expect(
+        (after['journal entries']! as Map).length,
+        (before['journal entries']! as Map).length + 1,
+      );
+    });
+
+    test("Use only my account's data: the phone's data goes, the account's "
+        'comes, nothing is uploaded', () async {
+      final app = makeGuest();
+      seed(app);
+      accountWithData();
+
+      final choice = await app.login(app.serverUrl, mine, 'right');
+      await app.finishGuestLogin(choice!, addPhoneData: false);
+      expect(app.mode, AppMode.signedIn);
+      expect(app.movingGuestData, isFalse);
+      await settled(app.sync);
+
+      expect(server.refusals, isEmpty);
+      expect(app.repository.habits.map((h) => h.name), ['Account habit']);
+      expect(app.repository.db.dayNote(todayString())!.note, 'From the web.');
+      expect(server.rowsOf(mine, 'habits'), hasLength(1));
+      expect(server.rowsOf(mine, 'journal_entries'), hasLength(1));
+      expect(server.writes, isEmpty);
+    });
+
+    test(
+      'Cancel ends the new session and leaves the guest as it was',
+      () async {
+        final app = makeGuest();
+        seed(app);
+        final before = snapshot(app.repository);
+        accountWithData();
+
+        final choice = await app.login(app.serverUrl, mine, 'right');
+        await app.cancelGuestLogin(choice!);
+        expect(server.loggedOut, [mine]);
+        expect(app.api.token, isNull);
+        expect(app.mode, AppMode.guest);
+        expect(snapshot(app.repository), before);
+        expect(server.requests.where((r) => r.contains('/sync')), isEmpty);
+      },
+    );
+
+    test("too many habits: nothing moves, and the message says what doesn't "
+        'fit', () async {
+      final app = makeGuest();
+      seed(app);
+      final before = snapshot(app.repository);
+      server.addAccount(mine);
+      for (var i = 0; i < 299; i++) {
+        server.addRow(mine, 'habits', {
+          ...Habit(
+            id: '66666666-6666-4666-8666-${i.toString().padLeft(12, '0')}',
+            name: 'Habit $i',
+            kind: HabitKind.check,
+            weight: 1,
+            schedule: const [Segment('2026-10-01', everyDay)],
+            startDate: '2026-10-01',
+            archivedOn: i < 100 ? '2026-11-01' : null,
+            updatedAt: 1,
+          ).toJson(),
+        });
+      }
+
+      final choice = await app.login(app.serverUrl, mine, 'right');
+      await expectLater(
+        app.finishGuestLogin(choice!, addPhoneData: true),
+        throwsA(
+          isA<GuestDataDoesNotFit>().having(
+            (e) => e.message,
+            'message',
+            'Your account has room for 1 more habits; this phone has 3. '
+                'Nothing was moved.',
+          ),
         ),
-      ),
-    );
-    expect(server.requests, isNot(contains('POST /api/auth/login')));
-    expect(app.mode, AppMode.guest);
-    expect(snapshot(app.repository), before);
+      );
+      expect(app.mode, AppMode.guest);
+      expect(app.api.token, isNull);
+      expect(snapshot(app.repository), before);
+      expect(server.requests.where((r) => r.contains('/sync')), isEmpty);
+    });
 
-    // After signing up, only that new account may be logged in to.
-    await app.guestSignUp(newEmail, password, '');
-    await expectLater(
-      app.login(app.serverUrl, 'mine@example.com', 'right'),
-      throwsA(isA<ApiException>()),
-    );
-    // ... and not before its address is confirmed.
-    await expectLater(
-      app.login(app.serverUrl, newEmail, password),
-      throwsA(
-        isA<ApiException>().having((e) => e.code, 'code', 'email_unverified'),
-      ),
-    );
-    expect(app.mode, AppMode.guest);
-    expect(app.pendingGuestEmail, newEmail);
-    expect(snapshot(app.repository), before);
+    test('too many journal entries on one day: nothing moves', () async {
+      final app = makeGuest();
+      seed(app);
+      final before = snapshot(app.repository);
+      final account = server.addAccount(mine);
+      for (var i = 0; i < 31; i++) {
+        server.addRow(mine, 'journal_entries', {
+          ...JournalEntry(
+            id: '77777777-7777-4777-8777-${i.toString().padLeft(12, '0')}',
+            day: todayString(),
+            entryAt: i,
+            body: 'Entry $i',
+            journalId: account.mainJournalId,
+            updatedAt: 1,
+          ).toJson(),
+        });
+      }
+
+      final choice = await app.login(app.serverUrl, mine, 'right');
+      await expectLater(
+        app.finishGuestLogin(choice!, addPhoneData: true),
+        throwsA(
+          isA<GuestDataDoesNotFit>().having(
+            (e) => e.message,
+            'message',
+            'On ${dayMonthYear(parseDay(todayString()))} your account has 31 '
+                'journal entries and this phone has 2: a day holds 32 at '
+                'most. Nothing was moved.',
+          ),
+        ),
+      );
+      expect(app.mode, AppMode.guest);
+      expect(snapshot(app.repository), before);
+    });
+
+    test('an empty phone simply logs in: no question', () async {
+      final app = makeGuest();
+      accountWithData();
+
+      final choice = await app.login(app.serverUrl, mine, 'right');
+      expect(choice, isNull);
+      expect(app.mode, AppMode.signedIn);
+      expect(app.movingGuestData, isFalse);
+      await settled(app.sync);
+      expect(app.repository.habits.map((h) => h.name), ['Account habit']);
+      expect(server.writes, isEmpty);
+    });
+
+    test('after signing up, the pending account still has to be confirmed; '
+        'another account asks first', () async {
+      final app = makeGuest();
+      seed(app);
+      final before = snapshot(app.repository);
+      server.addAccount(mine);
+
+      await app.guestSignUp(newEmail, password, '');
+      await expectLater(
+        app.login(app.serverUrl, newEmail, password),
+        throwsA(
+          isA<ApiException>().having((e) => e.code, 'code', 'email_unverified'),
+        ),
+      );
+      final choice = await app.login(app.serverUrl, mine, 'right');
+      expect(choice, isNotNull);
+      await app.cancelGuestLogin(choice!);
+      expect(app.mode, AppMode.guest);
+      expect(app.pendingGuestEmail, newEmail);
+      expect(snapshot(app.repository), before);
+    });
   });
 
   test('a failed, offline or abandoned sign-up keeps all data', () async {

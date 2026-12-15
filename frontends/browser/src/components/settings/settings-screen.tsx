@@ -1008,7 +1008,7 @@ function PasswordForm() {
       <Field
         id="settings-pw-new"
         label="New password"
-        hint="At least 8 characters. Very common passwords are refused."
+        hint="At least 8 characters."
         type="password"
         autoComplete="new-password"
         value={pw.b}

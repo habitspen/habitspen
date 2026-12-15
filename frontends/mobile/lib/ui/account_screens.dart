@@ -118,6 +118,21 @@ class HpAuthScaffold extends StatelessWidget {
   }
 }
 
+/// Hidden-password dots (and the `••••••••` placeholder): Outfit SemiBold's
+/// bullet (0.227 em; Urbanist's is a tiny 0.12 em) at 20 px, so each dot is
+/// about 4.5 dp wide and 10 dp from the next, like the web app's 22 px
+/// system bullet and Android's own password boxes, and no bigger than the
+/// lowercase letters of the email above it. Was 30 px (7 dp dots, "way too
+/// big", the owner, 15 Dec 2026). The line is exactly as tall as the 17 px
+/// text, so Show/Hide never moves anything.
+TextStyle hpPasswordDotStyle(Color color) => HpType.display(
+  20,
+  weight: FontWeight.w600,
+  color: color,
+  height: 17 * 1.25 / 20,
+  letterSpacing: 3.2,
+);
+
 /// 64 px rounded Habits Pen input with top inside label, orange focus ring,
 /// and red error border.
 class HpAuthField extends StatefulWidget {
@@ -242,7 +257,7 @@ class _HpAuthFieldState extends State<HpAuthField> {
             duration: hpDuration(context, const Duration(milliseconds: 200)),
             curve: HpCurves.easeOut,
             // At least 64 tall; it grows with the phone's text size so the label
-            // and the 30 px bullets are never clipped.
+            // and the password dots are never clipped.
             constraints: const BoxConstraints(minHeight: 64),
             padding: EdgeInsets.fromLTRB(
               18,
@@ -279,18 +294,8 @@ class _HpAuthFieldState extends State<HpAuthField> {
                           maxLength: widget.maxLength,
                           onChanged: widget.onChanged,
                           onSubmitted: widget.onSubmitted,
-                          // Urbanist's bullet glyph is tiny (0.12 em); Outfit
-                          // SemiBold's bullet is almost twice as wide (0.23 em)
-                          // and bundled in the app, so hidden passwords render
-                          // as crisp ~7 px dots everywhere.
                           style: widget.obscureText
-                              ? HpType.display(
-                                  30,
-                                  weight: FontWeight.w600,
-                                  color: tokens.ink,
-                                  height: 0.92,
-                                  letterSpacing: 2.5,
-                                )
+                              ? hpPasswordDotStyle(tokens.ink)
                               : HpType.body(
                                   17,
                                   weight: FontWeight.w500,
@@ -310,13 +315,7 @@ class _HpAuthFieldState extends State<HpAuthField> {
                             counterText: '',
                             hintText: widget.hint,
                             hintStyle: (widget.hint?.startsWith('•') ?? false)
-                                ? HpType.display(
-                                    24,
-                                    weight: FontWeight.w600,
-                                    color: tokens.placeholder,
-                                    height: 1.0,
-                                    letterSpacing: 3.0,
-                                  )
+                                ? hpPasswordDotStyle(tokens.placeholder)
                                 : HpType.body(
                                     17,
                                     weight: FontWeight.w500,
@@ -422,9 +421,7 @@ class _HpPasswordFieldState extends State<HpPasswordField> {
           decoration: BoxDecoration(
             color: circleBg,
             shape: BoxShape.circle,
-            border: tokens.isDark
-                ? Border.all(color: tokens.hairBorder)
-                : null,
+            border: tokens.isDark ? Border.all(color: tokens.hairBorder) : null,
           ),
           alignment: Alignment.center,
           child: HpEyeIcon(
@@ -864,5 +861,4 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 }
 
 /// The words under a new-password box, the same as the web app's.
-const newPasswordHelp =
-    'At least 8 characters. Very common passwords are refused.';
+const newPasswordHelp = 'At least 8 characters.';

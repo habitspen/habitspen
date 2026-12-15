@@ -19,7 +19,7 @@ import {
   PasswordField,
 } from "./controls";
 
-const HINT = `At least ${MIN_PASSWORD_LENGTH} characters. Very common passwords are refused.`;
+const HINT = `At least ${MIN_PASSWORD_LENGTH} characters.`;
 
 export function NewPasswordForm({
   email,
@@ -31,7 +31,7 @@ export function NewPasswordForm({
   /** The account's address, for the heading and for password managers. */
   email: string;
   busy: boolean;
-  /** The server's refusal (too common, say). */
+  /** The server's refusal (the email address as the password, say). */
   error: unknown;
   onSubmit: (password: string) => void;
   /** Typing again: the caller can clear the server's refusal. */

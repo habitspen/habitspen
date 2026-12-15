@@ -59,6 +59,10 @@ class FakeServer {
   /// Sign-up with an address that already has a confirmed account.
   bool emailTaken = false;
 
+  /// How many habits the account holds already: a guest adding its data
+  /// checks first that it fits (GET /api/habits).
+  int accountHabits = 0;
+
   /// The emailed password reset code, and the wrong tries left on it.
   String resetCode = '123456';
   int codeTries = 5;
@@ -203,9 +207,9 @@ class FakeServer {
             'code': 'link_gone',
           }, 410);
         }
-        if (body['new_password'] == 'password123') {
+        if (body['new_password'] == 'me@example.com') {
           return json({
-            'detail': 'That password is too common. Choose a less common one.',
+            'detail': "Don't use your email address as your password.",
             'code': 'weak_password',
           }, 422);
         }
@@ -280,6 +284,19 @@ class FakeServer {
         ]);
       case '/api/auth/logout':
         return http.Response('', 204);
+      case '/api/habits':
+        return json([
+          for (var i = 0; i < accountHabits; i++)
+            {'id': 'h$i', 'name': 'H$i', 'archived_on': null},
+        ]);
+      case '/api/categories' || '/api/journal/prompts':
+        return json([]);
+      case '/api/journals':
+        return json([
+          {'id': 'j-main', 'name': 'Journal', 'is_main': true, 'updated_at': 0},
+        ]);
+      case '/api/journal':
+        return json({'items': [], 'total': 0, 'has_more': false, 'tags': []});
       case '/api/auth/activity':
         final offset = int.parse(request.url.queryParameters['offset'] ?? '0');
         final limit = int.parse(request.url.queryParameters['limit'] ?? '20');
@@ -671,12 +688,13 @@ void main() {
         expect(find.text('Choose a new password.'), findsOneWidget);
         expect(server.requests, contains('POST /api/auth/password/code'));
 
-        // A common password is refused; the same code still counts.
-        await type(tester, 'New password', 'password123');
-        await type(tester, 'Repeat new password', 'password123');
+        // A password the server refuses (the email address); the same code
+        // still counts.
+        await type(tester, 'New password', 'me@example.com');
+        await type(tester, 'Repeat new password', 'me@example.com');
         await tester.tap(find.widgetWithText(HpMainButton, 'Set new password'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('too common'), findsOneWidget);
+        expect(find.textContaining('your email address'), findsOneWidget);
         await type(tester, 'New password', 'a brand new password');
         await type(tester, 'Repeat new password', 'a brand new password');
         await tester.tap(find.widgetWithText(HpMainButton, 'Set new password'));
@@ -1852,95 +1870,107 @@ void main() {
       },
     );
 
-    testWidgets(
-      'a guest has full access and generous anti-abuse ceilings',
-      (tester) async {
-        final controller = await startAsGuest(tester);
-        final repo = controller.repository;
-        expect(repo.journals, hasLength(1));
-        addHabit(repo, 'Habit 1');
-        repo.addCategory('Routine 1');
-        repo.addJournal('Second');
-        repo.addJournalEntry(day: today, body: 'Entry 1');
-        expect(repo.habits, hasLength(1));
-        expect(repo.categories, hasLength(1));
-        expect(repo.journals, hasLength(2));
-        await tester.pump(const Duration(seconds: 1));
-      },
-    );
+    testWidgets('a guest has full access and generous anti-abuse ceilings', (
+      tester,
+    ) async {
+      final controller = await startAsGuest(tester);
+      final repo = controller.repository;
+      expect(repo.journals, hasLength(1));
+      addHabit(repo, 'Habit 1');
+      repo.addCategory('Routine 1');
+      repo.addJournal('Second');
+      repo.addJournalEntry(day: today, body: 'Entry 1');
+      expect(repo.habits, hasLength(1));
+      expect(repo.categories, hasLength(1));
+      expect(repo.journals, hasLength(2));
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('guest Settings: account, privacy, data and AI for a phone '
+        'without an account', (tester) async {
+      final controller = await startAsGuest(tester);
+      addHabit(controller.repository, 'Read');
+      await openTab(tester, 'Settings');
+      expect(find.text('Guest on this phone'), findsOneWidget);
+      expect(find.text('No account · this phone only'), findsOneWidget);
+      expect(find.text('Backup file'), findsOneWidget);
+      expect(find.text('Needs account'), findsOneWidget);
+
+      // Log in | Create account, right in the top card.
+      expect(find.byKey(const ValueKey('hp-guest-log-in')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('hp-guest-create-account')),
+        findsOneWidget,
+      );
+
+      await openSettings(tester, 'Account');
+      expect(find.text('Guest on this phone'), findsOneWidget);
+      expect(find.textContaining('kept on this phone only'), findsOneWidget);
+      expect(
+        find.textContaining('Log in to an account you already have'),
+        findsOneWidget,
+      );
+      expect(find.text('Already have an account?'), findsNothing);
+      expect(find.byKey(const ValueKey('hp-guest-log-in')), findsOneWidget);
+      expect(find.text('Sign out'), findsNothing);
+      expect(find.text('Delete account'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Privacy & security'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lock with fingerprint'), findsOneWidget);
+      expect(
+        find.text(
+          'Signed-in devices, sign-in emails and recent activity belong to '
+          'an account, so they are hidden while you use Habits Pen without '
+          'one.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Signed-in devices ·'), findsNothing);
+      expect(find.text('Recent activity'.toUpperCase()), findsNothing);
+      // The lock works as for an account.
+      await tester.tap(findHpSwitch('Lock with fingerprint'));
+      await tester.pumpAndSettle();
+      expect(controller.lockEnabled, isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('AI & MCP'));
+      await tester.pumpAndSettle();
+      expect(find.text('Needs an account.'), findsWidgets);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Data & sync'));
+      await tester.pumpAndSettle();
+      expect(find.text('Save a backup file'), findsOneWidget);
+      expect(find.text('Restore from a backup file'), findsOneWidget);
+      expect(
+        find.text('Anyone with this file can read your habits and journal.'),
+        findsOneWidget,
+      );
+      expect(find.text('Delete guest data'), findsWidgets);
+      expect(find.text('Sync now'), findsNothing);
+      // None of the guest Settings pages call the server.
+      expect(server.requests, isEmpty);
+    });
 
     testWidgets(
-      'guest Settings: account, privacy, data and AI for a phone '
-      'without an account',
-      (tester) async {
-        final controller = await startAsGuest(tester);
-        addHabit(controller.repository, 'Read');
-        await openTab(tester, 'Settings');
-        expect(find.text('Guest on this phone'), findsOneWidget);
-        expect(find.text('No account · this phone only'), findsOneWidget);
-        expect(find.text('Backup file'), findsOneWidget);
-        expect(find.text('Needs account'), findsOneWidget);
-
-        await openSettings(tester, 'Account');
-        expect(find.text('Guest on this phone'), findsOneWidget);
-        expect(find.textContaining('kept on this phone only'), findsOneWidget);
-        expect(find.text('Turn on cloud sync'), findsOneWidget);
-        expect(find.text('Sign out'), findsNothing);
-        expect(find.text('Delete account'), findsNothing);
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('Privacy & security'));
-        await tester.pumpAndSettle();
-        expect(find.text('Lock with fingerprint'), findsOneWidget);
-        expect(
-          find.text(
-            'Signed-in devices, sign-in emails and recent activity belong to '
-            'an account, so they are hidden while you use Habits Pen without '
-            'one.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.textContaining('Signed-in devices ·'), findsNothing);
-        expect(find.text('Recent activity'.toUpperCase()), findsNothing);
-        // The lock works as for an account.
-        await tester.tap(findHpSwitch('Lock with fingerprint'));
-        await tester.pumpAndSettle();
-        expect(controller.lockEnabled, isTrue);
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('AI & MCP'));
-        await tester.pumpAndSettle();
-        expect(find.text('Needs an account.'), findsWidgets);
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('Data & sync'));
-        await tester.pumpAndSettle();
-        expect(find.text('Save a backup file'), findsOneWidget);
-        expect(find.text('Restore from a backup file'), findsOneWidget);
-        expect(
-          find.text('Anyone with this file can read your habits and journal.'),
-          findsOneWidget,
-        );
-        expect(find.text('Delete guest data'), findsWidgets);
-        expect(find.text('Sync now'), findsNothing);
-        // None of the guest Settings pages call the server.
-        expect(server.requests, isEmpty);
-      },
-    );
-
-    testWidgets(
-      'Turn on cloud sync signs up with the main journal and keeps the phone '
+      'Create account signs up with the main journal and keeps the phone '
       'a guest until the new account logs in',
       (tester) async {
         final controller = await startAsGuest(tester);
         addHabit(controller.repository, 'Read');
         await openSettings(tester, 'Account');
-        await tester.tap(find.text('Turn on cloud sync'));
+        await tester.tap(tappable('hp-guest-create-account'));
         await tester.pumpAndSettle();
-        expect(find.text('Turn on cloud sync.'), findsOneWidget);
+        expect(find.text('Create an account.'), findsOneWidget);
+        expect(
+          find.text('Free. Everything on this phone moves into it.'),
+          findsOneWidget,
+        );
 
         await typeField(tester, 'Email', 'new@example.com');
         await typeField(tester, 'Password', 'a long password');
@@ -1986,44 +2016,41 @@ void main() {
     );
 
     testWidgets(
-      'an existing account: the exact sentence, and everything stays',
+      'signing up with an existing account: the exact sentence and a way '
+      'to log in; offline or backing out keeps everything',
       (tester) async {
         final controller = await startAsGuest(tester);
         addHabit(controller.repository, 'Read');
         server.emailTaken = true;
         await openSettings(tester, 'Account');
-        await tester.tap(find.text('Turn on cloud sync'));
+        await tester.tap(tappable('hp-guest-create-account'));
         await tester.pumpAndSettle();
         await typeField(tester, 'Email', email);
         await typeField(tester, 'Password', 'a long password');
         await tester.tap(find.widgetWithText(HpMainButton, 'Create account'));
         await tester.pumpAndSettle();
         expect(
-          find.text('An account already exists on this email. Choose another.'),
+          find.text(
+            'An account already exists on this email. Log in to it, or '
+            'choose another.',
+          ),
           findsOneWidget,
         );
-        expect(find.widgetWithText(HpInlineAction, 'Log in'), findsNothing);
         expect(controller.mode, AppMode.guest);
         expect(controller.pendingGuestEmail, isNull);
         expect(controller.repository.habits.single.name, 'Read');
-
-        // Log in instead: refused before asking, with a way to sign up.
-        await tester.tap(find.text('Log in').first);
+        await tester.tap(find.widgetWithText(HpInlineAction, 'Log in'));
         await tester.pumpAndSettle();
-        await typeField(tester, 'Password', 'right');
-        await tester.tap(find.widgetWithText(HpMainButton, 'Log in'));
-        await tester.pumpAndSettle();
+        expect(find.text('Log in.'), findsOneWidget);
         expect(
-          find.text(AppController.guestLoginBlockedMessage),
+          find.text('Your habits on this phone can come with you.'),
           findsOneWidget,
         );
-        expect(server.requests, isNot(contains('POST /api/auth/login')));
-        await tester.tap(find.widgetWithText(HpInlineAction, 'Sign up'));
-        await tester.pumpAndSettle();
-        expect(find.text('Turn on cloud sync.'), findsOneWidget);
 
         // Offline, or backing out: still a guest with everything.
         server.online = false;
+        await tester.tap(find.text('Sign up').first);
+        await tester.pumpAndSettle();
         await typeField(tester, 'Email', 'new@example.com');
         await typeField(tester, 'Password', 'a long password');
         await tester.tap(find.widgetWithText(HpMainButton, 'Create account'));
@@ -2034,6 +2061,149 @@ void main() {
         expect(controller.repository.habits.single.name, 'Read');
       },
     );
+
+    /// Opens Log in from guest Settings and logs in to [email]'s account
+    /// (one this phone didn't create): the question about the phone's data.
+    Future<AppController> logInAsGuest(WidgetTester tester) async {
+      final controller = await startAsGuest(tester);
+      addHabit(controller.repository, 'Read');
+      await openTab(tester, 'Settings');
+      await tester.tap(tappable('hp-guest-log-in'));
+      await tester.pumpAndSettle();
+      expect(find.text('Log in.'), findsOneWidget);
+      await typeField(tester, 'Email', email);
+      await typeField(tester, 'Password', 'right');
+      await tester.tap(find.widgetWithText(HpMainButton, 'Log in'));
+      await tester.pumpAndSettle();
+      expect(find.text("Bring this phone's data?"), findsOneWidget);
+      expect(
+        find.text(
+          'This phone has 1 habit. Add them to $email, or use only what is '
+          'already in that account.',
+        ),
+        findsOneWidget,
+      );
+      expect(controller.mode, AppMode.guest);
+      return controller;
+    }
+
+    Future<void> waitForSignIn(WidgetTester tester, AppController app) async {
+      for (var i = 0; i < 40 && app.mode != AppMode.signedIn; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(app.mode, AppMode.signedIn);
+    }
+
+    testWidgets(
+      'Log in from guest Settings, then Add: the phone checks the account '
+      'has room, and its data moves in',
+      (tester) async {
+        final controller = await logInAsGuest(tester);
+        await tester.tap(tappable('hp-guest-choice-add'));
+        await waitForSignIn(tester, controller);
+        expect(
+          server.requests,
+          containsAll([
+            'GET /api/habits',
+            'GET /api/categories',
+            'GET /api/journals',
+            'GET /api/journal/prompts',
+          ]),
+        );
+        expect(controller.repository.habits.single.name, 'Read');
+        final moving = find.text(WelcomeBackScreen.movingTitle);
+        for (var i = 0; i < 20 && moving.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(moving, findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(find.text('${shortMonthName(today)}.'), findsOneWidget);
+        expect(controller.repository.habits.single.name, 'Read');
+        controller.sync.stop();
+      },
+    );
+
+    testWidgets(
+      "Add when the account is full: nothing moves, and the card says what "
+      "doesn't fit",
+      (tester) async {
+        final controller = await logInAsGuest(tester);
+        server.accountHabits = 300;
+        await tester.tap(tappable('hp-guest-choice-add'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Your account has room for 0 more habits; this phone has 1. '
+            'Nothing was moved.',
+          ),
+          findsOneWidget,
+        );
+        expect(controller.mode, AppMode.guest);
+        expect(controller.api.token, isNull);
+        expect(server.requests, isNot(contains('POST /api/sync')));
+
+        // Cancel: the session just made ends; the phone is as it was.
+        await tester.tap(tappable('hp-guest-choice-cancel'));
+        await tester.pumpAndSettle();
+        expect(server.requests.last, 'POST /api/auth/logout');
+        expect(find.text("Bring this phone's data?"), findsNothing);
+        expect(find.text('Log in.'), findsOneWidget);
+        expect(controller.mode, AppMode.guest);
+        expect(controller.repository.habits.single.name, 'Read');
+      },
+    );
+
+    testWidgets(
+      "Use only my account's data asks again, offers a backup file, then "
+      "removes the phone's data",
+      (tester) async {
+        final controller = await logInAsGuest(tester);
+        await tester.tap(tappable('hp-guest-choice-replace'));
+        await tester.pumpAndSettle();
+        expect(find.text("Remove this phone's data?"), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('hp-guest-choice-backup')),
+          findsOneWidget,
+        );
+        // Back, then the same again.
+        await tester.tap(tappable('hp-guest-choice-back'));
+        await tester.pumpAndSettle();
+        expect(find.text("Bring this phone's data?"), findsOneWidget);
+        await tester.tap(tappable('hp-guest-choice-replace'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(tappable('hp-guest-choice-replace-confirm'));
+        await waitForSignIn(tester, controller);
+        expect(controller.repository.habits, isEmpty);
+        expect(controller.movingGuestData, isFalse);
+        expect(server.requests, isNot(contains('GET /api/habits')));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(find.text("Bring this phone's data?"), findsNothing);
+        controller.sync.stop();
+      },
+    );
+
+    testWidgets('a guest with nothing on the phone simply logs in', (
+      tester,
+    ) async {
+      final controller = await startAsGuest(tester);
+      await openTab(tester, 'Settings');
+      await tester.tap(tappable('hp-guest-log-in'));
+      await tester.pumpAndSettle();
+      await typeField(tester, 'Email', email);
+      await typeField(tester, 'Password', 'right');
+      await tester.tap(find.widgetWithText(HpMainButton, 'Log in'));
+      await waitForSignIn(tester, controller);
+      expect(find.text("Bring this phone's data?"), findsNothing);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      controller.sync.stop();
+    });
 
     testWidgets(
       'Delete guest data asks first, then goes back to the welcome screen',
@@ -2185,7 +2355,8 @@ void main() {
 
     /// Every guest screen at the current text size: the welcome screen,
     /// Settings and each guest page, a refused backup's words, both
-    /// questions, and the cloud sync screen in both modes.
+    /// questions, the log-in screen in both modes and the question about
+    /// the phone's data after logging in.
     Future<void> walkThrough(
       WidgetTester tester,
       AppController controller,
@@ -2263,19 +2434,31 @@ void main() {
       expect(find.text('Delete everything on this phone?'), findsOneWidget);
       await tapVisible(find.byKey(const ValueKey('hp-guest-delete-cancel')));
 
-      // Turn on cloud sync, in both modes.
-      await tapVisible(find.byKey(const ValueKey('hp-guest-cloud-sync')));
-      expect(find.text('Turn on cloud sync.'), findsOneWidget);
+      // Create account and Log in, then the question after logging in, in
+      // both steps.
+      await tapVisible(tappable('hp-guest-create-account'));
+      expect(find.text('Create an account.'), findsOneWidget);
       await scrollDown();
       await tapVisible(find.text('Log in').first);
-      expect(find.text('Log in to finish.'), findsOneWidget);
+      expect(find.text('Log in.'), findsOneWidget);
       await scrollDown();
+      await tester.enterText(find.byType(TextField).at(0), email);
+      await tester.enterText(find.byType(TextField).last, 'right');
+      await tapVisible(find.widgetWithText(HpMainButton, 'Log in'));
+      expect(find.text("Bring this phone's data?"), findsOneWidget);
+      await scrollDown();
+      await tapVisible(tappable('hp-guest-choice-replace'));
+      expect(find.text("Remove this phone's data?"), findsOneWidget);
+      await scrollDown();
+      await tapVisible(tappable('hp-guest-choice-back'));
+      await tapVisible(tappable('hp-guest-choice-cancel'));
+      expect(controller.mode, AppMode.guest);
     }
 
     for (final factor in const [1.5, 2.0]) {
       testWidgets(
-        '360x640 at ${factor}x text: welcome, cloud sync, guest Settings and '
-        'backup screens fit',
+        '360x640 at ${factor}x text: welcome, guest Settings, log-in, the '
+        "phone's data question and backup screens fit",
         (tester) async {
           final controller = makeController(signedIn: false);
           addTearDown(controller.sync.stop);

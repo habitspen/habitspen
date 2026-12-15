@@ -1090,23 +1090,29 @@ void main() {
       },
     );
 
-    testWidgets('password field uses large Outfit bullets when hidden', (
-      tester,
-    ) async {
-      final app = _makeApp(signedIn: false);
-      await _pump(tester, app);
+    testWidgets(
+      'hidden password dots are Outfit bullets about as tall as lowercase '
+      'letters, typed and placeholder alike',
+      (tester) async {
+        final app = _makeApp(signedIn: false);
+        await _pump(tester, app);
 
-      final fields = tester.widgetList<TextField>(find.byType(TextField));
-      final passwordField = fields.firstWhere((f) => f.obscureText);
-      expect(passwordField.obscuringCharacter, '•');
-      expect(passwordField.style?.fontFamily, 'Outfit');
-      expect(passwordField.style?.fontSize, greaterThanOrEqualTo(28));
-      expect(passwordField.decoration?.hintStyle?.fontFamily, 'Outfit');
-      expect(
-        passwordField.decoration?.hintStyle?.fontSize,
-        greaterThanOrEqualTo(22),
-      );
-    });
+        final fields = tester.widgetList<TextField>(find.byType(TextField));
+        final passwordField = fields.firstWhere((f) => f.obscureText);
+        expect(passwordField.obscuringCharacter, '•');
+        final dots = passwordField.style!;
+        final placeholder = passwordField.decoration!.hintStyle!;
+        expect(dots.fontFamily, 'Outfit');
+        // 15 Dec 2026: the 30 px dots were far bigger than the letters.
+        expect(dots.fontSize, 20);
+        expect(placeholder.fontFamily, 'Outfit');
+        expect(placeholder.fontSize, dots.fontSize);
+        expect(placeholder.letterSpacing, dots.letterSpacing);
+        // The line stays as tall as the 17 px text: Show/Hide never moves
+        // the field.
+        expect(dots.fontSize! * dots.height!, closeTo(17 * 1.25, 0.001));
+      },
+    );
 
     testWidgets(
       'LoginScreen shows Sign up toggle with zero layout jump while /auth/features is pending or failed',
@@ -4220,7 +4226,7 @@ void main() {
               of: find.byType(HpBottomBarBlurStrip),
               matching: find.byType(BackdropFilter),
             ),
-            findsNWidgets(4),
+            findsOneWidget,
             reason: theme.name,
           );
           await tester.pumpWidget(const SizedBox());

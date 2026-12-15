@@ -35,7 +35,7 @@ export interface FieldProblem {
 /**
  * The first problem with the form, or null when it can be sent. Only the
  * shape is checked here; the server decides whether the password is right
- * (or, for a new account, not too common).
+ * (or, for a new account, not the email address).
  */
 export function credentialProblem(
   mode: AuthMode,

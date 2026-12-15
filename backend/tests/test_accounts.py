@@ -326,7 +326,7 @@ def test_forgot_and_reset_password(client, web, phone):
     assert check.json() == {"purpose": "reset", "email": EMAIL, "new_email": None}
 
     # A weak password leaves the secret usable.
-    weak = client.post("/api/auth/password/reset", json={"token": token, "new_password": "password123"})
+    weak = client.post("/api/auth/password/reset", json={"token": token, "new_password": "short"})
     assert weak.status_code == 422 and weak.json()["code"] == "weak_password"
 
     done = client.post("/api/auth/password/reset", json={"token": token, "new_password": NEW_PASSWORD})
@@ -642,9 +642,6 @@ def test_deleted_accounts_device_hashes_are_kept_90_days(web, phone):
     ("password", "reason"),
     [
         ("short", "Use at least 8 characters."),
-        ("password1", "too common"),
-        ("Qwerty123", "too common"),
-        ("  iloveyou12  ", "too common"),
         (NEW, "email address"),
         ("new.person", "email address"),
     ],
@@ -659,9 +656,18 @@ def test_weak_passwords_are_refused_everywhere(client, web, password, reason):
     assert change.status_code == 422 and reason in change.json()["detail"]
 
 
+@pytest.mark.parametrize("password", ["password1", "Qwerty123", "  iloveyou12  "])
+def test_common_passwords_are_allowed(client, web, password):
+    """There is no list of common passwords (the owner's choice, 15 Dec 2026):
+    eight characters that aren't the email address are enough."""
+    assert sign_up(client, password=password).status_code == 202
+    change = web.post("/api/auth/password", json={"current_password": PASSWORD, "new_password": password})
+    assert change.status_code == 204, change.text
+
+
 def test_a_weak_new_password_doesnt_count_as_a_wrong_guess(web):
     for _ in range(6):
-        web.post("/api/auth/password", json={"current_password": PASSWORD, "new_password": "password1"})
+        web.post("/api/auth/password", json={"current_password": PASSWORD, "new_password": "short"})
     ok = web.post("/api/auth/password", json={"current_password": PASSWORD, "new_password": NEW_PASSWORD})
     assert ok.status_code == 204
 
@@ -802,8 +808,8 @@ def test_command_line_accounts_are_confirmed_and_follow_the_rules(client, capsys
     cli.create_user("cli@example.com", "Cli", "a cli made password")
     assert account("cli@example.com").email_verified is True
     assert login(client, "cli@example.com", "a cli made password").status_code == 200
-    with pytest.raises(SystemExit, match="too common"):
-        cli.create_user("cli2@example.com", "", "password123")
+    with pytest.raises(SystemExit, match="at least 8 characters"):
+        cli.create_user("cli2@example.com", "", "pass123")
 
     sign_up(client)  # waiting for confirmation...
     cli.set_password(NEW, "set by the owner")  # ...which the owner vouches for
