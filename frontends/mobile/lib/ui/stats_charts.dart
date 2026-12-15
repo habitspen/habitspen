@@ -436,19 +436,36 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
               onHorizontalDragCancel: () {
                 _swipedThisGesture = false;
               },
+              // Each day also takes taps in half the 6 dp gap around it, so
+              // a tap between two days opens the nearer one (owner, 15 Dec).
+              // A row is as tall as its tallest day (the today / picked ring
+              // adds 8 dp), so a day's own slop reaches the row's edges; the
+              // row's slop keeps taps inside its half of each gap.
               child: Column(
                 children: [
                   for (var r = 0; r < rowCount; r++) ...[
                     if (r > 0) const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        for (var c = 0; c < 7; c++) ...[
-                          if (c > 0) const SizedBox(width: 6),
-                          Expanded(
-                            child: _buildSlot(context, r * 7 + c - widget.lead),
-                          ),
+                    HpHitSlop(
+                      slop: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          for (var c = 0; c < 7; c++) ...[
+                            if (c > 0) const SizedBox(width: 6),
+                            Expanded(
+                              child: HpHitSlop(
+                                slop: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                  vertical: 12,
+                                ),
+                                child: _buildSlot(
+                                  context,
+                                  r * 7 + c - widget.lead,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ],
                 ],
@@ -556,6 +573,7 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
     }
 
     return HpPress(
+      key: ValueKey('hp-stats-day-${cell.day}'),
       pressedScale: 0.94,
       semanticLabel: cell.semanticLabel,
       selected: selected,

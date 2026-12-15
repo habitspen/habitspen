@@ -11,7 +11,8 @@
 | Uninstall the debug copy from the Pixel to test the release build? | Yes |
 | Main copy of the project | **The public `habitspen` repo** (github.com/habitspen/habitspen); the private `habit-tracker` repo is the past |
 | What the listing says about money | Free, ad-free, open source with the GitHub link; **no donation links** in the listing or the app (Play's payments policy) |
-| Upload key strength (asked by the owner) | RSA 2048 (Google's recommendation); 4096 is fine if preferred. The password and the file's safety matter most; Play App Signing means a lost upload key can be reset |
+| Play default language (15 Dec) | **English (United Kingdom), en-GB**, to match the listing's British spelling (was English (United States) in the guide) |
+| Upload key strength (asked by the owner) | The owner wants a strong key, so the key script makes **RSA 4096** (Google accepts 2048+) and requires a password of 12+ characters. Play App Signing means a lost upload key can be reset |
 
 The public repo has no `docs/trackers/` yet, so these decisions are recorded here and in [../../../product/play-store-listing.md](../../../product/play-store-listing.md).
 
@@ -32,15 +33,12 @@ The public repo has no `docs/trackers/` yet, so these decisions are recorded her
 | Mobile `flutter analyze && flutter test` | No issues; 454 passed, 14 live-sync skipped |
 | `flutter test tool/screenshots_test.dart`, `tool/icons_test.dart` | Passed; 160 screenshots + 512 px Play icon |
 | Listing character counts (script) | Name 25/30, short 79/80, full 2,306/4,000 |
+| `tool/make_upload_key.ps1` (15 Dec), run in a scratch copy with a fake `USERPROFILE` and a fake password containing a space, `\`, `#`, `=`, `!` and non-ASCII | Made an RSA 4096 key; a second run refused to overwrite it; Java loaded the written `key.properties` the way Gradle does and opened the key. Test files deleted; no real key touched |
+| Owner ran the script (15 Dec); `flutter build appbundle --release` + `flutter build apk --release --target-platform android-arm64` with the **real upload key** (agent never opened `key.properties`) | `.aab` 61.7 MB, `jarsigner`: verified, `CN=Habits Pen`, RSA 4096. `.apk` 23.0 MB, `apksigner`: verifies (v2), `CN=Habits Pen`, 4096 bit, cert SHA-256 `13b5b6ff…44e6ee`. This `.aab` is the one to upload. Not installed on the Pixel: the phone was locked (sync not confirmable) and Play's own key would force another uninstall anyway |
 
 ## 5. What the Owner Must Do by Hand
 Full steps: [../../../product/play-store-release.md](../../../product/play-store-release.md).
-1. Make the upload key once (PowerShell):
-   ```powershell
-   New-Item -ItemType Directory -Force "$env:USERPROFILE\keys" | Out-Null
-   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\keys\habits-upload.jks" -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias upload -dname "CN=Habits Pen"
-   ```
-   Save the password and the `.jks` file in a password manager. Create `frontends\mobile\android\key.properties` as the guide shows.
+1. Make the upload key once, in your own VS Code terminal: `powershell -ExecutionPolicy Bypass -File frontends\mobile\tool\make_upload_key.ps1`. It creates the key and `key.properties`. Save the password and the `.jks` file in a password manager.
 2. Build: `cd frontends\mobile; flutter build appbundle --release`.
 3. Play Console: create the app (free), upload to **Internal testing**, install from Play on the Pixel. First uninstall the throwaway-signed copy; the account's data is synced and comes back.
 4. Fill in App content and the store listing from [../../../product/play-store-listing.md](../../../product/play-store-listing.md). Graphics are in `screenshots/play-store/` (git-ignored).
@@ -59,6 +57,6 @@ Full steps: [../../../product/play-store-release.md](../../../product/play-store
 - Test counts in `AGENTS.md` (493 web unit, 488 mobile) are higher than what runs now (463, 454 + 14 skipped) after the port removed paid-plan tests. Update them with the docs cleanup.
 
 ## 8. Files Changed
-- New: `docs/product/play-store-release.md`, `docs/product/play-store-listing.md`, this log.
+- New: `docs/product/play-store-release.md`, `docs/product/play-store-listing.md`, `frontends/mobile/tool/make_upload_key.ps1`, this log.
 - Changed: `frontends/browser/src/app/(info)/privacy/page.tsx`, `docs/product/privacy-and-retention.md`, `docs/README.md`, `AGENTS.md`, `frontends/mobile/AGENTS.md`.
 - Not in git (ignored): `screenshots/play-store/` (8 screenshots, feature graphic + source, 512 px icon).

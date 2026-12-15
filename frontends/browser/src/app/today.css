@@ -173,6 +173,11 @@
   color: var(--mute);
   cursor: pointer;
 }
+/* A day's touch layer reaches into the 6px gaps on both sides, so a tap
+   between two days opens the nearer one (as on Android). */
+.hp-week__day.hp-hit::after {
+  width: max(calc(100% + 6px), 44px);
+}
 .hp-crown {
   height: 14px;
   display: grid;
@@ -233,6 +238,8 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   text-align: center;
+  /* Lets a day's touch layer size itself to the whole column (100cqw). */
+  container-type: inline-size;
 }
 .hp-mcal__wd {
   font-size: 14px;
@@ -261,6 +268,12 @@
   transition:
     background-color 200ms ease,
     color 200ms ease;
+}
+/* The 40px circle sits in a wider column: its touch layer spans the whole
+   column plus the 4px gap (one seventh of the grid), so taps beside or
+   between circles still open the nearer day (as on Android). */
+.hp-mcal__day.hp-hit::after {
+  width: max(calc((100cqw - 24px) / 7 + 4px), 44px);
 }
 .hp-mcal__day:disabled {
   color: var(--mute);

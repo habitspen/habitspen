@@ -41,6 +41,13 @@ class HpScoreRingCelebration extends StatefulWidget {
   State<HpScoreRingCelebration> createState() => _HpScoreRingCelebrationState();
 }
 
+/// How many 1.6 s flickers the perfect-day flame plays before it rests, still
+/// lit: about 10 s (the owner, 15 Dec 2026). A flicker that never ended kept
+/// the phone drawing the whole screen 90 times a second while Today was open.
+/// It plays again when Today is shown again, when the app comes back to the
+/// front, and when the day newly reaches 100%.
+const hpFlameFlickerCycles = 6;
+
 class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
     with TickerProviderStateMixin {
   static const _burstDuration = Duration(milliseconds: 2600);
@@ -55,6 +62,14 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
     duration: const Duration(milliseconds: 1600),
   );
 
+  /// The flame has had its turn and rests until something replays it.
+  bool _flickerDone = false;
+
+  /// Whether this ring's tab is on screen ([HpTabActive]).
+  bool _shown = true;
+
+  late final AppLifecycleListener _lifecycle;
+
   bool get _isPerfectToday => widget.perfect && widget.isToday;
   bool get _isLive =>
       _isPerfectToday &&
@@ -68,6 +83,11 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
     if (_isLive) {
       _burst.forward(from: 0);
     }
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (mounted) _syncFlicker(replay: true);
+      },
+    );
   }
 
   @override
@@ -76,7 +96,10 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
     if (hpNoMotion(context)) {
       _burst.value = 1.0;
     }
-    _syncFlicker();
+    final shown = HpTabActive.of(context);
+    final cameBack = shown && !_shown;
+    _shown = shown;
+    _syncFlicker(replay: cameBack);
   }
 
   @override
@@ -95,22 +118,42 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
       _burst.stop();
       _burst.value = 1.0;
     }
-    _syncFlicker();
+    final wasPerfectToday = old.perfect && old.isToday;
+    _syncFlicker(
+      replay:
+          (_isPerfectToday && !wasPerfectToday) ||
+          widget.celebrations != old.celebrations ||
+          (widget.celebrationsEnabled && !old.celebrationsEnabled),
+    );
   }
 
-  void _syncFlicker() {
-    if (_isPerfectToday &&
+  /// Plays the flame's flicker for [hpFlameFlickerCycles] rounds when it is
+  /// wanted and hasn't had its turn ([replay] gives it a new one), and stops
+  /// it when it isn't wanted. At rest the phase is 0: the still, lit flame.
+  void _syncFlicker({bool replay = false}) {
+    if (replay) _flickerDone = false;
+    final wanted =
+        _isPerfectToday &&
         widget.celebrationsEnabled &&
-        hpRunAmbientLoops(context)) {
-      if (!_flicker.isAnimating) _flicker.repeat();
-    } else if (_flicker.isAnimating) {
-      _flicker.stop();
+        _shown &&
+        hpRunAmbientLoops(context);
+    if (!wanted) {
+      if (_flicker.isAnimating) _flicker.stop();
       _flicker.value = 0;
+      return;
     }
+    if (_flickerDone || _flicker.isAnimating) return;
+    _flicker.value = 0;
+    _flicker.repeat(count: hpFlameFlickerCycles).then((_) {
+      if (!mounted) return;
+      _flickerDone = true;
+      _flicker.value = 0;
+    });
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _burst.dispose();
     _flicker.dispose();
     super.dispose();

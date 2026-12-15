@@ -560,6 +560,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                             child: _HabitTileCard(
                               tile: draggingTile,
                               editing: true,
+                              lifted: true,
                               isFuture: widget.isFuture,
                               onTick: () {},
                               onSetValue: (_) {},
@@ -838,7 +839,8 @@ class _ResizeBadge extends StatelessWidget {
       onTap: onTap,
       child: HpFrost(
         borderRadius: radius,
-        sigma: tokens.surfaceBlurSigma,
+        // It sits over a tile's corner, so it keeps its frost in Glass.
+        sigma: tokens.liftedBlurSigma,
         topHighlight: tokens.raiseTopHighlight,
         shadows: tokens.raiseShadows,
         child: Container(
@@ -875,10 +877,15 @@ class _HabitTileCard extends StatefulWidget {
     required this.onTick,
     required this.onSetValue,
     required this.onOpenHabit,
+    this.lifted = false,
   });
 
   final TodayHabitTile tile;
   final bool editing;
+
+  /// The copy that follows the finger while dragging in Edit layout: it
+  /// floats over other tiles, so it keeps its frost in Liquid Glass.
+  final bool lifted;
   final bool isFuture;
   final VoidCallback onTick;
   final ValueChanged<int> onSetValue;
@@ -1007,7 +1014,7 @@ class _HabitTileCardState extends State<_HabitTileCard> {
 
     Widget surface = HpFrost(
       borderRadius: radius,
-      sigma: tokens.surfaceBlurSigma,
+      sigma: widget.lifted ? tokens.liftedBlurSigma : tokens.surfaceBlurSigma,
       topHighlight: tokens.hairTopHighlight,
       child: AnimatedContainer(
         duration: hpFadeDuration(context, const Duration(milliseconds: 240)),
@@ -1430,8 +1437,7 @@ class _HabitStreakState extends State<_HabitStreak>
         animation: _flameCtrl,
         builder: (context, _) {
           final animating = _flameCtrl.value < 0.999;
-          final ms =
-              _flameCtrl.value * _flameCtrl.duration!.inMilliseconds;
+          final ms = _flameCtrl.value * _flameCtrl.duration!.inMilliseconds;
           double grey = widget.lit ? 0.0 : 1.0;
           double opacity = widget.lit ? 1.0 : 0.55;
           double sx = 1.0;
@@ -1447,7 +1453,9 @@ class _HabitStreakState extends State<_HabitStreak>
               if (ms > 380) {
                 // One settling flicker: 1 -> 1.06 -> 0.98 -> 1.
                 final f = (ms - 380) / 320;
-                sy = 1.0 + 0.06 * math.sin(f * math.pi) * (1.0 - f) -
+                sy =
+                    1.0 +
+                    0.06 * math.sin(f * math.pi) * (1.0 - f) -
                     0.02 * math.sin(f * 2 * math.pi) * f;
               }
               final bloom = _seg(ms, 0, 220, Curves.easeOut);
@@ -1998,8 +2006,7 @@ class _PercentFillBarState extends State<_PercentFillBar>
       final target = widget.value.clamp(0, 100) / 100.0;
       final settledThere =
           !_glide.isAnimating && (target - _fill.value).abs() < 0.0001;
-      final glidingThere =
-          _glide.isAnimating && (target - _to).abs() < 0.0001;
+      final glidingThere = _glide.isAnimating && (target - _to).abs() < 0.0001;
       if (!settledThere && !glidingThere) {
         _glideTo(target, _external, HpCurves.easeSlide);
       }
@@ -2174,12 +2181,7 @@ class _PercentFillPainter extends CustomPainter {
       if (handle > 0.01) {
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromLTWH(
-              math.max(0, w - 3),
-              5,
-              3,
-              size.height - 10,
-            ),
+            Rect.fromLTWH(math.max(0, w - 3), 5, 3, size.height - 10),
             const Radius.circular(2),
           ),
           Paint()..color = color.withValues(alpha: handle),

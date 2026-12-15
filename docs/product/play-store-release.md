@@ -31,13 +31,18 @@ adb install -r build\app\outputs\flutter-apk\app-debug.apk
 
 Google Play needs every bundle signed with **your upload key**. Google then re-signs the app for users with its own key (Play App Signing). If the upload key is ever lost, Play support can reset it, but keep a backup anyway.
 
-1. In PowerShell, run this once. It asks you to choose a password (type it twice) and your name/organisation details:
+1. In a PowerShell terminal of your own (VS Code: **Terminal › New Terminal**, not an agent chat), from the repo root, run this once:
    ```powershell
-   New-Item -ItemType Directory -Force "$env:USERPROFILE\keys" | Out-Null
-   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\keys\habits-upload.jks" -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias upload -dname "CN=Habits Pen"
+   powershell -ExecutionPolicy Bypass -File frontends\mobile\tool\make_upload_key.ps1
    ```
+   It asks for a password of at least 12 characters, twice (let your password manager generate one and paste it). Then it:
+   - creates `%USERPROFILE%\keys\habits-upload.jks` (RSA 4096, valid about 27 years, name `CN=Habits Pen`);
+   - writes the git-ignored `frontends\mobile\android\key.properties` for you;
+   - prints the key's SHA-256 fingerprint.
+
+   It never shows the password on screen or puts it on a command line, and it refuses to run if a key or `key.properties` already exists.
 2. Save **both** the password and a copy of `habits-upload.jks` in your password manager. Never commit them, never paste them into a chat or give them to an agent.
-3. Create `frontends\mobile\android\key.properties` (git-ignored) in Notepad, with your Windows user name, forward slashes, and the password twice:
+3. On a new PC, restore `habits-upload.jks` from the backup and write `key.properties` by hand (forward slashes; a `\` in the password must be written `\\`):
    ```properties
    storeFile=C:/Users/YOU/keys/habits-upload.jks
    storePassword=the password
@@ -92,7 +97,7 @@ To move between them (for example, from a PC build to the Play version):
 
 The developer account is a **personal** account, so Google requires a closed test with **at least 12 testers opted in for 14 days in a row** before you can apply for production.
 
-1. **Create the app** (Home › Create app): name `Habits Pen: Habit Tracker`, default language English (United States), **App** (not game), **Free**, accept the declarations. A free app can never be made paid later. That's fine, because Habits Pen has no paid version.
+1. **Create the app** (Home › Create app): name `Habits Pen: Habit Tracker`, default language **English (United Kingdom) – en-GB** (the listing uses British spelling, such as "colour"), **App** (not game), **Free**, leave **automatic protection** on, accept the declarations. A free app can never be made paid later. That's fine, because Habits Pen is free with no paid version and no in-app purchases.
 2. **Internal testing first** (Test and release › Testing › Internal testing): create a release, keep **Play App Signing** (Google-managed key) on, upload the `.aab`, add your Google account to the testers list, roll out. Open the opt-in link on the Pixel, uninstall any PC-built copy, and install from Play. Check it works end to end.
 3. **Fill in App content** (Policy › App content), using the answers in [play-store-listing.md](play-store-listing.md#app-content-answers):
    - Privacy policy `https://habitspen.com/privacy`

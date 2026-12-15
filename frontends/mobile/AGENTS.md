@@ -1,6 +1,6 @@
 # Android App (Flutter): Notes for Agents
 
-Flutter 3.47.9, offline-first Android client (`4.0.0+19`, app ID `com.habitspen.app`). Every change writes to local SQLite first (`lib/data/local_db.dart`, `repository.dart`) and syncs with the server (`sync_service.dart`). Reminders and fingerprint lock stay local to the phone. Since `3.0.0` the app can also run as a **guest** (no account, never calls the server, free limits) and later move that data into a brand-new account (`T6`–`T8`). Project-wide rules are in [../../AGENTS.md](../../AGENTS.md).
+Flutter 3.47.9, offline-first Android client (`4.0.1+20`, app ID `com.habitspen.app`). Every change writes to local SQLite first (`lib/data/local_db.dart`, `repository.dart`) and syncs with the server (`sync_service.dart`). Reminders and fingerprint lock stay local to the phone. Since `3.0.0` the app can also run as a **guest** (no account, never calls the server, free limits) and later move that data into a brand-new account (`T6`–`T8`). Project-wide rules are in [../../AGENTS.md](../../AGENTS.md).
 
 **Every screen uses the 4-theme Habits Pen design (`HpTokens`: Light *Grey mist* & Dark *Graphite* free; Black *OLED* & Liquid Glass Pro; `Outfit` + `Urbanist` bundled TTFs, `#EA580C`/`#FB923C` accent, ≥14 px text) with the floating frosted 5-tab bar (`Today · Tiles · Journal · Stats · Settings`), matching the web app.** Free & Guest accounts can preview Pro themes inside Settings › Appearance (auto-reverting on leave). Signed-out/auth/lock screens follow the saved device theme.
 
@@ -20,7 +20,7 @@ Flutter 3.47.9, offline-first Android client (`4.0.0+19`, app ID `com.habitspen.
 - `lib/ui/`: `hp_theme.dart`, `hp_controls.dart`, `hp_icons.dart`, `home_shell.dart` (5 tabs), `today_*.dart`, `habits_screen.dart`, `habit_form_screen.dart`, `collection_sheet.dart`, `journal_*.dart`, `stats_*.dart`, `habit_detail_screen.dart`, `settings_*.dart` (incl. `settings_ai.dart`), `activity.dart`, `lock_screen.dart`, `welcome_screen.dart` (Start without an account / Log in / Sign up), `login_screen.dart` (`openCloudSync`, guest Sign-up-only mode), `settings_guest.dart` (guest Settings pages, part of `settings_screen.dart`), `account_screens.dart`, `reset_code_screen.dart`, `welcome_back_screen.dart` (also *"Moving your phone's data…"*), `links.dart`, `frame_stats.dart` (profile builds only: `HP_FRAMES` frame timings in logcat).
 - `android/.../MainActivity.kt`: `"habits/system"` MethodChannel (files folder, time zone, browser, `preferredDisplayModeId` for High refresh rate), `"habits/feedback"` MethodChannel (WAV sound preview via `MediaPlayer` + `VibrationEffect` waveforms + haptics) and `"habits/backup"` MethodChannel (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`, no storage permission).
 - `test/support/guest_server.dart`: in-memory sync server (sign-up, confirm, login, `/api/sync` with the server's refusals) for `guest_sync_test.dart`.
-- `tool/`: `screenshots_test.dart`, `icons_test.dart`, `generate_sounds.py`.
+- `tool/`: `screenshots_test.dart`, `icons_test.dart`, `generate_sounds.py`, `make_upload_key.ps1` (owner runs it once to create the upload key and `key.properties`; agents never run it with the real password).
 
 ---
 

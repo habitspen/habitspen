@@ -339,7 +339,7 @@ class HpBottomBarBlurStrip extends StatelessWidget {
               // into the page canvas without a visible horizontal seam. They
               // never overlap, so they share one copy of the page behind them
               // (the BackdropGroup around them): the same picture, without copying
-              // the screen six times on every scrolling frame.
+              // the screen four times on every scrolling frame.
               Positioned(
                 left: 0,
                 right: 0,
@@ -355,11 +355,13 @@ class HpBottomBarBlurStrip extends StatelessWidget {
               for (final band in const [
                 // About half the earlier blur (the owner, 12 Dec 2026: "way
                 // too strong"): 8.5 / 6 / 4 / 2.5 / 1.4 / 0.6 before.
-                (offset: 54.0, h: 12.0, sigma: 3.2),
-                (offset: 66.0, h: 12.0, sigma: 2.1),
-                (offset: 78.0, h: 11.0, sigma: 1.3),
-                (offset: 89.0, h: 11.0, sigma: 0.7),
-                (offset: 100.0, h: 10.0, sigma: 0.3),
+                // At most 4 blurs in the group (15 Dec 2026): with a 5th,
+                // Impeller stops sharing the page copy and every frame on a
+                // Pixel 7 took 13 ms instead of 7 (the 11 ms budget at 90 Hz).
+                // Was 3.2 / 2.1 / 1.3 / 0.7 / 0.3 in five 12 dp bands.
+                (offset: 54.0, h: 13.0, sigma: 3.2),
+                (offset: 67.0, h: 15.0, sigma: 2.0),
+                (offset: 82.0, h: 20.0, sigma: 0.9),
               ])
                 Positioned(
                   left: 0,
@@ -447,7 +449,11 @@ class HpBottomBar extends StatelessWidget {
             width: barWidth,
             child: HpFrost(
               borderRadius: _barRadius,
-              sigma: tokens.barBlurSigma,
+              // Only Liquid Glass's bar is see-through enough for its own blur
+              // to show. Light and Dark fill it 94%, so there it would be a
+              // second copy of the screen on every frame for nothing; the
+              // strip behind the bar still blurs the page in all three.
+              sigma: tokens.isGlass ? tokens.barBlurSigma : 0,
               topHighlight: tokens.hairTopHighlight,
               shadows: tokens.barShadows,
               child: Container(

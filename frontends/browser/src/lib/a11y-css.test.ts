@@ -91,6 +91,24 @@ describe("touch targets are 44 x 44", () => {
     expect(grid).toContain("hp-rs hp-hit");
   });
 
+  it("lets a calendar day's touch layer cover the gaps around it", () => {
+    // A tap between two days opens the nearer one, as on Android.
+    const cal = ruleBody(app, ".hp-cal__day.hp-hit::after");
+    expect(declaration(cal, "width")).toBe("max(calc(100% + 6px), 44px)");
+    expect(declaration(cal, "height")).toBe("max(calc(100% + 6px), 44px)");
+    expect(
+      declaration(ruleBody(today, ".hp-week__day.hp-hit::after"), "width"),
+    ).toBe("max(calc(100% + 6px), 44px)");
+    expect(declaration(ruleBody(today, ".hp-mcal"), "container-type")).toBe(
+      "inline-size",
+    );
+    expect(
+      declaration(ruleBody(today, ".hp-mcal__day.hp-hit::after"), "width"),
+    ).toBe("max(calc((100cqw - 24px) / 7 + 4px), 44px)");
+    const detail = readSrc("components/habits/habit-detail-screen.tsx");
+    expect(detail).toContain('className="hp-cal__day hp-hit"');
+  });
+
   it("sizes the heatmap's year buttons", () => {
     const stats = readSrc("components/stats/stats-screen.tsx");
     expect(stats).not.toMatch(/width: 34,/);

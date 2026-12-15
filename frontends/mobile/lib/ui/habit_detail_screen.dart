@@ -913,24 +913,32 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
       for (var i = 0; i < widget.lead; i++) const SizedBox.shrink(),
       for (final cell in widget.cells) _buildCell(context, tokens, cell),
     ];
+    // Each day also takes taps in half the 6 dp gap around it, so a tap
+    // between two days opens the nearer one (owner, 15 Dec 2026).
     final rows = <Widget>[];
     for (var i = 0; i < slots.length; i += 7) {
       if (i > 0) rows.add(const SizedBox(height: 6));
       rows.add(
-        Row(
-          children: [
-            for (var c = 0; c < 7; c++) ...[
-              if (c > 0) const SizedBox(width: 6),
-              Expanded(
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: i + c < slots.length
-                      ? slots[i + c]
-                      : const SizedBox.shrink(),
+        HpHitSlop(
+          slop: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              for (var c = 0; c < 7; c++) ...[
+                if (c > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: HpHitSlop(
+                    slop: const EdgeInsets.all(3),
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: i + c < slots.length
+                          ? slots[i + c]
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       );
     }
@@ -1070,6 +1078,7 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
       label: cell.semanticLabel,
       excludeSemantics: true,
       child: GestureDetector(
+        key: ValueKey('hp-habit-day-${cell.day}'),
         behavior: HitTestBehavior.opaque,
         onTap: cell.interactive ? () => widget.onPick(cell.day) : null,
         child: Opacity(
