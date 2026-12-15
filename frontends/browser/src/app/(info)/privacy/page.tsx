@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 // around it is app/(info)/layout.tsx.
 
 /** Shown at the top; change it with every change below. */
-const UPDATED = "8 December 2026";
+const UPDATED = "14 December 2026";
 
 /**
  * Where people can write about their data (Google Play requirement).
@@ -224,9 +224,8 @@ export default function PrivacyPage() {
           <ul>
             <li>See and change your details in Settings, in either app.</li>
             <li>
-              Download your data from the web app: Settings › Data &amp; sync
-              (JSON, daily log CSV, or journal CSV). The JSON includes your
-              purchases, without the purchase token.
+              Download your data in Settings › Data &amp; sync, in either app
+              (JSON, daily log CSV, or journal CSV).
             </li>
             <li>
               Delete your account in Settings in either app or, without logging

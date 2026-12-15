@@ -1,6 +1,6 @@
 # Android App (Flutter): Notes for Agents
 
-Flutter 3.47.9, offline-first Android client (`3.2.0+18`). Every change writes to local SQLite first (`lib/data/local_db.dart`, `repository.dart`) and syncs with the server (`sync_service.dart`). Reminders and fingerprint lock stay local to the phone. Since `3.0.0` the app can also run as a **guest** (no account, never calls the server, free limits) and later move that data into a brand-new account (`T6`–`T8`). Project-wide rules are in [../../AGENTS.md](../../AGENTS.md).
+Flutter 3.47.9, offline-first Android client (`4.0.0+19`, app ID `com.habitspen.app`). Every change writes to local SQLite first (`lib/data/local_db.dart`, `repository.dart`) and syncs with the server (`sync_service.dart`). Reminders and fingerprint lock stay local to the phone. Since `3.0.0` the app can also run as a **guest** (no account, never calls the server, free limits) and later move that data into a brand-new account (`T6`–`T8`). Project-wide rules are in [../../AGENTS.md](../../AGENTS.md).
 
 **Every screen uses the 4-theme Habits Pen design (`HpTokens`: Light *Grey mist* & Dark *Graphite* free; Black *OLED* & Liquid Glass Pro; `Outfit` + `Urbanist` bundled TTFs, `#EA580C`/`#FB923C` accent, ≥14 px text) with the floating frosted 5-tab bar (`Today · Tiles · Journal · Stats · Settings`), matching the web app.** Free & Guest accounts can preview Pro themes inside Settings › Appearance (auto-reverting on leave). Signed-out/auth/lock screens follow the saved device theme.
 
@@ -8,7 +8,7 @@ Flutter 3.47.9, offline-first Android client (`3.2.0+18`). Every change writes t
 
 - **Habits Pen UI, guest mode & backup file, reminders/channels/WAVs, auth, routine rules & SQLite/sync (`v1`–`v8`):** [../../docs/architecture/mobile-architecture.md](../../docs/architecture/mobile-architecture.md)
 - **Testing, clock pinning, Flutter UI pitfalls, release builds & `pubspec.lock`:** [../../docs/architecture/mobile-gotchas.md](../../docs/architecture/mobile-gotchas.md)
-- **Google Play upload key, releases & signature switching:** [../../docs/product/play-store-release.md](../../docs/product/play-store-release.md)
+- **Google Play upload key, releases & signature switching:** [../../docs/product/play-store-release.md](../../docs/product/play-store-release.md); store text, graphics and Data safety answers: [../../docs/product/play-store-listing.md](../../docs/product/play-store-listing.md)
 
 ---
 

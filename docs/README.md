@@ -12,7 +12,6 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 | **Web app (`Next.js`)** | [frontends/browser/AGENTS.md](../frontends/browser/AGENTS.md) | [architecture/web-architecture.md](architecture/web-architecture.md), [architecture/web-verification-and-gotchas.md](architecture/web-verification-and-gotchas.md) |
 | **Android app (`Flutter`)** | [frontends/mobile/AGENTS.md](../frontends/mobile/AGENTS.md) | [architecture/mobile-architecture.md](architecture/mobile-architecture.md), [architecture/mobile-gotchas.md](architecture/mobile-gotchas.md), [product/play-store-release.md](product/play-store-release.md) |
 | **Deploy, VPS, nginx, backups** | [deploy/README.md](../deploy/README.md) | [operations/](operations/) (6 focused runbooks) |
-| **Google Play purchases (server)** | [backend/AGENTS.md](../backend/AGENTS.md) | [operations/google-play-billing.md](operations/google-play-billing.md) |
 | **Testing, CI & benchmarks** | [AGENTS.md](../AGENTS.md) | [architecture/testing.md](architecture/testing.md) |
 
 ---
@@ -23,8 +22,8 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [behaviour.md](product/behaviour.md) — Habits, scoring, schedules, routines, Today/Habits/Stats/Settings/Auth/landing page behaviour
 - [accounts-and-limits.md](product/accounts-and-limits.md) — Account lifecycle, 6-digit reset codes, security emails, rate limits, quotas, server environment variables
 - [privacy-and-retention.md](product/privacy-and-retention.md) — Deletion blanking, 90-day offline sync, JSON/CSV exports, privacy-policy retention table
-- [play-store-release.md](product/play-store-release.md) — Android upload key, `.aab` releases, profile builds, Play Console checklist & closed test
-- [play-store-listing.md](product/play-store-listing.md) — Ready-to-paste Play listing (title, descriptions), screenshot list, feature graphic brief, Data safety answers & the owner's launch order
+- [play-store-release.md](product/play-store-release.md) — Android upload key, `.aab` releases, profile builds, phone signatures, Play Console steps from internal test to production (14-day closed test)
+- [play-store-listing.md](product/play-store-listing.md) — Ready-to-paste Play listing for the free, open-source app (title, descriptions), screenshots & feature graphic, App content and Data safety answers
 - [ui-ux-brief.md](product/ui-ux-brief.md) — Plain-language brief of every feature, screen, flow and state, for designers or design agents (no code)
 - [roadmap-after-launch.md](product/roadmap-after-launch.md) — Unbuilt ideas (widgets, desktop pop-outs, watch, iOS, web payments) & suggestions; never advertised until shipped
 
@@ -38,12 +37,10 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [mobile-gotchas.md](architecture/mobile-gotchas.md) — Flutter test/clock rules, UI pitfalls, accessibility exceptions, release builds, `pubspec.lock`
 
 ### 3. Production Operations (`docs/operations/`)
-- [pre-launch-checklist.md](operations/pre-launch-checklist.md) — Ordered 9-item manual launch checklist, key rotation, Play Store data safety answers
 - [server-setup-and-migrations.md](operations/server-setup-and-migrations.md) — New VPS setup (steps 1–8), SQLite→PostgreSQL move, DB roles & switch-over
 - [backups-and-restore.md](operations/backups-and-restore.md) — WAL-G continuous encrypted backups, Backblaze B2 setup/limits, PITR & lost-server restore
 - [email-and-monitoring.md](operations/email-and-monitoring.md) — Resend SMTP setup/limits, structured logs, Sentry, watchdog alerts, Discord & UptimeRobot
 - [security-nginx-and-limits.md](operations/security-nginx-and-limits.md) — Measured traffic, nginx/API rate limits, 2 workers, forced-command deploy key, nginx headers
-- [google-play-billing.md](operations/google-play-billing.md) — Google Play purchases on the server: Google Cloud service account, Pub/Sub notifications, products & prices, `.env` settings, licence testers, troubleshooting
 
 ### 4. Living Trackers (`docs/trackers/`)
 - [README.md](trackers/README.md) — Rules for maintaining decisions and problem trackers
