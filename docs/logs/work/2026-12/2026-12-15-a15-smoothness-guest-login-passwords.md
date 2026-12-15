@@ -60,3 +60,13 @@
 - Backend: `app/passwords.py`, `app/wordlists/common-passwords.txt` (deleted), `tests/test_accounts.py`, `AGENTS.md`.
 - Web: `src/app/(info)/help/page.tsx`, `src/components/auth/new-password-form.tsx`, `src/components/auth/reset-code-steps.tsx`, `src/components/settings/settings-screen.tsx`, `src/lib/auth-flow.ts`, `e2e/web.mjs`.
 - Docs: `AGENTS.md`, `docs/architecture/{backend-security-and-ops,mobile-architecture,mobile-gotchas,testing}.md`, `docs/product/{accounts-and-limits,behaviour,privacy-and-retention,ui-ux-brief}.md`, this log.
+
+## Release Notes (Google Play, 4.0.3)
+```
+<en-US>
+• Smoother scrolling and switching tabs, especially on budget phones
+• Using the app without an account? Log in or create one right from Settings, and choose whether your habits on this phone join your existing account
+• Smaller, neater password dots
+• Passwords only need 8 or more characters
+</en-US>
+```
