@@ -40,7 +40,7 @@ Roughly in the order users of habit apps ask for them:
 
 One focused plan to update every dependency, drop the unneeded ones, and prove nothing broke. This is internal work with nothing to advertise, so the store rule above doesn't apply. *(suggestion)* Timing: after the pricing-and-guest plan and before the Play closed test, so testers get the final versions. Dependabot's monthly PR keeps small updates flowing afterwards.
 
-**Background:** Dependabot PR #5 (3 Dec 2026) was built on the old `ci/self-hosted-runner` branch and conflicts with `main`. Comment `@dependabot recreate` on it, or close it and let this plan take its updates. It held no security fixes.
+**Background:** Dependabot PR #5 (3 Dec 2026) was based on an outdated branch and conflicted with `main`. If it is still open, request a fresh PR with `@dependabot recreate` or include its updates in this plan. It held no security fixes.
 
 | Area | Update | Why it matters | Care needed |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Internal engineering gates to catch subtle bugs and "AI slop" (shortcuts, silent
 | **Upgrade-migration test on populated data** | `devdb.py check-migrations` checks an empty database, which can miss a migration that crashes when real user rows already exist (for example, adding a required column without a default or backfill). Running `alembic upgrade head` against a realistic populated snapshot catches broken migrations before deploy. | Every push / PR (`Server tests`) | Small |
 | **Dead-code & secret scanning (`knip`, `gitleaks`)** | `knip` catches orphaned web files, unused exports, and leftover packages after refactors; `gitleaks` catches accidentally committed keys, tokens, or `.env` snippets before they enter git history. | Every push / PR | Small |
 | **Automated visual regression checks (closes P42)** | Runs `designShots()` inside the browser E2E run and compares screenshots (or layout bounds) so clipped labels, overlapping buttons, or broken mobile layouts are caught automatically instead of relying on manual PNG review. | Every push / PR or nightly | Medium |
-| **Nightly deep security & fuzz run** | Schedules the heavier suites that are too slow for every commit — deeper random-input fuzzing (`HABITS_FUZZ_EXAMPLES=200`), `scripts/test_alerts.py`, and periodic `scripts/test_attacks.py` — to run automatically overnight on the self-hosted runner and alert on Discord if anything regresses. | Scheduled cron (nightly / weekly) | Small |
+| **Nightly deep security & fuzz run** | Schedules the heavier suites that are too slow for every commit — deeper random-input fuzzing (`HABITS_FUZZ_EXAMPLES=200`), `scripts/test_alerts.py`, and periodic `scripts/test_attacks.py` — to run automatically overnight on GitHub-hosted runners and alert on Discord if anything regresses. | Scheduled cron (nightly / weekly) | Small |
 
 ## 6. How to Turn an Item into Work
 

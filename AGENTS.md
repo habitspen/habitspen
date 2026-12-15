@@ -55,7 +55,7 @@ Each app folder has its own `AGENTS.md` (and `CLAUDE.md` importing `@AGENTS.md`)
 - **Formatting:** Run `pnpm dlx prettier@3 --write <files>` on changed JS/TS/CSS files so VS Code doesn't reformat them later.
 - **Ports:** Port `3000` belongs to another project; test scripts pick free ports.
 - **Disk hygiene:** Runners clean up with `docker rm -fv` and label resources `project=habit-tracker` (keep both in any new runner; tracker P19). Offer `/cleanup` (milestone) at the end of a prompt. Never run `docker system prune -a --volumes` (wipes `habits-dev_pgdata`).
-- **CI:** Runs on two capped self-hosted runners on `spot` (`[self-hosted, Linux, X64, spot]`, `.github/workflows/ci.yml`), using `backend/compose.ci.yml` (per-job random ports + RAM-backed throwaway Postgres, resolving P43) and parallel `pytest -n 3 --dist worksteal`. Temporary during heavy development; move off `spot` before public launch (`pre-launch-checklist.md`). Dependabot opens one grouped update PR on the 1st of each month (`.github/dependabot.yml`).
+- **CI** uses GitHub-hosted `ubuntu-latest` runners for [CI/CD](.github/workflows/ci.yml) and [Android releases](.github/workflows/release-android.yml). Database jobs use `backend/compose.ci.yml` for temporary, RAM-backed PostgreSQL databases with a random port per job. Backend tests run in parallel with `pytest -n 3 --dist worksteal`. Dependabot opens one grouped update PR on the 1st of each month (`.github/dependabot.yml`).
 
 ---
 
