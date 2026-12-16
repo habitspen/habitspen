@@ -13,6 +13,8 @@ import {
   HABIT_DESCRIPTION_SERVER_MAX,
   HABIT_NAME_MAX,
   HABIT_NAME_SERVER_MAX,
+  habitMoreSummary,
+  iconGroupIndex,
   iconPick,
   isHabitDraftDirty,
   isRoutineDraftDirty,
@@ -23,12 +25,13 @@ import {
   moveNextTo,
   reorderedHabitIds,
   ringDaysLabel,
+  routineMoreSummary,
   ROUTINE_NAME_MAX,
   ROUTINE_NAME_SERVER_MAX,
   routinesSubtitle,
   textLength,
 } from "./habits-editor";
-import { HABIT_ICON_CHOICES } from "./hp-days";
+import { HABIT_ICON_CHOICES, HABIT_ICON_GROUPS } from "./hp-days";
 import { habitIcon } from "./today-view";
 
 /** True when [text] holds half of a UTF-16 surrogate pair on its own. */
@@ -555,5 +558,80 @@ describe("habits-editor helpers", () => {
     expect(ringDaysLabel(127)).toBe("every day");
     expect(ringDaysLabel(31)).toBe("Mon–Fri");
     expect(ringDaysLabel(96)).toBe("Sat–Sun");
+  });
+});
+
+describe("More options summaries (match the phone's editors)", () => {
+  it("habit: importance, routines in day order, reminder, and a note", () => {
+    const draft = makeHabitDraft(null);
+    expect(habitMoreSummary(draft, [])).toBe(
+      "Medium importance · no routine · no reminder",
+    );
+    const categories = [
+      sampleCategory({ id: "r1", name: "Evening", start_time: "19:00" }),
+      sampleCategory({ id: "r2", name: "Morning", start_time: "07:00" }),
+      sampleCategory({ id: "r3", name: "Lunch", start_time: "12:30" }),
+    ];
+    expect(
+      habitMoreSummary(
+        {
+          ...draft,
+          weight: 3,
+          routineIds: ["r1", "r2"],
+          reminder: true,
+          mins: 7 * 60 + 30,
+          description: "  Keep it short ",
+        },
+        categories,
+      ),
+    ).toBe("High importance · Morning, Evening · reminder 7:30 AM · note");
+    expect(
+      habitMoreSummary({ ...draft, weight: 1, description: "   " }, []),
+    ).toBe("Low importance · no routine · no reminder");
+  });
+
+  it("routine: end time, ring days, sound and vibration only while it rings", () => {
+    const draft = makeRoutineDraft(sampleCategory(), []);
+    expect(
+      routineMoreSummary({
+        ...draft,
+        hasTime: true,
+        hasEndTime: false,
+        days: [1, 1, 1, 1, 1, 1, 1],
+        sound: "chime",
+        vibe: "pulse",
+      }),
+    ).toBe("Every day · Chime · Pulse");
+    expect(
+      routineMoreSummary({
+        ...draft,
+        hasTime: true,
+        hasEndTime: true,
+        endMins: 20 * 60,
+        days: [1, 1, 1, 1, 1, 0, 0],
+        sound: "silent",
+        vibe: "none",
+      }),
+    ).toBe("until 8:00 PM · Weekdays · Silent · Banner only");
+    expect(
+      routineMoreSummary({
+        ...draft,
+        hasTime: true,
+        hasEndTime: false,
+        days: [0, 0, 0, 0, 0, 0, 0],
+      }),
+    ).toBe("won’t ring");
+  });
+
+  it("finds the icon group holding an icon, else the first", () => {
+    const water = HABIT_ICON_GROUPS.findIndex((g) =>
+      g.icons.some((c) => c.name === "water"),
+    );
+    expect(iconGroupIndex(HABIT_ICON_GROUPS, "water")).toBe(water);
+    expect(iconGroupIndex(HABIT_ICON_GROUPS, "tv")).toBe(
+      HABIT_ICON_GROUPS.length - 1,
+    );
+    expect(iconGroupIndex(HABIT_ICON_GROUPS, "nope")).toBe(0);
+    expect(iconGroupIndex(HABIT_ICON_GROUPS, "")).toBe(0);
   });
 });

@@ -113,6 +113,8 @@ export function HabitsScreen({
   const deleteCategory = useDeleteCategory();
   const reorderHabits = useReorderHabits();
   const logEntry = useLogEntry();
+  /** Counts editor opens, so each open starts a fresh editor. */
+  const [openCount, setOpenCount] = useState(0);
 
   const [tab, setTab] = useState<"habits" | "routines">(initialTab);
   const [paneSlide, setPaneSlide] = useState<{ seq: number; dir: -1 | 1 }>({
@@ -200,6 +202,7 @@ export function HabitsScreen({
 
   const showHabit = (h: Habit | null) => {
     const d = makeHabitDraft(h);
+    setOpenCount((n) => n + 1);
     setDraft({
       kind: "habit",
       isNew: h === null,
@@ -212,6 +215,7 @@ export function HabitsScreen({
 
   const showRoutine = (c: Category | null) => {
     const d = makeRoutineDraft(c, habits);
+    setOpenCount((n) => n + 1);
     setDraft({
       kind: "routine",
       isNew: c === null,
@@ -672,6 +676,8 @@ export function HabitsScreen({
       <div className="hp-editor__body">
         {draft.kind === "habit" ? (
           <HabitEditor
+            // A fresh editor on every open: "More options" starts folded.
+            key={openCount}
             d={draft.d}
             set={patchHabit}
             categories={categories}
@@ -679,7 +685,7 @@ export function HabitsScreen({
           />
         ) : (
           <RoutineEditor
-            key={draft.d.id || "new"}
+            key={openCount}
             d={draft.d}
             set={patchRoutine}
             habits={habits}

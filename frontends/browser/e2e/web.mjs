@@ -241,6 +241,23 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
   await panel.getByRole("button", { name: /^Set exact time,/ }).click();
   await panel.getByLabel("Exact time").fill("06:30");
   await panel.getByLabel("Exact time").press("Enter");
+  // Simpler editor (16 Dec 2026): ring days, sound and vibration wait under
+  // "More options", folded by default with a one-line summary; the routine
+  // icon picker is Auto + 20 icons in one grid with no group chips.
+  const routineMore = panel.locator("[data-more-options]");
+  check(
+    "routine editor folds ring settings under More options",
+    (await routineMore.getAttribute("aria-expanded")) === "false" &&
+      (await routineMore.innerText()).includes("Every day · Chime · Pulse") &&
+      (await panel.getByRole("radiogroup", { name: "Sound" }).count()) === 0 &&
+      (await panel.getByRole("tablist", { name: "Icon groups" }).count()) ===
+        0 &&
+      (await panel
+        .getByRole("radiogroup", { name: "Icon" })
+        .getByRole("radio")
+        .count()) === 21,
+  );
+  await routineMore.click();
   await panel.getByRole("button", { name: "Weekdays", exact: true }).click();
   await panel.getByRole("radio", { name: /Sunrise/ }).click();
   await panel.getByRole("radio", { name: /Heartbeat/ }).click();
@@ -312,16 +329,24 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
         .getAttribute("aria-disabled")) === "true",
     );
     await panel.getByLabel("Name").fill(name);
-    if (icon)
-      await panel.getByRole("radio", { name: icon, exact: true }).click();
+    if (icon) {
+      await panel
+        .getByRole("tablist", { name: "Icon groups" })
+        .getByRole("tab", { name: icon.group, exact: true })
+        .click();
+      await panel.getByRole("radio", { name: icon.name, exact: true }).click();
+    }
     if (color)
       await panel.getByRole("radio", { name: color, exact: true }).click();
     await panel.getByRole("radio", { name: type, exact: true }).click();
+    // Importance, routines and the reminder are under "More options".
+    if (importance || routines.length > 0 || reminder)
+      await panel.locator("[data-more-options]").click();
     if (importance)
       await panel.getByRole("radio", { name: new RegExp(importance) }).click();
     for (const r of routines) {
       await panel
-        .getByRole("group", { name: "Part of routines" })
+        .getByRole("group", { name: "Routines" })
         .getByRole("button", { name: new RegExp("^" + r) })
         .click();
     }
@@ -343,11 +368,69 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
     name: "Read 20 pages",
     type: "Tick off",
     importance: "High",
-    icon: "Book",
+    icon: { group: "Learning & work", name: "Book" },
     color: "Orange",
     routines: ["Morning", "Evening"],
     reminder: "07:30",
   });
+  // The new-habit editor: More options folded with its summary, one icon
+  // group shown at a time, and an icon's name in a bubble on keyboard focus.
+  await page.getByRole("button", { name: "New habit" }).first().click();
+  await panel.getByRole("heading", { name: "New habit", level: 2 }).waitFor();
+  {
+    const more = panel.locator("[data-more-options]");
+    const iconRadios = panel
+      .getByRole("radiogroup", { name: "Icon" })
+      .getByRole("radio");
+    const groups = await panel
+      .getByRole("tablist", { name: "Icon groups" })
+      .getByRole("tab")
+      .count();
+    const shown = await iconRadios.count();
+    // Keyboard focus (Shift+Tab to the group chip, Tab back to the picked
+    // icon) shows the focus ring and the icon's name bubble.
+    await panel
+      .getByRole("radiogroup", { name: "Icon" })
+      .getByRole("radio", { checked: true })
+      .focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    const focusedTip = await page.evaluate(() => {
+      const tip = document.activeElement?.querySelector(".hp-iconpick__tip");
+      return tip ? getComputedStyle(tip).visibility : null;
+    });
+    check(
+      "new habit editor: More options folded, 11 icon groups, one group shown, name on focus",
+      (await more.getAttribute("aria-expanded")) === "false" &&
+        (await more.innerText()).includes(
+          "Medium importance · no routine · no reminder",
+        ) &&
+        (await panel.getByLabel("Description").count()) === 0 &&
+        groups === 11 &&
+        shown > 0 &&
+        shown <= 12 &&
+        focusedTip === "visible",
+      JSON.stringify({ groups, shown, focusedTip }),
+    );
+    // Screenshots of the simpler editor: folded, then unfolded, then the
+    // same at phone width (the panel becomes a bottom sheet there).
+    const editorShot = async (name) => {
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: path.join(SHOTS, name + ".png") });
+    };
+    await editorShot("02a-habit-editor");
+    await more.click();
+    await panel.getByLabel("Description").scrollIntoViewIfNeeded();
+    await editorShot("02b-habit-editor-more");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page
+      .locator(".hp-modal.is-open")
+      .getByLabel("Name")
+      .scrollIntoViewIfNeeded();
+    await editorShot("02c-habit-editor-phone");
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+  }
   await createHabit({ name: "Study", type: "Percentage" });
   await createHabit({ name: "No sugar", type: "Avoid" });
 
@@ -368,16 +451,16 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
       })),
   );
 
-  // Existing habit: How you log it is locked; Save stays off until a field changes.
+  // Existing habit: Type is locked; Save stays off until a field changes.
   await page.getByRole("button", { name: /^Edit Read 20 pages\./ }).click();
   await panel.getByRole("heading", { name: "Edit habit", level: 2 }).waitFor();
   check(
-    "existing habit locks How you log it with the owner's explanation",
+    "existing habit locks Type with the owner's explanation",
     (await panel
-      .getByRole("radiogroup", { name: "How you log it" })
+      .getByRole("radiogroup", { name: "Type" })
       .getAttribute("aria-disabled")) === "true" &&
       (await panel
-        .getByText("To log it differently, make a new habit.")
+        .getByText("Can’t be changed. Make a new habit instead.")
         .isVisible()) &&
       (await panel
         .getByRole("button", { name: "Save", exact: true })
@@ -450,7 +533,7 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
   await panel.getByRole("button", { name: "Study" }).click();
   check(
     "routine editor updates habit count and time live",
-    (await panel.getByText("2 habits").isVisible()) &&
+    (await panel.getByText("2 picked", { exact: true }).isVisible()) &&
       (await panel.getByRole("button", { name: /6:45 AM/ }).isVisible()),
   );
   await panel.getByRole("button", { name: "Save", exact: true }).click();
@@ -582,14 +665,19 @@ await scoreIs(91).then(
 );
 await shot("03-today");
 
-// 7. Edit layout persists tile size in the API across reload.
+// 7. New habits start as wide tiles (no tile field in the editor); Edit
+// layout makes one compact and the size persists in the API across reload.
+check(
+  "new habits start as wide tiles",
+  (await page.locator('.hp-hpi[data-size="wide"]').count()) === 3,
+);
 await page.getByRole("button", { name: "Edit layout" }).click();
 await page
-  .getByRole("button", { name: "Make Read 20 pages wide" })
+  .getByRole("button", { name: "Make Study compact" })
   .click({ force: true });
 await page
-  .locator('.hp-hpi[data-size="wide"]')
-  .filter({ hasText: "Read 20 pages" })
+  .locator('.hp-hpi[data-size="compact"]')
+  .filter({ hasText: "Study" })
   .waitFor();
 await page.getByRole("button", { name: "Done", exact: true }).click();
 await page.waitForTimeout(500);
@@ -598,7 +686,7 @@ await page.waitForTimeout(500);
 await page.reload();
 await scoreIs(91);
 check(
-  "values and wide tile size persist after reload",
+  "values and tile sizes persist after reload",
   (await page.getByRole("slider", { name: "Study progress" }).inputValue()) ===
     "70" &&
     (await page
@@ -611,6 +699,10 @@ check(
     (await page
       .locator('.hp-hpi[data-size="wide"]')
       .filter({ hasText: "Read 20 pages" })
+      .isVisible()) &&
+    (await page
+      .locator('.hp-hpi[data-size="compact"]')
+      .filter({ hasText: "Study" })
       .isVisible()),
 );
 await shot("04-today-wide");

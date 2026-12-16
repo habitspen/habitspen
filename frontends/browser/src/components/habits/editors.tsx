@@ -17,7 +17,12 @@ import {
   TimeStepper,
   WeightBars,
 } from "@/components/hp";
-import { type Category, type Habit, type RoutineSound } from "@/lib/api";
+import {
+  type Category,
+  type Habit,
+  type HabitIcon,
+  type RoutineSound,
+} from "@/lib/api";
 import {
   buildHabitCreateInput,
   buildHabitUpdatePatch,
@@ -28,6 +33,7 @@ import {
   clampEditorName,
   effectiveRoutineEndTime,
   formatRoutineTimeRange,
+  habitMoreSummary,
   HABIT_DESCRIPTION_MAX,
   HABIT_DESCRIPTION_SERVER_MAX,
   HABIT_NAME_MAX,
@@ -42,13 +48,13 @@ import {
   ROUTINE_NAME_MAX,
   ROUTINE_NAME_SERVER_MAX,
   type RoutineDraft,
+  routineMoreSummary,
   textLength,
 } from "@/lib/habits-editor";
 import {
   autoRoutineIcon,
   daysText,
   daysToMask,
-  HABIT_ICON_CHOICES,
   HABIT_ICON_GROUPS,
   HP_PALETTE,
   type HpColorKey,
@@ -80,6 +86,27 @@ import { radioKeyHandler } from "@/lib/roving";
 import { inDayOrder, minuteOf } from "@/lib/routine";
 import { previewSound, previewVibe, stopSoundPreview } from "@/lib/sound";
 import { formatRoutineDuration, habitIcon } from "@/lib/today-view";
+import { type IconChoice, IconPicker, MoreOptions } from "./editor-parts";
+
+/** The habit icons in their groups, as the picker takes them. */
+const HABIT_PICKER_GROUPS: readonly {
+  name: string;
+  icons: readonly IconChoice[];
+}[] = HABIT_ICON_GROUPS.map((g) => ({
+  name: g.name,
+  icons: g.icons.map((c) => ({ ...c, icon: c.name })),
+}));
+
+/** The routine icons: one group, so no group chips (Auto leads the grid). */
+const ROUTINE_PICKER_GROUPS: readonly {
+  name: string;
+  icons: readonly IconChoice[];
+}[] = [
+  {
+    name: "Routine",
+    icons: ROUTINE_ICON_CHOICES.map((c) => ({ ...c, icon: c.name })),
+  },
+];
 
 /** Header row shared by the phone sheet and the desktop panel: Cancel/Close · title · Save/Add (off until valid and changed). */
 export function EditorHeader({
@@ -318,7 +345,7 @@ function DescriptionField({
         id={id}
         className="hp-input"
         type="text"
-        placeholder="Short cue or goal (optional)"
+        placeholder="A short cue or goal (optional)"
         value={value}
         onChange={(e) =>
           onChange(
@@ -367,7 +394,12 @@ function routineHintPart(category: Category): string {
   return m === null ? category.name : `${category.name} at ${timeText(m)}`;
 }
 
-/** Edit / new habit form body. Live preview tile on top; changes stay in the draft until Save. */
+/**
+ * Edit / new habit form body, laid out like the phone's
+ * (habit_form_screen.dart): live preview, Name, Type, Icon, Colour and Days
+ * up front; Description, Importance, Routines and Reminder under a "More
+ * options" fold. Changes stay in the draft until Save.
+ */
 export function HabitEditor({
   d,
   set,
@@ -384,6 +416,9 @@ export function HabitEditor({
   const col = paletteEntry(d.color, "blue");
   const ordered = inDayOrder([...categories]);
   const inR = ordered.filter((r) => d.routineIds.includes(r.id));
+  const ringingRoutines = inR.filter(
+    (r) => r.start_time !== null && routineWeekdays(r) > 0,
+  );
   const previewIcon = habitIcon({ kind: d.kind, color: d.color, icon: d.icon });
   const anyDay = d.days.some(Boolean);
   const remLabelId = `${idPrefix}-rem-label`;
@@ -524,88 +559,10 @@ export function HabitEditor({
         placeholder="e.g. Stretch for 10 minutes"
       />
 
-      <DescriptionField
-        id={`${idPrefix}-description`}
-        value={d.description}
-        onChange={(description) => set({ description })}
-      />
-
       <div className="hp-afield">
-        <FieldLabel>Icon</FieldLabel>
-        <div
-          role="radiogroup"
-          aria-label="Icon"
-          className="hp-icongrid hp-tinted"
-          style={
-            {
-              "--hcl": col.light,
-              "--hcd": col.dark,
-            } as React.CSSProperties
-          }
-          onKeyDown={radioKeyHandler()}
-        >
-          {HABIT_ICON_GROUPS.flatMap((group, g) => [
-            <div
-              key={`group-${group.name}`}
-              aria-hidden="true"
-              className="hp-icongrid__group"
-            >
-              {group.name}
-            </div>,
-            ...group.icons.map((ic, i) => {
-              const on = ic.name === previewIcon;
-              const stop =
-                on ||
-                (g === 0 &&
-                  i === 0 &&
-                  !HABIT_ICON_CHOICES.some((x) => x.name === previewIcon));
-              return (
-                <button
-                  key={ic.name}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  aria-label={ic.label}
-                  title={ic.label}
-                  tabIndex={stop ? 0 : -1}
-                  data-icon={ic.name}
-                  onClick={() => {
-                    const change = iconPick(d, ic.name, previewIcon);
-                    if (change) set(change);
-                  }}
-                  className="hp-round hp-press"
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 15,
-                    background: on ? "var(--c)" : "var(--card)",
-                    boxShadow: on ? "none" : "var(--hair)",
-                    transition: "background 0.2s ease",
-                  }}
-                >
-                  <Icon
-                    name={ic.name}
-                    size={22}
-                    active={on}
-                    color={on ? "var(--sxk)" : "var(--ink)"}
-                  />
-                </button>
-              );
-            }),
-          ])}
-        </div>
-      </div>
-
-      <Swatches
-        value={d.color}
-        onChange={(color) => set({ color })}
-        label="Colour"
-      />
-
-      <div className="hp-afield">
-        <FieldLabel>How you log it</FieldLabel>
+        <FieldLabel>Type</FieldLabel>
         <Segmented
-          label="How you log it"
+          label="Type"
           value={d.kind}
           onChange={(kind) => set({ kind })}
           disabled={!isNew}
@@ -614,35 +571,32 @@ export function HabitEditor({
         <p className="hp-ahint">
           {isNew
             ? LOG_TYPES.find((t) => t.id === d.kind)?.hint
-            : "To log it differently, make a new habit."}
+            : "Can’t be changed. Make a new habit instead."}
         </p>
       </div>
 
-      <div className="hp-afield">
-        <FieldLabel>Importance</FieldLabel>
-        <Segmented
-          label="Importance"
-          value={d.weight}
-          onChange={(weight) => set({ weight })}
-          options={([1, 2, 3] as const).map((k) => ({
-            value: k,
-            label: (
-              <span
-                style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
-              >
-                <WeightBars
-                  w={k}
-                  bar={3.5}
-                  on={k === d.weight ? "var(--on2)" : "var(--mute)"}
-                  off="var(--line2)"
-                />
-                {WEIGHT_LABEL[k]}
-              </span>
-            ),
-          }))}
-        />
-        <p className="hp-ahint">{WEIGHT_HINT[d.weight]}</p>
-      </div>
+      <IconPicker
+        groups={HABIT_PICKER_GROUPS}
+        // A habit's automatic icon shows as picked, so picking it again is
+        // no change.
+        value={previewIcon}
+        light={col.light}
+        dark={col.dark}
+        onPick={(name) => {
+          const change = iconPick(
+            d,
+            name as Exclude<HabitIcon, "">,
+            previewIcon,
+          );
+          if (change) set(change);
+        }}
+      />
+
+      <Swatches
+        value={d.color}
+        onChange={(color) => set({ color })}
+        label="Colour"
+      />
 
       <div
         className="hp-tinted"
@@ -654,7 +608,7 @@ export function HabitEditor({
         }
       >
         <DaysPicker
-          label="Due on"
+          label="Days"
           days={d.days}
           onChange={(days) => set({ days })}
           color="var(--c)"
@@ -666,169 +620,196 @@ export function HabitEditor({
         )}
       </div>
 
-      <div className="hp-afield">
-        <FieldLabel>Part of routines</FieldLabel>
-        {ordered.length > 0 ? (
-          <div
-            role="group"
-            aria-label="Part of routines"
-            style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
-          >
-            {ordered.map((r) => {
-              const on = d.routineIds.includes(r.id);
-              const rc = paletteEntry(r.color, "gray");
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  aria-pressed={on}
-                  className="hp-achip hp-tinted hp-press"
-                  onClick={() =>
-                    set({
-                      routineIds: on
-                        ? d.routineIds.filter((x) => x !== r.id)
-                        : [...d.routineIds, r.id],
-                    })
-                  }
-                  style={
-                    {
-                      "--hcl": rc.light,
-                      "--hcd": rc.dark,
-                      paddingLeft: 10,
-                      background: on ? "var(--c)" : "var(--card)",
-                      color: on ? "var(--sxk)" : "var(--ink)",
-                      boxShadow: on ? "none" : "var(--hair)",
-                      gap: 8,
-                    } as React.CSSProperties
-                  }
-                >
-                  <span
-                    style={{
-                      width: 24,
-                      height: 24,
-                      borderRadius: 12,
-                      background: on
-                        ? "color-mix(in srgb, var(--sxk) 22%, transparent)"
-                        : "color-mix(in srgb, var(--c) 14%, transparent)",
-                      display: "inline-grid",
-                      placeItems: "center",
-                    }}
-                  >
-                    <Icon
-                      name={on ? "check" : "plus"}
-                      size={12}
-                      width={3.6}
-                      color={on ? "var(--sxk)" : "var(--c)"}
-                    />
-                  </span>
-                  {r.name}
-                  <span style={{ fontWeight: 600 }}>
-                    {routineTimeLabel(r.start_time)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-        <p className="hp-ahint">
-          {ordered.length === 0
-            ? "No routines yet. Create a routine to group habits on Today."
-            : inR.some((r) => r.start_time !== null && routineWeekdays(r) > 0)
-              ? `Reminded with ${inR
-                  .filter(
-                    (r) => r.start_time !== null && routineWeekdays(r) > 0,
-                  )
-                  .map(routineHintPart)
-                  .join(" and ")}.`
-              : inR.length > 0
-                ? `Shown in ${inR.map(routineHintPart).join(" and ")} on Today.`
-                : "Not in a routine. Add it to one to be reminded with it, or give it its own reminder."}
-        </p>
-      </div>
+      <MoreOptions summary={habitMoreSummary(d, categories)}>
+        <DescriptionField
+          id={`${idPrefix}-description`}
+          value={d.description}
+          onChange={(description) => set({ description })}
+        />
 
-      <div className="hp-afield">
-        <FieldLabel>Reminder</FieldLabel>
-        <div
-          style={{
-            borderRadius: 24,
-            background: "var(--card)",
-            boxShadow: "var(--hair)",
-            padding: "6px 6px 6px 16px",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              minHeight: 56,
-            }}
-          >
-            <Icon name="bell" size={20} />
-            <span
-              style={{
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                gap: 2,
-              }}
-            >
-              <span id={remLabelId} style={{ fontSize: 16, fontWeight: 700 }}>
-                Its own reminder
-              </span>
-              <span
-                className="hp-muted"
-                style={{ fontSize: 14, fontWeight: 500 }}
-              >
-                {d.reminder
-                  ? `Rings at ${timeText(d.mins)}`
-                  : inR.some(
-                        (r) => r.start_time !== null && routineWeekdays(r) > 0,
-                      )
-                    ? "Off · the routine reminds you"
-                    : "Off"}
-              </span>
-            </span>
-            <Switch
-              on={d.reminder}
-              onChange={(reminder) => set({ reminder })}
-              labelledBy={remLabelId}
-            />
-          </div>
-          {d.reminder && (
+        <div className="hp-afield">
+          <FieldLabel>Importance</FieldLabel>
+          <Segmented
+            label="Importance"
+            value={d.weight}
+            onChange={(weight) => set({ weight })}
+            options={([1, 2, 3] as const).map((k) => ({
+              value: k,
+              label: (
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
+                >
+                  <WeightBars
+                    w={k}
+                    bar={3.5}
+                    on={k === d.weight ? "var(--on2)" : "var(--mute)"}
+                    off="var(--line2)"
+                  />
+                  {WEIGHT_LABEL[k]}
+                </span>
+              ),
+            }))}
+          />
+          <p className="hp-ahint">{WEIGHT_HINT[d.weight]}</p>
+        </div>
+
+        <div className="hp-afield">
+          <FieldLabel>Routines</FieldLabel>
+          {ordered.length > 0 ? (
             <div
-              style={{
-                borderTop: "1px solid var(--hp-line)",
-                margin: "0 10px 0 0",
-                padding: "10px 0 6px",
-                animation: "hp-popIn 0.3s var(--hp-ease-out) both",
-              }}
+              role="group"
+              aria-label="Routines"
+              style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
             >
-              <TimeStepper
-                mins={d.mins}
-                onChange={(mins) => set({ mins })}
-                size="sm"
-              />
+              {ordered.map((r) => {
+                const on = d.routineIds.includes(r.id);
+                const rc = paletteEntry(r.color, "gray");
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    aria-pressed={on}
+                    className="hp-achip hp-tinted hp-press"
+                    onClick={() =>
+                      set({
+                        routineIds: on
+                          ? d.routineIds.filter((x) => x !== r.id)
+                          : [...d.routineIds, r.id],
+                      })
+                    }
+                    style={
+                      {
+                        "--hcl": rc.light,
+                        "--hcd": rc.dark,
+                        paddingLeft: 10,
+                        background: on ? "var(--c)" : "var(--card)",
+                        color: on ? "var(--sxk)" : "var(--ink)",
+                        boxShadow: on ? "none" : "var(--hair)",
+                        gap: 8,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <span
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: 12,
+                        background: on
+                          ? "color-mix(in srgb, var(--sxk) 22%, transparent)"
+                          : "color-mix(in srgb, var(--c) 14%, transparent)",
+                        display: "inline-grid",
+                        placeItems: "center",
+                      }}
+                    >
+                      <Icon
+                        name={on ? "check" : "plus"}
+                        size={12}
+                        width={3.6}
+                        color={on ? "var(--sxk)" : "var(--c)"}
+                      />
+                    </span>
+                    {r.name}
+                    <span style={{ fontWeight: 600 }}>
+                      {routineTimeLabel(r.start_time)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
+          ) : null}
+          {(ordered.length === 0 || ringingRoutines.length > 0) && (
+            <p className="hp-ahint">
+              {ordered.length === 0
+                ? "No routines yet."
+                : `Reminded with ${ringingRoutines.map(routineHintPart).join(" and ")}.`}
+            </p>
           )}
         </div>
-        <p className="hp-ahint">
-          Reminders ring on your Android phone on the days the habit is due.
-        </p>
-      </div>
 
+        <div className="hp-afield">
+          <FieldLabel>Reminder</FieldLabel>
+          <div
+            style={{
+              borderRadius: 24,
+              background: "var(--card)",
+              boxShadow: "var(--hair)",
+              padding: "6px 6px 6px 16px",
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                minHeight: 56,
+              }}
+            >
+              <Icon name="bell" size={20} />
+              <span
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 2,
+                }}
+              >
+                <span id={remLabelId} style={{ fontSize: 16, fontWeight: 700 }}>
+                  Its own reminder
+                </span>
+                <span
+                  className="hp-muted"
+                  style={{ fontSize: 14, fontWeight: 500 }}
+                >
+                  {d.reminder
+                    ? `At ${timeText(d.mins)} on its days`
+                    : ringingRoutines.length > 0
+                      ? "Off · its routine reminds you"
+                      : "Off"}
+                </span>
+              </span>
+              <Switch
+                on={d.reminder}
+                onChange={(reminder) => set({ reminder })}
+                labelledBy={remLabelId}
+              />
+            </div>
+            {d.reminder && (
+              <div
+                style={{
+                  borderTop: "1px solid var(--hp-line)",
+                  margin: "0 10px 0 0",
+                  padding: "10px 0 6px",
+                  animation: "hp-popIn 0.3s var(--hp-ease-out) both",
+                }}
+              >
+                <TimeStepper
+                  mins={d.mins}
+                  onChange={(mins) => set({ mins })}
+                  size="sm"
+                />
+              </div>
+            )}
+          </div>
+          <p className="hp-ahint">Rings on the Android app.</p>
+        </div>
+      </MoreOptions>
     </>
   );
 }
 
 /**
- * Edit / new routine form body: a visual preview card (like the habit
- * editor's), Name, Start time (switch, with the time stepper right under it),
- * Card colour, Rings on, Habits, and, only while the routine rings, Sound and
- * Vibration. [active] is false while a phone sheet holding it is closed: any
- * sound preview stops with it.
+ * Edit / new routine form body, laid out like the phone's
+ * (collection_sheet.dart): a preview card, Name, Time (Start time switch with
+ * its stepper), Habits, Icon (Auto + 20) and Colour up front; while a start
+ * time is set, "More options" folds away End time, Rings on and, only while
+ * the routine rings, Sound and Vibration. [active] is false while a phone
+ * sheet holding it is closed: any sound preview stops with it.
  */
 export function RoutineEditor({
   d,
@@ -1107,6 +1088,7 @@ export function RoutineEditor({
       />
 
       <div className="hp-afield">
+        <FieldLabel>Time</FieldLabel>
         <div
           style={{
             borderRadius: 24,
@@ -1144,9 +1126,7 @@ export function RoutineEditor({
                 className="hp-muted"
                 style={{ fontSize: 14, fontWeight: 500 }}
               >
-                {d.hasTime
-                  ? timeText(d.mins)
-                  : "Off · shows as Any, won’t ring"}
+                {d.hasTime ? timeText(d.mins) : "Off · no reminder"}
               </span>
             </span>
             <Switch
@@ -1162,89 +1142,21 @@ export function RoutineEditor({
             />
           </div>
           {d.hasTime && (
-            <>
-              <div
-                data-routine-time
-                style={{
-                  borderTop: "1px solid var(--line)",
-                  margin: "0 10px 0 0",
-                  padding: "10px 0 6px",
-                  animation: "hp-popIn 0.3s var(--hp-ease-out) both",
-                }}
-              >
-                <TimeStepper
-                  mins={d.mins}
-                  onChange={(mins) => set({ mins })}
-                  size="sm"
-                />
-              </div>
-              <div
-                style={{
-                  borderTop: "1px solid var(--line)",
-                  margin: "0 10px 0 0",
-                  padding: "4px 0",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  minHeight: 56,
-                }}
-              >
-                <Icon name="clock" size={20} color="var(--mute)" />
-                <span
-                  style={{
-                    flex: 1,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 2,
-                  }}
-                >
-                  <span
-                    id={endSwitchLabelId}
-                    style={{ fontSize: 16, fontWeight: 700 }}
-                  >
-                    End time
-                  </span>
-                  <span
-                    className="hp-muted"
-                    style={{ fontSize: 14, fontWeight: 500 }}
-                  >
-                    {d.hasEndTime
-                      ? `${timeText(d.endMins)}${previewDuration ? ` · ${previewDuration}` : ""}`
-                      : "Off · optional"}
-                  </span>
-                </span>
-                <Switch
-                  on={d.hasEndTime}
-                  onChange={(hasEndTime) =>
-                    set({
-                      hasEndTime,
-                      endMins:
-                        hasEndTime && d.endMins === d.mins
-                          ? (d.mins + 60) % 1440
-                          : d.endMins,
-                    })
-                  }
-                  labelledBy={endSwitchLabelId}
-                />
-              </div>
-              {d.hasEndTime && (
-                <div
-                  data-routine-end-time
-                  style={{
-                    borderTop: "1px solid var(--line)",
-                    margin: "0 10px 0 0",
-                    padding: "10px 0 6px",
-                    animation: "hp-popIn 0.3s var(--hp-ease-out) both",
-                  }}
-                >
-                  <TimeStepper
-                    mins={d.endMins}
-                    onChange={(endMins) => set({ endMins })}
-                    size="sm"
-                  />
-                </div>
-              )}
-            </>
+            <div
+              data-routine-time
+              style={{
+                borderTop: "1px solid var(--line)",
+                margin: "0 10px 0 0",
+                padding: "10px 0 6px",
+                animation: "hp-popIn 0.3s var(--hp-ease-out) both",
+              }}
+            >
+              <TimeStepper
+                mins={d.mins}
+                onChange={(mins) => set({ mins })}
+                size="sm"
+              />
+            </div>
           )}
         </div>
       </div>
@@ -1253,134 +1165,17 @@ export function RoutineEditor({
         <FieldLabel
           right={
             <span
-              className="hp-muted"
-              style={{ fontSize: 14, fontWeight: 600 }}
+              className={selectedActive.length === 0 ? "hp-muted" : undefined}
+              style={{ fontSize: 14, fontWeight: 700 }}
             >
-              {d.icon === ""
-                ? "Auto"
-                : ROUTINE_ICON_CHOICES.find((x) => x.name === d.icon)?.label}
+              {selectedActive.length} picked
             </span>
           }
         >
-          Icon
-        </FieldLabel>
-        <div
-          role="radiogroup"
-          aria-label="Icon"
-          className="hp-ricongrid hp-tinted"
-          style={
-            {
-              "--hcl": col.light,
-              "--hcd": col.dark,
-            } as React.CSSProperties
-          }
-          onKeyDown={radioKeyHandler()}
-        >
-          {(
-            [
-              {
-                value: "" as const,
-                label: "Auto",
-                aria: "Automatic",
-                icon: autoRoutineIcon(startClock),
-              },
-              ...ROUTINE_ICON_CHOICES.map((c) => ({
-                value: c.name,
-                label: c.label,
-                aria: c.label,
-                icon: c.name,
-              })),
-            ] as const
-          ).map((choice) => {
-            const on = d.icon === choice.value;
-            return (
-              <button
-                key={choice.value || "auto"}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-label={choice.aria}
-                tabIndex={on ? 0 : -1}
-                data-routine-icon={choice.value || "auto"}
-                onClick={() => set({ icon: choice.value })}
-                className="hp-press"
-                style={{
-                  minHeight: 60,
-                  borderRadius: 16,
-                  border: 0,
-                  background: on ? "var(--c)" : "var(--card)",
-                  color: on ? "var(--sxk)" : "var(--ink)",
-                  boxShadow: on ? "none" : "var(--hair)",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 4,
-                  padding: "8px 4px",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  transition: "background 0.2s ease, color 0.2s ease",
-                }}
-              >
-                <Icon
-                  name={choice.icon}
-                  size={20}
-                  active={on}
-                  color={on ? "var(--sxk)" : "var(--ink)"}
-                />
-                <span>{choice.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <Swatches
-        value={d.color}
-        onChange={(color) => set({ color })}
-        label="Card colour"
-      />
-
-      {d.hasTime && (
-        <div
-          className="hp-tinted"
-          style={
-            {
-              "--hcl": col.light,
-              "--hcd": col.dark,
-            } as React.CSSProperties
-          }
-        >
-          <DaysPicker
-            label="Rings on"
-            days={d.days}
-            onChange={(days) => set({ days })}
-            color="var(--c)"
-          />
-          {daysMask === 0 && (
-            <p className="hp-ahint" style={{ marginTop: 8 }}>
-              No days picked · this routine won’t ring.
-            </p>
-          )}
-        </div>
-      )}
-
-      <div className="hp-afield">
-        <FieldLabel
-          right={
-            <span style={{ fontSize: 14, fontWeight: 700 }}>
-              {selectedActive.length}{" "}
-              {selectedActive.length === 1 ? "habit" : "habits"}
-            </span>
-          }
-        >
-          Habits in this routine
+          Habits
         </FieldLabel>
         {activeHabits.length === 0 ? (
-          <p className="hp-ahint">
-            No active habits yet. Add habits first to include them in a routine.
-          </p>
+          <p className="hp-ahint">No habits yet. Add some first.</p>
         ) : (
           <div
             style={{
@@ -1462,273 +1257,402 @@ export function RoutineEditor({
         )}
         {ringing && selectedActive.length === 0 && (
           <p className="hp-ahint" data-ring-needs-habit>
-            Add at least one habit for this routine to ring.
+            Pick a habit for this routine to ring.
           </p>
         )}
       </div>
 
-      {ringing && (
-        <>
+      <IconPicker
+        groups={ROUTINE_PICKER_GROUPS}
+        lead={{ name: "", label: "Auto", icon: autoRoutineIcon(startClock) }}
+        value={d.icon}
+        light={col.light}
+        dark={col.dark}
+        dataKey="routine-icon"
+        onPick={(name) => set({ icon: name as RoutineDraft["icon"] })}
+      />
+
+      <Swatches
+        value={d.color}
+        onChange={(color) => set({ color })}
+        label="Colour"
+      />
+
+      {d.hasTime && (
+        <MoreOptions
+          summary={routineMoreSummary(d)}
+          onToggle={(open) => {
+            if (!open) {
+              stopSoundPreview();
+              setPlaying(null);
+            }
+          }}
+        >
           <div className="hp-afield">
-            <FieldLabel>Sound</FieldLabel>
+            <FieldLabel>End time</FieldLabel>
             <div
-              role="radiogroup"
-              aria-label="Sound"
-              onKeyDown={radioKeyHandler()}
               style={{
                 borderRadius: 24,
                 background: "var(--card)",
                 boxShadow: "var(--hair)",
-                padding: 6,
+                padding: "6px 6px 6px 16px",
                 display: "flex",
                 flexDirection: "column",
-                gap: 4,
               }}
             >
-              {ROUTINE_SOUNDS.map((s, i) => {
-                const on = d.sound === s.id;
-                const stop =
-                  on ||
-                  (i === 0 && !ROUTINE_SOUNDS.some((x) => x.id === d.sound));
-                const pl = shownPlaying === s.id;
-                return (
-                  <div
-                    key={s.id}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                      borderRadius: 18,
-                      background: on ? "var(--raise)" : "transparent",
-                      boxShadow: on ? "var(--raisesh)" : "none",
-                      paddingRight: 6,
-                    }}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 12,
+                  minHeight: 56,
+                }}
+              >
+                <Icon name="clock" size={20} color="var(--mute)" />
+                <span
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 2,
+                  }}
+                >
+                  <span
+                    id={endSwitchLabelId}
+                    style={{ fontSize: 16, fontWeight: 700 }}
                   >
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      tabIndex={stop ? 0 : -1}
-                      onClick={() => {
-                        set({ sound: s.id });
-                        if (s.notes.length > 0) {
-                          play(s.id);
-                        } else {
-                          stopSoundPreview();
-                          setPlaying(null);
-                        }
-                      }}
-                      style={{
-                        flex: 1,
-                        minHeight: 56,
-                        border: 0,
-                        background: "transparent",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 12,
-                        padding: "0 12px",
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      <span
+                    End time
+                  </span>
+                  <span
+                    className="hp-muted"
+                    style={{ fontSize: 14, fontWeight: 500 }}
+                  >
+                    {d.hasEndTime
+                      ? `${timeText(d.endMins)}${previewDuration ? ` · ${previewDuration}` : ""}`
+                      : "Off"}
+                  </span>
+                </span>
+                <Switch
+                  on={d.hasEndTime}
+                  onChange={(hasEndTime) =>
+                    set({
+                      hasEndTime,
+                      endMins:
+                        hasEndTime && d.endMins === d.mins
+                          ? (d.mins + 60) % 1440
+                          : d.endMins,
+                    })
+                  }
+                  labelledBy={endSwitchLabelId}
+                />
+              </div>
+              {d.hasEndTime && (
+                <div
+                  data-routine-end-time
+                  style={{
+                    borderTop: "1px solid var(--line)",
+                    margin: "0 10px 0 0",
+                    padding: "10px 0 6px",
+                    animation: "hp-popIn 0.3s var(--hp-ease-out) both",
+                  }}
+                >
+                  <TimeStepper
+                    mins={d.endMins}
+                    onChange={(endMins) => set({ endMins })}
+                    size="sm"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div
+            className="hp-tinted"
+            style={
+              {
+                "--hcl": col.light,
+                "--hcd": col.dark,
+              } as React.CSSProperties
+            }
+          >
+            <DaysPicker
+              label="Rings on"
+              days={d.days}
+              onChange={(days) => set({ days })}
+              color="var(--c)"
+            />
+            {daysMask === 0 && (
+              <p className="hp-ahint" style={{ marginTop: 8 }}>
+                No days picked · it won’t ring.
+              </p>
+            )}
+          </div>
+
+          {ringing && (
+            <>
+              <div className="hp-afield">
+                <FieldLabel>Sound</FieldLabel>
+                <div
+                  role="radiogroup"
+                  aria-label="Sound"
+                  onKeyDown={radioKeyHandler()}
+                  style={{
+                    borderRadius: 24,
+                    background: "var(--card)",
+                    boxShadow: "var(--hair)",
+                    padding: 6,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 4,
+                  }}
+                >
+                  {ROUTINE_SOUNDS.map((s, i) => {
+                    const on = d.sound === s.id;
+                    const stop =
+                      on ||
+                      (i === 0 &&
+                        !ROUTINE_SOUNDS.some((x) => x.id === d.sound));
+                    const pl = shownPlaying === s.id;
+                    return (
+                      <div
+                        key={s.id}
                         style={{
-                          flex: "0 0 22px",
-                          height: 22,
-                          borderRadius: 11,
-                          background: on ? "var(--rev)" : "transparent",
-                          boxShadow: on
-                            ? "none"
-                            : "inset 0 0 0 2px var(--mute)",
-                          display: "grid",
-                          placeItems: "center",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          borderRadius: 18,
+                          background: on ? "var(--raise)" : "transparent",
+                          boxShadow: on ? "var(--raisesh)" : "none",
+                          paddingRight: 6,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          tabIndex={stop ? 0 : -1}
+                          onClick={() => {
+                            set({ sound: s.id });
+                            if (s.notes.length > 0) {
+                              play(s.id);
+                            } else {
+                              stopSoundPreview();
+                              setPlaying(null);
+                            }
+                          }}
+                          style={{
+                            flex: 1,
+                            minHeight: 56,
+                            border: 0,
+                            background: "transparent",
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 12,
+                            padding: "0 12px",
+                            cursor: "pointer",
+                            textAlign: "left",
+                          }}
+                        >
+                          <span
+                            style={{
+                              flex: "0 0 22px",
+                              height: 22,
+                              borderRadius: 11,
+                              background: on ? "var(--rev)" : "transparent",
+                              boxShadow: on
+                                ? "none"
+                                : "inset 0 0 0 2px var(--mute)",
+                              display: "grid",
+                              placeItems: "center",
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: 4,
+                                background: "var(--revi)",
+                                opacity: on ? 1 : 0,
+                              }}
+                            />
+                          </span>
+                          <span
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 1,
+                            }}
+                          >
+                            <span style={{ fontSize: 16, fontWeight: 700 }}>
+                              {s.name}
+                            </span>
+                            <span
+                              className="hp-muted"
+                              style={{ fontSize: 14, fontWeight: 500 }}
+                            >
+                              {s.desc}
+                            </span>
+                          </span>
+                        </button>
+                        {s.notes.length > 0 && (
+                          <button
+                            type="button"
+                            aria-label={`${pl ? "Stop" : "Play"} ${s.name}`}
+                            onClick={() => play(s.id)}
+                            className="hp-round hp-press"
+                            style={{
+                              width: 44,
+                              height: 44,
+                              borderRadius: 22,
+                              background: pl
+                                ? "var(--acc)"
+                                : on
+                                  ? "var(--srf)"
+                                  : "var(--raise)",
+                              boxShadow: pl ? "none" : "var(--hair)",
+                            }}
+                          >
+                            {pl ? (
+                              <span aria-hidden="true" className="hp-eq">
+                                <span />
+                                <span />
+                                <span />
+                              </span>
+                            ) : (
+                              <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                              >
+                                <path d="M7 4l13 8-13 8z" fill="var(--ink)" />
+                              </svg>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="hp-afield">
+                <FieldLabel
+                  right={
+                    <span
+                      className="hp-muted"
+                      style={{ fontSize: 14, fontWeight: 600 }}
+                    >
+                      Buzzes when picked (Android)
+                    </span>
+                  }
+                >
+                  Vibration
+                </FieldLabel>
+                <div
+                  role="radiogroup"
+                  aria-label="Vibration"
+                  onKeyDown={radioKeyHandler()}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                    gap: 10,
+                  }}
+                >
+                  {ROUTINE_VIBES.map((v, i) => {
+                    const on = d.vibe === v.id;
+                    const stop =
+                      on ||
+                      (i === 0 && !ROUTINE_VIBES.some((x) => x.id === d.vibe));
+                    // "None" spans the row: 1 + 2 x 2, never a lone last tile.
+                    const none = v.pattern.length === 0;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        tabIndex={stop ? 0 : -1}
+                        aria-label={`${v.name}, ${v.desc}`}
+                        data-vibe={v.id}
+                        className="hp-press"
+                        onClick={() => {
+                          set({ vibe: v.id });
+                          previewVibe(v.id);
+                        }}
+                        style={{
+                          gridColumn: none ? "1 / -1" : undefined,
+                          height: none ? 56 : 80,
+                          borderRadius: 22,
+                          border: 0,
+                          background: on ? "var(--rev)" : "var(--card)",
+                          boxShadow: on ? "none" : "var(--hair)",
+                          padding: none ? "0 16px" : 14,
+                          display: "flex",
+                          flexDirection: none ? "row" : "column",
+                          justifyContent: "space-between",
+                          alignItems: none ? "center" : "flex-start",
+                          cursor: "pointer",
+                          textAlign: "left",
                         }}
                       >
                         <span
                           style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: 4,
-                            background: "var(--revi)",
-                            opacity: on ? 1 : 0,
+                            fontSize: 15,
+                            fontWeight: 700,
+                            color: on ? "var(--revi)" : "var(--ink)",
                           }}
-                        />
-                      </span>
-                      <span
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 1,
-                        }}
-                      >
-                        <span style={{ fontSize: 16, fontWeight: 700 }}>
-                          {s.name}
-                        </span>
-                        <span
-                          className="hp-muted"
-                          style={{ fontSize: 14, fontWeight: 500 }}
                         >
-                          {s.desc}
+                          {v.name}
                         </span>
-                      </span>
-                    </button>
-                    {s.notes.length > 0 && (
-                      <button
-                        type="button"
-                        aria-label={`${pl ? "Stop" : "Play"} ${s.name}`}
-                        onClick={() => play(s.id)}
-                        className="hp-round hp-press"
-                        style={{
-                          width: 44,
-                          height: 44,
-                          borderRadius: 22,
-                          background: pl
-                            ? "var(--acc)"
-                            : on
-                              ? "var(--srf)"
-                              : "var(--raise)",
-                          boxShadow: pl ? "none" : "var(--hair)",
-                        }}
-                      >
-                        {pl ? (
-                          <span aria-hidden="true" className="hp-eq">
-                            <span />
-                            <span />
-                            <span />
+                        {none ? (
+                          <span
+                            style={{
+                              fontSize: 14,
+                              fontWeight: 600,
+                              color: on ? "var(--revi)" : "var(--mute)",
+                            }}
+                          >
+                            {v.desc}
                           </span>
                         ) : (
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
+                          <span
                             aria-hidden="true"
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              height: 14,
+                              width: "100%",
+                            }}
                           >
-                            <path d="M7 4l13 8-13 8z" fill="var(--ink)" />
-                          </svg>
+                            {v.segs.map(([w, isOn], k) => (
+                              <span
+                                key={k}
+                                style={{
+                                  width: w,
+                                  height: isOn ? 12 : 0,
+                                  borderRadius: 4,
+                                  background: isOn
+                                    ? on
+                                      ? "var(--acc)"
+                                      : "var(--mute)"
+                                    : "transparent",
+                                }}
+                              />
+                            ))}
+                          </span>
                         )}
                       </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="hp-afield">
-            <FieldLabel
-              right={
-                <span
-                  className="hp-muted"
-                  style={{ fontSize: 14, fontWeight: 600 }}
-                >
-                  Buzzes on Android when picked
-                </span>
-              }
-            >
-              Vibration
-            </FieldLabel>
-            <div
-              role="radiogroup"
-              aria-label="Vibration"
-              onKeyDown={radioKeyHandler()}
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                gap: 10,
-              }}
-            >
-              {ROUTINE_VIBES.map((v, i) => {
-                const on = d.vibe === v.id;
-                const stop =
-                  on ||
-                  (i === 0 && !ROUTINE_VIBES.some((x) => x.id === d.vibe));
-                // "None" spans the row: 1 + 2 x 2, never a lone last tile.
-                const none = v.pattern.length === 0;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    tabIndex={stop ? 0 : -1}
-                    aria-label={`${v.name}, ${v.desc}`}
-                    data-vibe={v.id}
-                    className="hp-press"
-                    onClick={() => {
-                      set({ vibe: v.id });
-                      previewVibe(v.id);
-                    }}
-                    style={{
-                      gridColumn: none ? "1 / -1" : undefined,
-                      height: none ? 56 : 80,
-                      borderRadius: 22,
-                      border: 0,
-                      background: on ? "var(--rev)" : "var(--card)",
-                      boxShadow: on ? "none" : "var(--hair)",
-                      padding: none ? "0 16px" : 14,
-                      display: "flex",
-                      flexDirection: none ? "row" : "column",
-                      justifyContent: "space-between",
-                      alignItems: none ? "center" : "flex-start",
-                      cursor: "pointer",
-                      textAlign: "left",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: 15,
-                        fontWeight: 700,
-                        color: on ? "var(--revi)" : "var(--ink)",
-                      }}
-                    >
-                      {v.name}
-                    </span>
-                    {none ? (
-                      <span
-                        style={{
-                          fontSize: 14,
-                          fontWeight: 600,
-                          color: on ? "var(--revi)" : "var(--mute)",
-                        }}
-                      >
-                        {v.desc}
-                      </span>
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          height: 14,
-                          width: "100%",
-                        }}
-                      >
-                        {v.segs.map(([w, isOn], k) => (
-                          <span
-                            key={k}
-                            style={{
-                              width: w,
-                              height: isOn ? 12 : 0,
-                              borderRadius: 4,
-                              background: isOn
-                                ? on
-                                  ? "var(--acc)"
-                                  : "var(--mute)"
-                                : "transparent",
-                            }}
-                          />
-                        ))}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="hp-ahint">
-              Routine sounds and vibration ring on the Android app.
-            </p>
-          </div>
-        </>
+                    );
+                  })}
+                </div>
+                <p className="hp-ahint">
+                  Sound and vibration play on the Android app.
+                </p>
+              </div>
+            </>
+          )}
+        </MoreOptions>
       )}
     </>
   );

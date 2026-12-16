@@ -30,8 +30,10 @@ import {
   normalizeColor,
   normalizeRoutineSound,
   normalizeRoutineVibe,
+  routineAlertText,
   routineWeekdays,
   timeText,
+  WEIGHT_LABEL,
 } from "./hp-days";
 import { habitCategoryIds, inDayOrder, minuteOf } from "./routine";
 
@@ -530,4 +532,56 @@ export function ringDaysLabel(mask: number): string {
   if (text === "Weekdays") return "Mon–Fri";
   if (text === "Weekends") return "Sat–Sun";
   return text;
+}
+
+/**
+ * The one-line summary on the habit editor's closed "More options" fold
+ * (matches the phone's habit_form_screen.dart): importance, routines,
+ * reminder, and "note" when there is a description.
+ */
+export function habitMoreSummary(
+  draft: Pick<
+    HabitDraft,
+    "weight" | "routineIds" | "reminder" | "mins" | "description"
+  >,
+  categories: readonly Category[],
+): string {
+  const picked = inDayOrder([...categories]).filter((r) =>
+    draft.routineIds.includes(r.id),
+  );
+  return [
+    `${WEIGHT_LABEL[draft.weight]} importance`,
+    picked.length === 0 ? "no routine" : picked.map((r) => r.name).join(", "),
+    draft.reminder ? `reminder ${timeText(draft.mins)}` : "no reminder",
+    ...(draft.description.trim() ? ["note"] : []),
+  ].join(" · ");
+}
+
+/**
+ * The one-line summary on the routine editor's closed "More options" fold
+ * (shown only while the routine has a start time; matches the phone's
+ * collection_sheet.dart): end time, ring days, and its sound and vibration.
+ */
+export function routineMoreSummary(
+  draft: Pick<
+    RoutineDraft,
+    "hasTime" | "hasEndTime" | "endMins" | "days" | "sound" | "vibe"
+  >,
+): string {
+  const mask = daysToMask(draft.days);
+  const ringing = draft.hasTime && mask > 0;
+  return [
+    ...(draft.hasEndTime ? [`until ${timeText(draft.endMins)}`] : []),
+    mask === 0 ? "won’t ring" : daysText(draft.days),
+    ...(ringing ? [routineAlertText(draft.sound, draft.vibe)] : []),
+  ].join(" · ");
+}
+
+/** Index of the group holding icon [value] (the first group when none does). */
+export function iconGroupIndex(
+  groups: readonly { icons: readonly { name: string }[] }[],
+  value: string,
+): number {
+  const i = groups.findIndex((g) => g.icons.some((c) => c.name === value));
+  return i < 0 ? 0 : i;
 }

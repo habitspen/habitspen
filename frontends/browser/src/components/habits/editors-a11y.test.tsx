@@ -114,11 +114,43 @@ describe("Editors: radio groups have one tab stop and arrow keys", () => {
     page.unmount();
   });
 
+  it("Icon groups are tabs: one tab stop, arrows open the next group without changing the pick", async () => {
+    installServer(
+      newServer({ habits: [makeHabit({ icon: "water", color: "aqua" })] }),
+    );
+    const page = mount(<HabitsScreen />);
+    await flush();
+    await click(row("Drink water"));
+
+    const tabs = Array.from(
+      one(
+        '[role="tablist"][aria-label="Icon groups"]',
+      ).querySelectorAll<HTMLElement>('[role="tab"]'),
+    );
+    const open = tabs.filter((t) => t.getAttribute("aria-selected") === "true");
+    expect(open).toHaveLength(1);
+    expect(tabs.filter((t) => t.tabIndex === 0)).toEqual(open);
+    const grid = one('[role="radiogroup"][aria-label="Icon"]');
+    expect(open[0].getAttribute("aria-controls")).toBe(grid.id);
+
+    act(() => open[0].focus());
+    key(open[0], "ArrowRight");
+    await flush();
+    const next = tabs[(tabs.indexOf(open[0]) + 1) % tabs.length];
+    expect(focused()).toBe(next);
+    expect(next.getAttribute("aria-selected")).toBe("true");
+    // Water isn't in this group: no icon is checked, the first is the stop.
+    expect(checked("Icon")).toEqual([]);
+    expect(stops("Icon")).toEqual([radios("Icon")[0]]);
+    page.unmount();
+  });
+
   it("Importance (a segmented control) moves and chooses with the arrows too", async () => {
     installServer(newServer({ habits: [makeHabit({ weight: 2 })] }));
     const page = mount(<HabitsScreen />);
     await flush();
     await click(row("Drink water"));
+    await click(one("[data-more-options]"));
 
     const group = one('[role="radiogroup"][aria-label="Importance"]');
     const items = Array.from(
@@ -151,6 +183,7 @@ describe("Editors: radio groups have one tab stop and arrow keys", () => {
     const page = mount(<HabitsScreen initialTab="routines" />);
     await flush();
     await click(row("Evening"));
+    await click(one("[data-more-options]"));
 
     for (const group of ["Icon", "Sound", "Vibration"]) {
       expect(stops(group), group).toHaveLength(1);

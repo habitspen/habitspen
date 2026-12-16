@@ -1,7 +1,7 @@
 # Smoother Android app, 81 grouped icons, simpler editors, splash (handed over)
 
 ## 1. Branch, date and status
-16 December 2026, branch `perf/mobile-smoothness-and-create-screens` (from `main` at `7ef8fa6`). Not committed. **Unfinished:** prompt 1 (Android review, tests, screenshots, spacing) is done; prompts 2 and 3 are not. The rest is split into three prompts in [docs/plans/mobile-smoothness/](../../../plans/mobile-smoothness/README.md), to run one after another. Release version: **`4.0.8+27`** (already bumped in `pubspec.yaml` and `lib/core/version.dart`).
+16 December 2026, branch `perf/mobile-smoothness-and-create-screens` (from `main` at `7ef8fa6`). Not committed. **Unfinished:** prompts 1 (Android review, tests, screenshots, spacing) and 2 (backend and web checks, web editors matched to Android) are done; prompt 3 is not. The rest is split into three prompts in [docs/plans/mobile-smoothness/](../../../plans/mobile-smoothness/README.md), to run one after another. Release version: **`4.0.8+27`** (already bumped in `pubspec.yaml` and `lib/core/version.dart`).
 
 ## 2. Owner decisions (16 Dec 2026)
 - Fix frame drops on Android, especially the Today month calendar opened in full, day changes, the + (create) menu and the habit and routine editors. Use caching so busy accounts stay fast.
@@ -36,7 +36,11 @@
   - Type: "Tap when done." / "Log 0–100%. Partial days count." / "Mark each day clean or slipped."
   - Importance: "Counts 1×/2×/3× in your daily score."
   - Edit layout: "Hold a tile and drag to move it."
-- **Web:** the tile field is removed and new habits default to `wide`. Today tile and routine icons are 10% bigger. **The web editors are not simplified yet** (no More options fold).
+- **Web:** the tile field is removed and new habits default to `wide`. Today tile and routine icons are 10% bigger.
+  - **Editors match Android (prompt 2):** the habit editor shows preview, Name, Type, Icon, Colour and Days; Description, Importance, Routines and Reminder sit under **More options**. The routine editor shows preview, Name, Time, Habits, Icon (Auto + 20) and Colour; while a start time is set, End time, Rings on, Sound and Vibration sit under More options.
+  - More options is folded each time an editor opens, with the same one-line summary as Android (*"Medium importance · no routine · no reminder"*, *"Every day · Chime · Pulse"*). Folding it stops a sound preview.
+  - **Icon picker** (`editor-parts.tsx`): group chips (tabs; one row that scrolls on phones, wrapping on computers) over one 6-column grid of the open group; the picked icon's name beside the label; a dot on the chip of the group holding the pick; each icon's name in a bubble on hover or keyboard focus (under the first row, inside the edges). The routine picker is Auto + 20 in one grid.
+  - Labels and hints now use Android's words: Type, Days, Routines, Colour, Habits ("N picked"), "Can’t be changed. Make a new habit instead.", "Off · no reminder", "No days picked · it won’t ring.", "Pick a habit for this routine to ring.", "A short cue or goal (optional)". The web keeps one short line saying reminders, sounds and vibration ring on the Android app.
 - **Smoothness (Android):**
   - `Repository.dayView(day)` is memoized per day.
   - Past-day streaks come from the per-habit prefix tables `streakStats(day)` and `_StreakTable`, warmed by Today a few at a time (a cancelable timer, only while nothing animates).
@@ -79,6 +83,12 @@
   - Updated on purpose for the new editors: `hp_screens_test.dart` (81 icons in 11 groups, More options, new hints, name bubble), `tiles_editors_detail_test.dart` (More options, new habits get Full, existing keep their size, editors at 360×640 with 2× text), `app_test.dart` (opens More options), `smooth_ui_test.dart` (frozen picture instead of a live blur).
   - `tool/screenshots_test.dart`: 18 of 18 passed with no overflow; `tool/icon_sheet_test.dart` passed.
 - Screenshots looked at (`build/screenshots/40`–`45`, 4 themes, 360×640 with 2× text and phone size): launch intro, new habit and its More options, icon names bubble, new routine and its More options. Also Tiles, Stats and the habit page after the spacing pass. The faults found are fixed in §3. Left alone: the sheet header shortens "New habit" to "New h…" at 2× text (as before this work).
+- **Prompt 2 (backend and web, one heavy job at a time, free memory 5.9–6.7 GB throughout):**
+  - Reviewed `0023_more_icons.py`, `models.py`, `schemas.py`, `shared/habit-icons.json`: expand-only, the previous release runs unchanged on it, and downgrade clears unknown icons before restoring the old checks. Older apps (code at `7ef8fa6`): they only send icon names from their own lists or ones the server gave them, all still allowed. Android ≥4.0.0 and web ≥2.0.0 draw their automatic icon for names they don't know (`hpHabitIconNames`, `normalizeRoutineIcon`, `isHabitIcon`, `resolveRoutineIcon`). The old Android habit editor resets an unknown icon to automatic only if that habit is saved there; an old phone resets an unknown routine icon to Auto when it uploads that routine. Nothing breaks.
+  - Backend: `pytest -n 2` **502 passed**; `devdb.py check-migrations`: no new operations.
+  - Web: the 3 `journal-screen.test.tsx` failures were not real: the file passes alone (8/8) and in the full run.
+  - First E2E run (before any web change) stopped at step 7: it pressed "Make Read 20 pages wide", which no longer exists because new habits start wide. Step 7 now checks that the 3 new habits start wide, makes Study compact, and checks both sizes after a reload.
+  - After the web editor changes: `pnpm lint` clean, `tsc` clean, vitest (`--maxWorkers=2`) **477 passed in 52 files**, `pnpm build` passed, E2E `--built` **213 of 213 passed, no console errors**. New checks: both editors fold their settings with the right summary, 11 icon groups with one group shown, the name bubble shows on keyboard focus, Type locked with the new hint, "2 picked". Screenshots `e2e/shots/02a`–`02c` (desktop folded and unfolded, phone sheet). Looking at them found one fault, now fixed: a picked icon lost its accent strokes (the sun's rays), which were painted in the habit's colour on a background of the same colour. The old web grid had the same fault. Picked icons now draw every part in the contrast colour.
 - **Not done (prompt 3):** the A15 after-run and installing the release build.
 - **A15 baseline before this work** (heavy sample, 90 Hz, late frames / all frames):
   - New-habit editor: Light 211/671, Dark 448/579, Black 272/676 (raster p50 10.4–14.3 ms).
@@ -96,7 +106,7 @@ Android app, web app (icons, hints, tile default, icon sizes), backend (icon lis
 
 ## 7. Follow-up
 - ~~Prompt 1: verify and finish the Android part~~ (done 16 Dec 2026, see §3 and §4).
-- Prompt 2: verify the web and backend, and simplify the web editors for parity.
+- ~~Prompt 2: verify the web and backend, and simplify the web editors for parity~~ (done 16 Dec 2026, see §3 and §4).
 - Prompt 3: on-phone timings against the baseline, release build, final review, and the release hand-off (notes, build commands, commit message).
 
 ## 8. Files changed
@@ -107,6 +117,7 @@ Android app, web app (icons, hints, tile default, icon sizes), backend (icon lis
   - components: `src/components/habits/editors.tsx`, `src/components/today/habit-grid.tsx`, `src/components/today/routine-carousel.tsx`
   - lib: `src/lib/api.ts`, `src/lib/habits-editor.ts`, `src/lib/hp-days.ts`, `src/lib/icons.tsx`
   - tests: `src/components/habits/habits-screen.test.tsx`, `src/lib/hp-days.test.ts`, `src/lib/icons.test.tsx`
+  - prompt 2 added: `src/components/habits/editor-parts.tsx` (new), `editors.tsx`, `habits-screen.tsx`, `src/lib/habits-editor.ts`, `src/app/app.css`; tests `editors-a11y.test.tsx`, `habits-screen.test.tsx`, `src/lib/habits-editor.test.ts`, `src/lib/a11y-css.test.ts`; `e2e/web.mjs`
 - **Android:**
   - `lib/core/models.dart`, `lib/core/version.dart`, `lib/data/repository.dart`, `lib/main.dart`
   - `lib/ui/`: `collection_sheet.dart`, `habit_detail_screen.dart`, `habit_form_screen.dart`, `habits_screen.dart`, `hp_controls.dart`, `hp_icons.dart`, `hp_theme.dart`, `today_carousel.dart`, `today_habit_grid.dart`, `today_screen.dart`, `today_timeline.dart`, `today_view.dart`; new: `hp_form_parts.dart`, `launch_intro.dart`
@@ -114,4 +125,4 @@ Android app, web app (icons, hints, tile default, icon sizes), backend (icon lis
   - `integration_test/sample_data.dart`, `integration_test/walkthrough_test.dart`, `pubspec.yaml`
   - tests and tools: `test/hp_foundation_test.dart`, `test/hp_screens_test.dart`, `test/today_view_test.dart`; new: `test/streak_table_test.dart`, `tool/icon_sheet_test.dart`
   - prompt 1 added: `lib/ui/journal_screen.dart`, `stats_screen.dart`, `settings_screen.dart`, `settings_cards.dart` (spacing); `test/app_test.dart`, `test/smooth_ui_test.dart`, `test/tiles_editors_detail_test.dart`; `tool/screenshots_test.dart` (new case *editors, icon picker & launch intro*, 4 themes at 360×640 with 2× text and at phone size)
-- **Docs:** `AGENTS.md`, `backend/AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/README.md`, `docs/architecture/backend-data-and-sync.md`, `docs/architecture/mobile-architecture.md`, `docs/architecture/mobile-gotchas.md`, `docs/architecture/testing.md`, `docs/architecture/web-architecture.md`, `docs/product/app-overview-for-agents.md`, `docs/product/behaviour.md`, `docs/product/ui-ux-brief.md`, this log, `docs/plans/README.md`, `docs/plans/mobile-smoothness/` (new).
+- **Docs:** `AGENTS.md`, `backend/AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/README.md`, `docs/architecture/backend-data-and-sync.md`, `docs/architecture/mobile-architecture.md`, `docs/architecture/mobile-gotchas.md`, `docs/architecture/testing.md`, `docs/architecture/web-architecture.md`, `docs/product/app-overview-for-agents.md`, `docs/product/behaviour.md`, `docs/product/ui-ux-brief.md`, this log, `docs/plans/README.md`, `docs/plans/mobile-smoothness/` (new). Prompt 2 also changed `frontends/browser/AGENTS.md`, `docs/architecture/web-verification-and-gotchas.md` (test counts).

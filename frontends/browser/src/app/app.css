@@ -940,27 +940,197 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
 }
 /* The 81 habit icons in their groups (shared/habit-icons.json): 6 a row
    below 1024px, 8 from 1024px, each group under its name. */
-.hp-icongrid {
+/* Editors' icon picker (hp_form_parts.dart HpIconPicker): group chips in one
+   row over a grid of six. A chip row scrolls sideways on phones and wraps
+   on computers. */
+.hp-iconpick__groups {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Room for the focus ring, which would otherwise be clipped. */
+  padding: 4px;
+  margin: -4px;
+}
+.hp-iconpick__groups::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .hp-iconpick__groups {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+.hp-iconpick__chip {
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: var(--hair);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+.hp-iconpick__chip[aria-selected="true"] {
+  background: var(--rev);
+  color: var(--revi);
+  box-shadow: none;
+}
+.hp-iconpick__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--c);
+}
+.hp-iconpick {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   justify-items: center;
   row-gap: 10px;
 }
-.hp-icongrid__group {
-  grid-column: 1 / -1;
-  justify-self: start;
-  margin-top: 6px;
+.hp-iconpick__cell {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--hair);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.hp-iconpick__cell[aria-checked="true"] {
+  background: var(--c);
+  box-shadow: none;
+}
+/* A picked icon sits on its own colour: draw every part in the contrast
+   colour (an active icon would paint its accents in --c and lose them). */
+.hp-iconpick__cell[aria-checked="true"] svg.hp-nv .f {
+  fill: color-mix(in srgb, var(--sxk) 22%, transparent);
+}
+.hp-iconpick__cell[aria-checked="true"] svg.hp-nv .o {
+  fill: var(--sxk);
+  stroke: var(--sxk);
+}
+.hp-iconpick__cell[aria-checked="true"] svg.hp-nv :is(.os, .ko) {
+  stroke: var(--sxk);
+}
+/* The icon's name: a small bubble above it on hover or keyboard focus
+   (below it on the first row, so the chips can't hide it), kept inside the
+   picker at the row's ends. */
+.hp-iconpick__tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--rev);
+  color: var(--revi);
   font-size: 14px;
-  font-weight: 600;
-  color: var(--mute);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.12s ease,
+    visibility 0.12s;
 }
-.hp-icongrid__group:first-child {
-  margin-top: 0;
+.hp-iconpick__cell[data-first-row] .hp-iconpick__tip {
+  bottom: auto;
+  top: calc(100% + 6px);
 }
-@media (min-width: 1024px) {
-  .hp-icongrid {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+.hp-iconpick__cell[data-edge="start"] .hp-iconpick__tip {
+  left: 0;
+  transform: none;
+}
+.hp-iconpick__cell[data-edge="end"] .hp-iconpick__tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+@media (hover: hover) {
+  .hp-iconpick__cell:hover .hp-iconpick__tip {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0.3s;
   }
+}
+.hp-iconpick__cell:focus-visible .hp-iconpick__tip {
+  opacity: 1;
+  visibility: visible;
+}
+/* "More options" fold (hp_form_parts.dart HpMoreOptions). */
+.hp-more {
+  display: flex;
+  flex-direction: column;
+}
+.hp-more__head {
+  min-height: 60px;
+  width: 100%;
+  border: 0;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: var(--hair);
+  padding: 12px 12px 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.hp-more__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hp-more__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.hp-more__sum {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--mute);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hp-more__chev {
+  display: grid;
+  transition: transform 0.2s ease;
+}
+.hp-more__chev[data-open="true"] {
+  transform: rotate(180deg);
+}
+.hp-more__body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 24px;
+  animation: hp-popIn 0.24s var(--hp-ease-out) both;
+}
+.hp-more__body[hidden] {
+  display: none;
 }
 /* The nine colours as two centred rows, 5 + 4. */
 .hp-swatches {
@@ -1494,11 +1664,6 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
   font-weight: 700;
   color: var(--mute);
   cursor: pointer;
-}
-.hp-ricongrid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
 }
 /* Reorder mode on Tiles: a drag handle and up/down buttons per row. */
 .hp-reorder-row {

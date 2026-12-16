@@ -39,6 +39,12 @@ function row(name: string): HTMLElement {
   return found;
 }
 
+/** Unfolds the open editor's "More options" (collapsed by default). */
+async function openMore() {
+  const fold = one<HTMLButtonElement>("[data-more-options]");
+  if (fold.getAttribute("aria-expanded") !== "true") await click(fold);
+}
+
 function saveButton(): HTMLButtonElement {
   const head = one(".hp-editor__head");
   return Array.from(head.querySelectorAll("button")).at(-1)!;
@@ -72,9 +78,19 @@ describe("Habits screen and editors (Prompt 08)", () => {
     await flush();
 
     await click(row("Drink water"));
+    // Description sits under "More options": folded away, its summary says
+    // there's a note.
+    expect(maybe("#habit-description")).toBeNull();
+    const fold = one("[data-more-options]");
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(fold.textContent).toBe(
+      "More optionsMedium importance · no routine · no reminder · note",
+    );
+    await openMore();
+    expect(fold.textContent).toBe("Fewer options");
     const box = one<HTMLInputElement>("#habit-description");
     expect(box.value).toBe("Keep a bottle on the desk");
-    expect(box.placeholder).toBe("Short cue or goal (optional)");
+    expect(box.placeholder).toBe("A short cue or goal (optional)");
     await type(box, "");
     expect(saveButton().getAttribute("aria-disabled")).toBe("false");
     await click(saveButton());
@@ -159,24 +175,61 @@ describe("Habits screen and editors (Prompt 08)", () => {
     await flush();
 
     await click(row("Drink water"));
+    // Group chips over one grid: the open group is the one holding the
+    // picked icon, and the picked icon's name shows beside the label.
+    const tabs = all('[role="tablist"][aria-label="Icon groups"] [role="tab"]');
+    expect(tabs.map((t) => t.textContent)).toEqual(
+      HABIT_ICON_GROUPS.map((g) => g.name),
+    );
+    const openTab = () =>
+      tabs.find((t) => t.getAttribute("aria-selected") === "true")!;
+    expect(openTab().textContent).toBe(
+      HABIT_ICON_GROUPS.find((g) => g.icons.some((c) => c.name === "water"))!
+        .name,
+    );
+    expect(one("[data-icon-picked]").textContent).toBe("Water");
     const icons = one('[role="radiogroup"][aria-label="Icon"]');
-    expect(icons.classList.contains("hp-icongrid")).toBe(true);
-    const radios = Array.from(icons.querySelectorAll('[role="radio"]'));
-    expect(radios).toHaveLength(81);
-    // Each group has its name above it, and every icon its name on hover.
+    expect(icons.classList.contains("hp-iconpick")).toBe(true);
+    // Every group, one at a time: 81 icons in all, each with its name in a
+    // bubble (shown on hover and focus) and real role-based SVG shapes.
+    let count = 0;
+    for (const [g, tab] of tabs.entries()) {
+      await click(tab);
+      expect(openTab()).toBe(tab);
+      const radios = all(
+        '[role="radiogroup"][aria-label="Icon"] [role="radio"]',
+      );
+      expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual(
+        HABIT_ICON_GROUPS[g].icons.map((c) => c.label),
+      );
+      for (const r of radios) {
+        expect(r.querySelector(".hp-iconpick__tip")!.textContent).toBe(
+          r.getAttribute("aria-label"),
+        );
+        const shapes = r.querySelectorAll("svg path, svg rect, svg circle");
+        expect(shapes.length).toBeGreaterThan(0);
+      }
+      count += radios.length;
+    }
+    expect(count).toBe(81);
+    // The group holding the pick keeps a dot while another group is open.
     expect(
-      Array.from(icons.querySelectorAll(".hp-icongrid__group")).map(
-        (g) => g.textContent,
+      Array.from(document.querySelectorAll(".hp-iconpick__dot")).map(
+        (d) => d.parentElement!.textContent,
       ),
-    ).toEqual(HABIT_ICON_GROUPS.map((g) => g.name));
-    for (const r of radios) {
-      expect(r.getAttribute("title")).toBe(r.getAttribute("aria-label"));
-    }
-    // Every icon draws real role-based SVG shapes (path, rect, or circle).
-    for (const r of radios) {
-      const shapes = r.querySelectorAll("svg path, svg rect, svg circle");
-      expect(shapes.length).toBeGreaterThan(0);
-    }
+    ).toEqual([
+      HABIT_ICON_GROUPS.find((g) => g.icons.some((c) => c.name === "water"))!
+        .name,
+    ]);
+    await click(
+      tabs.find(
+        (t) =>
+          t.textContent ===
+          HABIT_ICON_GROUPS.find((g) =>
+            g.icons.some((c) => c.name === "water"),
+          )!.name,
+      )!,
+    );
     const colourRows = all(
       '[role="radiogroup"][aria-label="Colour"] .hp-swatches__row',
     );
@@ -198,7 +251,7 @@ describe("Habits screen and editors (Prompt 08)", () => {
     const page = mount(<HabitsScreen />);
     await flush();
     await click(button("New habit"));
-    const avoid = all('[aria-label="How you log it"] button').find(
+    const avoid = all('[aria-label="Type"] button').find(
       (b) => b.textContent === "Avoid",
     )!;
     await click(avoid);
@@ -224,9 +277,13 @@ describe("Habits screen and editors (Prompt 08)", () => {
       "Tap time for exact minute",
     );
     expect(one("[data-routine-preview]").querySelector("button")).toBeNull();
-    expect(text()).toContain(
-      "Routine sounds and vibration ring on the Android app.",
+    // End time, Rings on, Sound and Vibration sit under "More options".
+    expect(maybe('[role="radiogroup"][aria-label="Sound"]')).toBeNull();
+    expect(one("[data-more-options]").textContent).toBe(
+      "More optionsEvery day · Chime · Pulse",
     );
+    await openMore();
+    expect(text()).toContain("Sound and vibration play on the Android app.");
 
     await click(labelled("None, Sound only"));
     expect(one("[data-routine-preview]").textContent).toContain(
@@ -242,6 +299,7 @@ describe("Habits screen and editors (Prompt 08)", () => {
 
     // Reopened: None is still picked. Unpick every "Rings on" day.
     await click(row("Evening"));
+    await openMore();
     expect(labelled("None, Sound only").getAttribute("aria-checked")).toBe(
       "true",
     );
@@ -259,7 +317,7 @@ describe("Habits screen and editors (Prompt 08)", () => {
     }
     expect(maybe('[role="radiogroup"][aria-label="Sound"]')).toBeNull();
     expect(maybe('[role="radiogroup"][aria-label="Vibration"]')).toBeNull();
-    expect(text()).toContain("No days picked · this routine won’t ring.");
+    expect(text()).toContain("No days picked · it won’t ring.");
     await click(labelled("Monday"));
     expect(maybe('[role="radiogroup"][aria-label="Sound"]')).not.toBeNull();
     page.unmount();
@@ -282,7 +340,7 @@ describe("Habits screen and editors (Prompt 08)", () => {
 
     await click(row("Lunch"));
     expect(one("[data-ring-needs-habit]").textContent).toBe(
-      "Add at least one habit for this routine to ring.",
+      "Pick a habit for this routine to ring.",
     );
     page.unmount();
   });
@@ -326,12 +384,19 @@ describe("Habits screen and editors (Prompt 08)", () => {
     await flush();
 
     await click(row("Evening"));
+    await openMore();
     await click(labelled("Play Sunrise"));
     expect(made).toBe(4);
     expect(stopped).toEqual([]);
+    // Folding "More options" away stops it too.
+    await click(one("[data-more-options]"));
+    expect(stopped.sort()).toEqual([0, 1, 2, 3]);
+    await openMore();
+    await click(labelled("Play Sunrise"));
+    expect(made).toBe(8);
     await click(button("Cancel")); // nothing edited: closes at once
     expect(document.querySelector(".hp-modal.is-open")).toBeNull();
-    expect(stopped.sort()).toEqual([0, 1, 2, 3]);
+    expect(stopped.sort((x, y) => x - y)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     page.unmount();
   });
 
@@ -587,13 +652,23 @@ describe("Habits screen and editors (Prompt 08)", () => {
     await flush();
 
     await click(row("Evening"));
+    // The routine icon picker: Auto + 20, no group chips; Auto is picked.
+    expect(maybe('[role="tablist"][aria-label="Icon groups"]')).toBeNull();
+    expect(
+      all('[role="radiogroup"][aria-label="Icon"] [role="radio"]'),
+    ).toHaveLength(21);
+    expect(one("[data-icon-picked]").textContent).toBe("Auto");
+    expect(labelled("Automatic").getAttribute("aria-checked")).toBe("true");
+    await openMore();
     await click(
       one(
         '[role="switch"][aria-label="End time"], [role="switch"][aria-labelledby$="-end-time-label"]',
       ),
     );
     expect(maybe("[data-routine-end-time]")).not.toBeNull();
+    expect(one("[data-more-options]").textContent).toBe("Fewer options");
     await click(labelled("Morning"));
+    expect(one("[data-icon-picked]").textContent).toBe("Morning");
     await click(saveButton());
 
     expect(server.calls.at(-1)).toEqual({
@@ -604,9 +679,12 @@ describe("Habits screen and editors (Prompt 08)", () => {
     expect(server.categories[0].end_time).toBe("20:00");
     expect(server.categories[0].icon).toBe("sunrise");
 
-    // Reopen and toggle Start time OFF: End time hides and end_time: null is sent.
+    // Reopen: the summary shows the end time. Toggle Start time OFF: More
+    // options (and End time with it) hides and end_time: null is sent.
     await click(row("Evening"));
+    expect(one("[data-more-options]").textContent).toContain("until 8:00 PM");
     await click(one('[role="switch"][aria-labelledby$="-time-label"]'));
+    expect(maybe("[data-more-options]")).toBeNull();
     expect(maybe("[data-routine-end-time]")).toBeNull();
     await click(saveButton());
     expect(server.calls.at(-1)).toEqual({

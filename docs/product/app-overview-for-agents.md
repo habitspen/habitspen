@@ -27,7 +27,7 @@ This repo is a public export of a private repo (`scripts/export_public_repo.py`)
 | Idea | What it means |
 |---|---|
 | **Habit** | Something to do or avoid on chosen days. It has a name (≤ 60), an optional description (≤ 100), one of 81 icons (in 11 groups), one of 9 colours, an importance, a schedule, optional routines and an optional reminder of its own. |
-| **How you log it** (chosen once, locked afterwards) | **Check-off:** done or not. **Percentage:** 0–100% on a bar. **Avoid:** each day you confirm **Clean** or mark a **Slip**; an unconfirmed avoid day doesn't count as clean. |
+| **Type: how you log it** (chosen once, locked afterwards) | **Check-off:** done or not. **Percentage:** 0–100% on a bar. **Avoid:** each day you confirm **Clean** or mark a **Slip**; an unconfirmed avoid day doesn't count as clean. |
 | **Importance** | Low, Medium or High. High counts three times as much as Low in the daily score. |
 | **Schedule** | Every day, weekdays, weekends, or chosen days. Days it isn't due never break its streak. |
 | **Routine** | A named, coloured group of habits with an icon (sunrise, sun, moon, clock), an optional start and end time, ringing days, a sound (Sunrise, Chime, Soft bell, Marimba, Silent) and a vibration (None, Heartbeat, Pulse, Long wave, Rapid). A habit can be in several routines. The server and API call it a **category**; users always see **Routine**. |

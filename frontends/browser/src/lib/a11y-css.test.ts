@@ -28,14 +28,13 @@ describe("small screens: nothing is a fixed width that can overflow 320 px", () 
   });
 
   it("makes the icon and day grids fluid", () => {
-    for (const selector of [".hp-grid7", ".hp-icongrid"]) {
+    for (const selector of [".hp-grid7", ".hp-iconpick"]) {
       const columns = declaration(
         ruleBody(app, selector),
         "grid-template-columns",
       );
       expect(columns, selector).toMatch(/^repeat\(\d, minmax\(0, 1fr\)\)$/);
     }
-    expect(app).toContain("repeat(8, minmax(0, 1fr))");
     expect(app).not.toMatch(/grid-template-columns:\s*repeat\(\d, 44px\)/);
   });
 
