@@ -26,13 +26,13 @@
 # (prompt-logs/2026-11-18-problems-and-fixes.md, P12). The rehearsal's
 # stand-in for B2 refuses such uploads too, so scripts/test_production_stack.py
 # fails (step 5) with a WAL-G that sends them.
-FROM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d AS walg
+FROM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS walg
 ARG WALG_VERSION=3.0.9
 ARG WALG_COMMIT=3e493188db28335fb93a45bd680c6ff8fc3028c1
 # The libraries 3.0.9 pins that have known flaws, at fixed releases (patch and
 # minor versions of the same major: compatible). When the scan names a new
 # flaw in one of WAL-G's libraries, raise it here.
-ARG WALG_LIBRARIES="golang.org/x/net@v0.63.0 golang.org/x/crypto@v0.59.0 google.golang.org/grpc@v1.85.0 github.com/go-jose/go-jose/v4@v4.1.9 github.com/klauspost/compress@v1.20.2"
+ARG WALG_LIBRARIES="golang.org/x/net@v0.64.0 golang.org/x/crypto@v0.60.0 google.golang.org/grpc@v1.85.0 github.com/go-jose/go-jose/v4@v4.1.9 github.com/klauspost/compress@v1.20.2"
 # Encryption with libsodium (WALG_LIBSODIUM_KEY), linked in statically as
 # WAL-G's own releases are (its cgo flags look in tmp/libsodium), from
 # Debian's package. Only zstd (the compression set in docker-compose.yml) and
