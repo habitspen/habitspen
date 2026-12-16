@@ -2,6 +2,7 @@
 
 // The step after signing up: the confirmation link is on its way.
 
+import { formatCountdown } from "@/lib/cooldown";
 import {
   AuthBottom,
   AuthMessage,
@@ -9,6 +10,7 @@ import {
   AuthText,
   Email,
   MainButton,
+  MainLink,
   SecondaryButton,
 } from "./controls";
 import type { AuthFlowState } from "./use-auth-flow";
@@ -60,8 +62,47 @@ export function CheckEmailStep({
           {resendVerify.isPending
             ? "Sending…"
             : resendWait > 0
-              ? `Send it again in ${resendWait}s`
+              ? `Send it again in ${formatCountdown(resendWait)}`
               : "Send it again"}
+        </SecondaryButton>
+      </AuthBottom>
+    </AuthStep>
+  );
+}
+
+/** Shown on /signup or /login?switch=1 when this browser already has an active session. */
+export function AlreadySignedInStep({ flow }: { flow: AuthFlowState }) {
+  const user = flow.existingUser;
+  if (!user) return null;
+  const isSignup = flow.mode === "signup";
+  return (
+    <AuthStep
+      title="Already signed in."
+      subtitle={
+        <>
+          This browser is signed in as <Email>{user.email}</Email>.
+        </>
+      }
+    >
+      <AuthText>
+        {isSignup
+          ? "To create a different account, sign out of this one first."
+          : "Continue to your account, or sign out to switch to another."}
+      </AuthText>
+      <AuthMessage error={flow.switchOutError} />
+      <AuthBottom>
+        <MainLink href={flow.redirectTarget} plain>
+          Continue as {user.display_name || user.email}
+        </MainLink>
+        <SecondaryButton
+          disabled={flow.switchOut.isPending}
+          onClick={() => flow.switchOut.mutate()}
+        >
+          {flow.switchOut.isPending
+            ? "Signing out…"
+            : isSignup
+              ? "Sign out to create an account"
+              : "Sign out and switch account"}
         </SecondaryButton>
       </AuthBottom>
     </AuthStep>

@@ -8,6 +8,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useRateLimitCooldown } from "@/lib/cooldown";
 import { ArrowIcon, EyeIcon, InfoIcon, Spinner } from "./icons";
 
 // ---------------------------------------------------------------- the step
@@ -239,13 +240,25 @@ export function AuthMessage({
   onRetry?: () => void;
   id?: string;
 }) {
-  const text = errorText(error);
-  const open = Boolean(text || note);
+  const cooldown = useRateLimitCooldown(error);
+  const text = cooldown.active
+    ? cooldown.liveMessage
+    : cooldown.expired && !error
+      ? null
+      : errorText(error);
+  const effectiveNote =
+    note ?? (cooldown.expired && !text ? "You can try again now." : null);
+  const open = Boolean(text || effectiveNote);
   return (
     <div className="hp-message" data-open={open}>
       <div>
         {text ? (
-          <p className="hp-error" role="alert" id={id}>
+          <p
+            className="hp-error"
+            role="alert"
+            aria-live={cooldown.active ? "off" : undefined}
+            id={id}
+          >
             {text}
             {errorAction}
             {onRetry && (
@@ -261,10 +274,10 @@ export function AuthMessage({
               </>
             )}
           </p>
-        ) : note ? (
+        ) : effectiveNote ? (
           <div className="hp-note" id={id}>
             <InfoIcon />
-            <div>{note}</div>
+            <div>{effectiveNote}</div>
           </div>
         ) : null}
       </div>

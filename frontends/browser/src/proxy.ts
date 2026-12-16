@@ -39,10 +39,15 @@ export function proxy(request: NextRequest) {
     const next = safeRedirect(`${path}${request.nextUrl.search}`, "/");
     const loginUrl = new URL("/login", request.url);
     if (next !== "/") loginUrl.searchParams.set("next", next);
-    return NextResponse.redirect(loginUrl);
+    const res = NextResponse.redirect(loginUrl);
+    res.headers.set("Cache-Control", "private, no-store");
+    return res;
   }
-  if (signedIn && skipsWhenSignedIn(path))
-    return NextResponse.redirect(new URL("/", request.url));
+  if (signedIn && skipsWhenSignedIn(path, request.nextUrl.search)) {
+    const res = NextResponse.redirect(new URL("/", request.url));
+    res.headers.set("Cache-Control", "private, no-store");
+    return res;
+  }
   return NextResponse.next();
 }
 

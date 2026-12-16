@@ -72,14 +72,16 @@ async def _oauth_payload(request: Request) -> dict[str, Any]:
         return {}
 
 
-def _limit_ip(db: Session, policy: limits.Policy, request: Request, message: str) -> list[tuple[limits.Policy, str]]:
+def _limit_ip(
+    db: Session, policy: limits.Policy, request: Request, message: str
+) -> tuple[list[tuple[limits.Policy, str]], dict[str, int]]:
     key = [(policy, limits.address(client_ip(request)))]
-    wait = limits.attempt(db, key)
+    wait, stamps = limits.attempt_stamped(db, key)
     if wait:
         db.commit()
         raise limits.too_many(wait, message)
     db.commit()
-    return key
+    return key, stamps
 
 
 # ---------------------------------------------------------------- discovery (.well-known)
@@ -119,6 +121,19 @@ def oauth_authorization_server() -> dict[str, Any]:
 def register_client(body: OAuthClientRegisterIn, request: Request, db: DbDep) -> OAuthClientRegisterOut:
     ip = client_ip(request)
     _limit_ip(db, limits.OAUTH_REGISTER, request, "Too many client registrations. Try again in {wait}.")
+    limits.count_request(
+        db,
+        limits.OAUTH_REGISTERS_PER_DAY,
+        limits.address(ip),
+        sentence="Too many client registrations today. Try again in {wait}.",
+    )
+    settings = get_settings()
+    total_clients = int(db.scalar(select(func.count()).select_from(OAuthClient)) or 0)
+    if total_clients >= settings.max_oauth_clients:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Client registration is temporarily unavailable. Try again later.",
+        )
     now = now_ms()
     client_id = f"hp_client_{secrets.token_urlsafe(18)}"
     client = OAuthClient(
@@ -208,7 +223,7 @@ def token_endpoint(
     db: DbDep,
     payload: Annotated[dict[str, Any], Depends(_oauth_payload)],
 ):
-    key = _limit_ip(db, limits.OAUTH_TOKEN, request, "Too many token requests. Try again in {wait}.")
+    key, stamps = _limit_ip(db, limits.OAUTH_TOKEN, request, "Too many token requests. Try again in {wait}.")
     grant_type = str(payload.get("grant_type") or "")
     settings = get_settings()
     ip = client_ip(request)
@@ -279,7 +294,7 @@ def token_endpoint(
             )
         )
         activity.record(db, owner, "mcp_connected", ip=ip, detail=code_row.connection_name)
-        limits.give_back(db, key)
+        limits.give_back(db, key, stamps)
         db.commit()
         return {
             "access_token": access_raw,
@@ -321,7 +336,7 @@ def token_endpoint(
         conn.refresh_expires_at = now + settings.mcp_refresh_token_days * DAY_MS
         conn.last_used_at = now
         conn.last_ip = ip[:64]
-        limits.give_back(db, key)
+        limits.give_back(db, key, stamps)
         db.commit()
         return {
             "access_token": access_raw,
@@ -339,8 +354,9 @@ def revoke_token(
     db: DbDep,
     payload: Annotated[dict[str, Any], Depends(_oauth_payload)],
 ) -> dict[str, Any]:
-    key = _limit_ip(db, limits.OAUTH_TOKEN, request, "Too many revocation requests. Try again in {wait}.")
+    key, stamps = _limit_ip(db, limits.OAUTH_TOKEN, request, "Too many revocation requests. Try again in {wait}.")
     token = payload.get("token")
+    revoked = False
     if isinstance(token, str) and token:
         t_hash = hash_token(token)
         owner = gate.mcp_token_account(db, t_hash) or gate.mcp_refresh_account(db, t_hash)
@@ -355,6 +371,8 @@ def revoke_token(
             if conn is not None and conn.revoked_at is None:
                 conn.revoked_at = now_ms()
                 activity.record(db, owner, "mcp_revoked", ip=client_ip(request), detail=conn.name)
-    limits.give_back(db, key)
+                revoked = True
+    if revoked:
+        limits.give_back(db, key, stamps)
     db.commit()
     return {}

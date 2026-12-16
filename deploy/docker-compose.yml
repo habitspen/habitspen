@@ -156,7 +156,7 @@ x-api: &api-service
   restart: unless-stopped
   <<: *hardening
   tmpfs:
-    - /tmp
+    - /tmp:size=128m,noexec,nosuid,nodev
   # Two processes (WEB_CONCURRENCY), each with at most one password check
   # (64 MB) and one statistics request or export at a time. Measured with
   # scripts/test_flood.py (deploy/README.md, "Two API processes"); this
@@ -199,8 +199,8 @@ x-web: &web-service
     - ALL
   read_only: true
   tmpfs:
-    - /tmp
-    - /app/.next/cache:uid=1000,gid=1000
+    - /tmp:size=64m,noexec,nosuid,nodev
+    - /app/.next/cache:uid=1000,gid=1000,size=128m,noexec,nosuid,nodev
   mem_limit: 512m
   pids_limit: 200
   networks:
@@ -218,8 +218,8 @@ services:
     # official image only needs them to switch users when started as root).
     # Writable: its data folder, plus memory-backed /tmp and socket folder.
     tmpfs:
-      - /tmp
-      - /var/run/postgresql
+      - /tmp:size=256m,nosuid,nodev
+      - /var/run/postgresql:size=16m,nosuid,nodev
     shm_size: 128m
     mem_limit: 512m
     pids_limit: 100
@@ -273,7 +273,7 @@ services:
     profiles: ["deploy"]
     <<: *hardening
     tmpfs:
-      - /tmp
+      - /tmp:size=128m,noexec,nosuid,nodev
     mem_limit: 256m
     pids_limit: 50
     environment:
@@ -347,7 +347,7 @@ services:
     <<: *hardening
     init: true
     tmpfs:
-      - /tmp
+      - /tmp:size=256m,noexec,nosuid,nodev
     shm_size: 128m
     mem_limit: 512m
     pids_limit: 100
@@ -381,7 +381,7 @@ services:
     # Docker's 10-second SIGKILL timeout during deploys.
     init: true
     tmpfs:
-      - /tmp
+      - /tmp:size=128m,noexec,nosuid,nodev
     mem_limit: 160m
     pids_limit: 30
     command: ["python", "-m", "app.watchdog", "run"]
@@ -413,7 +413,7 @@ services:
     <<: *hardening
     init: true
     tmpfs:
-      - /tmp
+      - /tmp:size=256m,nosuid,nodev
     shm_size: 128m
     mem_limit: 512m
     pids_limit: 100

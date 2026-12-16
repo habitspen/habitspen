@@ -23,6 +23,7 @@ from ..schemas import (
 from ..security import (
     SESSION_COOKIE,
     hash_password,
+    hash_token,
     new_session_token,
     password_needs_rehash,
     verify_password,
@@ -64,6 +65,26 @@ def clear_cookie(response: Response) -> None:
     )
 
 
+def _revoke_prior_cookie_session(db: DbDep, request: Request) -> None:
+    """If this browser already holds a live session cookie, revoke that session
+    before issuing a new one so switching accounts leaves no ghost device."""
+    prior = request.cookies.get(SESSION_COOKIE)
+    if not prior:
+        return
+    token_hash = hash_token(prior)
+    prior_user_id = gate.session_account(db, token_hash)
+    if prior_user_id is None:
+        return
+    act_as(db, prior_user_id)
+    prior_session = db.scalar(select(AuthSession).where(AuthSession.token_hash == token_hash).with_for_update())
+    now = now_ms()
+    if prior_session is not None and prior_session.revoked_at is None and prior_session.expires_at > now:
+        prior_session.revoked_at = now
+        activity.record_by_session(db, prior_session, request, "signed_out", "this device")
+    db.commit()
+    act_as(db, None)
+
+
 @router.post("/login", response_model=LoginOut)
 def login(
     body: LoginIn, request: Request, response: Response, background: BackgroundTasks, db: DbDep
@@ -90,7 +111,7 @@ def login(
     if account is None or not account.known_address:
         keys.append((limits.SIGN_IN_ACCOUNT, email))
     limits.clean_up(db)
-    wait = limits.attempt(db, keys)
+    wait, stamps = limits.attempt_stamped(db, keys)
     db.commit()
     if wait:
         monitor.count(monitor.SIGN_INS_LIMITED)
@@ -106,13 +127,16 @@ def login(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
     # Right: this attempt doesn't count, and the owner's own typos from this
     # address are forgiven.
-    limits.give_back(db, [key for key in keys if key[0] is not limits.SIGN_IN_PAIR])
+    limits.give_back(db, [key for key in keys if key[0] is not limits.SIGN_IN_PAIR], stamps)
     limits.forget(db, [keys[1]])
     if not account.email_verified:
         # Only someone who knows the password learns this: a wrong one is
         # "Incorrect email or password" like any other (routers/account.py).
         db.commit()
         raise Refused(status.HTTP_403_FORBIDDEN, UNVERIFIED, "email_unverified")
+
+    if body.platform == "web":
+        _revoke_prior_cookie_session(db, request)
 
     # The password proved who this is: from here on the database shows this
     # request the account's own rows, and only those.

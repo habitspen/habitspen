@@ -505,3 +505,31 @@ def test_quota_and_limit_replies_are_plain_json(web):
     assert reply.headers["content-type"] == "application/json"
     # (and the request id, for a person reporting it: app/observe.py)
     assert set(reply.json()) == {"detail", "request_id"}
+
+
+def test_successful_login_after_prior_failures_does_not_leave_cooldown_stuck(_app):
+    """If an attempt triggers a cooldown and succeeds, give_back clears its own stamp."""
+    home = browser(_app, "198.51.100.77")
+    # Use 7 IP attempts with wrong passwords (8th attempt triggers the first 5s delay).
+    for n in range(7):
+        assert sign_in(home, f"nobody{n}@example.com", "wrong").status_code == 401
+    # 8th attempt is the real user: attempt_stamped sets blocked_until for count=8,
+    # then give_back(stamps) refunds both the count and that blocked_until stamp.
+    assert sign_in(home, EMAIL, PASSWORD).status_code == 200
+    assert sign_in(home, EMAIL, PASSWORD).status_code == 200
+
+
+def test_import_and_oauth_register_have_ceilings(web, anon, setting):
+    setting("imports_per_account_per_minute", 1)
+    assert web.post("/api/import", json={"mode": "merge"}).status_code == 200
+    limited = web.post("/api/import", json={"mode": "merge"})
+    assert limited.status_code == 429
+    assert "Too many imports" in limited.json()["detail"]
+
+    setting("oauth_registers_per_address_per_day", 1)
+    first = anon.post("/api/oauth/register", json={"client_name": "One", "redirect_uris": ["https://claude.ai/cb"]})
+    assert first.status_code == 201
+    second = anon.post("/api/oauth/register", json={"client_name": "Two", "redirect_uris": ["https://claude.ai/cb"]})
+    assert second.status_code == 429
+    assert "Too many client registrations today" in second.json()["detail"]
+

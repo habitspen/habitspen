@@ -13,6 +13,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { linkGone } from "@/components/link-page";
 import { api } from "@/lib/api";
+import { formatCountdown } from "@/lib/cooldown";
 import { resetCodeService } from "@/lib/otp";
 import { CodeBoxes } from "./code-boxes";
 import {
@@ -179,7 +180,7 @@ function CodeStep({
             {resending
               ? "Sending…"
               : cooldown > 0
-                ? `Resend in ${cooldown}s`
+                ? `Resend in ${formatCountdown(cooldown)}`
                 : "Resend code"}
           </button>
         </p>

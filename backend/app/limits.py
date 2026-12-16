@@ -154,14 +154,10 @@ def too_many(wait_ms: int, sentence: str) -> HTTPException:
 # ---------------------------------------------------------------- failure limits
 
 
-def attempt(db: Session, keys: list[tuple[Policy, str]]) -> int:
-    """Count one attempt against every key, or refuse it.
-
-    Returns 0 when the attempt may go ahead (it is then counted on every key),
-    or how many milliseconds to wait when any key says it must wait first (then
-    nothing is counted). The caller commits straight away, so other requests
-    see the count before the password is even checked.
-    """
+def attempt_stamped(db: Session, keys: list[tuple[Policy, str]]) -> tuple[int, dict[str, int]]:
+    """Like :func:`attempt`, also returning each key's written ``blocked_until``
+    stamp so :func:`give_back` can clear a cooldown only if no newer attempt
+    overwrote it."""
     now = now_ms()
     policies = {_key(policy.name, subject): policy for policy, subject in keys}
     ordered = sorted(policies)  # always lock in the same order: no deadlocks
@@ -188,32 +184,75 @@ def attempt(db: Session, keys: list[tuple[Policy, str]]) -> int:
         wait = max(wait, blocked_until - now)
         current.append((key, count, window_start))
     if wait > 0:
-        return wait
+        return wait, {}
+    updates = [
+        {
+            "key": key,
+            "count": count + 1,
+            "window_start": window_start,
+            "blocked_until": now + policies[key].delay_ms(count + 1),
+            "expires_at": now + policies[key].forget_ms,
+        }
+        for key, count, window_start in current
+    ]
     db.execute(
         text(
             "UPDATE rate_limits SET count = :count, window_start = :window_start, "
             "blocked_until = :blocked_until, expires_at = :expires_at WHERE key = :key"
         ),
-        [
-            {
-                "key": key,
-                "count": count + 1,
-                "window_start": window_start,
-                "blocked_until": now + policies[key].delay_ms(count + 1),
-                "expires_at": now + policies[key].forget_ms,
-            }
-            for key, count, window_start in current
-        ],
+        updates,
     )
-    return 0
+    return 0, {row["key"]: row["blocked_until"] for row in updates}
 
 
-def give_back(db: Session, keys: list[tuple[Policy, str]]) -> None:
-    """Undo one counted attempt on each key (it turned out to be right)."""
-    db.execute(
-        text("UPDATE rate_limits SET count = greatest(count - 1, 0) WHERE key = ANY(CAST(:keys AS text[]))"),
-        {"keys": [_key(policy.name, subject) for policy, subject in keys]},
-    )
+def attempt(db: Session, keys: list[tuple[Policy, str]]) -> int:
+    """Count one attempt against every key, or refuse it.
+
+    Returns 0 when the attempt may go ahead (it is then counted on every key),
+    or how many milliseconds to wait when any key says it must wait first (then
+    nothing is counted). The caller commits straight away, so other requests
+    see the count before the password is even checked.
+    """
+    wait, _ = attempt_stamped(db, keys)
+    return wait
+
+
+def give_back(
+    db: Session,
+    keys: list[tuple[Policy, str]],
+    stamps: dict[str, int] | None = None,
+) -> None:
+    """Undo one counted attempt on each key (it turned out to be right).
+
+    When ``stamps`` from :func:`attempt_stamped` is provided, also clears
+    ``blocked_until`` for keys whose ``blocked_until`` still equals the stamp
+    this attempt wrote.
+    """
+    if not keys:
+        return
+    hashed = [_key(policy.name, subject) for policy, subject in keys]
+    if not stamps:
+        db.execute(
+            text("UPDATE rate_limits SET count = greatest(count - 1, 0) WHERE key = ANY(CAST(:keys AS text[]))"),
+            {"keys": hashed},
+        )
+        return
+    for key in hashed:
+        stamp = stamps.get(key)
+        if stamp is None:
+            db.execute(
+                text("UPDATE rate_limits SET count = greatest(count - 1, 0) WHERE key = :key"),
+                {"key": key},
+            )
+        else:
+            db.execute(
+                text(
+                    "UPDATE rate_limits SET count = greatest(count - 1, 0), "
+                    "blocked_until = CASE WHEN blocked_until = :stamp THEN 0 ELSE blocked_until END "
+                    "WHERE key = :key"
+                ),
+                {"key": key, "stamp": stamp},
+            )
 
 
 def forget(db: Session, keys: list[tuple["Policy | Ceiling", str]]) -> None:
@@ -240,7 +279,11 @@ class Ceiling:
 ACCOUNT_REQUESTS = Ceiling("account requests", MINUTE, "account_requests_per_minute")
 HEAVY_REQUESTS = Ceiling("account heavy requests", MINUTE, "account_heavy_requests_per_minute")
 # Paths that count against HEAVY_REQUESTS too: work that grows with the account.
-HEAVY_PATHS = ("/api/stats/", "/api/export")
+HEAVY_PATHS = ("/api/stats/", "/api/export", "/api/import")
+IMPORTS_PER_MINUTE = Ceiling("account imports", MINUTE, "imports_per_account_per_minute")
+OAUTH_REGISTERS_PER_DAY = Ceiling(
+    "oauth registers per address per day", DAY, "oauth_registers_per_address_per_day"
+)
 # Milliseconds spent computing statistics (routers/stats.py), per minute.
 STATS_TIME = Ceiling("account statistics time", MINUTE, "account_stats_seconds_per_minute")
 

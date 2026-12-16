@@ -11,6 +11,7 @@ import {
   type OAuthClientLookup,
   type User,
 } from "@/lib/api";
+import { broadcastAuthEvent } from "@/lib/auth-sync";
 import { useBrowserOnly } from "@/lib/browser";
 import { DEFAULT_MCP_PERMISSIONS, MCP_PERMISSION_META } from "@/lib/mcp-setup";
 import { safeRedirect } from "@/lib/redirect";
@@ -264,6 +265,30 @@ export function OAuthAuthorize({
     onNavigate(buildCancelRedirect(parsed.redirectUri, parsed.state));
   };
 
+  const handleSwitchAccount = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await api.logout();
+    } catch (err: unknown) {
+      if (!(err instanceof ApiError && err.status === 401)) {
+        setSubmitError(
+          err instanceof Error
+            ? err.message
+            : "Could not sign out right now. Try again.",
+        );
+        setSubmitting(false);
+        return;
+      }
+    }
+    broadcastAuthEvent({ kind: "logout" });
+    const qs = searchParams.toString();
+    const current = qs ? `/oauth/authorize?${qs}` : "/oauth/authorize";
+    const next = safeRedirect(current, "/");
+    onNavigate(`/login?next=${encodeURIComponent(next)}`);
+  };
+
   return (
     <div className="hp-oauth">
       <div className="hp-oauth__head">
@@ -278,7 +303,15 @@ export function OAuthAuthorize({
 
       <div className="hp-oauth__meta">
         <span>
-          Signed in as <strong>{user.email}</strong>
+          Signed in as <strong>{user.email}</strong>{" "}
+          <button
+            type="button"
+            className="hp-inline-action"
+            disabled={submitting}
+            onClick={() => void handleSwitchAccount()}
+          >
+            Switch account
+          </button>
         </span>
         <span>
           Redirects back to <strong>{parsed.redirectHost}</strong>

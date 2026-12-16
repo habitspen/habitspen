@@ -129,7 +129,9 @@ export function PasswordChanged() {
       subtitle="Log in with your new password. Every device was logged out, so log in on your phone again too."
     >
       <AuthBottom>
-        <MainLink href="/login">Log in</MainLink>
+        <MainLink href="/login" plain>
+          Log in
+        </MainLink>
       </AuthBottom>
     </AuthStep>
   );

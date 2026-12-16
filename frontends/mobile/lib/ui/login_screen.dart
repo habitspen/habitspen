@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_controller.dart';
+import '../core/cooldown.dart';
 import '../data/api_client.dart';
 import 'account_screens.dart';
 import 'guest_login_sheet.dart';
@@ -78,8 +78,22 @@ class _LoginScreenState extends State<LoginScreen> {
 
   /// Post-signup "Check your email." step.
   String? _sentTo;
-  int _resendWait = 0;
-  Timer? _resendTimer;
+  late final DeadlineCooldown _resendCooldown = DeadlineCooldown(
+    onTick: () {
+      if (mounted) setState(() {});
+    },
+  );
+  late final DeadlineCooldown _submitCooldown = DeadlineCooldown(
+    onTick: () {
+      if (!mounted) return;
+      if (_submitCooldown.expired && _submitCooldown.baseMessage != null) {
+        _error = null;
+        _resentMessage = 'You can try again now.';
+        _submitCooldown.baseMessage = null;
+      }
+      setState(() {});
+    },
+  );
 
   /// What the server offers (sign-up, emailed links); null until it answers.
   ({bool signup, bool email})? _features;
@@ -92,6 +106,8 @@ class _LoginScreenState extends State<LoginScreen> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         if (_features == null && mounted) _askServer();
+        _resendCooldown.sync();
+        _submitCooldown.sync();
       },
     );
   }
@@ -118,7 +134,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _lifecycle.dispose();
-    _resendTimer?.cancel();
+    _resendCooldown.dispose();
+    _submitCooldown.dispose();
     _server.dispose();
     _name.dispose();
     _email.dispose();
@@ -170,7 +187,9 @@ class _LoginScreenState extends State<LoginScreen> {
         _passwordOnlyError ||
         _resentMessage != null) {
       setState(() {
-        _error = null;
+        if (!_submitCooldown.active) {
+          _error = null;
+        }
         _unverified = false;
         _emailTaken = false;
         _passwordOnlyError = false;
@@ -180,20 +199,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _startResendCooldown([int seconds = resendWaitSeconds]) {
-    _resendTimer?.cancel();
-    setState(() => _resendWait = seconds);
-    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      setState(() => _resendWait = math.max(0, _resendWait - 1));
-      if (_resendWait == 0) timer.cancel();
-    });
+    _resendCooldown.start(seconds);
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || _submitCooldown.active) return;
     final email = _email.text.trim();
     final password = _password.text;
 
@@ -255,6 +265,10 @@ class _LoginScreenState extends State<LoginScreen> {
           _emailTaken = error.emailTaken;
           _passwordOnlyError = error.code == 'weak_password';
         });
+        final wait = error.retryAfter;
+        if (error.rateLimited && wait != null && wait.inSeconds > 0) {
+          _submitCooldown.start(wait.inSeconds, message: error.message);
+        }
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -294,6 +308,10 @@ class _LoginScreenState extends State<LoginScreen> {
           _error = error.message;
           _unverified = error.emailUnverified;
         });
+        final wait = error.retryAfter;
+        if (error.rateLimited && wait != null && wait.inSeconds > 0) {
+          _submitCooldown.start(wait.inSeconds, message: error.message);
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -301,7 +319,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _resendVerification(String email) async {
-    if (_busy || _resendWait > 0) return;
+    if (_busy || _resendCooldown.active) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -318,7 +336,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) {
         setState(() => _error = error.message);
         final wait = error.retryAfter;
-        if (wait != null && wait.inSeconds > _resendWait) {
+        if (wait != null && wait.inSeconds > _resendCooldown.seconds) {
           _startResendCooldown(wait.inSeconds);
         }
       }
@@ -387,14 +405,13 @@ class _LoginScreenState extends State<LoginScreen> {
           HpMainButton(
             label: 'Back to log in',
             onPressed: () {
-              _resendTimer?.cancel();
+              _resendCooldown.clear();
               setState(() {
                 _sentTo = null;
                 _signup = false;
                 _email.text = sentTo;
                 _error = null;
                 _resentMessage = null;
-                _resendWait = 0;
               });
             },
           ),
@@ -402,10 +419,10 @@ class _LoginScreenState extends State<LoginScreen> {
           HpSecondaryButton(
             label: _busy
                 ? 'Sending…'
-                : _resendWait > 0
-                ? 'Send it again in ${_resendWait}s'
+                : _resendCooldown.active
+                ? 'Send it again in ${formatCountdown(_resendCooldown.seconds)}'
                 : 'Send it again',
-            onPressed: _busy || _resendWait > 0
+            onPressed: _busy || _resendCooldown.active
                 ? null
                 : () => _resendVerification(sentTo),
           ),
@@ -434,7 +451,12 @@ class _LoginScreenState extends State<LoginScreen> {
     Widget? msgNoteAction;
 
     if (_error != null && !_unverified) {
-      msgError = _error;
+      msgError = _submitCooldown.active && _submitCooldown.baseMessage != null
+          ? formatRateLimitMessage(
+              _submitCooldown.baseMessage!,
+              _submitCooldown.seconds,
+            )
+          : _error;
       if (_emailTaken) {
         msgErrorActions = [
           HpInlineAction(label: 'Log in', onTap: () => _switchMode(false)),
@@ -452,10 +474,10 @@ class _LoginScreenState extends State<LoginScreen> {
       msgNoteAction = HpInlineAction(
         label: _busy
             ? 'Sending…'
-            : _resendWait > 0
-            ? 'Send a new link in ${_resendWait}s'
+            : _resendCooldown.active
+            ? 'Send a new link in ${formatCountdown(_resendCooldown.seconds)}'
             : 'Send a new link',
-        enabled: !_busy && _resendWait == 0,
+        enabled: !_busy && !_resendCooldown.active,
         onTap: () => _resendVerification(_email.text.trim()),
       );
     } else if (notice != null && notice.isNotEmpty) {
@@ -648,9 +670,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
           // Main reversed CTA + secondary pill (labels swap with web motion blur)
           HpMainButton(
-            label: isLogin ? 'Log in' : 'Create account',
+            label: _submitCooldown.active
+                ? 'Try again in ${formatCountdown(_submitCooldown.seconds)}'
+                : isLogin
+                ? 'Log in'
+                : 'Create account',
             busy: _busy,
-            onPressed: _submit,
+            onPressed: _submitCooldown.active ? null : _submit,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: _ModeSwap(
@@ -664,7 +690,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Log in',
+                        _submitCooldown.active
+                            ? 'Try again in ${formatCountdown(_submitCooldown.seconds)}'
+                            : 'Log in',
                         style: HpType.display(
                           18,
                           weight: FontWeight.w500,
@@ -682,7 +710,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Create account',
+                        _submitCooldown.active
+                            ? 'Try again in ${formatCountdown(_submitCooldown.seconds)}'
+                            : 'Create account',
                         style: HpType.display(
                           18,
                           weight: FontWeight.w500,

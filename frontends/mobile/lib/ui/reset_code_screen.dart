@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_controller.dart';
+import '../core/cooldown.dart';
 import '../data/api_client.dart';
 import 'account_screens.dart';
 import 'hp_icons.dart';
@@ -34,7 +35,18 @@ class _ResetCodeScreenState extends State<ResetCodeScreen> {
   final _field = TextEditingController();
   final _focus = FocusNode();
   final _timers = <Timer>[];
-  Timer? _ticker;
+  late final AppLifecycleListener _lifecycle;
+  late final DeadlineCooldown _cooldown = DeadlineCooldown(
+    onTick: () {
+      if (!mounted) return;
+      if (_cooldown.expired && _cooldown.baseMessage != null) {
+        _error = null;
+        _note = 'You can try again now.';
+        _cooldown.baseMessage = null;
+      }
+      setState(() {});
+    },
+  );
 
   String _code = '';
   CodePhase _phase = CodePhase.idle;
@@ -44,21 +56,22 @@ class _ResetCodeScreenState extends State<ResetCodeScreen> {
   String? _error;
   String? _note;
   bool _resending = false;
-  int _wait = resendWaitSeconds;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _cooldown.sync);
     _startWait(resendWaitSeconds);
     _focus.addListener(_onFocusChange);
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     for (final timer in _timers) {
       timer.cancel();
     }
-    _ticker?.cancel();
+    _cooldown.dispose();
     _focus.removeListener(_onFocusChange);
     _field.dispose();
     _focus.dispose();
@@ -77,17 +90,8 @@ class _ResetCodeScreenState extends State<ResetCodeScreen> {
     );
   }
 
-  void _startWait(int seconds) {
-    _ticker?.cancel();
-    setState(() => _wait = seconds);
-    _ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      setState(() => _wait = math.max(0, _wait - 1));
-      if (_wait == 0) timer.cancel();
-    });
+  void _startWait(int seconds, {String? rateLimitMessage}) {
+    _cooldown.start(seconds, message: rateLimitMessage);
   }
 
   void _changed(String raw) {
@@ -181,12 +185,17 @@ class _ResetCodeScreenState extends State<ResetCodeScreen> {
         _error = error.message;
       });
       final wait = error.retryAfter;
-      if (wait != null && wait.inSeconds > _wait) _startWait(wait.inSeconds);
+      if (wait != null && wait.inSeconds > _cooldown.seconds) {
+        _startWait(
+          wait.inSeconds,
+          rateLimitMessage: error.rateLimited ? error.message : null,
+        );
+      }
     }
   }
 
   Future<void> _resend() async {
-    if (_wait > 0 || _resending || _phase != CodePhase.idle) return;
+    if (_cooldown.active || _resending || _phase != CodePhase.idle) return;
     setState(() {
       _resending = true;
       _error = null;
@@ -205,7 +214,12 @@ class _ResetCodeScreenState extends State<ResetCodeScreen> {
       if (mounted) {
         setState(() => _error = error.message);
         final wait = error.retryAfter;
-        if (wait != null && wait.inSeconds > _wait) _startWait(wait.inSeconds);
+        if (wait != null && wait.inSeconds > _cooldown.seconds) {
+          _startWait(
+            wait.inSeconds,
+            rateLimitMessage: error.rateLimited ? error.message : null,
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _resending = false);
@@ -256,7 +270,15 @@ class _ResetCodeScreenState extends State<ResetCodeScreen> {
             focus: _focus,
             onChanged: _changed,
           ),
-          HpAuthMessage(error: _error, note: _note),
+          HpAuthMessage(
+            error: _cooldown.active && _cooldown.baseMessage != null
+                ? formatRateLimitMessage(
+                    _cooldown.baseMessage!,
+                    _cooldown.seconds,
+                  )
+                : _error,
+            note: _note,
+          ),
           const SizedBox(height: 28),
           HpMainButton(
             label: 'Verify code',
@@ -280,10 +302,11 @@ class _ResetCodeScreenState extends State<ResetCodeScreen> {
               HpInlineAction(
                 label: _resending
                     ? 'Sending…'
-                    : _wait > 0
-                    ? 'Resend in ${_wait}s'
+                    : _cooldown.active
+                    ? 'Resend in ${formatCountdown(_cooldown.seconds)}'
                     : 'Resend code',
-                enabled: !_resending && _wait == 0 && _phase == CodePhase.idle,
+                enabled:
+                    !_resending && !_cooldown.active && _phase == CodePhase.idle,
                 onTap: _resend,
               ),
             ],

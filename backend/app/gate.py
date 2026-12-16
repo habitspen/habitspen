@@ -19,6 +19,13 @@ from sqlalchemy.orm import Session
 from .db import ACCOUNT_SETTING, remember_account
 
 
+def session_account(db: Session, token_hash: str) -> int | None:
+    """The account of the session with this token hash, without changing
+    ``act_as`` on the current database session."""
+    value = db.scalar(text("SELECT gate.session_account(:hash)"), {"hash": token_hash})
+    return int(value) if value is not None else None
+
+
 def act_as_session(db: Session, token_hash: str) -> int | None:
     """The account of the session with this token hash (any state; the caller
     checks it has not ended), named as the current account at once (one round

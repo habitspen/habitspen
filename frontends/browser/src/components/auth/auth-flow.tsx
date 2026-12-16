@@ -11,7 +11,7 @@
 
 import type { AuthMode } from "@/lib/auth-flow";
 import { AuthForm } from "./auth-form";
-import { CheckEmailStep } from "./auth-steps";
+import { AlreadySignedInStep, CheckEmailStep } from "./auth-steps";
 import { Announce } from "./controls";
 import { useAuthFlow } from "./use-auth-flow";
 
@@ -19,11 +19,13 @@ export type { AuthMode } from "@/lib/auth-flow";
 
 export function AuthFlow({ initialMode }: { initialMode: AuthMode }) {
   const flow = useAuthFlow(initialMode);
-  const { view } = flow;
+  const { view, existingUser } = flow;
 
   return (
     <>
-      {view.kind === "verify-link" ? (
+      {existingUser && view.kind === "form" ? (
+        <AlreadySignedInStep flow={flow} />
+      ) : view.kind === "verify-link" ? (
         <CheckEmailStep flow={flow} email={view.email} />
       ) : (
         <AuthForm flow={flow} />

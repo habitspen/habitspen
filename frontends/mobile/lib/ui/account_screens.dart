@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
+import '../core/cooldown.dart';
 import '../data/api_client.dart';
 import 'hp_controls.dart';
 import 'hp_icons.dart';
@@ -774,17 +775,36 @@ class ForgotPasswordScreen extends StatefulWidget {
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   late final _email = TextEditingController(text: widget.email);
+  late final AppLifecycleListener _lifecycle;
+  late final DeadlineCooldown _cooldown = DeadlineCooldown(
+    onTick: () {
+      if (!mounted) return;
+      if (_cooldown.expired && _cooldown.baseMessage != null) {
+        _error = null;
+        _cooldown.baseMessage = null;
+      }
+      setState(() {});
+    },
+  );
   bool _busy = false;
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _cooldown.sync);
+  }
+
+  @override
   void dispose() {
+    _lifecycle.dispose();
+    _cooldown.dispose();
     _email.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || _cooldown.active) return;
     if (_email.text.trim().isEmpty) {
       setState(() => _error = 'Enter your email.');
       return;
@@ -803,7 +823,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         ),
       );
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() => _error = error.message);
+        final wait = error.retryAfter;
+        if (error.rateLimited && wait != null && wait.inSeconds > 0) {
+          _cooldown.start(wait.inSeconds, message: error.message);
+        }
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -842,12 +868,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             },
             onSubmitted: (_) => _submit(),
           ),
-          HpAuthMessage(error: _error),
+          HpAuthMessage(
+            error: _cooldown.active && _cooldown.baseMessage != null
+                ? formatRateLimitMessage(
+                    _cooldown.baseMessage!,
+                    _cooldown.seconds,
+                  )
+                : _error,
+          ),
           const SizedBox(height: 28),
           HpMainButton(
-            label: 'Send reset code',
+            label: _cooldown.active
+                ? 'Try again in ${formatCountdown(_cooldown.seconds)}'
+                : 'Send reset code',
             busy: _busy,
-            onPressed: _submit,
+            onPressed: _cooldown.active ? null : _submit,
           ),
           const SizedBox(height: 12),
           HpSecondaryButton(

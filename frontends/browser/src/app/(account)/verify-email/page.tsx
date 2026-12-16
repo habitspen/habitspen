@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   AuthBottom,
@@ -10,8 +10,10 @@ import {
   AuthText,
   Email,
   formValues,
+  MainButton,
   MainLink,
   SecondaryButton,
+  SecondaryLink,
 } from "@/components/auth/controls";
 import {
   LinkChecking,
@@ -20,12 +22,15 @@ import {
   linkGone,
   useLinkToken,
 } from "@/components/link-page";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { EMAIL_PATTERN } from "@/lib/auth-flow";
+import { broadcastAuthEvent, setPrefillEmail } from "@/lib/auth-sync";
+import { formatCountdown, useRateLimitCooldown } from "@/lib/cooldown";
 
 // Opened from the email sent at sign-up: confirms the address as soon as it
 // opens (nothing to choose), then sends the visitor to log in.
 export default function VerifyEmailPage() {
+  const client = useQueryClient();
   const token = useLinkToken();
   const verify = useQuery({
     queryKey: ["verify", token],
@@ -34,6 +39,34 @@ export default function VerifyEmailPage() {
     retry: false,
     staleTime: Infinity,
     gcTime: 0,
+  });
+  const currentSession = useQuery({
+    queryKey: ["me-optional"],
+    queryFn: api.me,
+    enabled: !!verify.data,
+    retry: false,
+    staleTime: 0,
+    meta: { skipAuthRedirect: true },
+  });
+  const switchOut = useMutation({
+    mutationFn: api.logout,
+    onSuccess: () => {
+      if (!verify.data) return;
+      client.clear();
+      broadcastAuthEvent({ kind: "logout" });
+      setPrefillEmail(verify.data.email);
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/login");
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 401 && verify.data) {
+        client.clear();
+        broadcastAuthEvent({ kind: "logout" });
+        setPrefillEmail(verify.data.email);
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign("/login");
+      }
+    },
   });
 
   if (token === null || linkGone(verify.error)) {
@@ -54,18 +87,61 @@ export default function VerifyEmailPage() {
   }
   if (!verify.data) return <LinkChecking title="Confirming your email" />;
 
+  const confirmedEmail = verify.data.email;
+  const activeUser = currentSession.data;
+  const sameUser =
+    activeUser &&
+    activeUser.email.toLowerCase() === confirmedEmail.toLowerCase();
+  const otherUser = activeUser && !sameUser ? activeUser : null;
+
   return (
     <AuthStep
       title="Email confirmed."
       subtitle={
-        <>
-          <Email>{verify.data.email}</Email> is ready. Welcome to Habits Pen:
-          log in here or in the phone app to start tracking.
-        </>
+        sameUser ? (
+          <>
+            <Email>{confirmedEmail}</Email> is ready.
+          </>
+        ) : (
+          <>
+            <Email>{confirmedEmail}</Email> is ready. Welcome to Habits Pen: log
+            in here or in the phone app to start tracking.
+          </>
+        )
       }
     >
+      {otherUser && (
+        <>
+          <AuthText>
+            This browser is currently signed in as{" "}
+            <Email>{otherUser.email}</Email>.
+          </AuthText>
+          <AuthMessage error={switchOut.error} />
+        </>
+      )}
       <AuthBottom>
-        <MainLink href="/login">Log in</MainLink>
+        {sameUser ? (
+          <MainLink href="/" plain>
+            Open Habits Pen
+          </MainLink>
+        ) : otherUser ? (
+          <>
+            <MainButton
+              type="button"
+              busy={switchOut.isPending}
+              onClick={() => switchOut.mutate()}
+            >
+              Sign out &amp; log in as {confirmedEmail}
+            </MainButton>
+            <SecondaryLink href="/" plain>
+              Stay signed in
+            </SecondaryLink>
+          </>
+        ) : (
+          <MainLink href="/login" plain>
+            Log in
+          </MainLink>
+        )}
       </AuthBottom>
     </AuthStep>
   );
@@ -83,6 +159,7 @@ function SendAgain() {
   const resend = useMutation({
     mutationFn: (email: string) => api.resendVerification(email),
   });
+  const cooldown = useRateLimitCooldown(resend.error);
   if (resend.isSuccess) {
     return <AuthMessage note={resend.data.detail} />;
   }
@@ -92,7 +169,7 @@ function SendAgain() {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (resend.isPending || mailOff) return;
+        if (resend.isPending || mailOff || cooldown.active) return;
         const email = (formValues(event.currentTarget).email ?? "").trim();
         if (!EMAIL_PATTERN.test(email)) {
           setProblem("Enter a valid email address, like name@example.com.");
@@ -126,8 +203,15 @@ function SendAgain() {
             : undefined
         }
       />
-      <SecondaryButton type="submit" disabled={resend.isPending || mailOff}>
-        {resend.isPending ? "Sending…" : "Send a new link"}
+      <SecondaryButton
+        type="submit"
+        disabled={resend.isPending || mailOff || cooldown.active}
+      >
+        {resend.isPending
+          ? "Sending…"
+          : cooldown.active
+            ? `Try again in ${formatCountdown(cooldown.seconds)}`
+            : "Send a new link"}
       </SecondaryButton>
     </form>
   );

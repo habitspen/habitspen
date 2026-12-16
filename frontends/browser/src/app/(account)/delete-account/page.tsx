@@ -25,7 +25,9 @@ import {
 } from "@/components/link-page";
 import { api } from "@/lib/api";
 import { EMAIL_PATTERN } from "@/lib/auth-flow";
+import { broadcastAuthEvent } from "@/lib/auth-sync";
 import { useHydrated } from "@/lib/browser";
+import { formatCountdown, useRateLimitCooldown } from "@/lib/cooldown";
 
 // The public page for deleting an account: works without the app and without logging in.
 export default function DeleteAccountPage() {
@@ -49,6 +51,7 @@ function AskForLink() {
   const ask = useMutation({
     mutationFn: (email: string) => api.requestDeletion(email),
   });
+  const cooldown = useRateLimitCooldown(ask.error);
 
   if (ask.isSuccess) {
     return (
@@ -67,7 +70,7 @@ function AskForLink() {
       subtitle="Enter the email address of your Habits Pen account. We'll send it a link to confirm the deletion."
       onSubmit={(event) => {
         event.preventDefault();
-        if (ask.isPending || mailOff) return;
+        if (ask.isPending || mailOff || cooldown.active) return;
         const email = (formValues(event.currentTarget).email ?? "").trim();
         if (!EMAIL_PATTERN.test(email)) {
           setProblem("Enter a valid email address, like name@example.com.");
@@ -109,8 +112,13 @@ function AskForLink() {
         Settings, where you can also delete the account.
       </AuthText>
       <AuthBottom>
-        <MainButton busy={ask.isPending} disabled={!hydrated || mailOff}>
-          Send the deletion link
+        <MainButton
+          busy={ask.isPending}
+          disabled={!hydrated || mailOff || cooldown.active}
+        >
+          {cooldown.active
+            ? `Try again in ${formatCountdown(cooldown.seconds)}`
+            : "Send the deletion link"}
         </MainButton>
         <SecondaryLink href="/login">Log in instead</SecondaryLink>
       </AuthBottom>
@@ -123,6 +131,7 @@ function ConfirmDeletion() {
   const remove = useMutation({
     mutationFn: () =>
       api.confirmDeletion(link.step === "ready" ? link.token : ""),
+    onSuccess: () => broadcastAuthEvent({ kind: "logout" }),
   });
 
   if (remove.isSuccess) {

@@ -281,3 +281,32 @@ def test_housekeeping_writes_nothing_for_devices_when_no_account_is_over(_app):
     assert housekeeping.run()["devices_signed_out"] == 0
     # Not a row written or even locked (a lock would change users.xmax).
     assert state() == before
+
+
+def test_web_login_revokes_prior_cookie_session(_app):
+    from fastapi.testclient import TestClient
+
+    from .conftest import CSRF, WEB_APP, add_account, user_id
+
+    other_email = "other@example.com"
+    other_pw = "a long enough password"
+    add_account(other_email, other_pw, "Other")
+    me_id = user_id(EMAIL)
+
+    browser = TestClient(_app, headers={**CSRF, **WEB_APP})
+    assert browser.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD}).status_code == 200
+    assert len(_signed_in(me_id)) == 1
+
+    # Signing in to another account in the same browser revokes the previous session.
+    assert browser.post("/api/auth/login", json={"email": other_email, "password": other_pw}).status_code == 200
+    assert _signed_in(me_id) == []
+    assert browser.get("/api/auth/me").json()["email"] == other_email
+
+
+def test_logout_works_even_at_account_request_ceiling(web, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "account_requests_per_minute", 1)
+    assert web.get("/api/auth/me").status_code == 200
+    assert web.get("/api/auth/me").status_code == 429
+    assert web.post("/api/auth/logout").status_code == 204

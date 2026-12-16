@@ -104,10 +104,11 @@ export function isPublicPath(pathname: string): boolean {
   return (PUBLIC_PAGES as readonly string[]).includes(tidy(pathname));
 }
 
-/** Pages a signed-in visitor is sent past, to the app: signing in or up again. */
-export function skipsWhenSignedIn(pathname: string): boolean {
+/** Pages a signed-in visitor is sent past, to the app: plain /login (unless ?switch=1). */
+export function skipsWhenSignedIn(pathname: string, search = ""): boolean {
   const path = tidy(pathname);
-  return path === "/login" || path === "/signup";
+  if (path !== "/login") return false;
+  return !new URLSearchParams(search).has("switch");
 }
 
 export type SiteHostAction =

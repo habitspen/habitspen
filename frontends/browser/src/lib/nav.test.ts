@@ -116,7 +116,8 @@ describe("pages for visitors who aren't signed in", () => {
 
   it("sends signed-in visitors past signing in or up, but not past the links", () => {
     expect(skipsWhenSignedIn("/login")).toBe(true);
-    expect(skipsWhenSignedIn("/signup/")).toBe(true);
+    expect(skipsWhenSignedIn("/login", "?switch=1")).toBe(false);
+    expect(skipsWhenSignedIn("/signup/")).toBe(false);
     // A signed-in browser opens these from email too (a new address, say).
     for (const path of [
       "/confirm-email",

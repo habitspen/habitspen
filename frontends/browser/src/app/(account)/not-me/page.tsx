@@ -20,6 +20,7 @@ import {
   useLink,
 } from "@/components/link-page";
 import { api } from "@/lib/api";
+import { broadcastAuthEvent } from "@/lib/auth-sync";
 
 const TITLE = "Wasn't you?";
 
@@ -29,7 +30,10 @@ export default function NotMePage() {
   const secure = useMutation({
     mutationFn: () => api.notMe(link.step === "ready" ? link.token : ""),
     // This browser was logged out too: forget whatever it held.
-    onSuccess: () => client.clear(),
+    onSuccess: () => {
+      client.clear();
+      broadcastAuthEvent({ kind: "logout" });
+    },
   });
 
   if (secure.isSuccess) {

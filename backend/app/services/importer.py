@@ -25,13 +25,13 @@ from . import store
 
 class ImportPayload(BaseModel):
     mode: Literal["merge", "replace"] = "merge"
-    categories: list[dict[str, Any]] = Field(default_factory=list)
-    habits: list[dict[str, Any]] = Field(default_factory=list)
-    entries: list[dict[str, Any]] = Field(default_factory=list)
-    day_notes: list[dict[str, Any]] = Field(default_factory=list)
-    journals: list[dict[str, Any]] = Field(default_factory=list)
-    journal_entries: list[dict[str, Any]] = Field(default_factory=list)
-    journal_prompts: list[dict[str, Any]] = Field(default_factory=list)
+    categories: list[dict[str, Any]] = Field(default_factory=list, max_length=256)
+    habits: list[dict[str, Any]] = Field(default_factory=list, max_length=2_048)
+    entries: list[dict[str, Any]] = Field(default_factory=list, max_length=365_000)
+    day_notes: list[dict[str, Any]] = Field(default_factory=list, max_length=50_000)
+    journals: list[dict[str, Any]] = Field(default_factory=list, max_length=64)
+    journal_entries: list[dict[str, Any]] = Field(default_factory=list, max_length=50_000)
+    journal_prompts: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
 
 
 class ImportCounts(BaseModel):

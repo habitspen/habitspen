@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     mcp_access_token_minutes: int = 60
     mcp_refresh_token_days: int = 30
     oauth_code_minutes: int = 5
+    oauth_registers_per_address_per_day: int = 20
+    max_oauth_clients: int = 5_000
 
     # The general per-account ceiling (app/limits.py): requests per minute, and
     # how many of them may be statistics or exports. About twice what the web
@@ -71,6 +73,8 @@ class Settings(BaseSettings):
     # minute (deploy/README.md, "Rate limits").
     account_requests_per_minute: int = 1200
     account_heavy_requests_per_minute: int = 300
+    imports_per_account_per_minute: int = 6
+    max_import_bytes: int = 16 * 1024 * 1024
     # Seconds of computing statistics and exports per account per minute (answers from the
     # cache are free). A normal account uses a small fraction of this.
     account_stats_seconds_per_minute: int = 20

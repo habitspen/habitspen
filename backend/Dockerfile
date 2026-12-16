@@ -72,4 +72,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=1s -
 # (starting, a process replaced) as JSON too; requests are logged by the app
 # (app/observe.py), so uvicorn's access log is off. The same image runs the
 # watchdog (deploy/docker-compose.yml: python -m app.watchdog run).
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--log-config", "app/uvicorn-log.json"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--limit-concurrency", "120", "--timeout-keep-alive", "5", "--log-config", "app/uvicorn-log.json"]

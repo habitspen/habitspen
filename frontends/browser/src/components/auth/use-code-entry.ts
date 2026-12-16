@@ -5,6 +5,7 @@
 // FAILED waves, and "Resend code" with its wait.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatRateLimitMessage, useDeadlineCountdown } from "@/lib/cooldown";
 import {
   type OtpSendResult,
   type OtpVerifyResult,
@@ -44,9 +45,10 @@ export function useCodeEntry({
   const [waveIndex, setWaveIndex] = useState(-1);
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rateLimitBase, setRateLimitBase] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(initialCooldown);
+  const countdown = useDeadlineCountdown();
   // Bumped for each typed box, so its digit drops in anew.
   const [slotKeys, setSlotKeys] = useState<number[]>(() =>
     Array(CODE_LENGTH).fill(0),
@@ -84,6 +86,11 @@ export function useCodeEntry({
     timersRef.current.push(id);
   }, []);
 
+  const startCountdown = countdown.start;
+  useEffect(() => {
+    if (initialCooldown > 0) startCountdown(initialCooldown);
+  }, [initialCooldown, startCountdown]);
+
   useEffect(() => {
     mountedRef.current = true;
     // The cursor goes to the boxes on desktops; on touch screens that would
@@ -98,19 +105,11 @@ export function useCodeEntry({
     };
   }, [input]);
 
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const id = window.setInterval(
-      () => setCooldown((left) => (left <= 1 ? 0 : left - 1)),
-      1000,
-    );
-    return () => window.clearInterval(id);
-  }, [cooldown]);
-
   const runVerify = useCallback(
     async (submitted: string) => {
       setPhase("verifying");
       setError(null);
+      setRateLimitBase(null);
       setNote(null);
       const startedAt = performance.now();
 
@@ -163,14 +162,18 @@ export function useCodeEntry({
         }
         setPhase("idle");
         setWaveIndex(-1);
-        setError(result.message);
-        if (result.retryAfterSeconds) {
-          setCooldown((left) => Math.max(left, result.retryAfterSeconds ?? 0));
+        if (result.kind === "rate_limited" && result.retryAfterSeconds) {
+          setRateLimitBase(result.message);
+          setError(null);
+          countdown.start(result.retryAfterSeconds);
+        } else {
+          setRateLimitBase(null);
+          setError(result.message);
         }
         input.focus();
       }, wait);
     },
-    [schedule, input],
+    [schedule, input, countdown],
   );
 
   const onChange = (raw: string) => {
@@ -178,6 +181,7 @@ export function useCodeEntry({
     const digits = raw.replace(/\D/g, "").slice(0, CODE_LENGTH);
     if (digits === code) return;
     setError(null);
+    setRateLimitBase(null);
     setNote(null);
     setSlotKeys((keys) =>
       keys.map((key, i) =>
@@ -203,23 +207,27 @@ export function useCodeEntry({
   };
 
   const sendAgain = async () => {
-    if (!resend || cooldown > 0 || resending || phase !== "idle") return;
+    if (!resend || countdown.active || resending || phase !== "idle") return;
     setResending(true);
     setError(null);
+    setRateLimitBase(null);
     setNote(null);
     try {
       const result = await resend();
       if (!mountedRef.current) return;
       if (result.ok) {
-        setCooldown(result.cooldownSeconds ?? RESEND_COOLDOWN_SECONDS);
+        countdown.start(result.cooldownSeconds ?? RESEND_COOLDOWN_SECONDS);
         setCode("");
         setWaveIndex(-1);
         setNote("A new code is on its way. The one before no longer works.");
         input.focus();
       } else {
-        setError(result.message);
         if (result.retryAfterSeconds) {
-          setCooldown((left) => Math.max(left, result.retryAfterSeconds ?? 0));
+          setRateLimitBase(result.message);
+          setError(null);
+          countdown.start(result.retryAfterSeconds);
+        } else {
+          setError(result.message);
         }
       }
     } catch {
@@ -231,15 +239,23 @@ export function useCodeEntry({
     }
   };
 
+  const displayError =
+    rateLimitBase && countdown.active
+      ? formatRateLimitMessage(rateLimitBase, countdown.seconds)
+      : error;
+  const displayNote =
+    note ??
+    (rateLimitBase && countdown.expired ? "You can try again now." : null);
+
   return {
     code,
     phase,
     waveIndex,
     focused,
     setFocused,
-    error,
-    note,
-    cooldown,
+    error: displayError,
+    note: displayNote,
+    cooldown: countdown.seconds,
     resending,
     slotKeys,
     inputProps: input.props,

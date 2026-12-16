@@ -42,6 +42,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [backups-and-restore.md](operations/backups-and-restore.md) — WAL-G continuous encrypted backups, Backblaze B2 setup/limits, PITR & lost-server restore
 - [email-and-monitoring.md](operations/email-and-monitoring.md) — Resend SMTP setup/limits, structured logs, Sentry, watchdog alerts, Discord & UptimeRobot
 - [security-nginx-and-limits.md](operations/security-nginx-and-limits.md) — Measured traffic, nginx/API rate limits, 2 workers, forced-command deploy key, nginx headers
+- [vps-hardening.md](operations/vps-hardening.md) — Ubuntu VPS host firewall (`ufw`), SSH hardening, `fail2ban`, `sysctl`, swap, and DDoS/Cloudflare notes
 
 ### 4. Living Trackers (`docs/trackers/`)
 - [README.md](trackers/README.md) — Rules for maintaining decisions and problem trackers

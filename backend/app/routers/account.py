@@ -81,7 +81,7 @@ from ..schemas import (
     SignUpIn,
     TokenIn,
 )
-from ..security import hash_password, hash_token, new_session_token, verify_password
+from ..security import SESSION_COOKIE, hash_password, hash_token, new_session_token, verify_password
 from ..services import store
 from ..services.store import lock_user, now_ms
 from ..versions import check as check_version
@@ -130,15 +130,27 @@ def _check_password(password: str, email: str) -> None:
         raise Refused(status.HTTP_422_UNPROCESSABLE_CONTENT, problem, "weak_password")
 
 
+def _cookie_owner(db: Session, request: Request) -> int | None:
+    """The account of the browser's current session cookie, if any."""
+    cookie = request.cookies.get(SESSION_COOKIE)
+    return gate.session_account(db, hash_token(cookie)) if cookie else None
+
+
+def _clear_cookie_if_owner(response: Response, cookie_owner: int | None, user_id: int) -> None:
+    """Clear the browser's session cookie only when it belongs to ``user_id``."""
+    if cookie_owner == user_id:
+        clear_cookie(response)
+
+
 def _limit(
     db: Session,
     keys: list[tuple[limits.Policy, str]],
     sentence: str,
     ceilings: tuple[tuple[limits.Ceiling, str, str], ...] = (),
-) -> None:
+) -> dict[str, int]:
     """Count this request on every key and ceiling (ceiling, subject,
     sentence), or refuse it (429) and count nothing."""
-    wait = limits.attempt(db, keys)
+    wait, stamps = limits.attempt_stamped(db, keys)
     if wait:
         db.commit()
         raise limits.too_many(wait, sentence)
@@ -149,6 +161,7 @@ def _limit(
         db.rollback()  # the attempt above isn't counted either
         raise
     db.commit()  # counted before anything else happens, as sign-in does
+    return stamps
 
 
 def _to_address(email: str) -> tuple[limits.Ceiling, str, str]:
@@ -237,7 +250,7 @@ def _find_link(db: Session, request: Request, token: str, purpose: str) -> tuple
     may do what it is for).
     """
     key = [(limits.LINK_TRIES, limits.address(client_ip(request)))]
-    _limit(db, key, "Too many links that didn't work. Try again in {wait}.")
+    stamps = _limit(db, key, "Too many links that didn't work. Try again in {wait}.")
     token_hash = hash_token(token)
     link = None
     if (owner := gate.link_account(db, token_hash)) is not None:
@@ -245,7 +258,7 @@ def _find_link(db: Session, request: Request, token: str, purpose: str) -> tuple
         link = db.scalar(select(EmailLink).where(EmailLink.token_hash == token_hash).with_for_update())
     if link is None or link.purpose != purpose or link.used_at is not None or link.expires_at <= now_ms():
         raise Refused(status.HTTP_410_GONE, LINK_GONE, "link_gone")
-    limits.give_back(db, key)
+    limits.give_back(db, key, stamps)
     lock_user(db, link.user_id)
     user = db.get(User, link.user_id)
     assert user is not None  # the link would have gone with the account
@@ -483,14 +496,14 @@ def check_link(body: TokenIn, request: Request, db: DbDep) -> LinkOut:
     can say "this link has expired" before anyone types anything.
     """
     key = [(limits.LINK_TRIES, limits.address(client_ip(request)))]
-    _limit(db, key, "Too many links that didn't work. Try again in {wait}.")
+    stamps = _limit(db, key, "Too many links that didn't work. Try again in {wait}.")
     link = None
     if (owner := gate.link_account(db, hash_token(body.token))) is not None:
         act_as(db, owner)
         link = db.scalar(select(EmailLink).where(EmailLink.token_hash == hash_token(body.token)))
     if link is None or link.used_at is not None or link.expires_at <= now_ms():
         raise Refused(status.HTTP_410_GONE, LINK_GONE, "link_gone")
-    limits.give_back(db, key)
+    limits.give_back(db, key, stamps)
     db.commit()
     user = db.get(User, link.user_id)
     assert user is not None
@@ -542,7 +555,7 @@ def check_reset_code(body: ResetCodeIn, request: Request, db: DbDep) -> ResetCod
     settings = get_settings()
     email = _email(body.email)
     key = [(limits.LINK_TRIES, limits.address(client_ip(request)))]
-    _limit(db, key, "Too many codes that didn't work. Try again in {wait}.")
+    stamps = _limit(db, key, "Too many codes that didn't work. Try again in {wait}.")
     # Counted and saved first, so tries sent at the same moment can't all
     # find the count below the limit.
     tries = limits.count_try(db, limits.RESET_CODE_TRIES, email)
@@ -585,7 +598,7 @@ def check_reset_code(body: ResetCodeIn, request: Request, db: DbDep) -> ResetCod
     user = db.get(User, code.user_id)
     assert user is not None
     code.used_at = now_ms()
-    limits.give_back(db, key)
+    limits.give_back(db, key, stamps)
     limits.forget(db, [(limits.RESET_CODE_TRIES, email)])
     token = _new_link(db, user, LINK_RESET, settings.reset_link_minutes * MINUTE_MS)
     db.commit()
@@ -593,7 +606,8 @@ def check_reset_code(body: ResetCodeIn, request: Request, db: DbDep) -> ResetCod
 
 
 @router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
-def reset_password(body: ResetIn, request: Request, background: BackgroundTasks, db: DbDep) -> None:
+def reset_password(body: ResetIn, request: Request, response: Response, background: BackgroundTasks, db: DbDep) -> None:
+    cookie_owner = _cookie_owner(db, request)
     link, user = _find_link(db, request, body.token, LINK_RESET)
     # A weak password leaves the link usable, to try another.
     _check_password(body.new_password, user.email)
@@ -612,6 +626,7 @@ def reset_password(body: ResetIn, request: Request, background: BackgroundTasks,
     activity.record(db, user.id, "password_changed", device=device, ip=client_ip(request), detail="reset")
     not_me = activity.not_me_link(db, user.id) if mail.available() else None
     db.commit()
+    _clear_cookie_if_owner(response, cookie_owner, user.id)
     if not_me is not None:
         _send(background, emails.password_changed(user.email, user.display_name, now_ms(), True, not_me))
 
@@ -736,12 +751,14 @@ def request_deletion(body: EmailIn, request: Request, background: BackgroundTask
 def confirm_deletion(
     body: TokenIn, request: Request, response: Response, background: BackgroundTasks, db: DbDep
 ) -> dict[str, str]:
+    cookie_owner = _cookie_owner(db, request)
     link, user = _find_link(db, request, body.token, LINK_DELETE)
     email, name = user.email, user.display_name
+    user_id = user.id
     delete_account(db, user)
     db.commit()
     # If this browser was signed in to it, it isn't any more.
-    clear_cookie(response)
+    _clear_cookie_if_owner(response, cookie_owner, user_id)
     if mail.available():
         _send(background, emails.deleted(email, name, now_ms()))
     return {"email": email}
@@ -755,6 +772,7 @@ def not_me(body: TokenIn, request: Request, response: Response, background: Back
     email was changed, known devices forgotten, and a fresh reset code sent
     (the page then asks for it). The link itself never sets a password (the
     owner's choice)."""
+    cookie_owner = _cookie_owner(db, request)
     link, user = _find_link(db, request, body.token, LINK_NOT_ME)
     restored = False
     target = link.new_email
@@ -793,7 +811,7 @@ def not_me(body: TokenIn, request: Request, response: Response, background: Back
     sent = mail.available()
     code = _new_reset_code(db, user) if sent else ""
     db.commit()
-    clear_cookie(response)
+    _clear_cookie_if_owner(response, cookie_owner, user.id)
     if sent:
         _send(background, emails.reset_after_not_me(user.email, user.display_name, code, restored))
     return NotMeOut(email=user.email, restored_email=restored, reset_sent=sent)

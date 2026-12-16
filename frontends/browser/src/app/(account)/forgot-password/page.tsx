@@ -19,6 +19,7 @@ import { ResetCodeSteps } from "@/components/auth/reset-code-steps";
 import { api } from "@/lib/api";
 import { EMAIL_PATTERN } from "@/lib/auth-flow";
 import { useHydrated } from "@/lib/browser";
+import { formatCountdown, useRateLimitCooldown } from "@/lib/cooldown";
 
 export default function ForgotPasswordPage() {
   const hydrated = useHydrated();
@@ -34,6 +35,7 @@ export default function ForgotPasswordPage() {
   const forgot = useMutation({
     mutationFn: (address: string) => api.forgotPassword(address),
   });
+  const cooldown = useRateLimitCooldown(forgot.error);
 
   if (forgot.isSuccess) {
     return (
@@ -51,7 +53,7 @@ export default function ForgotPasswordPage() {
       subtitle="Enter your email and we'll send you a 6-digit code to choose a new one."
       onSubmit={(event) => {
         event.preventDefault();
-        if (forgot.isPending || mailOff) return;
+        if (forgot.isPending || mailOff || cooldown.active) return;
         const address = (formValues(event.currentTarget).email ?? "").trim();
         setEmail(address);
         if (!EMAIL_PATTERN.test(address)) {
@@ -93,8 +95,13 @@ export default function ForgotPasswordPage() {
       </div>
       <AuthBottom>
         {/* Disabled until React has taken over (the browser would send it). */}
-        <MainButton busy={forgot.isPending} disabled={!hydrated || mailOff}>
-          Send the code
+        <MainButton
+          busy={forgot.isPending}
+          disabled={!hydrated || mailOff || cooldown.active}
+        >
+          {cooldown.active
+            ? `Try again in ${formatCountdown(cooldown.seconds)}`
+            : "Send the code"}
         </MainButton>
         <SecondaryLink href="/login">Back to log in</SecondaryLink>
       </AuthBottom>

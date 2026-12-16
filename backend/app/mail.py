@@ -25,6 +25,7 @@ import logging
 import os
 import smtplib
 import ssl
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -39,8 +40,9 @@ log = logging.getLogger("habits")
 
 MAIL_OFF = "Email isn't set up on this server yet, so this can't be done right now."
 # Waits between tries of one email, in seconds.
-RETRY_WAITS = (2, 10)
-SMTP_TIMEOUT = 20
+RETRY_WAITS = (2, 5)
+SMTP_TIMEOUT = 10
+_SMTP_SLOTS = threading.BoundedSemaphore(4)
 
 
 @dataclass
@@ -116,7 +118,8 @@ def send(email: Email) -> bool:
             if provider == "folder":
                 _to_folder(message, email.purpose)
             else:
-                _by_smtp(message)
+                with _SMTP_SLOTS:
+                    _by_smtp(message)
             email_guard.record_sent(email.purpose)
             return True
         except (OSError, smtplib.SMTPException) as error:

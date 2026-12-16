@@ -32,8 +32,16 @@ export function authErrorRedirect(
   return next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`;
 }
 
+let signingOut = false;
+
+/** Prevents an in-flight 401 from hijacking an intentional sign-out redirect. */
+export function markSigningOut(): void {
+  signingOut = true;
+}
+
 // Any "not signed in" answer from the API sends the browser to the login page.
-export function handleAuthError(error: unknown) {
+export function handleAuthError(error: unknown, skipRedirect = false) {
+  if (skipRedirect || signingOut) return;
   const target = authErrorRedirect(error, window.location);
   if (target) {
     // A full page load on purpose: it drops everything held in memory.
@@ -85,8 +93,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
     () =>
       new QueryClient({
-        queryCache: new QueryCache({ onError: handleAuthError }),
-        mutationCache: new MutationCache({ onError: handleAuthError }),
+        queryCache: new QueryCache({
+          onError: (error, query) =>
+            handleAuthError(error, query.meta?.skipAuthRedirect === true),
+        }),
+        mutationCache: new MutationCache({
+          onError: (error) => handleAuthError(error),
+        }),
         defaultOptions: {
           queries: {
             staleTime: 20_000,

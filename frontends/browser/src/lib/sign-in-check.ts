@@ -42,6 +42,35 @@ export function liftCover(): void {
   window.dispatchEvent(new Event(SIGNED_IN_EVENT));
 }
 
+export function resetCover(): void {
+  document.documentElement.removeAttribute(CONFIRMED);
+  window.dispatchEvent(new Event(SIGNED_IN_EVENT));
+}
+
+/**
+ * Re-verifies the active session (e.g. on bfcache restore or tab focus).
+ * If the session belongs to a different account than cached, reloads cleanly.
+ */
+export async function recheckSession(
+  client: QueryClient,
+  expectedUserId?: number,
+): Promise<void> {
+  try {
+    const me = await client.fetchQuery({
+      queryKey: ["me"],
+      queryFn: () => fetchMe(client),
+      staleTime: 0,
+    });
+    if (expectedUserId !== undefined && me.id !== expectedUserId) {
+      resetCover();
+      client.clear();
+      window.location.replace("/");
+    }
+  } catch {
+    /* 401 is handled globally by QueryCache.onError */
+  }
+}
+
 function subscribe(onChange: () => void): () => void {
   window.addEventListener(SIGNED_IN_EVENT, onChange);
   return () => window.removeEventListener(SIGNED_IN_EVENT, onChange);

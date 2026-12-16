@@ -16,8 +16,9 @@
 
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { useHydrated } from "@/lib/browser";
+import { formatCountdown, useDeadlineCountdown } from "@/lib/cooldown";
 import { MIN_PASSWORD_LENGTH } from "@/lib/links";
 import { slotStyle } from "@/lib/motion";
 import { AuthField, AuthMessage, PasswordField } from "./controls";
@@ -40,6 +41,7 @@ export function AuthForm({ flow }: { flow: AuthFlowState }) {
   const go = flow.switchMode;
 
   const loggedIn = login.isSuccess;
+  const coolingDown = flow.cooldownSeconds > 0;
   const arrowClass = flow.switches > 0 ? "hp-cta__arrow--confirm" : undefined;
   const icon = flow.busy ? (
     <Spinner />
@@ -214,7 +216,7 @@ export function AuthForm({ flow }: { flow: AuthFlowState }) {
           aria-busy={flow.busy || undefined}
           // Disabled until React has taken over: pressed earlier, the
           // browser would send the form itself and just reload the page.
-          disabled={!hydrated || loggedIn}
+          disabled={!hydrated || loggedIn || coolingDown}
         >
           <Swap
             mode={mode}
@@ -223,13 +225,17 @@ export function AuthForm({ flow }: { flow: AuthFlowState }) {
             style={{ position: "absolute", inset: 0 }}
             login={
               <>
-                Log in
+                {!isLogin || !coolingDown
+                  ? "Log in"
+                  : `Try again in ${formatCountdown(flow.cooldownSeconds)}`}
                 <span className="hp-cta__icon">{icon}</span>
               </>
             }
             signup={
               <>
-                Create account
+                {isLogin || !coolingDown
+                  ? "Create account"
+                  : `Try again in ${formatCountdown(flow.cooldownSeconds)}`}
                 <span className="hp-cta__icon">{icon}</span>
               </>
             }
@@ -360,8 +366,19 @@ function UnverifiedNote({
   message: string;
   getEmail: () => string;
 }) {
+  const wait = useDeadlineCountdown();
   const resend = useMutation({
     mutationFn: () => api.resendVerification(getEmail()),
+    onSuccess: () => wait.start(60),
+    onError: (error) => {
+      if (
+        error instanceof ApiError &&
+        error.status === 429 &&
+        error.retryAfter
+      ) {
+        wait.start(error.retryAfter);
+      }
+    },
   });
 
   if (resend.isSuccess) return <>{resend.data.detail}</>;
@@ -371,16 +388,16 @@ function UnverifiedNote({
       <button
         type="button"
         className="hp-inline-action"
-        disabled={resend.isPending}
+        disabled={resend.isPending || wait.active}
         onClick={() => resend.mutate()}
       >
-        {resend.isPending ? "Sending…" : "Send a new link"}
+        {resend.isPending
+          ? "Sending…"
+          : wait.active
+            ? `Send again in ${formatCountdown(wait.seconds)}`
+            : "Send a new link"}
       </button>
-      {resend.error && (
-        <span className="hp-error" style={{ display: "block", padding: 0 }}>
-          {resend.error.message}
-        </span>
-      )}
+      {resend.error && <AuthMessage error={resend.error} />}
     </>
   );
 }

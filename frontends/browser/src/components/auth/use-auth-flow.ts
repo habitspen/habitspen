@@ -23,6 +23,13 @@ import {
   flowAnnouncement,
   MODE_PAGES,
 } from "@/lib/auth-flow";
+import { broadcastAuthEvent, takePrefillEmail } from "@/lib/auth-sync";
+import { useHydrated } from "@/lib/browser";
+import {
+  isPerIpCooldown,
+  useDeadlineCountdown,
+  useRateLimitCooldown,
+} from "@/lib/cooldown";
 import { safeRedirect } from "@/lib/redirect";
 import { checkServer, recheckServer } from "@/lib/startup";
 import { nextFrame } from "@/lib/utils";
@@ -36,11 +43,14 @@ const LOGGED_IN_PAUSE_MS = 520;
 export function useAuthFlow(initialMode: AuthMode) {
   const router = useRouter();
   const client = useQueryClient();
+  const hydrated = useHydrated();
 
   // ---------------------------------------------------------- the address bar
   const params = useSearchParams();
   /** Arrived from Settings after deleting the account (`/login?deleted`). */
   const justDeleted = params.has("deleted");
+  /** Explicitly switching accounts (`/login?switch=1`). */
+  const switchingAccount = params.has("switch");
   /** Where to go once logged in: a same-site path only (lib/redirect.ts). */
   const redirectTarget = safeRedirect(
     params.get("next") ?? params.get("redirect"),
@@ -57,6 +67,7 @@ export function useAuthFlow(initialMode: AuthMode) {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   /** The address typed last, put back in the box when coming back to the form. */
   const [savedEmail, setSavedEmail] = useState("");
+  const [switchOutError, setSwitchOutError] = useState<string | null>(null);
   const resendWait = useCountdown();
 
   // The inputs are uncontrolled and read on submit, so anything typed or
@@ -72,10 +83,28 @@ export function useAuthFlow(initialMode: AuthMode) {
     queryFn: api.features,
     staleTime: 60_000,
   });
+  /** Check if a browser session is already active on /signup or /login?switch=1. */
+  const existingSession = useQuery({
+    queryKey: ["me-optional"],
+    queryFn: api.me,
+    enabled: hydrated && (initialMode === "signup" || switchingAccount),
+    retry: false,
+    staleTime: 0,
+    meta: { skipAuthRedirect: true },
+  });
   const server = useServerCheck();
   const canSignUp = features.data?.signup !== false;
   /** /signup on a server that takes no sign-ups shows the log-in form. */
   const mode: AuthMode = canSignUp ? chosenMode : "login";
+
+  // Pre-fill confirmed email passed via read-once sessionStorage (e.g. from /verify-email).
+  useEffect(() => {
+    const prefill = takePrefillEmail();
+    if (!prefill) return;
+    if (emailRef.current && !emailRef.current.value) {
+      emailRef.current.value = prefill;
+    }
+  }, []);
 
   // Put the cursor in the email box once the page has painted, unless the
   // person is already typing somewhere (a quick typist
@@ -123,6 +152,7 @@ export function useAuthFlow(initialMode: AuthMode) {
       // Nothing cached from before may leak into the new session.
       client.clear();
       client.setQueryData(["me"], data.user);
+      broadcastAuthEvent({ kind: "login", userId: data.user.id });
       setView({ kind: "ready", email });
       openApp();
     },
@@ -148,7 +178,51 @@ export function useAuthFlow(initialMode: AuthMode) {
   const resendVerify = useMutation({
     mutationFn: (email: string) => api.resendVerification(email),
     onSuccess: () => resendWait.start(RESEND_WAIT_SECONDS),
+    onError: (error) => {
+      if (
+        error instanceof ApiError &&
+        error.status === 429 &&
+        error.retryAfter
+      ) {
+        resendWait.start(error.retryAfter);
+      }
+    },
   });
+
+  const switchOut = useMutation({
+    mutationFn: api.logout,
+    onSuccess: () => {
+      setSwitchOutError(null);
+      client.clear();
+      broadcastAuthEvent({ kind: "logout" });
+      const target =
+        initialMode === "signup"
+          ? "/signup"
+          : redirectTarget === "/"
+            ? "/login"
+            : `/login?next=${encodeURIComponent(redirectTarget)}`;
+      window.location.replace(target);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 401) {
+        client.clear();
+        broadcastAuthEvent({ kind: "logout" });
+        void client.invalidateQueries({ queryKey: ["me-optional"] });
+        return;
+      }
+      setSwitchOutError(
+        error instanceof Error
+          ? error.message
+          : "Could not sign out right now. Try again.",
+      );
+    },
+  });
+
+  const loginCooldown = useRateLimitCooldown(login.error);
+  const signupCooldown = useRateLimitCooldown(signUp.error, {
+    storageKey: "hp-signup-wait-until",
+  });
+  const activeCooldown = mode === "signup" ? signupCooldown : loginCooldown;
 
   // ---------------------------------------------------------- actions
 
@@ -173,20 +247,34 @@ export function useAuthFlow(initialMode: AuthMode) {
     document.title = page.title;
   };
 
-  /** Typing again clears what was wrong before. */
+  /** Typing again clears what was wrong before (except active per-IP cooldowns). */
   const clearErrors = () => {
     if (emailError) setEmailError(null);
     if (passwordError) setPasswordError(null);
-    if (login.isError) login.reset();
-    if (signUp.isError) signUp.reset();
+    if (
+      login.isError &&
+      (!loginCooldown.active ||
+        !loginCooldown.baseMessage ||
+        !isPerIpCooldown(loginCooldown.baseMessage))
+    ) {
+      login.reset();
+    }
+    if (
+      signUp.isError &&
+      (!signupCooldown.active ||
+        !signupCooldown.baseMessage ||
+        !isPerIpCooldown(signupCooldown.baseMessage))
+    ) {
+      signUp.reset();
+    }
   };
 
   const busy = login.isPending || signUp.isPending;
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // One request at a time; nothing more once logged in.
-    if (busy || login.isSuccess) return;
+    // One request at a time; nothing more once logged in or cooling down.
+    if (busy || login.isSuccess || activeCooldown.active) return;
     const email = (emailRef.current?.value ?? "").trim();
     const password = passwordRef.current?.value ?? "";
     const name = (nameRef.current?.value ?? "").trim();
@@ -258,6 +346,11 @@ export function useAuthFlow(initialMode: AuthMode) {
     emailTaken,
     loginRefused,
     busy,
+    cooldownSeconds: activeCooldown.seconds,
+    existingUser: existingSession.data ?? null,
+    redirectTarget,
+    switchOut,
+    switchOutError,
     // "Check your email"
     resendVerify,
     resendWait: resendWait.seconds,
@@ -322,14 +415,5 @@ function useServerCheck() {
 
 /** Seconds counting down to 0, once a second, from each `start`. */
 export function useCountdown() {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    if (seconds <= 0) return;
-    const id = window.setInterval(
-      () => setSeconds((left) => (left <= 1 ? 0 : left - 1)),
-      1000,
-    );
-    return () => window.clearInterval(id);
-  }, [seconds]);
-  return { seconds, start: setSeconds };
+  return useDeadlineCountdown();
 }

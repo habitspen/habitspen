@@ -8,7 +8,7 @@ For general app screens and scoring, see [behaviour.md](behaviour.md). For delet
 
 ## Account Lifecycle
 
-- **Sign-in & sessions:** Each device stays signed in until explicitly signed out or unused for **14 days**. An account can be signed in on up to **16** devices ([Limits](#limits)): signing in on one more signs out the least recently used one. **Settings › Privacy & security** lists all devices and can sign out any or all others. Changing the password signs out every other device. A phone signed out remotely keeps unsynced offline changes and uploads them after logging in again.
+- **Sign-in & sessions:** Each device stays signed in until explicitly signed out or unused for **14 days**. An account can be signed in on up to **16** devices ([Limits](#limits)): signing in on one more signs out the least recently used one. One web browser profile holds one active session at a time (`habits_session` cookie); signing in to another account in that browser automatically revokes the previous browser session on the server, and open tabs synchronize sign-in/sign-out changes. **Settings › Privacy & security** lists all devices and can sign out any or all others. Changing the password signs out every other device. A phone signed out remotely keeps unsynced offline changes and uploads them after logging in again.
 - **Sign-up:** Open on both web (`/signup`) and Android (`"New here? Create an account"`): email, password, and optional name (`HABITS_SIGNUP_OPEN=false` closes sign-up and hides the UI link).
   - If the email already belongs to a **confirmed** account, sign-up answers directly (`409 email_taken`: `"An account with this email already exists."`) with links to log in or reset password, and sends **no email**.
   - For a new address, the server emails a confirmation link (24 h) opening the web app (`"Email confirmed"`). Signing in before confirmation returns `"Confirm your email address first"` with a resend button.
@@ -81,11 +81,12 @@ Habits Pen is free and open source with **no paid tiers** (owner, 16 Dec 2026): 
 - **Wrong sign-in passwords:** Growing delays (**5 s** doubling up to **15 min**, never a lockout) tracked per IP (**8** free/day), per IP+email (**5** free), and per account from unknown IPs (**10** free). Known IPs for an account aren't delayed by strangers guessing elsewhere; unknown emails behave identically to real ones.
 - **Per-account quotas & ceilings:**
   - What an account can hold: [Limits](#limits).
-  - **1,200 requests/min** per account, **300 heavy requests/min** (stats/exports), **20 s/min** of stats/export CPU time (unchanged cached stats are free).
-- **Per-address outer wall (nginx):**
-  - `/api/`: **25 req/s** (`burst=100`), **40** concurrent connections, **1 MB** max upload body.
-  - `/api/auth/` reads: **30 req/min** (`burst=10`).
-  - Sensitive auth & Argon2 writes (`/login`, `/signup`, `/password/forgot`, `/password/code`, `/password/reset`, `/password`, `/email`, `/verify/resend`, `/delete/request`, `/delete`): strict **6 req/min** (`burst=5`).
+  - **1,200 requests/min** per account, **300 heavy requests/min** (stats/exports/imports), **6 imports/min**, **20 s/min** of stats/export CPU time (unchanged cached stats are free).
+- **Per-address outer wall (nginx, IPv6 grouped by `/64`):**
+  - Web pages (`/`): **20 req/s** (`burst=80`).
+  - `/api/`: **25 req/s** (`burst=100`), **40** concurrent connections, **1 MB** max upload body (**16 MB** on `/api/import`).
+  - `/api/auth/` reads: **30 req/min** (`burst=10`); `/api/auth/logout`: isolated **60 req/min** (`burst=20`).
+  - Sensitive auth & Argon2 writes (`/login`, `/signup`, `/password/forgot`, `/password/code`, `/password/reset`, `/password`, `/email`, `/verify/resend`, `/delete/request`, `/delete`): strict **6 req/min** (`burst=5`, `Retry-After: 10`).
   - nginx error replies (`404`, `413`, `429`, `502`) emit `Cache-Control: no-store`.
 - **Busy & timeouts:** Database statements time out at **10 s** (idle transactions at **30 s**); stats/exports run one at a time per API worker with a short queue, returning `503 "The server is busy. Try again in a moment."` instead of stalling other users.
 - **Two walls of isolation:** Application queries always scope by signed-in user, and PostgreSQL **Row-Level Security** (forced) enforces it independently under least-privilege roles (`habits_app`, `habits_owner`, `habits_housekeeping`, `habits_backup`, `habits_watchdog`).

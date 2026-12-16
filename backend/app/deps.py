@@ -93,11 +93,13 @@ def get_auth(request: Request, db: Annotated[Session, Depends(get_db)]) -> Auth:
     check_version(request, session.platform)
 
     # The per-account ceilings (app/limits.py). Their table is UNLOGGED, so
-    # counting doesn't make this commit wait for the disk.
-    limits.count_request(db, limits.ACCOUNT_REQUESTS, str(user.id))
-    if request.url.path.startswith(limits.HEAVY_PATHS):
-        limits.count_request(db, limits.HEAVY_REQUESTS, str(user.id))
-    limits.clean_up(db)
+    # counting doesn't make this commit wait for the disk. Sign-out is exempt so
+    # a browser at its ceiling can still switch or leave an account cleanly.
+    if request.url.path != "/api/auth/logout":
+        limits.count_request(db, limits.ACCOUNT_REQUESTS, str(user.id))
+        if request.url.path.startswith(limits.HEAVY_PATHS):
+            limits.count_request(db, limits.HEAVY_REQUESTS, str(user.id))
+        limits.clean_up(db)
 
     if now - session.last_used_at > TOUCH_INTERVAL_MS:
         session.last_used_at = now

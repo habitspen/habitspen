@@ -12,6 +12,7 @@ import {
 } from "react";
 import { EyeIcon } from "@/components/auth/icons";
 import { Logo } from "@/components/brand/logo";
+import { markSigningOut } from "@/components/providers";
 import { AiMcpSection } from "@/components/settings/ai-mcp-section";
 import { ImportModal } from "@/components/settings/import-modal";
 import {
@@ -26,7 +27,9 @@ import {
   activityPlace,
   activityWhen,
 } from "@/lib/activity";
-import { type ActivityItem, api, type User } from "@/lib/api";
+import { type ActivityItem, ApiError, api, type User } from "@/lib/api";
+import { broadcastAuthEvent } from "@/lib/auth-sync";
+import { formatCountdown, useRateLimitCooldown } from "@/lib/cooldown";
 import {
   type MotionChoice,
   motionReduced,
@@ -979,15 +982,22 @@ function PasswordForm() {
       ]);
     },
   });
+  const cooldown = useRateLimitCooldown(change.error);
   const busy = change.isPending;
   const showValidation = submitted || touched.b || touched.c;
   const problem = showValidation ? passwordProblem(pw.b, pw.c) : null;
-  const ok = passwordReady(pw.a, pw.b, pw.c) && !busy;
+  const ok = passwordReady(pw.a, pw.b, pw.c) && !busy && !cooldown.active;
   const edit = (patch: Partial<typeof pw>) => {
     change.reset();
     setPw({ ...pw, ...patch });
   };
-  const error = problem ?? (change.error ? problemText(change.error) : null);
+  const error =
+    problem ??
+    (cooldown.active
+      ? cooldown.liveMessage
+      : change.error
+        ? problemText(change.error)
+        : null);
   return (
     <form
       className="hp-scard"
@@ -1036,22 +1046,35 @@ function PasswordForm() {
         style={{ alignSelf: "flex-start" }}
       >
         {busy && <span className="hp-aspinner" aria-hidden="true" />}
-        {busy ? "Changing…" : "Change password"}
+        {busy
+          ? "Changing…"
+          : cooldown.active
+            ? `Try again in ${formatCountdown(cooldown.seconds)}`
+            : "Change password"}
       </button>
     </form>
   );
 }
 
 function SignOut() {
-  const client = useQueryClient();
+  const toast = useToast();
+  const leave = () => {
+    markSigningOut();
+    broadcastAuthEvent({ kind: "logout" });
+    // Full page load drops everything held in memory; avoid client.clear()
+    // here so active observers don't refetch 401 and race to ?next=.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/login");
+  };
   const signOut = useMutation({
     mutationFn: api.logout,
-    // Signed out on the server or not, this browser forgets the account and
-    // goes to the log-in page at once (a full load, so nothing is kept).
-    onSettled: () => {
-      client.clear();
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/login");
+    onSuccess: leave,
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 401) {
+        leave();
+        return;
+      }
+      toast(problemText(error) || "Could not sign out right now. Try again.");
     },
   });
   const busy = signOut.isPending || signOut.isSuccess;
@@ -1088,6 +1111,7 @@ function ChangeEmail({
     mutationFn: () => api.changeEmail(email.trim(), password),
     onSuccess: () => client.invalidateQueries({ queryKey: ["activity"] }),
   });
+  const cooldown = useRateLimitCooldown(change.error);
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
@@ -1100,7 +1124,8 @@ function ChangeEmail({
   }
   const busy = change.isPending;
   const sent = change.isSuccess;
-  const ok = emailValid(email) && password.length > 0 && !busy;
+  const ok =
+    emailValid(email) && password.length > 0 && !busy && !cooldown.active;
   const close = () => {
     if (busy) return;
     onClose();
@@ -1112,9 +1137,11 @@ function ChangeEmail({
     (submitted && !emailValid(email));
   const problem = showEmailError
     ? "That doesn’t look like an email address."
-    : change.error
-      ? problemText(change.error)
-      : null;
+    : cooldown.active
+      ? cooldown.liveMessage
+      : change.error
+        ? problemText(change.error)
+        : null;
   return (
     <Sheet open={open} onClose={close} label={title}>
       <DialogHead title={title} onClose={close} />
@@ -1166,7 +1193,11 @@ function ChangeEmail({
             className={`hp-abtn hp-abtn--fill hp-abtn--block hp-press${ok || busy ? "" : " is-off"}`}
           >
             {busy && <span className="hp-aspinner" aria-hidden="true" />}
-            {busy ? "Sending…" : "Send the link"}
+            {busy
+              ? "Sending…"
+              : cooldown.active
+                ? `Try again in ${formatCountdown(cooldown.seconds)}`
+                : "Send the link"}
           </button>
           <button
             type="button"
@@ -1235,10 +1266,13 @@ function DeleteAccount({
       // A full page load (nothing kept in memory); the log-in page says the
       // account was deleted. Avoid client.clear() here so active observers
       // don't refetch 401 and race with window.location.assign.
+      markSigningOut();
+      broadcastAuthEvent({ kind: "logout" });
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/login?deleted");
     },
   });
+  const cooldown = useRateLimitCooldown(remove.error);
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
@@ -1247,7 +1281,7 @@ function DeleteAccount({
     }
   }
   const busy = remove.isPending || remove.isSuccess;
-  const ok = password.length > 0 && !busy;
+  const ok = password.length > 0 && !busy && !cooldown.active;
   const close = () => {
     if (busy) return;
     onClose();
@@ -1279,7 +1313,7 @@ function DeleteAccount({
         />
         {remove.error && (
           <p className="hp-err" role="alert">
-            {problemText(remove.error)}
+            {cooldown.active ? cooldown.liveMessage : problemText(remove.error)}
           </p>
         )}
         <button
@@ -1288,7 +1322,11 @@ function DeleteAccount({
           className={`hp-abtn hp-abtn--redfill hp-abtn--block hp-press${ok || busy ? "" : " is-off"}`}
         >
           {busy && <span className="hp-aspinner" aria-hidden="true" />}
-          {busy ? "Deleting…" : "Delete my account"}
+          {busy
+            ? "Deleting…"
+            : cooldown.active
+              ? `Try again in ${formatCountdown(cooldown.seconds)}`
+              : "Delete my account"}
         </button>
         <button
           type="button"

@@ -3,11 +3,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { User } from "@/lib/api";
 import { followMotionChoice } from "@/lib/appearance";
+import { subscribeAuthEvents } from "@/lib/auth-sync";
 import { useHydrated } from "@/lib/browser";
 import { activeIndex } from "@/lib/nav";
 import {
   checkSignIn,
+  recheckSession,
+  resetCover,
   SAFETY_NET,
   useSignInConfirmed,
 } from "@/lib/sign-in-check";
@@ -30,6 +34,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const signedIn = useSignInConfirmed();
   const hydrated = useHydrated();
   useEffect(() => checkSignIn(client), [client]);
+  // Keep multiple open tabs aligned on login/logout and guard against bfcache.
+  useEffect(() => {
+    const stopSync = subscribeAuthEvents((event) => {
+      const current = client.getQueryData<User>(["me"]);
+      if (event.kind === "logout") {
+        resetCover();
+        client.clear();
+        window.location.replace("/login");
+        return;
+      }
+      if (current && event.userId !== current.id) {
+        resetCover();
+        client.clear();
+        window.location.replace("/");
+      }
+    });
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        const current = client.getQueryData<User>(["me"]);
+        void recheckSession(client, current?.id);
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        const current = client.getQueryData<User>(["me"]);
+        if (current) void recheckSession(client, current.id);
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopSync();
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [client]);
   // Another tab chose "Reduce motion" (Settings › Appearance): calm this one too.
   useEffect(() => followMotionChoice(), []);
   // The destination just pressed is shown as selected at once, before its

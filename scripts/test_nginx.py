@@ -57,6 +57,13 @@ SECURITY = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; "
+        "base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    ),
 }
 # The certbot files the site includes, as certbot writes them.
 OPTIONS_SSL = """ssl_session_cache shared:le_nginx_SSL:10m;
@@ -279,9 +286,14 @@ def replies(https: int, plain: int) -> None:
     if strict_refused:
         status, msg, body = strict_refused[0]
         headers_right("nginx: strict auth too many requests", status, msg, {429})
-        check(msg.get("Retry-After") == "1" and msg.get("Cache-Control") == "no-store"
+        check(msg.get("Retry-After") == "10" and msg.get("Cache-Control") == "no-store"
               and json.loads(body).get("detail", "").startswith("Too many requests"),
-              "strict auth refusal is JSON with Retry-After and Cache-Control: no-store")
+              "strict auth refusal is JSON with Retry-After=10 and Cache-Control: no-store")
+
+    # /api/auth/logout has its own zone (60/min, burst 20) separate from /api/auth/ and strict auth.
+    logout_status, _, _ = fetch(https, "POST", "/api/auth/logout")
+    check(logout_status in {401, 403},
+          f"/api/auth/logout stays isolated from strict auth and auth-read zones (status={logout_status})")
 
     # Argon2-heavy authenticated writes (e.g. /api/auth/password) share habits_auth_strict.
     pw_status, pw_msg, _ = fetch(https, "POST", "/api/auth/password", b"{}",
