@@ -51,8 +51,6 @@ describe("activity", () => {
       mcp_key_created: "mcp-key",
       mcp_permissions_changed: "mcp-perms",
       mcp_revoked: "mcp-revoke",
-      purchase: "purchase",
-      plan_changed: "plan",
     };
     for (const [kind, look] of Object.entries(kinds)) {
       expect(activityLook(kind)).toBe(look);

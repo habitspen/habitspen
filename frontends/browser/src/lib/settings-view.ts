@@ -190,7 +190,7 @@ export function exportFileName(
   return `habits-export-${y}${m}${d}.${extension}`;
 }
 
-export function devicesHeading(used: number, limit = 8): string {
+export function devicesHeading(used: number, limit = 16): string {
   return `Signed-in devices · ${used} of ${limit}`;
 }
 

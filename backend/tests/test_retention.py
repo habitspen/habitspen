@@ -732,6 +732,43 @@ def test_migration_0020_ui_fields_upgrade_and_downgrade():
         alembic("upgrade", "head")
 
 
+def test_migration_0022_retires_unused_tables_and_activity_kinds():
+    with devdb.temporary_database("mig0022") as target:
+        env = {**os.environ, **target.env}
+        url = target.owner_url.replace("postgresql+psycopg://", "postgresql://")
+        backend = Path(__file__).parent.parent
+
+        def alembic(*args):
+            result = subprocess.run(
+                [sys.executable, "-m", "alembic", *args], cwd=backend, env=env, capture_output=True, text=True
+            )
+            assert result.returncode == 0, result.stderr
+
+        def tables(conn) -> set[str]:
+            return {r[0] for r in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
+
+        alembic("upgrade", "0021")
+        with psycopg.connect(url) as conn:
+            conn.execute(
+                "INSERT INTO users (email, password_hash, display_name, created_at, rev) VALUES ('a@example.com', 'x', '', 0, 0)"
+            )
+            for kind in ("sign_in", "plan_changed", "purchase"):
+                conn.execute("INSERT INTO activity (user_id, at, kind, detail) VALUES (1, 1, %s, '')", (kind,))
+            assert {"play_purchases", "billing_secret"} <= tables(conn)
+        alembic("upgrade", "head")
+        with psycopg.connect(url) as conn:
+            # Only the kinds still in use remain, and the retired ones can't come back.
+            assert [r[0] for r in conn.execute("SELECT kind FROM activity")] == ["sign_in"]
+            with pytest.raises(psycopg.errors.CheckViolation):
+                conn.execute("INSERT INTO activity (user_id, at, kind, detail) VALUES (1, 1, 'purchase', '')")
+            conn.rollback()
+            assert not {"play_purchases", "billing_secret"} & tables(conn)
+            assert conn.execute("SELECT count(*) FROM pg_proc WHERE proname = 'play_purchase_account'").fetchone() == (0,)
+        # Rolling back keeps working, past the migration that first made the tables too.
+        alembic("downgrade", "0018")
+        alembic("upgrade", "head")
+
+
 # ---------------------------------------------------------------- migration 0005
 
 
@@ -921,8 +958,8 @@ def test_the_json_export_covers_every_table_with_the_accounts_rows(web):
         table.name for table in Base.metadata.tables.values()
         if any(fk.column.table.name == "users" for fk in table.foreign_keys)
     }
-    # oauth_codes are 5-minute single-use PKCE exchanges; play_purchases is dormant until Release 2 drop migration.
-    assert tables - {"oauth_codes", "play_purchases"} == set(EXPORTED_TABLES), "a table with account data is missing from the export (stats.py)"
+    # oauth_codes are 5-minute single-use PKCE exchanges.
+    assert tables - {"oauth_codes"} == set(EXPORTED_TABLES), "a table with account data is missing from the export (stats.py)"
     make_content(web)
     key_resp = web.post("/api/mcp/keys", json={"name": "Export Key"}).json()
     data = web.get("/api/export").json()

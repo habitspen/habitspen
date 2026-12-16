@@ -416,7 +416,7 @@ void main() {
       seed(app);
       final before = snapshot(app.repository);
       server.addAccount(mine);
-      for (var i = 0; i < 299; i++) {
+      for (var i = 0; i < 1023; i++) {
         server.addRow(mine, 'habits', {
           ...Habit(
             id: '66666666-6666-4666-8666-${i.toString().padLeft(12, '0')}',
@@ -425,7 +425,7 @@ void main() {
             weight: 1,
             schedule: const [Segment('2026-10-01', everyDay)],
             startDate: '2026-10-01',
-            archivedOn: i < 100 ? '2026-11-01' : null,
+            archivedOn: i < 800 ? '2026-11-01' : null,
             updatedAt: 1,
           ).toJson(),
         });
@@ -454,7 +454,7 @@ void main() {
       seed(app);
       final before = snapshot(app.repository);
       final account = server.addAccount(mine);
-      for (var i = 0; i < 31; i++) {
+      for (var i = 0; i < 127; i++) {
         server.addRow(mine, 'journal_entries', {
           ...JournalEntry(
             id: '77777777-7777-4777-8777-${i.toString().padLeft(12, '0')}',
@@ -474,8 +474,8 @@ void main() {
           isA<GuestDataDoesNotFit>().having(
             (e) => e.message,
             'message',
-            'On ${dayMonthYear(parseDay(todayString()))} your account has 31 '
-                'journal entries and this phone has 2: a day holds 32 at '
+            'On ${dayMonthYear(parseDay(todayString()))} your account has 127 '
+                'journal entries and this phone has 2: a day holds 128 at '
                 'most. Nothing was moved.',
           ),
         ),

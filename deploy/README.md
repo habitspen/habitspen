@@ -13,7 +13,6 @@ Every operational topic referenced by server scripts, CI errors, and watchdog al
 | **Backups** (WAL-G, Backblaze B2, limits), **Restoring** (point-in-time), **After losing the server** | [backups-and-restore.md](../docs/operations/backups-and-restore.md) |
 | **Email** (Resend SMTP, DNS, budgets), **Monitoring and alerts** (logs, Sentry, watchdog, Discord, UptimeRobot) | [email-and-monitoring.md](../docs/operations/email-and-monitoring.md) |
 | **Rate limits** (nginx & API, two workers, `HABITS_SUBNET_PREFIX`), **The deploy key** / **Updating the deploy scripts**, **nginx** | [security-nginx-and-limits.md](../docs/operations/security-nginx-and-limits.md) |
-| **Google Play purchases** (service account key, Pub/Sub notifications, products & prices, `HABITS_PLAY_*` settings) | [google-play-billing.md](../docs/operations/google-play-billing.md) |
 
 ---
 

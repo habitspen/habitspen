@@ -95,12 +95,20 @@ void main() {
     expect(repo.dayView(mon).score, isNull);
   });
 
+  test('groupDigits writes limits the way the server does', () {
+    expect(groupDigits(0), '0');
+    expect(groupDigits(512), '512');
+    expect(groupDigits(1024), '1,024');
+    expect(groupDigits(50000), '50,000');
+    expect(groupDigits(2000000), '2,000,000');
+  });
+
   test(
-    'the account limits: 300 habits (archived ones too), 64 routines',
+    'the account limits: 1,024 habits (archived ones too), 128 routines',
     () {
       for (var i = 0; i < maxHabits; i++) {
         final habit = add('Habit $i', HabitKind.check);
-        if (i < 50) repo.archiveHabit(habit, tue);
+        if (i < 600) repo.archiveHabit(habit, tue);
       }
       expect(
         () => add('One more', HabitKind.check),
@@ -108,7 +116,7 @@ void main() {
           isA<QuotaReached>().having(
             (e) => e.message,
             'message',
-            'You can have up to 300 habits, archived ones included. '
+            'You can have up to 1,024 habits, archived ones included. '
                 'Delete a habit to add a new one.',
           ),
         ),
@@ -125,7 +133,7 @@ void main() {
           isA<QuotaReached>().having(
             (e) => e.message,
             'message',
-            'You can have up to 64 routines. '
+            'You can have up to 128 routines. '
                 'Delete a routine to add a new one.',
           ),
         ),
@@ -558,7 +566,7 @@ void main() {
         throwsA(isA<QuotaReached>()),
       );
 
-      // Journals: seed main journal, add up to 8 total, 9th fails
+      // Journals: seed main journal, add up to the limit in all, one more fails
       r.db.putJournal(
         const Journal(
           id: 'j-main',
@@ -596,7 +604,7 @@ void main() {
 
       final r = Repository(LocalDb.inMemory());
 
-      // Seed 256 active + 1 archived habit -> restoreHabit must fail
+      // Seed maxActiveHabits active + 1 archived habit -> restoreHabit must fail
       for (var i = 0; i < maxActiveHabits; i++) {
         r.addHabit(
           name: 'H$i',
@@ -623,7 +631,7 @@ void main() {
         throwsA(isA<QuotaReached>()),
       );
 
-      // Seed 32 entries on today, 1 on yesterday, and 2 journals
+      // Fill today's journal entries, 1 on yesterday, and 2 journals
       r.db.putJournal(
         const Journal(id: 'j1', name: 'Journal', isMain: true, updatedAt: 1),
         dirty: false,

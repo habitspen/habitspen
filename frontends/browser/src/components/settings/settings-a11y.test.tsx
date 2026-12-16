@@ -77,32 +77,7 @@ describe("Settings › Appearance › Motion is a radio group with arrow keys", 
               }
             : url.pathname === "/api/auth/activity"
               ? { items: [], has_more: false }
-              : url.pathname === "/api/plan"
-                ? {
-                    plan: "free",
-                    source: "none",
-                    pro_until: null,
-                    in_trial: false,
-                    auto_renewing: false,
-                    manage_url: null,
-                    has_active_subscription: false,
-                    limits: {
-                      active_habits: 24,
-                      routines: 6,
-                      journals: 1,
-                      journal_entries_per_day: 3,
-                      devices: 2,
-                      mcp: false,
-                    },
-                    usage: {
-                      active_habits: 0,
-                      routines: 0,
-                      journals: 1,
-                      journal_entries_per_day: 0,
-                      devices: 1,
-                    },
-                  }
-                : [];
+              : [];
         return new Response(JSON.stringify(body), {
           status: 200,
           headers: { "content-type": "application/json" },

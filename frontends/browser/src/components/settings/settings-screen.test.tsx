@@ -376,7 +376,7 @@ describe("Prompt 09 Settings IA, forms & Auth chrome", () => {
     const priv = mountTree(<SettingsGroupPanel group="privacy" />);
     await flush();
     expect(priv.container.textContent).toContain("Android phone");
-    expect(priv.container.textContent).toContain("Signed-in devices · 1 of 8");
+    expect(priv.container.textContent).toContain("Signed-in devices · 1 of 16");
     expect(priv.container.textContent).not.toContain("· This device ·");
     expect(priv.container.textContent).not.toMatch(/This device\s*·\s*$/);
     priv.unmount();

@@ -115,7 +115,7 @@ void main() {
         try {
           repo.addJournalEntry(day: day, body: 'entry $step');
         } on QuotaReached {
-          // The free plan's entries a day: nothing changed.
+          // The account's entries a day: nothing changed.
         }
       }
 

@@ -128,14 +128,13 @@ class GuestDataDoesNotFit implements Exception {
 }
 
 /// The server's limits (backend/app/config.py, the defaults a self-hosted
-/// server can change). Routines: the server allows 100, while the phone
-/// itself stops adding at 64 (`maxCategories`).
-const _serverHabits = 300;
-const _serverActiveHabits = 256;
-const _serverRoutines = 100;
-const _serverJournals = 8;
+/// server can change), the same as the phone's own (repository.dart).
+const _serverHabits = 1024;
+const _serverActiveHabits = 512;
+const _serverRoutines = 128;
+const _serverJournals = 32;
 const _serverJournalEntries = 50000;
-const _serverJournalEntriesPerDay = 32;
+const _serverJournalEntriesPerDay = 128;
 const _serverJournalPrompts = 100;
 
 /// Journals: the account's main journal counts toward its limit, and takes

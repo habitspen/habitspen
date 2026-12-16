@@ -340,7 +340,6 @@ def snapshot(user_id: int) -> dict[str, list[str]]:
             models.JournalPrompt,
             models.McpConnection,
             models.OAuthCode,
-            models.PlayPurchase,
         ):
             owner = model.id if model is models.User else model.user_id
             rows = db.scalars(select(model).where(owner == user_id)).all()

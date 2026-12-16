@@ -1,6 +1,6 @@
 # Google Play Listing Kit (Ready to Paste)
 
-Everything the owner pastes into Play Console for the **free, open-source** Habits Pen (`com.habitspen.app`, `4.0.0+19`): store listing, graphics, App content answers and Data safety. Written 14 December 2026 from what the app does today. Builds, uploads and the order of steps: [play-store-release.md](play-store-release.md).
+Everything the owner pastes into Play Console for the **free, open-source** Habits Pen (`com.habitspen.app`, `4.0.5+24`): store listing, graphics, App content answers and Data safety. Written 14 December 2026 (updated 16 December 2026) from what the app does today. Builds, uploads and the order of steps: [play-store-release.md](play-store-release.md).
 
 **Rules for this listing (owner, 14 Dec 2026):**
 - Say it's free, ad-free and open source, with the GitHub link.
@@ -24,7 +24,7 @@ Before pasting, check every line is still true in the build being uploaded. Char
 | **Website** | `https://habitspen.com` |
 | **Privacy policy** | `https://habitspen.com/privacy` |
 
-### Full description (≤ 4,000 characters; this text is 2,306)
+### Full description (≤ 4,000 characters; this text is 2,307)
 
 ```text
 Habits Pen is a simple, private habit tracker. Tick off your habits, plan your day in routines that remind you, write a few lines in your journal, and watch your streaks grow. Every feature is included, there are no ads, and the app is open source.
@@ -47,7 +47,7 @@ A SCORE THAT'S FAIR
 A JOURNAL BESIDE YOUR HABITS
 • Write in Markdown with optional titles, moods and #tags, or link an entry to a habit or routine
 • 24 built-in reflection prompts, or write your own
-• Up to 8 journals, each with its own colour
+• Up to 32 journals, each with its own colour
 • Mood stats show how your mood lines up with your habit score
 
 WORKS OFFLINE, WITH OR WITHOUT AN ACCOUNT

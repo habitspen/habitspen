@@ -53,14 +53,13 @@ _SCRUB = [
     # Private keys, signed JWTs, bearer/token path segments, and long base64 blobs.
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), "[secret]"),
     (re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*"), "[secret]"),
-    (re.compile(r"\b[a-z]{16,}\.AO-J1O[A-Za-z0-9_-]+"), "[secret]"),
     (re.compile(r"(/tokens/)[^/\s:?\"'#]+"), r"\1[secret]"),
     (re.compile(r"[A-Za-z0-9+/]{80,}={0,2}"), "[secret]"),
     # Passwords and secrets written as key=value or "key": "value".
     (
         re.compile(
             r"(?i)\b(password|new_password|current_password|token|secret|api_key|dsn"
-            r"|access_token|refresh_token|code_verifier|purchase_?token|private_key"
+            r"|access_token|refresh_token|code_verifier|private_key"
             r"|assertion)(\"?\s*[:=]\s*\"?)[^\s,;\"}&]+"
         ),
         r"\1\2[secret]",

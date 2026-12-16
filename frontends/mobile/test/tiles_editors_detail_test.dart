@@ -83,7 +83,6 @@ class _FakeReminderPlatform implements ReminderPlatform {
 }
 
 AppController _makeApp({
-  bool pro = false,
   bool guest = false,
   ReminderPlatform? reminderPlatform,
 }) {
@@ -137,23 +136,23 @@ Future<void> _pumpShell(
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  group('Tiles tab, Today timeline & plan limits', () {
+  group('Tiles tab, Today timeline & limits', () {
     testWidgets(
-      'Tiles has strictly 2 segments (Habits | Routines, no Tasks) and Pro header',
+      'Tiles has strictly 2 segments (Habits | Routines, no Tasks) and its header',
       (tester) async {
         final realClock = clock;
         clock = () => DateTime(2026, 12, 8, 12, 0);
         addTearDown(() => clock = realClock);
 
-        final proApp = _makeApp(pro: true);
-        proApp.repository.addHabit(
+        final app = _makeApp();
+        app.repository.addHabit(
           name: 'Morning run',
           kind: HabitKind.check,
           weight: 3,
           weekdays: 127,
           startDate: '2026-12-01',
         );
-        await _pumpShell(tester, proApp);
+        await _pumpShell(tester, app);
         await tester.tap(find.byKey(const ValueKey('hp-nav-tiles')));
         await tester.pumpAndSettle();
 
@@ -173,7 +172,7 @@ void main() {
         addTearDown(() => clock = realClock);
         final today = todayString();
 
-        final app = _makeApp(pro: true);
+        final app = _makeApp();
         final morning = app.repository.addCategory(
           'Morning',
           color: 'orange',
@@ -254,7 +253,7 @@ void main() {
         addTearDown(() => clock = realClock);
         final today = todayString();
 
-        final app = _makeApp(pro: true);
+        final app = _makeApp();
         final morning = app.repository.addCategory(
           'Morning',
           color: 'orange',
@@ -293,7 +292,7 @@ void main() {
         };
         addTearDown(() => DeviceFeedback.testHandler = null);
 
-        final app = _makeApp(pro: true, reminderPlatform: fakeReminders);
+        final app = _makeApp(reminderPlatform: fakeReminders);
         await app.reminders.init();
         final cat = app.repository.addCategory(
           'Morning',
@@ -404,7 +403,7 @@ void main() {
     testWidgets(
       'HabitFormScreen uses Half/Full labels for compact/wide and guards unsaved discard',
       (tester) async {
-        final app = _makeApp(pro: true);
+        final app = _makeApp();
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
@@ -478,7 +477,7 @@ void main() {
 
         try {
           for (final theme in HpThemeId.values) {
-            final app = _makeApp(pro: true);
+            final app = _makeApp();
             app.selectTheme(theme);
             final morning = app.repository.addCategory(
               'Morning kickstart',

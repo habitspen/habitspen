@@ -20,7 +20,7 @@
   gap: 16px;
 }
 
-/* ---------- Header (short month + orange dot, Today pill, Calendar, Pro, ScoreRing) ---------- */
+/* ---------- Header (short month + orange dot, Today pill, Calendar, ScoreRing) ---------- */
 .hp-thd {
   display: flex;
   align-items: center;

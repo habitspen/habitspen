@@ -8,7 +8,7 @@ For mobile UI and sync architecture, see [mobile-architecture.md](mobile-archite
 
 ## Testing & Clock Hygiene
 
-- **Unit & widget suite (`flutter test`):** Runs **485 tests** and skips **15 live sync tests** (run via `backend/.venv/Scripts/python scripts/test_live_sync.py` from repo root).
+- **Unit & widget suite (`flutter test`):** Runs **487 tests** and skips **15 live sync tests** (run via `backend/.venv/Scripts/python scripts/test_live_sync.py` from repo root).
   - Live sync tests that instantiate full `AppController` must **not** use `TestWidgetsFlutterBinding` (which returns `400` for real HTTP calls).
   - The >90-day offline live sync test must stay **last** in `sync_live_test.dart` because its simulated housekeeping run affects the whole throwaway server.
   - `scripts/test_live_sync.py` writes the server's emails to a temporary folder (`HABITS_MAIL_PROVIDER=folder`), so the guest sign-up test can confirm its address through the real link (`--simulate token EMAIL`).
@@ -53,7 +53,7 @@ For mobile UI and sync architecture, see [mobile-architecture.md](mobile-archite
 
 ## Performance Rules (`3.1.1`)
 
-- **Don't subscribe to the whole controller for stable objects:** in `build`, use `AppScope.stableOf(context).repository` (rebuilds only if the controller is replaced) and listen to the repository yourself; `AppScope.of` rebuilds on every controller change (sync, plan, sign-in state). Event handlers use `AppScope.read`.
+- **Don't subscribe to the whole controller for stable objects:** in `build`, use `AppScope.stableOf(context).repository` (rebuilds only if the controller is replaced) and listen to the repository yourself; `AppScope.of` rebuilds on every controller change (sync, sign-in state). Event handlers use `AppScope.read`.
 - **Motion and feedback settings come from `HpMotionScope`** (`hpNoMotion`, `hpFadeDuration`, `hpCelebrationsOn`, `hpHapticsOn`), not from `AppScope`.
 - **Tab screens listen with `HpActiveListenableBuilder`**, so a hidden tab doesn't recompute on every change; `TickerMode` pauses its animations. It reuses its last build when a tab is shown or hidden without missed changes, so keep its `builder` free of clock reads that must refresh on their own (screens handle the day rollover in their own `setState`).
 - **`HomeShell` makes its tab screens once** (`_habitsTab`, `_statsTab`, `_settingsTab`; Today again only when its day changes, on a re-tap of Today, or on resume). Never build them inline in `build`: a tab switch would then rebuild all five (a 40–60 ms frame on the Pixel 7).

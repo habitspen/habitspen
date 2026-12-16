@@ -339,14 +339,11 @@ def test_a_crash_is_a_json_reply_with_a_reference(web, monkeypatch):
         ("hp_mrf_AbCdEfGhIjKlMnOpQrSt1234", "hp_mrf_AbCdEfGhIjKlMnOpQrSt1234"),
         ("hp_oc_AbCdEfGhIjKlMnOpQrSt1234", "hp_oc_AbCdEfGhIjKlMnOpQrSt1234"),
         ("code_verifier=SecretVerifierValue1234567890&grant_type=authorization_code", "SecretVerifierValue1234567890"),
-        # Google Play (app/billing/): a purchase token alone, in a URL, as JSON; a JWT; a private key.
-        ("token abcdefghijklmnopqrstuvwx.AO-J1OyPlanted", "abcdefghijklmnopqrstuvwx"),
-        ("GET https://androidpublisher.googleapis.com/x/purchases/subscriptionsv2/tokens/short-planted:acknowledge",
-         "short-planted"),
-        ('{"purchaseToken": "short-planted"}', "short-planted"),
+        # A token in a URL path; a JWT; a private key; a long base64 setting.
+        ("GET https://example.com/x/tokens/short-planted:check", "short-planted"),
         ("eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJhIn0.c2lnbmF0dXJl", "eyJpc3MiOiJhIn0"),
         ('{"private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADAN\n-----END PRIVATE KEY-----\n"}', "MIIEvQIBADAN"),
-        ("HABITS_PLAY_SERVICE_ACCOUNT_JSON=" + "eyJ0eXBlIjoic2VydmljZV9hY2NvdW50In0+/" * 3, "c2VydmljZV9hY2NvdW50"),
+        ("HABITS_SERVICE_ACCOUNT_JSON=" + "eyJ0eXBlIjoic2VydmljZV9hY2NvdW50In0+/" * 3, "c2VydmljZV9hY2NvdW50"),
     ],
 )
 def test_scrub_hides_what_looks_secret(line, hidden):

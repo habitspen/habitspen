@@ -230,13 +230,13 @@ def _sign_in(app, address: str):
     assert reply.status_code == 200, reply.text
 
 
-def test_a_ninth_sign_in_signs_out_the_least_recently_used(_app):
+def test_a_17th_sign_in_signs_out_the_least_recently_used(_app):
     from .conftest import user_id
 
     me = user_id(EMAIL)
-    _devices(me, 8)
+    _devices(me, 16)
     _sign_in(_app, "198.51.100.22")
-    assert _signed_in(me) == ["New phone"] + [f"Device {i}" for i in range(7)]
+    assert _signed_in(me) == ["New phone"] + [f"Device {i}" for i in range(15)]
 
 
 def test_housekeeping_signs_out_devices_beyond_max_devices_and_says_so(_app, monkeypatch):
@@ -247,7 +247,7 @@ def test_housekeeping_signs_out_devices_beyond_max_devices_and_says_so(_app, mon
 
     me = user_id(EMAIL)
     _devices(me, 5)
-    assert housekeeping.run()["devices_signed_out"] == 0  # default 8 allowed
+    assert housekeeping.run()["devices_signed_out"] == 0  # default 16 allowed
     assert len(_signed_in(me)) == 5
     monkeypatch.setattr(get_settings(), "max_devices", 2)
     assert housekeeping.run()["devices_signed_out"] == 3

@@ -11,7 +11,7 @@ The exact wording rules, numbers and edge cases live in [behaviour.md](behaviour
 Habits Pen is a personal habit tracker with a daily journal. People list the habits they want to keep, group them into **routines** (Morning, Evening, Workout…), tick them off each day, and see a daily score, streaks and trends. A journal sits beside the habits so people can write about their day, tag a mood, and link an entry to a habit.
 
 - **Platforms:** an Android app (works fully offline, syncs when online), a web app at `web.habitspen.com` (phone and desktop browsers), and a one-page marketing site at `habitspen.com`. No iOS app yet.
-- **Audience:** individuals who want a calm, honest tracker. Launch on Google Play is planned for mid-January 2027, for a small audience (hundreds to about a thousand people at first), with Pakistan as an important market (prices are also shown in PKR).
+- **Audience:** individuals who want a calm, honest tracker. Launch on Google Play is planned for mid-January 2027, for a small audience (hundreds to about a thousand people at first), with Pakistan as an important market.
 - **Tone:** plain, friendly, honest. No guilt-tripping, no fake urgency, no promises of features that don't exist.
 - **AI angle:** people can connect AI assistants (Claude, ChatGPT, Cursor and others) to their account so the assistant can read their habits, tick them, or add journal entries, with permissions the person controls.
 
@@ -29,27 +29,24 @@ Habits Pen is a personal habit tracker with a daily journal. People list the hab
 | **Streak** | Days in a row a habit succeeded on the days it was due. Today never breaks a streak until the day is over. |
 | **Archive vs delete** | Archive hides a habit from future days but keeps its history in past scores. Delete removes the habit and its whole log. |
 | **Notes** | A short note can be attached to a single habit on a single day. |
-| **Journal** | Free-writing entries, several a day, each with optional mood, tags, a reflection prompt, and a link to one habit or one routine. People can have more than one journal (Pro). |
+| **Journal** | Free-writing entries, several a day, each with optional mood, tags, a reflection prompt, and a link to one habit or one routine. People can have more than one journal (up to 32). |
 | **Past and future days** | Past days can be opened and edited. Future days are view-only previews. |
 
-## 3. Plans and Limits
+## 3. Free, With Limits
 
-Everything except a few limits and AI connections is free.
+Habits Pen is free and open source: no paid tiers, prices, trials or purchases. Every account and every guest gets every feature and the same limits ([accounts-and-limits.md](accounts-and-limits.md#limits)).
 
-| | Guest (planned, Android only) | Free account | Pro / Lifetime |
-|---|---|---|---|
-| Active habits | 24 | 24 | 256 |
-| Routines | 6 | 6 | 64 |
-| Journals | 1 | 1 | 8 |
-| Journal entries per day | 3 | 3 | 32 |
-| Signed-in devices | this phone | 2 | 8 |
-| Cloud sync & web app | No | Yes | Yes |
-| AI connections | No | Paused | Yes |
+| | Guest (Android only) | Account |
+|---|---|---|
+| Active habits (archived ones on top) | 512 (+ 512) | 512 (+ 512) |
+| Routines | 128 | 128 |
+| Journals | 32 | 32 |
+| Journal entries per day | 128 | 128 |
+| Signed-in devices | this phone | 16 |
+| Cloud sync & web app | No | Yes |
+| AI connections | No | Yes |
 
-- **Prices:** Pro $2/month or $12/year (Rs 150 / Rs 1,000), each with a 7-day free trial; Lifetime $40 (Rs 3,500), one-time.
-- **Paying happens only in the Android app** through Google Play **(Android purchase screen planned)**. The web shows the plan, the prices and an **"Upgrade in the Android app"** button. Pro belongs to the account, so it works everywhere.
-- **Hitting a limit:** "Add" buttons never go grey. Pressing one at the limit opens a **Free plan limit** sheet comparing Free and Pro numbers, with an upgrade action and **Not now**.
-- **Going back to Free:** nothing is hidden or deleted. People can still tick, edit, archive and delete everything; they just can't **add** more until they're under the limit. A banner in Settings › Plan explains this. AI connections show **"Paused — needs Pro"**.
+- **Hitting a limit:** "Add" buttons never go grey. Pressing one at the limit shows a short message with the limit and how to make room (archive or delete something). Nothing is ever hidden or deleted.
 
 ## 4. Look and Feel Today
 
@@ -95,7 +92,7 @@ The daily check-in screen. On a typical phone (390×844), from the top:
 Manages habits and routines.
 
 - **Phone:** a **Habits. / Routines.** switch at the top, a black **+** button, and editors that open as bottom sheets. **Desktop:** list on the left, editor panel on the right. **Very wide:** Habits, Routines and the editor side by side.
-- **Habit rows:** icon, name, a line describing schedule, type and reminder, routine chips, and importance (Low / Med / High). Free accounts see *"N of 24 active"* in the header.
+- **Habit rows:** icon, name, a line describing schedule, type and reminder, routine chips, and importance (Low / Med / High). The header shows *"N active habits"*.
 - **Reorder** mode adds drag handles and move up/down buttons.
 - **Archived · N** section at the bottom with an inline **Restore**.
 - **Habit editor:** live preview of the tile at the top, then Name, Description, Icon (24), Colour (9), **How you log it** (locked after creation: *"To log it differently, make a new habit."*), Importance, **Due on** weekdays, **Part of routines**, own **Reminder** time, **Tile on Today** (compact or wide), a link to **View history & stats**, **Archive** (instant, with Undo) and **Delete** (asks first).
@@ -136,16 +133,15 @@ The big picture. Title *"Stats."* with a note like *"Through 8 December 2026 · 
 
 ### 6.6 Settings
 
-Eight groups, in the same order on both apps. Phones show a black profile card and a list of rows, each opening its own page; desktop web shows pill tabs over one card; very wide screens add an *"At a glance"* panel.
+Seven groups, in the same order on both apps. Phones show a black profile card and a list of rows, each opening its own page; desktop web shows pill tabs over one card; very wide screens add an *"At a glance"* panel.
 
-1. **Account:** name, email, **Change email** (needs password, confirmed by email), **Password**, **Sign out**, **Delete account** (needs password, immediate; warns to cancel any Google Play subscription first).
-2. **Plan:** current plan card (Free, Pro · Monthly, Pro · Yearly, Pro · Free trial until …, Lifetime, Pro (gift)), the over-limit banner if needed, five usage bars (active habits, routines, journals, journal entries today, signed-in devices), a Free vs Pro comparison, prices, and either **Upgrade in the Android app** or **Manage subscription in Google Play**.
-3. **Appearance:** **Celebrate perfect days**, **Motion** (Match my device / Reduce motion), and **Vibrate on ticks** (Android).
-4. **Notifications:** Android permission status, plus **What rings**: every routine and habit reminder in time order; tapping one opens its editor.
-5. **Privacy & security:** **Lock with fingerprint** (Android), **Email me about new sign-ins**, **Signed-in devices · N of M** (sign out any or all others), **Recent activity** (sign-ins, failed sign-ins, password and email changes, exports, AI connection changes) with **Show all activity** for 90 days.
-6. **Data & sync:** on Android, sync status, a **Sync now** control and any changes the server refused; on web, export buttons (full JSON, daily log CSV, journal CSV). Guests **(planned)**: **Save a backup file**, **Restore from a backup file**, **Delete guest data**.
-7. **AI & MCP:** the server address with a Copy button, step-by-step setup for Claude, ChatGPT, Cursor, Antigravity and other apps, the list of connected apps and personal access keys (a key is shown only once), permission switches per connection (read habits is always on; tick habits and create/edit habits are on by default; read journal, write journal and archive habits are off by default; deleting is never possible), and **Revoke**. On Free the whole section is dimmed with *"AI connections are a Pro feature."*
-8. **About:** Privacy policy, Terms of use, Help & support, Open-source licences, Version.
+1. **Account:** name, email, **Change email** (needs password, confirmed by email), **Password**, **Sign out**, **Delete account** (needs password, immediate).
+2. **Appearance:** **Celebrate perfect days**, **Motion** (Match my device / Reduce motion), and **Vibrate on ticks** (Android).
+3. **Notifications:** Android permission status, plus **What rings**: every routine and habit reminder in time order; tapping one opens its editor.
+4. **Privacy & security:** **Lock with fingerprint** (Android), **Email me about new sign-ins**, **Signed-in devices · N of M** (sign out any or all others), **Recent activity** (sign-ins, failed sign-ins, password and email changes, exports, AI connection changes) with **Show all activity** for 90 days.
+5. **Data & sync:** on Android, sync status, a **Sync now** control and any changes the server refused; on web, export buttons (full JSON, daily log CSV, journal CSV). Guests **(planned)**: **Save a backup file**, **Restore from a backup file**, **Delete guest data**.
+6. **AI & MCP:** the server address with a Copy button, step-by-step setup for Claude, ChatGPT, Cursor, Antigravity and other apps, the list of connected apps and personal access keys (a key is shown only once), permission switches per connection (read habits is always on; tick habits and create/edit habits are on by default; read journal, write journal and archive habits are off by default; deleting is never possible), and **Revoke**.
+7. **About:** Privacy policy, Terms of use, Help & support, Open-source licences, Version.
 
 ### 6.7 Signed-out pages
 
@@ -154,27 +150,26 @@ Same white look.
 - **Log in / Sign up:** one card with a **Log in | Sign up** toggle that switches in place; Sign up adds *"Name (optional)"*. On desktop (900 px+) the card sits beside a floating collage and the line *"Build the habits you keep."*
 - **Forgot password:** enter email → receive a 6-digit code → type it into six animated boxes (shows *FAILED* with tries left, or *ACCEPT*) → choose a new password twice.
 - **Email links** open small single-purpose pages: **Email confirmed**, confirm new email, **This wasn't me** (secures the account), **I didn't sign up** (removes an unwanted sign-up), and **Delete my account** (public page for people without the app).
-- **Allow an AI app** (consent screen): shown when an AI assistant asks to connect; lists what it will be able to do, with Allow / Deny (Free accounts see the Pro note instead of Allow).
+- **Allow an AI app** (consent screen): shown when an AI assistant asks to connect; lists what it will be able to do, with Allow / Deny.
 - **Info pages:** Privacy, Terms, Help, and **Get the Android app**.
 - **Android extras:** a short white *"Welcome"* / *"Welcome back"* screen while the first sync runs; a fingerprint lock screen when the lock is on; *"You were signed out"* if another device signed this one out.
 - **Web extra:** *"Update required"* covers the page with a **Reload** button if the web app is too old.
 
 ### 6.8 Marketing site (`habitspen.com`)
 
-A single static page: navigation, hero with a phone preview and floating badges, platform strip, feature cards, a dark 3D routines carousel, three-step "How it works", pricing (to be updated for Free/Pro/Lifetime **(planned)**), FAQ accordion, an orange call-to-action band, and a footer with the support email. Links to log in or sign up go to the web app.
+A single static page: navigation, hero with a phone preview and floating badges, platform strip, feature cards, a dark 3D routines carousel, three-step "How it works", an open source & voluntary support section (no prices), FAQ accordion, an orange call-to-action band, and a footer with the support email. Links to log in or sign up go to the web app.
 
 ## 7. Key User Flows
 
 1. **First visit (web or Android with account):** Sign up (email, password, optional name) → confirmation email → tap the link → **Email confirmed** → log in → Today shows *"No habits yet — add your first habit"*.
-2. **First open on Android (planned guest mode):** a welcome screen with two equal buttons, **Start without an account** and **Log in / Sign up**, and the line *"Without an account, your habits stay on this phone only."* Guests get the full app offline within the free limits. Later, **Log in** or **Create account** in Settings takes everything along: a new account receives it all; logging in to an existing one asks whether to add the phone's data, use only the account's, or cancel.
+2. **First open on Android (planned guest mode):** a welcome screen with two equal buttons, **Start without an account** and **Log in / Sign up**, and the line *"Without an account, your habits stay on this phone only."* Guests get the full app offline with the same limits as an account. Later, **Log in** or **Create account** in Settings takes everything along: a new account receives it all; logging in to an existing one asks whether to add the phone's data, use only the account's, or cancel.
 3. **Set up habits:** Today **+** or Habits **+** → habit editor → pick name, icon, how to log it, importance, days, routines, optional reminder → Save. Optionally create routines with a start time and ringing days.
 4. **Daily check-in:** a reminder rings (Android) → tapping it opens Today → tick check-offs, slide percentages, confirm Clean or mark Slip → score ring and summary update → at 100% the celebration plays.
 5. **Catch up on a missed day:** tap a past day in the week strip (or ← on web) → log it → the past score updates. Future days can be viewed but not logged.
 6. **Write in the journal:** Today's quick journal shortcut or the Journal tab → optionally pick a prompt → write → pick a mood, tags, a linked habit → Save. The entry appears under its day with that day's score.
 7. **Review progress:** Stats for the overall picture → tap a calendar day to open it → tap a habit in Completion by habit to open its page → read its calendar, notes and linked journal entries.
-8. **Hit a limit:** press + at 24 active habits → **Free plan limit** sheet → Upgrade (Android) or **Not now**. Archiving a habit frees a place.
-9. **Upgrade (planned on Android):** Settings › Plan or the limit sheet → choose monthly, yearly (7-day free trial) or Lifetime → Google Play payment → Pro everywhere, including the web.
-10. **Connect an AI assistant (Pro):** Settings › AI & MCP → copy the server address into the assistant → the assistant opens Habits Pen's **Allow** screen → approve → adjust permission switches → Revoke at any time.
+8. **Hit a limit:** press + at 512 active habits → a short message says the limit and how to make room. Archiving a habit frees a place.
+9. **Connect an AI assistant:** Settings › AI & MCP → copy the server address into the assistant → the assistant opens Habits Pen's **Allow** screen → approve → adjust permission switches → Revoke at any time.
 11. **Account safety:** an email about a new sign-in or a password change includes **This wasn't me** → one button signs out every device and sends a reset code.
 12. **Leave:** Settings › Account › Delete account (immediate), or the public delete page from Google Play; exports are available first on web.
 
@@ -183,12 +178,10 @@ A single static page: navigation, hero with a phone preview and floating badges,
 - **Offline (Android):** everything works; changes sync later. Refused changes are listed in Settings › Data & sync.
 - **Empty:** no habits yet; rest day (nothing due); all habits archived; no journal entries; no search matches (*"Try clearing a filter or searching for a different word."*); first day of Stats (no trend yet).
 - **Errors:** failed load with **Try again**; server busy (*"The server is busy. Try again in a moment."*); rejected change (UI undoes it and shows a toast).
-- **Limits:** the limit sheet; the over-limit banner; paused AI connections.
+- **Limits:** the message shown when adding past a limit.
 - **Account edges:** email not confirmed yet (with **Resend**); signed out remotely; update required; deleted account (phone wipes its copy).
-- **Long content:** up to 256 habits and 64 routines on Pro, long habit names, many routines on one habit, journal entries up to 10,000 characters, large text sizes on Android (the bottom bar's labels grow up to 1.3×).
+- **Long content:** up to 512 active habits and 128 routines, long habit names, many routines on one habit, journal entries up to 50,000 characters, large text sizes on Android (the bottom bar's labels grow up to 1.3×).
 
 ## 9. Not Built Yet (Don't Design as If It Exists)
 
-Agreed for launch but not built: Android multiple journals and plan screens, Android Google Play purchase screens, guest mode with backup files, and the new pricing section on `habitspen.com`.
-
-Ideas for after launch (never shown to users until built): home-screen widgets, a desktop app with small pop-out windows, Wear OS, iOS, web payments, ticking or snoozing from the notification, importing from other habit apps, Urdu (right-to-left), dark mode, Health Connect, weekly summaries, and shared habits.
+Ideas for after launch (never shown to users until built): home-screen widgets, a desktop app with small pop-out windows, Wear OS, iOS, ticking or snoozing from the notification, importing from other habit apps, Urdu (right-to-left), dark mode, Health Connect, weekly summaries, and shared habits.

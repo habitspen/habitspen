@@ -75,7 +75,7 @@ void main() {
       expect(activityIcon('mcp_key_created'), HpIconName.key);
       expect(activityIcon('mcp_permissions_changed'), HpIconName.settings);
       expect(activityIcon('mcp_revoked'), HpIconName.shieldAlert);
-      expect(activityIcon('plan_changed'), HpIconName.star);
+      expect(activityIcon('something_new'), HpIconName.history);
     },
   );
 

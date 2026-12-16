@@ -27,7 +27,6 @@ HpIconName activityIcon(String kind) => switch (kind) {
   'mcp_key_created' => HpIconName.key,
   'mcp_permissions_changed' => HpIconName.settings,
   'mcp_revoked' => HpIconName.shieldAlert,
-  'plan_changed' || 'purchase' => HpIconName.star,
   _ => HpIconName.history,
 };
 

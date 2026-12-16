@@ -469,7 +469,7 @@ describe("Quiet JournalScreen flows", () => {
     expect(deleteJournalCalls).toEqual(["j-work"]);
   });
 
-  it("extracts inline #tags, preserves legacy tags, shows Free counter, and opens LimitSheet on 403", async () => {
+  it("extracts inline #tags and preserves legacy tags on edit", async () => {
     const entries: JournalEntry[] = [
       {
         ...baseEntry,

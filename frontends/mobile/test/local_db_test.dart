@@ -169,7 +169,7 @@ void main() {
     expect(db.journalEntryCount('j-main', isMain: true), 1);
   });
 
-  test('v7 -> v8 migration adds end_time, icon, title, clears cursor, and keeps rows, dirty flags, purchases, and Appearance settings', () {
+  test('v7 -> v8 migration adds end_time, icon, title, clears cursor, and keeps rows, dirty flags, other meta, and Appearance settings', () {
     final dir = Directory.systemTemp.createTempSync('hp_local_db_v8_test_');
     addTearDown(() => dir.deleteSync(recursive: true));
     final path = '${dir.path}/habits.db';
@@ -247,7 +247,7 @@ void main() {
         INSERT INTO meta (key, value) VALUES
           ('cursor', '250'),
           ('database_id', 'db-v7'),
-          ('pending_play_purchases', '[{"purchaseToken":"tok-pending"}]'),
+          ('user_email', 'me@example.com'),
           ('theme', 'dark'),
           ('celebrations', '0'),
           ('reduce_motion', '1'),
@@ -277,12 +277,9 @@ void main() {
 
     // Cursor is cleared so existing phones pull web-added end_time/icon/title.
     expect(db.meta('cursor'), isNull);
-    // database_id, pending purchases, and Appearance settings survive intact.
+    // database_id, other meta, and Appearance settings survive intact.
     expect(db.meta('database_id'), 'db-v7');
-    expect(
-      db.meta('pending_play_purchases'),
-      '[{"purchaseToken":"tok-pending"}]',
-    );
+    expect(db.meta('user_email'), 'me@example.com');
     expect(db.meta('theme'), 'dark');
     expect(db.meta('celebrations'), '0');
     expect(db.meta('reduce_motion'), '1');

@@ -277,24 +277,25 @@ def upload(phone, **changes):
 
 
 def test_habit_quota(phone, web):
-    """Total habits (300 incl. archived) and active habits (256) ceilings."""
-    archived = [habit(i, archived_on="2026-02-01") for i in range(44)]
-    upload(phone, habits=[habit(i) for i in range(44, 300)])
-    upload(phone, habits=archived)
-    message = "You can have up to 300 habits, archived ones included. Delete a habit to add a new one."
+    """Total habits (1,024 incl. archived) and active habits (512) limits."""
+    archived = [habit(i, archived_on="2026-02-01") for i in range(512)]
+    active = [habit(i) for i in range(512, 1024)]
+    for rows in (active[:500], active[500:], archived[:500], archived[500:]):  # at most 500 rows an upload
+        upload(phone, habits=rows)
+    message = "You can have up to 1,024 habits, archived ones included. Delete a habit to add a new one."
 
-    rejected = upload(phone, habits=[habit(999, archived_on="2026-02-01")])["rejected"]
+    rejected = upload(phone, habits=[habit(4999, archived_on="2026-02-01")])["rejected"]
     assert [(r["reason"], r["message"]) for r in rejected] == [("quota", message)]
     # A new active habit meets the active habits ceiling first.
     body = {"name": "One more", "kind": "check", "start_date": "2026-01-01"}
     refused = web.post("/api/habits", json=body)
     assert refused.status_code == 422
-    assert "256 active habits" in refused.json()["detail"]
+    assert "512 active habits" in refused.json()["detail"]
 
     # Changing an existing habit is still fine; deleting one makes room.
     assert web.patch(f"/api/habits/{archived[0]['id']}", json={"name": "Renamed"}).status_code == 200
     assert web.delete(f"/api/habits/{archived[0]['id']}").status_code == 204
-    assert upload(phone, habits=[habit(1000, archived_on="2026-02-01")])["rejected"] == []
+    assert upload(phone, habits=[habit(5000, archived_on="2026-02-01")])["rejected"] == []
     # Bringing a deleted habit back counts as adding one.
     restore = {**archived[0], "deleted": False, "updated_at": now_ms()}
     assert upload(phone, habits=[restore])["rejected"][0]["reason"] == "quota"
@@ -341,8 +342,8 @@ def test_entry_quota(phone, setting):
 # ---------------------------------------------------------------- devices
 
 
-# How many devices may be signed in at once depends on the plan (2 free,
-# 8 Pro): tests/test_auth.py, "devices per plan".
+# How many devices may be signed in at once (max_devices, 16):
+# tests/test_auth.py, "beyond max_devices".
 
 
 def test_a_device_is_signed_out_14_days_after_it_was_last_used(phone, web):

@@ -1,6 +1,6 @@
 // The guest's backup file (DECISIONS.md T7): saved in the server export's
 // shape plus {"format": "habits-pen-backup", "version": 1}, read back with
-// the server's row rules and the free plan's limits from the shared fixture.
+// the server's row rules and the account limits.
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -517,7 +517,7 @@ void main() {
       final spread = withRows(
         'journal_entries',
         limit * 3,
-        (row, i) => {...row, 'day': addDays('2026-08-01', i)}..remove('name'),
+        (row, i) => {...row, 'day': addDays('2025-08-01', i)}..remove('name'),
       );
       expect(readBackup(bytesOf(spread)).journalEntries, hasLength(limit * 3));
     });

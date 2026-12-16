@@ -204,8 +204,8 @@ class LocalDb {
   }
 
   /// Version 8 (app 3.1.0): routine `end_time` & `icon`, journal entry `title`.
-  /// Clears `meta.cursor` (keeping `database_id`, all dirty rows,
-  /// `pending_play_purchases`, and Appearance settings intact) so phones
+  /// Clears `meta.cursor` (keeping `database_id`, all dirty rows, the rest of
+  /// `meta`, and Appearance settings intact) so phones
   /// upgrading from `< 8` pull any web-added `end_time`, `icon`, or `title`.
   void _migrateTo8() {
     if (_db.userVersion >= 8) return;

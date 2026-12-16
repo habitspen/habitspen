@@ -207,16 +207,6 @@ def forget_devices(db: Session, user_id: int) -> None:
 
 # ---------------------------------------------------------------- how it reads
 
-# A Google Play purchase that started Pro ("purchase"), by its detail.
-_PURCHASES = {
-    "pro_monthly": "Started Pro (monthly)",
-    "pro_yearly": "Started Pro (yearly)",
-    "pro_monthly_trial": "Started Pro (monthly, free trial)",
-    "pro_yearly_trial": "Started Pro (yearly, free trial)",
-    "lifetime": "Bought Lifetime",
-}
-
-
 
 def title(row: Activity) -> str:
     kind, detail, count = row.kind, row.detail, row.count
@@ -255,12 +245,6 @@ def title(row: Activity) -> str:
         return f"Changed AI permissions ({detail})" if detail else "Changed AI permissions"
     if kind == "mcp_revoked":
         return f"Revoked AI access ({detail})" if detail else "Revoked AI access"
-    if kind == "plan_changed":
-        # detail: what the account is on now, e.g. "Pro (lifetime)" (app/cli.py grant-pro).
-        return f"Plan changed to {detail}" if detail else "Plan changed"
-    if kind == "purchase":
-        # detail: what was bought on Google Play (app/billing/service.py, activity_detail).
-        return _PURCHASES.get(detail, "Bought Habits Pen Pro")
     return "Account activity"
 
 

@@ -26,7 +26,7 @@ Each run:
 8. **Removes Recent activity** older than ``activity_days`` (90, the
    owner's choice; app/activity.py), and the watchdog's old numbers: counts
    older than two days, start times older than 30 days (app/monitor.py).
-9. **Signs out devices beyond `max_devices`** (default 8, app/config.py),
+9. **Signs out devices beyond `max_devices`** (default 16, app/config.py),
    keeping the most recently used, and says so in Recent activity. Sign-in
    does the same on the spot; this catches a lower configured cap on a
    self-hosted instance. It only writes when an account has too many.

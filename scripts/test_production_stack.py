@@ -982,7 +982,7 @@ def step_upgrade(tokens: dict, expected: dict) -> tuple[dict, tuple[str, str]]:
     forced = psql("SELECT string_agg(relname, ' ' ORDER BY relname) FROM pg_class WHERE relrowsecurity"
                   " AND relforcerowsecurity AND relnamespace = 'public'::regnamespace")
     check(forced == "activity categories day_notes email_links entries habits journal_entries journal_prompts"
-          " journals mcp_connections oauth_codes play_purchases sessions users",
+          " journals mcp_connections oauth_codes sessions users",
           f"row-level security is on and forced for every table with account data ({forced})")
     refused = {
         "the api's login creates a table": psql("CREATE TABLE planted (x integer)", "habits_app"),

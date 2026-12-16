@@ -209,7 +209,8 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
     if (body.runes.length > maxJournalBodyLength) {
       showHpToast(
         context,
-        'Keep entries under $maxJournalBodyLength characters (${body.runes.length}/$maxJournalBodyLength).',
+        'Keep entries under ${groupDigits(maxJournalBodyLength)} characters '
+        '(${groupDigits(body.runes.length)}/${groupDigits(maxJournalBodyLength)}).',
         isError: true,
       );
       return;

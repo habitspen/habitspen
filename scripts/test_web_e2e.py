@@ -63,9 +63,9 @@ ROUTINE_EMAIL = "e2e-routine@example.com"
 # A third with the design's sample-like data, for the design check
 # (e2e/design.mjs: six habits, one archived, three routines).
 DESIGN_EMAIL = "e2e-design@example.com"
-# A fourth account starting Free to test plan limits, upgrade/downgrade, multiple
-# journals, and paused AI & MCP (section 25).
-PLAN_EMAIL = "e2e-plan@example.com"
+# A fourth, fresh account for what every account gets: AI & MCP keys and the
+# signed-in devices count (section 25).
+DEFAULTS_EMAIL = "e2e-defaults@example.com"
 PASSWORD = "e2e-test-password"
 
 
@@ -141,14 +141,13 @@ def run(
     }
     api = web = None
     try:
-        for email in (EMAIL, ROUTINE_EMAIL, DESIGN_EMAIL, PLAN_EMAIL):
+        for email in (EMAIL, ROUTINE_EMAIL, DESIGN_EMAIL, DEFAULTS_EMAIL):
             subprocess.run(
                 [sys.executable, "-m", "app.cli", "create-user", "--email", email, "--password", PASSWORD],
                 cwd=BACKEND,
                 env=backend_env,
                 check=True,
             )
-        # All accounts now have full features without paywalls.
         api = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
              "--port", api_url.rsplit(":", 1)[1], "--log-level", "warning"],
@@ -203,7 +202,7 @@ def run(
                 "E2E_EMAIL": EMAIL,
                 "E2E_ROUTINE_EMAIL": ROUTINE_EMAIL,
                 "E2E_DESIGN_EMAIL": DESIGN_EMAIL,
-                "E2E_PLAN_EMAIL": PLAN_EMAIL,
+                "E2E_DEFAULTS_EMAIL": DEFAULTS_EMAIL,
                 "E2E_PYTHON": sys.executable,
                 "E2E_BACKEND_DIR": str(BACKEND),
                 "HABITS_DATABASE_URL": backend_env.get("HABITS_DATABASE_URL", ""),

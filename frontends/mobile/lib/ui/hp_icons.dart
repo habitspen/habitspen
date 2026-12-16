@@ -512,7 +512,7 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     _PartSpec.circle(9, 16.5, 2.5, role: HpIconRole.o, motion: HpIconMotion.k2),
   ],
 
-  // ---- UI, Header & Routine Icons (NV2, RI, Pro Diamond) ----
+  // ---- UI, Header & Routine Icons (NV2, RI, Diamond) ----
   HpIconName.cl: [_PartSpec.path('m14.5 6-6 6 6 6')],
   HpIconName.cr: [_PartSpec.path('m9.5 6 6 6-6 6')],
   HpIconName.pen: [

@@ -55,7 +55,7 @@ html[data-theme="light"] {
   --hair: inset 0 0 0 1px rgba(10, 10, 10, 0.05);
   --focus-ring: #1d4ed8;
 
-  /* Bottom bar, blur strip, desktop rail, Pro diamond & sheets */
+  /* Bottom bar, blur strip, desktop rail & sheets */
   --bar-shadow:
     0 10px 30px -12px rgba(0, 0, 0, 0.18),
     inset 0 0 0 1px rgba(10, 10, 10, 0.05);
@@ -77,9 +77,6 @@ html[data-theme="light"] {
   --rail-btn-on-sh: none;
   --rail-avatar-bg: #27272a;
   --rail-avatar-fg: #ffffff;
-  --gem-bg: #ffffff;
-  --gem-sh:
-    0 2px 8px -2px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(10, 10, 10, 0.05);
   --sheet-bg: var(--bg);
   --sheet-sh: 0 -24px 50px -24px rgba(10, 10, 10, 0.35);
   --scrim: rgba(10, 10, 10, 0.42);
@@ -188,8 +185,6 @@ html[data-theme="dark"] {
   --rail-btn-on-sh: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   --rail-avatar-bg: #27272a;
   --rail-avatar-fg: #ffffff;
-  --gem-bg: #2e2e33;
-  --gem-sh: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   --sheet-bg: var(--bg);
   --sheet-sh: 0 -24px 50px -24px rgba(0, 0, 0, 0.7);
   --scrim: rgba(0, 0, 0, 0.56);
@@ -277,8 +272,6 @@ html[data-theme="black"] {
   --rail-btn-on-sh: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   --rail-avatar-bg: #18181b;
   --rail-avatar-fg: #f4f4f5;
-  --gem-bg: #18181b;
-  --gem-sh: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
   --sheet-bg: var(--bg);
   --sheet-sh: inset 0 1px 0 rgba(255, 255, 255, 0.1);
   --scrim: rgba(0, 0, 0, 0.68);
@@ -390,10 +383,6 @@ html[data-theme="glass"] {
     inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   --rail-avatar-bg: rgba(255, 255, 255, 0.14);
   --rail-avatar-fg: #fafafa;
-  --gem-bg: rgba(255, 255, 255, 0.12);
-  --gem-sh:
-    0 8px 20px -8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   --sheet-bg: rgba(20, 20, 26, 0.85);
   --sheet-sh:
     0 -24px 50px -24px rgba(0, 0, 0, 0.6),
@@ -502,7 +491,6 @@ html[data-theme="glass"]
     .hp-glist,
     .hp-tabs,
     .hp-thm__btn,
-    .hp-plan__banner,
     .hp-glance,
     .hp-oauth__meta,
     .hp-card,
@@ -515,7 +503,7 @@ html[data-theme="glass"]
   -webkit-backdrop-filter: blur(18px) saturate(1.6);
   backdrop-filter: blur(18px) saturate(1.6);
 }
-html[data-theme="glass"] :is(.hp-bnav, .hp-rail, .hp-gem) {
+html[data-theme="glass"] :is(.hp-bnav, .hp-rail) {
   -webkit-backdrop-filter: blur(22px) saturate(1.7);
   backdrop-filter: blur(22px) saturate(1.7);
 }

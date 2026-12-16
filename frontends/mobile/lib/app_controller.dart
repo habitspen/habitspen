@@ -23,9 +23,8 @@ import 'data/system_channel.dart';
 /// signed in to an account that syncs.
 enum AppMode { signedOut, guest, signedIn }
 
-/// The four Habits Pen appearance themes (DECISIONS.md U4): Light & Dark are
-/// Free; Black & Liquid Glass require Pro (Free/Guest can preview them in
-/// memory while inside Settings › Appearance).
+/// The four Habits Pen appearance themes (DECISIONS.md U4), every one open to
+/// everyone.
 enum HpThemeId {
   light,
   dark,
@@ -33,7 +32,6 @@ enum HpThemeId {
   glass;
 
   bool get isDark => this != HpThemeId.light;
-  bool get isPro => this == HpThemeId.black || this == HpThemeId.glass;
 
   String get label => switch (this) {
     HpThemeId.light => 'Light',
@@ -1018,7 +1016,7 @@ class AppScope extends InheritedNotifier<AppController> {
        );
 
   /// The [AppController] for a build that only needs objects it holds for
-  /// good ([AppController.repository], `sync`, `reminders`, `billing`) and
+  /// good ([AppController.repository], `sync`, `reminders`) and
   /// listens to those itself: it rebuilds only if the controller is
   /// replaced, not on every change the controller announces.
   static AppController stableOf(BuildContext context) =>

@@ -170,6 +170,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DELETE FROM activity WHERE kind = 'purchase'")
     _activity_kinds(OLD_ACTIVITY_KINDS)
-    op.execute(f"DROP FUNCTION gate.{GATE}")
-    op.drop_table("billing_secret")
-    op.drop_table("play_purchases")
+    # Migration 0022 may have removed them already.
+    op.execute(f"DROP FUNCTION IF EXISTS gate.{GATE}")
+    op.execute("DROP TABLE IF EXISTS billing_secret")
+    op.execute("DROP TABLE IF EXISTS play_purchases")

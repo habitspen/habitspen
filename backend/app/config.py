@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     # A device stays signed in this many days after it was last used.
     session_days: int = 14
     # Maximum number of simultaneously signed-in devices per account.
-    max_devices: int = 8
+    max_devices: int = 16
     # Must be true in production so the browser only sends the cookie over HTTPS.
     cookie_secure: bool = False
     # The interactive API docs (/api/docs) and the API description
@@ -40,15 +40,21 @@ class Settings(BaseSettings):
     # every route isn't public. The tests build the description in-process.
     api_docs: bool = True
 
-    # Per-account anti-abuse ceilings (app/services/store.py).
-    # Self-hosted instances can adjust any of these via HABITS_<NAME> env vars.
-    # Active habits exclude archived/deleted habits; max_habits includes archived.
-    max_active_habits: int = 256
-    max_habits: int = 300
-    max_categories: int = 100
+    # Per-account limits (app/services/store.py), the same for every account:
+    # Habits Pen has no paid tiers. The apps check the same numbers before
+    # saving (frontends/mobile/lib/data/repository.dart). Self-hosted instances
+    # can adjust any of these via HABITS_<NAME> env vars.
+    # Active habits exclude archived/deleted habits; max_habits includes
+    # archived ones (512 active + 512 archived).
+    max_active_habits: int = 512
+    max_habits: int = 1024
+    max_categories: int = 128
+    # Habit-days logged in total. Sized for the server's memory: a full
+    # account's JSON export is held in memory while it is made (owner, 16 Dec
+    # 2026: 2,000,000 made a 373 MB export, more than the API's 768 MB).
     max_entries: int = 365_000
-    max_journals: int = 8
-    max_journal_entries_per_day: int = 32
+    max_journals: int = 32
+    max_journal_entries_per_day: int = 128
     max_journal_entries: int = 50_000
     max_journal_prompts: int = 100
 

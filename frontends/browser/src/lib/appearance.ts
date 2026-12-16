@@ -146,7 +146,7 @@ export function setThemeChoice(theme: ThemeId): void {
   applyThemeToDocument(currentDocumentTheme());
 }
 
-/** Transient in-memory Pro theme preview (never persisted to localStorage). */
+/** Transient in-memory theme preview for the design preview page (never persisted to localStorage). */
 export function getPreviewTheme(): ThemeId | null {
   return previewTheme;
 }

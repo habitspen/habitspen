@@ -3,7 +3,7 @@
 /// (`GET /api/export`) plus `{"format": "habits-pen-backup", "version": 1}`.
 ///
 /// Reading one back checks the format and version, the sizes, and every row
-/// with the same rules the server applies to an upload, then the free plan's
+/// with the same rules the server applies to an upload, then the account
 /// limits. A file that fails any of them changes nothing.
 library;
 
@@ -15,10 +15,11 @@ import '../core/dates.dart';
 import '../core/models.dart';
 import 'local_db.dart';
 
-const maxBackupActiveHabits = 256;
-const maxBackupRoutines = 64;
-const maxBackupJournals = 8;
-const maxBackupJournalEntriesPerDay = 32;
+// The same limits as an account (repository.dart, backend/app/config.py).
+const maxBackupActiveHabits = 512;
+const maxBackupRoutines = 128;
+const maxBackupJournals = 32;
+const maxBackupJournalEntriesPerDay = 128;
 
 const backupFormat = 'habits-pen-backup';
 
@@ -69,7 +70,7 @@ class BackupRefused implements Exception {
 
   final String message;
 
-  /// True when the file is readable but over the free plan's limits.
+  /// True when the file is readable but over the account limits.
   final bool overLimit;
 
   @override
@@ -104,7 +105,7 @@ class BackupContents {
 
 /// The backup file's contents: this phone's records (deletions left out),
 /// in the order and shape of the server's JSON export. A guest has no
-/// profile, devices, emails, activity, AI connections or purchases: those
+/// profile, devices, emails, activity or AI connections: those
 /// parts are there, empty.
 Map<String, dynamic> buildBackup(LocalDb db) {
   final categories = db.categories();
@@ -178,8 +179,12 @@ String _isoSeconds(DateTime utc) {
 // ---------------------------------------------------------------- reading
 
 // The server's own limits on what an account holds (backend/app/config.py).
-const _maxCategories = 100;
-const _maxHabits = 300;
+// Routines and habits: the most the server keeps, deletion markers included
+// (3 times the account limit, backend/app/services/store.py STORED_FACTOR),
+// so a file just over a limit gets the clearer "more than the maximum
+// allowed" sentence below rather than "can't read".
+const _maxCategories = 384;
+const _maxHabits = 3072;
 const _maxEntries = 365000;
 const _maxJournalEntries = 50000;
 const _maxJournalPrompts = 100;
@@ -566,7 +571,7 @@ class _Reader {
       throw const _Bad();
     }
     final title = _text(r['title'] ?? '', max: 120, trim: true);
-    final body = _text(r['body'], max: 10000);
+    final body = _text(r['body'], max: 50000);
     if (body.trim().isEmpty) throw const _Bad();
     final rawTags = r['tags'] ?? const <Object>[];
     if (rawTags is! List || rawTags.length > 50) throw const _Bad();

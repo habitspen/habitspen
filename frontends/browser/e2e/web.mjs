@@ -29,7 +29,7 @@ const PASSWORD = process.env.E2E_PASSWORD ?? "test-password-1";
 const ROUTINE_EMAIL = process.env.E2E_ROUTINE_EMAIL;
 // A third, with the design's sample-like data (section 22, design.mjs).
 const DESIGN_EMAIL = process.env.E2E_DESIGN_EMAIL;
-const PLAN_EMAIL = process.env.E2E_PLAN_EMAIL;
+const DEFAULTS_EMAIL = process.env.E2E_DEFAULTS_EMAIL;
 const CHANNEL =
   process.env.E2E_BROWSER ??
   (process.platform === "win32" ? "msedge" : "chrome");
@@ -1256,7 +1256,7 @@ await page.goto(BASE + "/settings/appearance");
       JSON.stringify(await stored()) ===
         JSON.stringify({ celebrations: null, motion: null, attribute: null }),
   );
-  // Pro account persists all 4 themes immediately and syncs <meta name="theme-color">.
+  // Any account persists all 4 themes immediately and syncs <meta name="theme-color">.
   const expectedMeta = {
     light: "#ffffff",
     dark: "#0a0a0a",
@@ -1278,7 +1278,7 @@ await page.goto(BASE + "/settings/appearance");
     }
   }
   check(
-    "Pro account switches and persists all 4 themes with matching theme-color",
+    "the account switches and persists all 4 themes with matching theme-color",
     themesOk,
   );
   await celebrate.click();
@@ -3672,8 +3672,24 @@ if (DESIGN_EMAIL) {
         await live.keyboard.press(full ? "PageDown" : "End");
       },
     };
+    const waitEntrySave = (action) =>
+      Promise.all([
+        live.waitForResponse(
+          (r) =>
+            r.request().method() === "PUT" &&
+            r.url().includes("/api/entries/") &&
+            r.ok(),
+        ),
+        action(),
+      ]);
     const medCheck = live.getByRole("checkbox", { name: "Meditate, not done" });
-    if ((await medCheck.count()) > 0) await medCheck.click();
+    if ((await medCheck.count()) > 0) {
+      await waitEntrySave(() => medCheck.first().click());
+      await live
+        .getByRole("checkbox", { name: "Meditate, done" })
+        .first()
+        .waitFor();
+    }
     const avoidBtn = live.getByRole("button", {
       name: "No phone after 11 pm, stayed clean",
       exact: true,
@@ -3682,7 +3698,14 @@ if (DESIGN_EMAIL) {
       (await avoidBtn.count()) > 0 &&
       (await avoidBtn.getAttribute("aria-pressed")) !== "true"
     ) {
-      await avoidBtn.click();
+      await waitEntrySave(() => avoidBtn.click());
+      await live
+        .getByRole("button", {
+          name: "No phone after 11 pm, stayed clean",
+          exact: true,
+          pressed: true,
+        })
+        .waitFor();
     }
     const ringPlaying = () =>
       live.evaluate(() =>
@@ -4305,9 +4328,9 @@ console.log("\n24. AI & MCP Settings, /mcp live flow, and OAuth consent");
   }
 }
 
-// 25. Open-source defaults: AI & MCP and 8 devices unlocked for every account
-if (PLAN_EMAIL) {
-  console.log("\n25. Open-source defaults: AI & MCP and 8 devices unlocked");
+// 25. The same for every account: AI & MCP and 16 devices
+if (DEFAULTS_EMAIL) {
+  console.log("\n25. The same for every account: AI & MCP and 16 devices");
   const pCtx = await browser.newContext({
     viewport: SIZES.desktop,
     reducedMotion: "reduce",
@@ -4321,7 +4344,7 @@ if (PLAN_EMAIL) {
   });
   try {
     await pTab.goto(BASE + "/login");
-    await pTab.getByLabel("Email", { exact: true }).fill(PLAN_EMAIL);
+    await pTab.getByLabel("Email", { exact: true }).fill(DEFAULTS_EMAIL);
     await pTab.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await pTab.locator('button[type="submit"]').click();
     await pTab.waitForURL((u) => new URL(u).pathname === "/");
@@ -4342,9 +4365,9 @@ if (PLAN_EMAIL) {
 
     await pTab.goto(BASE + "/settings/privacy");
     await pTab
-      .getByRole("heading", { name: "Signed-in devices · 1 of 8" })
+      .getByRole("heading", { name: "Signed-in devices · 1 of 16" })
       .waitFor();
-    check("Privacy & security shows 'Signed-in devices · 1 of 8'", true);
+    check("Privacy & security shows 'Signed-in devices · 1 of 16'", true);
   } catch (error) {
     await pTab
       .screenshot({ path: path.join(SHOTS, "25-FAILED.png"), fullPage: true })

@@ -378,7 +378,7 @@ def _finish(db, model, key, user_id: int, saved, what: str):
 # multiple of its quota of live ones. Deleted rows stay for the other devices'
 # sake (sync), so this allows plenty of deleting and re-creating.
 STORED_FACTOR = 3
-# Journals are few (8 at most) and may be deleted and made again often; their
+# Journals are few (32 at most) and may be deleted and made again often; their
 # deletion markers stay for 90 days, so they get a fixed, roomier allowance.
 JOURNALS_STORED = 100
 

@@ -9,6 +9,17 @@ from app.db_roles import OWNER
 
 target_metadata = Base.metadata
 
+# Columns the app no longer uses that stay in the database one more release:
+# a failed deploy runs the previous release against the migrated tables, and
+# it still reads them (expand now, contract later). A migration in the next
+# release drops them; until then the model check (devdb.py
+# check-migrations) leaves them alone.
+RETIRED_COLUMNS = {("users", "pro_lifetime"), ("users", "pro_granted_until"), ("users", "pro_note")}
+
+
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    return not (type_ == "column" and reflected and compare_to is None and (obj.table.name, name) in RETIRED_COLUMNS)
+
 # Any fixed number: while one process migrates, another one (the server and the
 # CLI starting together, say) waits here instead of racing it.
 MIGRATION_LOCK = 7_461_002
@@ -23,7 +34,7 @@ def run_migrations_online() -> None:
             raise SystemExit(
                 f"Migrations run as {OWNER}, not {user}: set HABITS_OWNER_DATABASE_URL (app/db_roles.py)."
             )
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(connection=connection, target_metadata=target_metadata, include_object=include_object)
         with context.begin_transaction():
             # The API's statement time limit (app/db.py) doesn't apply here.
             no_time_limits(connection)

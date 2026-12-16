@@ -2130,7 +2130,7 @@ void main() {
       "doesn't fit",
       (tester) async {
         final controller = await logInAsGuest(tester);
-        server.accountHabits = 300;
+        server.accountHabits = 1024;
         await tester.tap(tappable('hp-guest-choice-add'));
         await tester.pumpAndSettle();
         expect(
@@ -2276,7 +2276,7 @@ void main() {
         );
 
         // Over the ceilings: refused before the question.
-        picked = backupWith([for (var i = 0; i < 257; i++) 'H$i']);
+        picked = backupWith([for (var i = 0; i < 513; i++) 'H$i']);
         await tester.tap(tappable('hp-backup-restore'));
         await tester.pumpAndSettle();
         expect(find.text(backupOverLimitMessage()), findsOneWidget);
@@ -2419,7 +2419,7 @@ void main() {
 
       // Data & sync with a refused file's words, then both questions.
       BackupFiles.testHandler = (method, _) async =>
-          backupWith([for (var i = 0; i < 257; i++) 'H$i']);
+          backupWith([for (var i = 0; i < 513; i++) 'H$i']);
       await tapVisible(tappable('hp-backup-restore'));
       expect(find.text(backupOverLimitMessage()), findsOneWidget);
       await scrollDown();

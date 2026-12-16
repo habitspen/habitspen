@@ -46,7 +46,6 @@ double _contrast(Color fg, Color bg) {
 AppController _makeApp({
   bool signedIn = true,
   bool guest = false,
-  bool pro = false,
   LocalDb? db,
 }) {
   final localDb = db ?? LocalDb.inMemory();
@@ -157,11 +156,11 @@ Future<void> _pumpApp(
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  group('Prompt 11 Appearance 4-theme picker & Pro preview (U4)', () {
+  group('Prompt 11 Appearance 4-theme picker (U4)', () {
     testWidgets(
-      'Free user can save Light/Dark, live-preview Black/Liquid Glass with banner & Upgrade sheet, and auto-revert on leaving Appearance',
+      'Every account saves any of the 4 themes at once, with no Pro label or preview banner',
       (tester) async {
-        final app = _makeApp(pro: false);
+        final app = _makeApp();
         await _pumpApp(tester, app);
 
         await tester.tap(find.byKey(const ValueKey('hp-nav-settings')));
@@ -193,7 +192,7 @@ void main() {
           findsNothing,
         );
 
-        // Saving Dark, Black, and Liquid Glass persists immediately with no Pro preview banner.
+        // Saving Dark, Black, and Liquid Glass persists immediately, no preview banner.
         await tester.tap(find.byKey(const ValueKey('hp-theme-card-dark')));
         await tester.pumpAndSettle();
         expect(app.savedTheme, HpThemeId.dark);
@@ -211,61 +210,52 @@ void main() {
         expect(app.savedTheme, HpThemeId.glass);
         expect(app.activeTheme, HpThemeId.glass);
         expect(app.repository.db.meta('theme'), 'glass');
-        expect(
-          find.byKey(const ValueKey('hp-appearance-pro-preview-banner')),
-          findsNothing,
-        );
       },
     );
 
-    testWidgets(
-      'Pro/Lifetime account persists Black and Liquid Glass across app restart',
-      (tester) async {
-        final sharedDb = LocalDb.inMemory();
-        final app = _makeApp(pro: true, db: sharedDb);
-        await _pumpApp(tester, app);
+    testWidgets('Black and Liquid Glass persist across app restart', (
+      tester,
+    ) async {
+      final sharedDb = LocalDb.inMemory();
+      final app = _makeApp(db: sharedDb);
+      await _pumpApp(tester, app);
 
-        await tester.tap(find.byKey(const ValueKey('hp-nav-settings')));
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('hp-settings-row-appearance')),
-        );
-        await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('hp-settings-row-appearance')),
+      );
+      await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const ValueKey('hp-theme-card-black')));
-        await tester.pumpAndSettle();
-        expect(app.savedTheme, HpThemeId.black);
-        expect(sharedDb.meta('theme'), 'black');
-        expect(
-          find.byKey(const ValueKey('hp-appearance-pro-preview-banner')),
-          findsNothing,
-        );
+      await tester.tap(find.byKey(const ValueKey('hp-theme-card-black')));
+      await tester.pumpAndSettle();
+      expect(app.savedTheme, HpThemeId.black);
+      expect(sharedDb.meta('theme'), 'black');
 
-        await tester.tap(find.byKey(const ValueKey('hp-theme-card-glass')));
-        await tester.pumpAndSettle();
-        expect(app.savedTheme, HpThemeId.glass);
-        expect(sharedDb.meta('theme'), 'glass');
+      await tester.tap(find.byKey(const ValueKey('hp-theme-card-glass')));
+      await tester.pumpAndSettle();
+      expect(app.savedTheme, HpThemeId.glass);
+      expect(sharedDb.meta('theme'), 'glass');
 
-        // Leave Appearance — Liquid Glass stays active!
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        expect(app.activeTheme, HpThemeId.glass);
+      // Leave Appearance — Liquid Glass stays active!
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(app.activeTheme, HpThemeId.glass);
 
-        // Simulate app restart reading the same SQLite DB.
-        final restarted = _makeApp(pro: true, db: sharedDb);
-        await restarted.start();
-        addTearDown(restarted.sync.stop);
-        expect(restarted.savedTheme, HpThemeId.glass);
-        expect(restarted.activeTheme, HpThemeId.glass);
-      },
-    );
+      // Simulate app restart reading the same SQLite DB.
+      final restarted = _makeApp(db: sharedDb);
+      await restarted.start();
+      addTearDown(restarted.sync.stop);
+      expect(restarted.savedTheme, HpThemeId.glass);
+      expect(restarted.activeTheme, HpThemeId.glass);
+    });
   });
 
   group('Prompt 11 Stats 4-theme & habit drill-down', () {
     testWidgets(
       'Stats renders header, 4 tiles (Today reversed), calendar, Trends, Mood & Journal, and Habit detail drill-down across all 4 themes',
       (tester) async {
-        final app = _makeApp(pro: true);
+        final app = _makeApp();
         _seedStats(app.repository);
 
         for (final theme in HpThemeId.values) {
@@ -425,7 +415,7 @@ void main() {
   });
 
   group('Prompt 11 WCAG AA contrast & 360x640 @ 2.0x overflow checks', () {
-    test('Stats calendar cells, Upgrade CTA, Pro pill, and destructive buttons meet 4.5:1 across all 4 themes', () {
+    test('Stats calendar cells, the primary action pill, and destructive buttons meet 4.5:1 across all 4 themes', () {
       for (final theme in HpThemeId.values) {
         final tokens = HpTokens.forTheme(theme);
         final canvas = tokens.isGlass ? const Color(0xFF0B0B10) : tokens.bg;
@@ -444,18 +434,11 @@ void main() {
           );
         }
 
-        // Solid orange Upgrade CTA
+        // Solid orange primary action pill
         expect(
-          _contrast(tokens.upgradeCtaFg, tokens.upgradeCtaBg),
+          _contrast(tokens.ctaFg, tokens.ctaBg),
           greaterThanOrEqualTo(4.5),
-          reason: 'Upgrade CTA contrast failed for ${theme.name}',
-        );
-
-        // Pro badge pill (#FFF on #C2410C)
-        expect(
-          _contrast(Colors.white, const Color(0xFFC2410C)),
-          greaterThanOrEqualTo(4.5),
-          reason: 'Pro pill contrast failed for ${theme.name}',
+          reason: 'Primary action pill contrast failed for ${theme.name}',
         );
 
         // Destructive button text on tokens.del
@@ -469,14 +452,14 @@ void main() {
     });
 
     testWidgets(
-      '360x640 at 2.0x text has zero overflow across Stats, Settings, Appearance (with Pro preview), Welcome, and Login',
+      '360x640 at 2.0x text has zero overflow across Stats, Settings, Appearance, Welcome, and Login',
       (tester) async {
         final errors = <FlutterErrorDetails>[];
         final oldOnError = FlutterError.onError;
         FlutterError.onError = errors.add;
         try {
-          // Signed-in Free user: Stats, Settings, Appearance + Pro preview banner, Plan.
-          final app = _makeApp(pro: false);
+          // Signed-in account: Stats, Settings, Appearance.
+          final app = _makeApp();
           _seedStats(app.repository);
           await _pumpApp(
             tester,

@@ -69,7 +69,7 @@ def test_import_rejects_over_ceiling_atomically(web):
     web.post("/api/habits", json={"name": "Keep Me", "kind": "check", "start_date": "2026-11-01"})
     too_many_routines = [
         {"id": f"00000000-0000-4000-8000-{i:012d}", "name": f"R{i}"}
-        for i in range(101)
+        for i in range(129)
     ]
     resp = web.post("/api/import", json={"mode": "replace", "categories": too_many_routines})
     assert resp.status_code == 422

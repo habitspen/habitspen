@@ -24,16 +24,17 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [privacy-and-retention.md](product/privacy-and-retention.md) — Deletion blanking, 90-day offline sync, JSON/CSV exports, privacy-policy retention table
 - [play-store-release.md](product/play-store-release.md) — Android upload key, `.aab` releases, profile builds, phone signatures, Play Console steps from internal test to production (14-day closed test)
 - [play-store-listing.md](product/play-store-listing.md) — Ready-to-paste Play listing for the free, open-source app (title, descriptions), screenshots & feature graphic, App content and Data safety answers
+- [app-overview-for-agents.md](product/app-overview-for-agents.md) — Current app (16 Dec 2026) for redesign agents: every Android screen as rendered, three user personas with screenshots, web/backend/tests summary, and which older docs still describe the private repo's paid plans
 - [ui-ux-brief.md](product/ui-ux-brief.md) — Plain-language brief of every feature, screen, flow and state, for designers or design agents (no code)
-- [roadmap-after-launch.md](product/roadmap-after-launch.md) — Unbuilt ideas (widgets, desktop pop-outs, watch, iOS, web payments) & suggestions; never advertised until shipped
+- [roadmap-after-launch.md](product/roadmap-after-launch.md) — Unbuilt ideas (widgets, desktop pop-outs, watch, iOS) & suggestions; never advertised until shipped
 
 ### 2. Technical Architecture (`docs/architecture/`)
 - [testing.md](architecture/testing.md) — All test suites, Docker test runners, CI pipeline, locked dependencies, performance & load baselines
-- [backend-data-and-sync.md](architecture/backend-data-and-sync.md) — PostgreSQL locking/concurrency, `store.py` rules, sync protocol & app versions, migrations `0001`–`0019`
+- [backend-data-and-sync.md](architecture/backend-data-and-sync.md) — PostgreSQL locking/concurrency, `store.py` rules, sync protocol & app versions, migrations `0001`–`0022`
 - [backend-security-and-ops.md](architecture/backend-security-and-ops.md) — Database roles & RLS, accounts/email guard, limits, housekeeping, monitoring & watchdog, pytest suite guide
 - [web-architecture.md](architecture/web-architecture.md) — Habits Pen stylesheets, frame, screens, WCAG AA tokens, sign-in check, motion & prefetching
 - [web-verification-and-gotchas.md](architecture/web-verification-and-gotchas.md) — Vitest/E2E/design verification and known Next.js/Playwright/React Compiler pitfalls
-- [mobile-architecture.md](architecture/mobile-architecture.md) — Flutter Habits Pen UI, routine reminders/WAVs/channels, auth screens, SQLite v1–v7, guest mode, Play Billing & sync
+- [mobile-architecture.md](architecture/mobile-architecture.md) — Flutter Habits Pen UI, routine reminders/WAVs/channels, auth screens, SQLite v1–v8, guest mode & sync
 - [mobile-gotchas.md](architecture/mobile-gotchas.md) — Flutter test/clock rules, UI pitfalls, accessibility exceptions, release builds, `pubspec.lock`
 
 ### 3. Production Operations (`docs/operations/`)
@@ -51,7 +52,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [problems-resolved-frontend-qa.md](trackers/problems-resolved-frontend-qa.md) — Resolved web, design, mobile & QA problems (`P27`–`P34`, `P36`, `P38`, `P40`)
 
 ### 5. Plans & Work Logs (`docs/plans/`, `docs/logs/`)
-- [plans/README.md](plans/README.md) — Completed prompt waves (`pricing-and-guest/`, `journal-and-mcp/`, `bug-fixes/`, `frontend-redesign/`, `backend-hardening/`, `2026-11-17-backend-review.md`)
+- [plans/README.md](plans/README.md) — Completed prompt waves (`journal-and-mcp/`, `bug-fixes/`, `frontend-redesign/`, `backend-hardening/`, `2026-11-17-backend-review.md`)
 - [logs/README.md](logs/README.md) — Log conventions and full categorized index of all prompt & standalone work logs
 
 ---

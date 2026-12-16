@@ -1,7 +1,7 @@
 part of 'settings_screen.dart';
 
-// Settings' group bodies and cards: Account, Appearance (4 themes + Pro preview
-// + Motion & feel), Notifications, Privacy & security, Data & sync, and About.
+// Settings' group bodies and cards: Account, Appearance (4 themes + Motion &
+// feel), Notifications, Privacy & security, Data & sync, and About.
 
 class _AccountCard extends StatefulWidget {
   const _AccountCard();

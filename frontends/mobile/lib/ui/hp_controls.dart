@@ -801,7 +801,7 @@ enum HpPillVariant { surface, raised, reversed, accent }
 
 /// Shared rounded pill button (`radius 999`, press `0.92`, `minTap 48`).
 /// Use [HpPillVariant.reversed] for the Today pill and Save/Add (`U3`), and
-/// [HpPillVariant.accent] strictly for the primary Upgrade CTA.
+/// [HpPillVariant.accent] only for a sheet's one primary action (Import).
 class HpPillButton extends StatelessWidget {
   const HpPillButton({
     super.key,
@@ -873,8 +873,8 @@ class HpPillButton extends StatelessWidget {
         FontWeight.w700,
       ),
       HpPillVariant.accent => (
-        tokens.upgradeCtaBg,
-        tokens.upgradeCtaFg,
+        tokens.ctaBg,
+        tokens.ctaFg,
         Colors.transparent,
         const <BoxShadow>[],
         null,

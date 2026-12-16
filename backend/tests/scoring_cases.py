@@ -88,7 +88,9 @@ ONE_DECIMAL = [
     (19989, 200, "99.945 stays 99.9"),
     (89999, 900, "99.9989 shows as 100.0"),
     (89997, 900, "300 habits of weight 3, one of them at 99%: 99.9967 shows as 100.0"),
-    (30000, 900, "the most weight a day can carry (300 habits of weight 3)"),
+    (30000, 900, "300 habits of weight 3"),
+    (307197, 3072, "1,024 habits of weight 3, one of them at 99%: 99.999 shows as 100.0"),
+    (102400, 3072, "the most weight a day can carry (1,024 habits of weight 3)"),
 ]
 
 IS_SUCCESS = [(kind, value) for kind, values in (
@@ -146,6 +148,7 @@ DAY_SCORE = [
     ("one habit, done", [(1, 100)]),
     ("a high-importance half and a low-importance miss", [(3, 50), (1, 0)]),
     ("300 habits of weight 3, one at 99%", [(3, 100)] * 299 + [(3, 99)]),
+    ("1,024 habits of weight 3, one at 99%", [(3, 100)] * 1023 + [(3, 99)]),
 ]
 
 DAYS = [

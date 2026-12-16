@@ -139,7 +139,6 @@ _CLEAN_TABLES = ", ".join(
         models.WatchdogRun,
         models.Housekeeping,
         models.DeletedAccountSession,
-        models.PlayPurchase,
         models.OAuthClient,
         models.OAuthCode,
         models.McpConnection,

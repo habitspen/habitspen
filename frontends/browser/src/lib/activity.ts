@@ -50,8 +50,6 @@ export type ActivityLook =
   | "mcp-key"
   | "mcp-perms"
   | "mcp-revoke"
-  | "purchase"
-  | "plan"
   | "other";
 
 /** Which picture an event gets. Unknown kinds (a newer server) get "other". */
@@ -84,10 +82,6 @@ export function activityLook(kind: string): ActivityLook {
       return "mcp-perms";
     case "mcp_revoked":
       return "mcp-revoke";
-    case "purchase":
-      return "purchase";
-    case "plan_changed":
-      return "plan";
     default:
       return "other";
   }

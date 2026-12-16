@@ -80,7 +80,7 @@ SQLITE_SCHEMA_VERSION = "0001"
 # Deleted rows arrive with their old text; the housekeeping job blanks them
 # (app/housekeeping.py).
 POSTGRES_ONLY = {
-    "users": {"email_verified", "purged_rev", "sign_in_emails", "pro_lifetime", "pro_granted_until", "pro_note"},
+    "users": {"email_verified", "purged_rev", "sign_in_emails"},
     "categories": {"start_time", "end_time", "icon", "weekdays", "sound", "vibration"},
     "habits": {"tile_size", "icon", "category_ids"},
     "journal_entries": {"title"},

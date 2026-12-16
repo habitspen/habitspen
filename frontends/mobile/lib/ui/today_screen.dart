@@ -24,7 +24,7 @@ import 'today_week_header.dart';
 /// Today screen rebuilt across all 4 themes (`Light`, `Dark`, `Black`,
 /// `Liquid Glass`):
 /// - Header (`Dec.` + animated month slide, optional `Today` pill, Calendar
-///   toggle, Pro diamond, `56 dp` animated Score Ring + `U5` 100% celebration)
+///   toggle, `56 dp` animated Score Ring + `U5` 100% celebration)
 /// - 7-day swipeable week strip & smooth animated month calendar (`U2` past
 ///   editable, future view-only preview)
 /// - `PageView` Routine Snap Cards with live countdown & in-place habit ticks

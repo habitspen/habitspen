@@ -53,7 +53,7 @@ export interface WeekHeaderProps {
 
 /**
  * Today header (short month + orange dot, optional Today pill, Calendar toggle,
- * Pro diamond, 56px animated ScoreRing with adapted 100% celebration) and the
+ * 56px animated ScoreRing with adapted 100% celebration) and the
  * 7-day week strip that smoothly unfolds into a month calendar.
  */
 export function WeekHeader({

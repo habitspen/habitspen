@@ -80,7 +80,7 @@ export function moodMeta(
 }
 
 export const JOURNAL_TITLE_MAX = 120;
-export const JOURNAL_BODY_MAX = 10_000;
+export const JOURNAL_BODY_MAX = 50_000;
 export const JOURNAL_NAME_MAX = 40;
 export const JOURNAL_PROMPT_MAX = 300;
 export const JOURNAL_TAGS_MAX = 10;

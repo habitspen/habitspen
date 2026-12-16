@@ -13,13 +13,13 @@ For web architecture and component layout, see [web-architecture.md](web-archite
    pnpm lint && pnpm test && pnpm build
    ```
    - `pnpm build` also validates Next.js 16 Cache Components prerendering.
-   - `pnpm test` runs **441 tests across 52 files** (Vitest: plain Node for `src/lib/*.test.ts` + `happy-dom` for `*.test.tsx`, fixed timezone `Europe/London` in `vitest.config.mts` to catch DST bugs):
+   - `pnpm test` runs **465 tests across 50 files** (Vitest: plain Node for `src/lib/*.test.ts` + `happy-dom` for `*.test.tsx`, fixed timezone `Europe/London` in `vitest.config.mts` to catch DST bugs):
      - Shared contracts: `scoring-cases.test.ts` (`shared/scoring-cases.json`), `routine.test.ts` (`shared/routine-cases.json`), `icons.test.tsx` (compares SVG paths directly against Android `hp_icons.dart`), `hp-days.test.ts` (compares WCAG AA contrast & tokens directly against Android `hp_theme.dart`).
      - Domain & screen tests: `dates`, `habits`, `today-view`, `today-screen`, `habits-editor`, `habits-screen`, `habit-detail-screen`, `sound`, `stats-view`, `stats-screen`, `settings`, `settings-view`, `settings-screen`, `appearance`, `startup-boot`, `contrast`, `roving`, `a11y-css`, `*-a11y`, `landing`, `export`, `auth-redirect`, `sign-in-check`, `api`, `nav`, `activity`, `auth-flow`, `otp`, `streak`.
      - Shared test helpers: `src/lib/testing/fake-browser.ts` and `src/lib/testing/habits-server.tsx` (`setWidth()` for breakpoints).
      - Put pure logic in `src/lib/` and unit-test it there.
 
-2. **Full browser E2E (`scripts/test_web_e2e.py` → `e2e/web.mjs`, 223 checks):**
+2. **Full browser E2E (`scripts/test_web_e2e.py` → `e2e/web.mjs`, 210 checks):**
    ```powershell
    backend\.venv\Scripts\python scripts\test_web_e2e.py --built
    ```

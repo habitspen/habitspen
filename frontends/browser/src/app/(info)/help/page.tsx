@@ -89,7 +89,7 @@ export default function HelpPage() {
           <h2>Signed out by itself</h2>
           <p>
             A device stays signed in until it goes unused for 14 days. An
-            account can be signed in on up to 8 devices: logging in on one more
+            account can be signed in on up to 16 devices: logging in on one more
             signs out the one used longest ago. Settings, under Privacy &amp;
             security, lists your devices and can sign any of them out. The
             Android app keeps your unsaved changes and sends them once
@@ -128,10 +128,9 @@ export default function HelpPage() {
             wherever you choose (Downloads, Google Drive and so on).
             &ldquo;Restore from a backup file&rdquo; replaces everything on the
             phone with it, after asking first. The file isn&apos;t encrypted:
-            anyone with it can read your habits and journal. A backup holding
-            more than the free plan includes can&apos;t be restored without an
-            account. With an account, everything is kept on the server; download
-            a copy from the web app (below).
+            anyone with it can read your habits and journal. With an account,
+            everything is kept on the server; download a copy from the web app
+            (below).
           </p>
         </section>
 

@@ -10,7 +10,7 @@ class Refused(Exception):
     "email_unverified" (offer to send the confirmation again) or
     "account_deleted" (the phone removes its copy of the data). Older apps
     ignore the code and just show the sentence. ``extra`` adds fields of its
-    own to the reply (a plan limit's ``limit`` and ``kind``).
+    own to the reply.
     """
 
     def __init__(

@@ -29,7 +29,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
-    FetchedValue,
     ForeignKey,
     Identity,
     Index,
@@ -41,7 +40,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
 
@@ -128,23 +127,6 @@ class User(Base):
     # email (app/activity.py). Off unless switched on in Settings (the owner's
     # choice, 24 November 2026); the sign-in is in Recent activity either way.
     sign_in_emails: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    # Pro given by hand (app/cli.py grant-pro, migration 0018): for life, or
-    # until a time (ms). app/plans.py turns them into the account's plan.
-    # The API may read them but never write them: they have no Python-side
-    # default, so the API's inserts leave them out (the database's defaults
-    # apply), and only the owner's login may set them.
-    pro_lifetime: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
-    # FetchedValue: no default of its own (null), and never named in an insert.
-    pro_granted_until: Mapped[int | None] = mapped_column(BigInteger, nullable=True, server_default=FetchedValue())
-    # An admin label for the grant, such as "owner" or "beta tester".
-    pro_note: Mapped[str] = mapped_column(String(60), server_default="")
-    # Google Play purchases (migration 0019), which app/plans.py reads with the
-    # two columns above. Loaded the first time they are asked for, through the
-    # same database session (so under the request's account); never written
-    # through here.
-    play_purchases: Mapped[list["PlayPurchase"]] = relationship(
-        viewonly=True, lazy="select", order_by="PlayPurchase.created_at"
-    )
 
 
 # What each kind of emailed link does (routers/account.py).
@@ -592,11 +574,6 @@ ACTIVITY_KINDS = (
     "mcp_key_created",  # a personal access key was created
     "mcp_permissions_changed",  # an AI connection's permissions or name changed
     "mcp_revoked",  # an AI connection or personal access key was revoked
-    "plan_changed",  # Pro given or taken away by hand (app/cli.py grant-pro); detail: what it is now
-    # A Google Play purchase that started Pro (app/billing/service.py); detail:
-    # "pro_monthly", "pro_yearly" (with "_trial" when it starts with the free
-    # trial) or "lifetime".
-    "purchase",
 )
 
 
@@ -771,99 +748,4 @@ class OAuthCode(Base):
         Index("ix_oauth_codes_user", "user_id"),
         Index("ix_oauth_codes_expires", "expires_at"),
         CheckConstraint("code_challenge_method = 'S256'", name="ck_oauth_codes_method"),
-    )
-
-
-# ---------------------------------------------------------------- Google Play purchases (app/billing/)
-
-# The products sold (docs/plans/pricing-and-guest/DECISIONS.md, T2): a
-# subscription with two base plans, and a one-time purchase.
-PLAY_PRO = "habitspen_pro"
-PLAY_LIFETIME = "habitspen_lifetime"
-PLAY_BASE_PLANS = ("monthly", "yearly")
-# What a purchase is now, from what Google Play says (app/billing/play.py):
-# - active: paid (or in its free trial) and renewing; a Lifetime purchase that
-#   is paid for.
-# - in_grace: a renewal payment failed, Google retries, and the buyer keeps Pro.
-# - on_hold, paused: no Pro until the payment is fixed or the pause ends.
-# - canceled_active: won't renew, Pro lasts until ``expires_at``.
-# - expired, refunded, revoked: over (refunded / revoked: Google gave the money
-#   back or took the purchase away).
-# - pending: waiting for the payment (cash at a shop, for one); no Pro yet.
-PLAY_STATES = (
-    "active",
-    "in_grace",
-    "on_hold",
-    "paused",
-    "canceled_active",
-    "expired",
-    "refunded",
-    "revoked",
-    "pending",
-)
-
-
-class PlayPurchase(Base):
-    """One Google Play purchase, bound to exactly one account.
-
-    The purchase token is kept so the server can ask Google again (renewals,
-    cancellations, refunds); it is never logged, exported or returned. It is
-    found by its SHA-256 (``token_hash``), unique across all accounts: a token
-    belongs to one account only. ``expires_at`` is when the paid (or trial)
-    period ends, in ms; null for Lifetime.
-    """
-
-    __tablename__ = "play_purchases"
-
-    id: Mapped[str] = mapped_column(UUID, primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    product_id: Mapped[str] = mapped_column(String(40))
-    base_plan: Mapped[str] = mapped_column(String(20), default="", server_default="")
-    kind: Mapped[str] = mapped_column(String(20))
-    purchase_token: Mapped[str] = mapped_column(Text)
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
-    order_id: Mapped[str] = mapped_column(String(100), default="", server_default="")
-    state: Mapped[str] = mapped_column(String(20))
-    expires_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    auto_renewing: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    in_trial: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    # Google refunds a purchase nobody acknowledged within 3 days.
-    acknowledged: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    # When the server last asked Google about it and saved what it said.
-    last_checked_at: Mapped[int] = mapped_column(BigInteger)
-    created_at: Mapped[int] = mapped_column(BigInteger)
-
-    __table_args__ = (
-        Index("ix_play_purchases_user", "user_id", "created_at"),
-        CheckConstraint(
-            f"(product_id = '{PLAY_PRO}' AND kind = 'subscription' AND base_plan IN ('monthly', 'yearly'))"
-            f" OR (product_id = '{PLAY_LIFETIME}' AND kind = 'one_time' AND base_plan = '')",
-            name="ck_play_purchases_product",
-        ),
-        CheckConstraint(
-            "state IN (" + ", ".join(f"'{s}'" for s in PLAY_STATES) + ")", name="ck_play_purchases_state"
-        ),
-        CheckConstraint("char_length(token_hash) = 64", name="ck_play_purchases_token_hash"),
-    )
-
-
-class BillingSecret(Base):
-    """One row: the server's own secret for the Google Play account tag
-    (app/billing/service.py, ``account_tag``), made once by migration 0019.
-
-    The app passes the tag to Google Play when someone buys, and the server
-    accepts a purchase only for the account whose tag it carries. Every
-    purchase keeps the tag made with this secret, so it never changes; it
-    lives in the database so it travels with the accounts it belongs to
-    (backups, restores) and needs no setting of its own.
-    """
-
-    __tablename__ = "billing_secret"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    account_tag_key: Mapped[str] = mapped_column(String(64))
-
-    __table_args__ = (
-        CheckConstraint("id = 1", name="ck_billing_secret_one_row"),
-        CheckConstraint("account_tag_key ~ '^[0-9a-f]{64}$'", name="ck_billing_secret_key"),
     )

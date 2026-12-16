@@ -931,7 +931,7 @@ void main() {
     },
   );
 
-  test('journals upload before journal_entries, today is sent, plan is stored, and plan_limit refusal shows reason', () async {
+  test('journals upload before journal_entries, today is sent, and a quota refusal shows its reason', () async {
     final realClock = clock;
     clock = () => DateTime(2026, 12, 8, 12);
     addTearDown(() => clock = realClock);
@@ -968,8 +968,8 @@ void main() {
                 {
                   'table': 'journals',
                   'index': 0,
-                  'reason': 'plan_limit',
-                  'message': 'The free plan includes 1 journal. Upgrade to Pro for up to 8.',
+                  'reason': 'quota',
+                  'message': 'You can have up to 32 journals. Delete a journal to add a new one.',
                   'server': null,
                 },
               ],
@@ -1011,7 +1011,7 @@ void main() {
     expect(
       phone.sync.rejectedNote,
       "1 change couldn't be saved on the server: "
-      'The free plan includes 1 journal. Upgrade to Pro for up to 8.',
+      'You can have up to 32 journals. Delete a journal to add a new one.',
     );
   });
 }

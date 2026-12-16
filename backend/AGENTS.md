@@ -4,29 +4,26 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 
 ## Architecture Deep-Dives
 
-- **Data, concurrency, `store.py`, sync protocol & migrations (`0001`–`0020`):** [../docs/architecture/backend-data-and-sync.md](../docs/architecture/backend-data-and-sync.md)
+- **Data, concurrency, `store.py`, sync protocol & migrations (`0001`–`0022`):** [../docs/architecture/backend-data-and-sync.md](../docs/architecture/backend-data-and-sync.md)
 - **Database roles/RLS, accounts/email guard, limits, housekeeping, monitoring & test guide:** [../docs/architecture/backend-security-and-ops.md](../docs/architecture/backend-security-and-ops.md)
 - **Server environment settings table:** [../docs/product/accounts-and-limits.md#server-settings-backendenv](../docs/product/accounts-and-limits.md#server-settings-backendenv)
-- **Google Play purchases (setup, states, troubleshooting):** [../docs/operations/google-play-billing.md](../docs/operations/google-play-billing.md)
 
 ---
 
 ## Codebase Map
 
 - `app/main.py`: FastAPI entrypoint (sets `sys.setswitchinterval(0.0005)` so heavy stats don't starve light requests; custom safe 422 `_refused` handler; lifespan housekeeping thread). Serves `/api/*`, `/mcp`, and `/.well-known/oauth-*`; `/api/docs` is dev-only (`HABITS_API_DOCS=false` in prod image).
-- `app/routers/`: `auth.py`, `account.py`, `habits.py`, `journal.py`, `stats.py`, `sync.py`, `oauth.py`, `mcp_settings.py`, `plan.py` (`GET /api/plan`), `billing.py` (`GET /api/billing/account-tag`, `POST /api/billing/play/verify`, `/play/restore`, and Google's notifications at `/play/rtdn`).
+- `app/routers/`: `auth.py`, `account.py`, `habits.py`, `imports.py`, `journal.py`, `stats.py`, `sync.py`, `oauth.py`, `mcp_settings.py`.
 - `app/mcp/`: Hosted stateless Streamable HTTP JSON-RPC 2.0 `/mcp` server (`auth.py`, `schemas.py`, `tools.py`, `server.py`) with 15 tools, live per-connection permissions, hard batch caps, append-only journal (`source_label`), and zero delete tools.
 - `app/services/`:
   - `scoring.py` — scoring single source of truth (must stay identical to Android `scoring.dart` and web `habits.ts`; validated by `shared/scoring-cases.json`). Day view and score range both use `counts_on` and `day_totals`.
-  - `store.py` — **the only layer that writes user data**; enforces identical business rules for REST and sync.
-- `app/billing/` — Google Play purchases: `play.py` (the Play Developer API client over google-auth + stdlib HTTPS, Google's answers in this server's words, the notification token check), `service.py` (verify, bind to one account by HMAC account tag, acknowledge, refresh; never holds a lock while Google answers), `fake.py` (`FakePlayClient`: tests never call Google). The hourly re-check lives in `housekeeping.py`.
-- `app/plans.py` — free/Pro plan engine: `effective_plan`, `usage`, `check_can_add` ("keep all, block adding", called by `store.py` under the account lock; no exceptions, not even for guests). Limits are `PLAN_LIMITS` in `app/config.py`, copied by hand to `../shared/plan-limits.json` (a test keeps them equal).
+  - `store.py` — **the only layer that writes user data**; enforces identical business rules and per-account limits (from `app/config.py`, the same for every account, no paid tiers) for REST and sync under the account lock.
 - `app/config.py`, `app/schemas.py`, `app/models.py`, `app/deps.py`, `app/db.py`, `app/db_roles.py`, `app/gate.py`.
 - `app/security.py`, `app/passwords.py` (at least 8 characters, not the email address; no common-password list since 15 Dec 2026), `app/versions.py`, `app/limits.py`, `app/email_guard.py`, `app/mail.py`, `app/emails.py`.
 - `app/housekeeping.py` (hourly purge job), `app/activity.py` (Recent activity & security emails).
 - Monitoring: `app/logs.py`, `app/observe.py`, `app/errortracking.py`, `app/health.py`, `app/monitor.py`, `app/watchdog.py`.
 - `app/sqlite_import.py`: One-time SQLite-to-PostgreSQL import (tracks completion in `ops.sqlite_import`, outside Alembic). Any new column added to PostgreSQL tables must be listed in `POSTGRES_ONLY` until legacy SQLite import is retired.
-- `app/cli.py`: `.venv/Scripts/python -m app.cli create-user --email ... [--name ...] | set-password --email ... | housekeeping | grant-pro --email ... (--lifetime | --until YYYY-MM-DD | --remove) [--note ...]`. `grant-pro` needs the owner login (production command: [../docs/product/accounts-and-limits.md](../docs/product/accounts-and-limits.md#giving-pro-by-hand-grant-pro-t5)). Expects a migrated DB (never migrates), enforces password rules, and marks addresses confirmed.
+- `app/cli.py`: `.venv/Scripts/python -m app.cli create-user --email ... [--name ...] | set-password --email ... | housekeeping`. Expects a migrated DB (never migrates), enforces password rules, and marks addresses confirmed.
 
 ---
 
@@ -62,7 +59,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 ```powershell
 cd backend
 uv sync --locked
-.venv\Scripts\python -m pytest                    # 592 tests on temp PG as habits_app
+.venv\Scripts\python -m pytest                    # 497 tests on temp PG as habits_app
 .venv\Scripts\python devdb.py check-migrations    # fails if models.py drifted from Alembic
 ```
 

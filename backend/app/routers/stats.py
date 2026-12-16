@@ -1,7 +1,7 @@
 """Statistics and data export.
 
 These are the heavy requests: their work grows with the account's habits and
-history (an account at its quotas has 300 habits and up to 365,000 entries).
+history (an account at its limits has 1,024 habits and up to 365,000 entries).
 So that no account can slow the server down for the others:
 
 - **One at a time.** Each API process computes at most one of them at a time,

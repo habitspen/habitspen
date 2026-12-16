@@ -570,7 +570,7 @@ def test_journals_sync_round_trip_offline_delete_conflict_and_old_client(phone, 
     assert any(j["id"] == j_id and j["deleted"] is True for j in conflict["changes"]["journals"])
 
 
-# ---------------------------------------------------------------- plans: guests and refused rows (app/plans.py)
+# ---------------------------------------------------------------- guests and refused rows
 
 
 def journal_entry_row(day=MON, **extra):

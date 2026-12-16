@@ -96,53 +96,8 @@ double _contrast(Color fg, Color bg) {
   return (math.max(l1, l2) + 0.05) / (math.min(l1, l2) + 0.05);
 }
 
-Map<String, dynamic> _planJson({
-  required String plan,
-  String source = 'none',
-  String? basePlan,
-}) {
-  final limits = plan == 'free'
-      ? {
-          'active_habits': 24,
-          'routines': 6,
-          'journals': 1,
-          'journal_entries_per_day': 3,
-          'devices': 2,
-          'ai_mcp': false,
-        }
-      : {
-          'active_habits': 256,
-          'routines': 64,
-          'journals': 8,
-          'journal_entries_per_day': 32,
-          'devices': 8,
-          'ai_mcp': true,
-        };
-  return {
-    'plan': plan,
-    'source': source,
-    'base_plan': basePlan,
-    'trial_used': false,
-    'limits': limits,
-    'usage': {
-      'active_habits': 1,
-      'routines': 1,
-      'journals': 1,
-      'journal_entries_per_day': 0,
-      'devices': 1,
-    },
-  };
-}
-
-AppController _makeController({
-  LocalDb? db,
-  String serverPlan = 'free',
-  String serverSource = 'none',
-  bool signedIn = true,
-}) {
+AppController _makeController({LocalDb? db, bool signedIn = true}) {
   final localDb = db ?? LocalDb.inMemory();
-  var currentPlan = serverPlan;
-  var currentSource = serverSource;
   final api = ApiClient(
     client: MockClient((request) async {
       switch (request.url.path) {
@@ -153,13 +108,7 @@ AppController _makeController({
               'email': 'u@example.com',
               'display_name': 'User',
               'sign_in_emails': true,
-              'plan': _planJson(plan: currentPlan, source: currentSource),
             }),
-            200,
-          );
-        case '/api/billing/status':
-          return http.Response(
-            jsonEncode(_planJson(plan: currentPlan, source: currentSource)),
             200,
           );
         case '/api/auth/logout':
@@ -278,9 +227,9 @@ void main() {
           reason: '${id.name} --mute on --card must reach WCAG AA 4.5:1',
         );
         expect(
-          _contrast(t.upgradeCtaFg, t.upgradeCtaBg),
+          _contrast(t.ctaFg, t.ctaBg),
           greaterThanOrEqualTo(4.5),
-          reason: '${id.name} Upgrade CTA must reach WCAG AA 4.5:1',
+          reason: '${id.name} primary action pill must reach WCAG AA 4.5:1',
         );
         for (var s = 0; s < t.calShades.length; s++) {
           final cellBg = Color.alphaBlend(t.calShades[s], cardSurface);
@@ -352,7 +301,7 @@ void main() {
           return http.Response('{}', 200);
         }),
       )..baseUrl = 'https://habits.test';
-      api.token = 'tok-pro';
+      api.token = 'tok-1';
       db.setMeta('user_email', 'user@example.com');
 
       final app = AppController(
@@ -583,7 +532,7 @@ void main() {
     );
 
     testWidgets(
-      'shared controls (buttons, score ring, diamond, switch, segmented, sheet, toast, plan limit) work & fit 360×640 @ 2.0× across all 4 themes',
+      'shared controls (buttons, score ring, diamond, switch, segmented, sheet, toast) work & fit 360×640 @ 2.0× across all 4 themes',
       (tester) async {
         tester.view.physicalSize = const Size(360, 640);
         tester.view.devicePixelRatio = 1.0;

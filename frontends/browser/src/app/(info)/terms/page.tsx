@@ -39,10 +39,8 @@ export const metadata: Metadata = {
 // Terms and Privacy Policy") and the footers. Written on 25 November 2026
 // from what the app actually does (README, "How it behaves"); the owner reads
 // them before the Play Store launch. Change the date with every change.
-// "Plans and payments" follows the payment policy, Plans T11 and T4
-// (docs/plans/pricing-and-guest/DECISIONS.md).
 
-const UPDATED = "13 December 2026";
+const UPDATED = "16 December 2026";
 const CONTACT = "support@habitspen.com";
 
 export default function TermsPage() {
@@ -131,13 +129,13 @@ export default function TermsPage() {
             </li>
           </ul>
           <p>
-            Habits Pen has limits that keep it working for everyone: the
-            plan&apos;s limits on habits, routines, journals and devices, a
-            ceiling on how much any account holds, and limits on how many
-            requests and emails can be asked for and how many wrong passwords
-            can be tried. When an internet address is used to sign up with other
-            people&apos;s addresses, it can&apos;t ask for emails for a while
-            (from 1 to 30 days).
+            Habits Pen has limits that keep it working for everyone: the same
+            limits for every account on habits, routines, journals and signed-in
+            devices, a ceiling on how much any account holds, and limits on how
+            many requests and emails can be asked for and how many wrong
+            passwords can be tried. When an internet address is used to sign up
+            with other people&apos;s addresses, it can&apos;t ask for emails for
+            a while (from 1 to 30 days).
           </p>
         </section>
 

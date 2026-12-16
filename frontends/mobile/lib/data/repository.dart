@@ -10,19 +10,31 @@ import 'local_db.dart';
 /// The account's limits, the same as the server's (backend/app/config.py).
 /// The phone checks them itself, so a habit it can't keep is never created
 /// offline; the server checks them again.
-const maxActiveHabits = 256;
-const maxHabits = 300;
-const maxCategories = 64;
-const maxJournals = 8;
+const maxActiveHabits = 512;
+const maxHabits = 1024;
+const maxCategories = 128;
+const maxJournals = 32;
 const maxJournalsStored = 100;
-const maxJournalEntriesPerDay = 32;
+const maxJournalEntriesPerDay = 128;
 const maxJournalNameLength = 40;
 const maxJournalEntries = 50000;
 const maxJournalPrompts = 100;
 const maxJournalTitleLength = 120;
-const maxJournalBodyLength = 10000;
+const maxJournalBodyLength = 50000;
 const maxJournalPromptLength = 300;
 const maxPosition = 100000;
+
+/// [n] with a comma between each group of three digits ("1,024"), the way
+/// the server writes its limits.
+String groupDigits(int n) {
+  final digits = n.abs().toString();
+  final out = StringBuffer(n < 0 ? '-' : '');
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+    out.write(digits[i]);
+  }
+  return out.toString();
+}
 
 const _journalColors = <String>{
   'blue',
@@ -327,7 +339,7 @@ class Repository extends ChangeNotifier {
   static const modeKey = 'mode';
 
   /// Used without an account (DECISIONS.md T6): the data is this phone's
-  /// own, and the free plan's limits always apply.
+  /// own, with the same limits as an account.
   bool get isGuest => db.meta(modeKey) == 'guest';
 
   /// The main journal, made on this phone when there is none (a guest has no
@@ -701,8 +713,8 @@ class Repository extends ChangeNotifier {
       );
     }
     if (existing.length >= maxHabits) {
-      throw const QuotaReached(
-        'You can have up to $maxHabits habits, archived ones included. '
+      throw QuotaReached(
+        'You can have up to ${groupDigits(maxHabits)} habits, archived ones included. '
         'Delete a habit to add a new one.',
       );
     }
@@ -990,7 +1002,7 @@ class Repository extends ChangeNotifier {
     }
     if (trimmed.runes.length > maxJournalBodyLength) {
       throw ArgumentError(
-        'Journal entry body cannot exceed $maxJournalBodyLength characters.',
+        'Journal entry body cannot exceed ${groupDigits(maxJournalBodyLength)} characters.',
       );
     }
     final resolvedHabitId = habitId != null && habitId.isNotEmpty
@@ -1009,8 +1021,8 @@ class Repository extends ChangeNotifier {
 
     final existing = db.journalEntries();
     if (existing.length >= maxJournalEntries) {
-      throw const QuotaReached(
-        'You can have up to $maxJournalEntries journal entries. '
+      throw QuotaReached(
+        'You can have up to ${groupDigits(maxJournalEntries)} journal entries. '
         'Delete an entry to add a new one.',
       );
     }
@@ -1068,7 +1080,7 @@ class Repository extends ChangeNotifier {
     }
     if (nextBody.runes.length > maxJournalBodyLength) {
       throw ArgumentError(
-        'Journal entry body cannot exceed $maxJournalBodyLength characters.',
+        'Journal entry body cannot exceed ${groupDigits(maxJournalBodyLength)} characters.',
       );
     }
     if (day != null &&

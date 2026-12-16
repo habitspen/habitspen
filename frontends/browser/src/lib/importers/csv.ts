@@ -1,3 +1,4 @@
+import { JOURNAL_BODY_MAX } from "../journal-view";
 import type { ImportPreview } from "./types";
 
 export const HABITS_CSV_TEMPLATE =
@@ -251,7 +252,7 @@ function parseJournalCsv(rows: string[][], headers: string[]): ImportPreview {
       day,
       entry_at: entryAt,
       title,
-      body: body.slice(0, 10000),
+      body: body.slice(0, JOURNAL_BODY_MAX),
       mood,
       tags: Array.from(new Set(tags)).slice(0, 20),
     });

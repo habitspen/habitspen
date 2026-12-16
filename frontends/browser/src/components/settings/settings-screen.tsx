@@ -1640,8 +1640,6 @@ const ACTIVITY_ICON: Record<ActivityLook, IconName> = {
   "mcp-key": "key",
   "mcp-perms": "settings",
   "mcp-revoke": "shieldAlert",
-  purchase: "star",
-  plan: "star",
   other: "history",
 };
 
@@ -1805,7 +1803,6 @@ function Devices() {
     Promise.all([
       client.invalidateQueries({ queryKey: ["sessions"] }),
       client.invalidateQueries({ queryKey: ["activity"] }),
-      client.invalidateQueries({ queryKey: ["plan"] }),
     ]);
   const revoke = useMutation({
     mutationFn: (session: { id: string; name: string }) =>

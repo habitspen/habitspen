@@ -182,8 +182,9 @@ HabitIcon = Literal[
     "graduation",
     "flame",
 ]
-CategoryIds = Annotated[list[Uuid], Field(max_length=100)]
-HabitIds = Annotated[list[Uuid], Field(max_length=300)]
+# As many as an account may have (config.py max_categories, max_habits).
+CategoryIds = Annotated[list[Uuid], Field(max_length=128)]
+HabitIds = Annotated[list[Uuid], Field(max_length=1024)]
 Weight = Annotated[int, Field(ge=1, le=3)]
 Weekdays = Annotated[int, Field(ge=1, le=127)]
 RoutineWeekdays = Annotated[int, Field(ge=0, le=127)]
@@ -238,7 +239,7 @@ def _non_empty_body(value: str) -> str:
 
 JournalTags = Annotated[list[str], Field(max_length=50), AfterValidator(_normalize_tags)]
 JournalTitle = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120), Storable]
-JournalBody = Annotated[str, StringConstraints(max_length=10_000), Storable, AfterValidator(_non_empty_body)]
+JournalBody = Annotated[str, StringConstraints(max_length=50_000), Storable, AfterValidator(_non_empty_body)]
 JournalPromptText = Annotated[str, StringConstraints(max_length=300), Storable]
 JournalCustomPromptText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), Storable]
 SourceLabel = Annotated[str, StringConstraints(max_length=60), Storable]
@@ -953,9 +954,7 @@ class SyncIn(BaseModel):
     # The cursor returned by the previous sync; 0 on a device's first sync.
     cursor: Cursor = 0
     changes: SyncUpload = SyncUpload()
-    # The phone's own date, so the reply's ``plan.usage`` counts today's
-    # journal entries on the same day the limit counts them (an entry's own
-    # date). Omitted: the server's date (UTC).
+    # Optional client date (kept for compatibility with older clients).
     today: Day | None = None
 
 

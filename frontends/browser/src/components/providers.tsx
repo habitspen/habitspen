@@ -48,9 +48,9 @@ function isAppearanceRoute(pathname: string): boolean {
 
 /**
  * Keeps <html data-theme> and <meta name="theme-color"> synchronized with the
- * active theme, forced-light marketing/info routes (U4), transient Pro preview
- * clearing when navigating away from Appearance, cross-tab storage updates,
- * and account Pro status as /auth/me or /plan resolves.
+ * active theme, forced-light marketing/info routes (U4), transient theme
+ * preview clearing when navigating away from Appearance or the design preview,
+ * and cross-tab storage updates.
  */
 function ThemeSync() {
   const pathname = usePathname() ?? "/";

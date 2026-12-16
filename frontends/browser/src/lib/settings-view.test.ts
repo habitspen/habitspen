@@ -244,6 +244,7 @@ describe("Export", () => {
   });
 
   it("formats devicesHeading", () => {
-    expect(devicesHeading(2, 8)).toBe("Signed-in devices · 2 of 8");
+    expect(devicesHeading(2, 16)).toBe("Signed-in devices · 2 of 16");
+    expect(devicesHeading(3)).toBe("Signed-in devices · 3 of 16");
   });
 });

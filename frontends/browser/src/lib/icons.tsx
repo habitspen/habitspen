@@ -269,7 +269,7 @@ export const ICON_PARTS: Partial<Record<IconName, readonly IconPart[]>> = {
     { tag: "circle", cls: "o k2", cx: 9, cy: 16.5, r: 2.5 },
   ],
 
-  // ---- UI, Header & Routine Icons (NV2, RI, Pro Diamond) ----
+  // ---- UI, Header & Routine Icons (NV2, RI, Diamond) ----
   cl: [{ tag: "path", d: "m14.5 6-6 6 6 6" }],
   cr: [{ tag: "path", d: "m9.5 6 6 6-6 6" }],
   pen: [

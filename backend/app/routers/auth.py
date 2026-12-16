@@ -180,7 +180,7 @@ def _open_session(
     )
     db.add(session)
     db.flush()
-    # At most max_devices signed-in devices (default 8): the ones used least
+    # At most max_devices signed-in devices (default 16): the ones used least
     # recently beyond that are signed out (the new one was used just now).
     devices = settings.max_devices
     surplus = (

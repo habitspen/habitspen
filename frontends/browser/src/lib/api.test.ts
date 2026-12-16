@@ -146,9 +146,9 @@ describe("failures", () => {
     // A quota: the server's sentence is shown as it is.
     answer(422, {
       detail:
-        "You can have up to 300 habits, archived ones included. Delete a habit to add a new one.",
+        "You can have up to 1,024 habits, archived ones included. Delete a habit to add a new one.",
     });
-    expect((await failure(api.habits())).message).toMatch(/up to 300 habits/);
+    expect((await failure(api.habits())).message).toMatch(/up to 1,024 habits/);
   });
 
   it("explain a refusal that comes without words", async () => {

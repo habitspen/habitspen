@@ -2,6 +2,7 @@
 library;
 
 import '../backup.dart';
+import '../repository.dart' show maxJournalBodyLength;
 import '../../core/dates.dart';
 import '../../core/models.dart';
 
@@ -286,7 +287,9 @@ int _parseHabitValue(String raw, HabitKind kind) {
         day: day,
         entryAt: parsedDate?.millisecondsSinceEpoch ?? now,
         title: title.length > 120 ? title.substring(0, 120) : title,
-        body: body.length > 10000 ? body.substring(0, 10000) : body,
+        body: body.length > maxJournalBodyLength
+            ? body.substring(0, maxJournalBodyLength)
+            : body,
         mood: mood,
         tags: tags,
         updatedAt: now,

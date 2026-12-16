@@ -297,7 +297,6 @@ http.Client _server() => MockClient((request) async {
 
 Future<AppController> _controller({
   bool signedIn = true,
-  bool pro = true,
   void Function(Repository) fill = _fill,
 }) async {
   final reminders = Reminders(platform: _FakeReminders());
@@ -1169,7 +1168,6 @@ void main() {
 
     for (final (label, shot) in const [
       ('Account', '10a-settings-account'),
-      ('Plan', '10i-settings-plan'),
       ('Appearance', '10b-settings-appearance'),
       ('Notifications', '10c-settings-notifications'),
       ('Privacy & security', '10d-settings-privacy'),
@@ -1186,13 +1184,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       await _shot(tester, shot);
-      if (label == 'Plan') {
-        await tester.drag(find.byType(ListView).last, const Offset(0, -680));
-        await tester.pumpAndSettle();
-        await _shot(tester, '10i-settings-plan-lower');
-        await tester.drag(find.byType(ListView).last, const Offset(0, 680));
-        await tester.pumpAndSettle();
-      }
       if (label == 'Privacy & security') {
         await tester.drag(find.byType(ListView).last, const Offset(0, -760));
         await tester.pumpAndSettle();
@@ -1334,7 +1325,7 @@ void main() {
     await tester.pumpAndSettle();
     await _shot(tester, '18e-guest-data');
 
-    BackupFiles.testHandler = (method, _) async => _backupWith(257);
+    BackupFiles.testHandler = (method, _) async => _backupWith(513);
     await tester.tap(tappable('hp-backup-restore'));
     await tester.pumpAndSettle();
     await _shot(tester, '18h-guest-backup-refused');
@@ -1445,9 +1436,7 @@ void main() {
       addTearDown(() => clock = DateTime.now);
 
       for (final theme in HpThemeId.values) {
-        final ctrl = await _controller(
-          pro: theme == HpThemeId.black || theme == HpThemeId.glass,
-        );
+        final ctrl = await _controller();
         ctrl.selectTheme(theme);
         await _show(tester, ctrl);
         await _tab(tester, 'Journal');
@@ -1477,13 +1466,13 @@ void main() {
   );
 
   testWidgets(
-    'Prompt 11 Stats, Settings, Appearance, Plan, Welcome, Login & Lock 4 themes',
+    'Prompt 11 Stats, Settings, Appearance, Welcome, Login & Lock 4 themes',
     (tester) async {
       clock = () => DateTime(2026, 12, 8, 12, 30);
       addTearDown(() => clock = DateTime.now);
 
       for (final theme in HpThemeId.values) {
-        final ctrl = await _controller(pro: true);
+        final ctrl = await _controller();
         ctrl.selectTheme(theme);
         await _show(tester, ctrl);
 
@@ -1513,26 +1502,6 @@ void main() {
         await tester.pageBack();
         await tester.pumpAndSettle();
 
-        // Settings › Plan (Free plan with solid orange Upgrade CTA)
-        final freeCtrl = await _controller(pro: false);
-        freeCtrl.repository.db.setMeta(AppController.themeMetaKey, theme.name);
-        if (theme.isPro) {
-          // For Black/Glass Plan shots, render with Pro account so the theme is active.
-          await tester.tap(find.byKey(const ValueKey('hp-settings-row-plan')));
-          await tester.pumpAndSettle();
-          await _shot(tester, '23-plan-${theme.name}');
-          await tester.pageBack();
-          await tester.pumpAndSettle();
-        } else {
-          await _show(tester, freeCtrl);
-          await _tab(tester, 'Settings');
-          await tester.tap(find.byKey(const ValueKey('hp-settings-row-plan')));
-          await tester.pumpAndSettle();
-          await _shot(tester, '23-plan-${theme.name}');
-          await tester.pageBack();
-          await tester.pumpAndSettle();
-        }
-
         // Theme-aware Welcome & Login screens
         final signedOut = await _controller(signedIn: false);
         signedOut.repository.db.setMeta(AppController.themeMetaKey, theme.name);
@@ -1543,20 +1512,8 @@ void main() {
         await _shot(tester, '23-login-${theme.name}');
       }
 
-      // Free user live-previewing Liquid Glass in Appearance (Pro preview banner)
-      final freePreview = await _controller(pro: false);
-      await _show(tester, freePreview);
-      await _tab(tester, 'Settings');
-      await tester.tap(
-        find.byKey(const ValueKey('hp-settings-row-appearance')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('hp-theme-card-glass')));
-      await tester.pumpAndSettle();
-      await _shot(tester, '23-appearance-preview-glass');
-
       // LockScreen in Liquid Glass (opaque backdrop hiding underlying content)
-      final lockedCtrl = await _controller(pro: true);
+      final lockedCtrl = await _controller();
       lockedCtrl.selectTheme(HpThemeId.glass);
       tester.view.physicalSize = _size;
       tester.view.devicePixelRatio = _ratio;
@@ -1578,60 +1535,6 @@ void main() {
     },
   );
 
-  testWidgets('plan over-limit, AI paused, limit sheet & upgrade sheet', (
-    tester,
-  ) async {
-    final now = DateTime.now();
-    clock = () => DateTime(now.year, now.month, now.day, 11, 50);
-    addTearDown(() => clock = DateTime.now);
-    final today = todayString();
-
-    final freeOver = await _controller(pro: false);
-    // Seed 25 active habits so over-limit banner appears on Free.
-    for (var i = 0; i < 25; i++) {
-      freeOver.repository.db.putHabit(
-        Habit(
-          id: 'over-$i',
-          name: 'Extra $i',
-          kind: HabitKind.check,
-          schedule: [Segment(today, 127)],
-          startDate: today,
-          updatedAt: 1,
-        ),
-        dirty: false,
-      );
-    }
-    await _show(tester, freeOver);
-    await _tab(tester, 'Settings');
-    await tester.tap(find.text('Plan'));
-    await tester.pumpAndSettle();
-    await _shot(tester, '10j-settings-plan-overlimit');
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('AI & MCP'));
-    await tester.pumpAndSettle();
-    await _shot(tester, '10h-settings-ai-paused');
-
-    // Limit sheet when trying to restore/add past 24 active habits
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await _tab(tester, 'Tiles');
-    await tester.scrollUntilVisible(find.text('Archived · 1'), 400);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Archived · 1'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Restore'), 300);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Restore'));
-    await tester.pumpAndSettle();
-    await _shot(tester, '17-limit-sheet');
-
-    await tester.tap(find.byKey(const ValueKey('hp-limit-sheet-upgrade')));
-    await tester.pumpAndSettle();
-    await _shot(tester, '17b-upgrade-sheet');
-  });
-
   testWidgets('4-theme foundation: bottom bar, blur strip & shared controls', (
     tester,
   ) async {
@@ -1640,7 +1543,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     for (final themeId in HpThemeId.values) {
-      final controller = await _controller(pro: true);
+      final controller = await _controller();
       controller.selectTheme(themeId);
       controller.sync.outdated = true;
 
@@ -1662,12 +1565,6 @@ void main() {
       );
       await _shot(tester, '19-foundation-${themeId.name}');
 
-      if (themeId == HpThemeId.glass) {
-        await tester.tap(find.bySemanticsLabel('Open plan sheet'));
-        await _shot(tester, '19-foundation-sheet-glass');
-        await tester.tap(find.bySemanticsLabel('Not now'));
-        await tester.pumpAndSettle();
-      }
       if (themeId == HpThemeId.light) {
         await tester.tap(find.bySemanticsLabel('Show undo toast'));
         await tester.pump();
@@ -1698,7 +1595,7 @@ class _FoundationShowcase extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 128),
                     children: [
-                      // Today-style header row: title + calendar + Pro diamond + score ring.
+                      // Today-style header row: title + calendar + score ring.
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -1760,7 +1657,7 @@ class _FoundationShowcase extends StatelessWidget {
                             ),
                           ),
                           HpPillButton(
-                            label: 'Upgrade to Pro',
+                            label: 'Import',
                             variant: HpPillVariant.accent,
                             onTap: () {},
                           ),

@@ -39,7 +39,6 @@ ACCOUNT_TABLES = (
     "journal_entries",
     "journal_prompts",
     "activity",
-    "play_purchases",
 )
 TODAY = date.today().isoformat()
 
@@ -134,21 +133,6 @@ def fill(user: int, word: str) -> None:
             )
         )
         db.add(models.Activity(user_id=user, at=now, kind="sign_in", device=f"{word} phone", ip="192.0.2.1"))
-        db.add(
-            models.PlayPurchase(
-                id=str(uuid.uuid4()),
-                user_id=user,
-                product_id=models.PLAY_LIFETIME,
-                base_plan="",
-                kind="one_time",
-                purchase_token=f"{word.lower()}token.AO-J1O{uuid.uuid4().hex}",
-                token_hash=uuid.uuid4().hex * 2,
-                state="active",
-                acknowledged=True,
-                last_checked_at=now,
-                created_at=now,
-            )
-        )
         db.commit()
 
 
@@ -342,24 +326,8 @@ def test_a_broken_account_setting_fails_instead_of_showing_rows(accounts):
         "SELECT * FROM alembic_version",
         "SELECT * FROM housekeeping",
         "UPDATE users SET purged_rev = 0",
-        # The plan is read, never written, by the API (migration 0018).
-        "UPDATE users SET pro_lifetime = true",
-        "UPDATE users SET pro_granted_until = 4102444800000",
-        "UPDATE users SET pro_note = 'self-granted'",
-        "INSERT INTO users (email, password_hash, created_at, pro_lifetime) VALUES ('x@example.com', 'x', 0, true)",
-        "INSERT INTO users (email, password_hash, created_at, pro_granted_until) VALUES ('y@example.com', 'y', 0, 1)",
         "UPDATE habits SET kind = 'percent'",
         "DELETE FROM entries",
-        # A purchase stays bound to its account and its token (migration 0019);
-        # the account-tag key is read, never changed.
-        "UPDATE play_purchases SET purchase_token = 'x'",
-        "UPDATE play_purchases SET token_hash = repeat('a', 64)",
-        "UPDATE play_purchases SET user_id = 1",
-        "UPDATE play_purchases SET product_id = 'habitspen_lifetime'",
-        "DELETE FROM play_purchases",
-        "UPDATE billing_secret SET account_tag_key = repeat('0', 64)",
-        "INSERT INTO billing_secret VALUES (2, repeat('0', 64))",
-        "DELETE FROM billing_secret",
     ],
 )
 def test_the_api_login_is_refused(statement):
@@ -465,7 +433,7 @@ def test_the_api_may_touch_only_these_tables():
         "sign_in_emails",
     }
     assert grants == {
-        # INSERT on users is per column (below): never the plan's columns.
+        # INSERT on users is per column (below).
         "users": {"SELECT", "DELETE"},
         "sessions": {"SELECT", "INSERT", "DELETE"},
         "email_links": {"SELECT", "INSERT"},
@@ -490,10 +458,6 @@ def test_the_api_may_touch_only_these_tables():
         "process_starts": {"INSERT"},
         "alerts": {"SELECT"},
         "watchdog": {"SELECT"},
-        # Google Play purchases: added once, then only what Google says
-        # changes (below); the account-tag key is read (migration 0019).
-        "play_purchases": {"SELECT", "INSERT"},
-        "billing_secret": {"SELECT"},
     }
     # Never user_id, never a key, never a habit's kind, never purged_rev.
     assert all("user_id" not in columns for columns in updatable.values())
@@ -509,9 +473,6 @@ def test_the_api_may_touch_only_these_tables():
     }
     # It may forget which devices it knows ("This wasn't me"), never rewrite what happened.
     assert updatable["activity"] == {"device_key"}
-    assert updatable["play_purchases"] == {
-        "state", "expires_at", "auto_renewing", "in_trial", "acknowledged", "order_id", "base_plan", "last_checked_at",
-    }
 
 
 def test_the_way_in_before_sign_in_is_narrow():
@@ -534,7 +495,6 @@ def test_the_way_in_before_sign_in_is_narrow():
         "mcp_refresh_account",
         "mcp_token_account",
         "oauth_code_account",
-        "play_purchase_account",
         "record_failed_sign_in",
         "remove_unconfirmed",
         "session_account",
@@ -588,13 +548,12 @@ def test_the_housekeeping_login_sees_only_deletion_markers(accounts, phone):
                           "SELECT token_hash FROM mcp_connections", "SELECT code_hash FROM oauth_codes",
                           "SELECT * FROM rate_limits", "INSERT INTO habits SELECT * FROM habits",
                           "SELECT device_name FROM sessions", "SELECT detail FROM activity",
-                          "UPDATE users SET pro_lifetime = true", "UPDATE sessions SET expires_at = 0"):
+                          "UPDATE sessions SET expires_at = 0"):
             with pytest.raises(errors.InsufficientPrivilege):
                 conn.execute(statement)
             conn.rollback()
         # Its device trim (migration 0018): it may only sign devices out, never back in,
         # and may only add "signed_out" to Recent activity.
-        assert conn.execute("SELECT count(*) FROM users WHERE pro_lifetime OR pro_granted_until IS NOT NULL").fetchone() == (0,)
         assert conn.execute("UPDATE sessions SET revoked_at = 1 WHERE revoked_at IS NULL").rowcount >= 1
         assert conn.execute("UPDATE sessions SET revoked_at = NULL").rowcount == 0
         conn.rollback()
@@ -606,18 +565,6 @@ def test_the_housekeeping_login_sees_only_deletion_markers(accounts, phone):
         with pytest.raises(errors.InsufficientPrivilege):
             conn.execute("INSERT INTO activity (user_id, at, kind, detail) VALUES (%s, 1, 'sign_in', 'x')", (a,))
         conn.rollback()
-        # Its purchase re-check (migration 0019): every account's purchases, with
-        # the token to ask Google; it may save only what Google says.
-        assert conn.execute("SELECT count(DISTINCT user_id), bool_and(purchase_token <> '') FROM play_purchases").fetchone() == (2, True)
-        assert conn.execute("UPDATE play_purchases SET state = 'expired', last_checked_at = 1").rowcount == 2
-        conn.rollback()
-        for statement in ("SELECT token_hash FROM play_purchases", "UPDATE play_purchases SET purchase_token = 'x'",
-                          "UPDATE play_purchases SET user_id = 1", "UPDATE play_purchases SET product_id = 'x'",
-                          "DELETE FROM play_purchases", "INSERT INTO play_purchases SELECT * FROM play_purchases",
-                          "SELECT * FROM billing_secret", "SELECT gate.play_purchase_account(repeat('a', 64))"):
-            with pytest.raises(errors.InsufficientPrivilege):
-                conn.execute(statement)
-            conn.rollback()
 
 
 def test_a_failed_sign_in_can_only_be_added_through_the_gate(accounts):
@@ -643,8 +590,7 @@ def test_the_watchdog_login_sees_no_account_data(accounts):
         conn.rollback()
         for statement in ("SELECT * FROM users", "SELECT id FROM users", "SELECT * FROM activity", "SELECT * FROM sessions",
                           "SELECT * FROM habits", "SELECT * FROM rate_limits", "DELETE FROM process_starts",
-                          "SELECT removed FROM housekeeping", "CREATE TABLE planted (x integer)",
-                          "SELECT * FROM play_purchases", "SELECT * FROM billing_secret"):
+                          "SELECT removed FROM housekeeping", "CREATE TABLE planted (x integer)"):
             with pytest.raises(errors.InsufficientPrivilege):
                 conn.execute(statement)
             conn.rollback()

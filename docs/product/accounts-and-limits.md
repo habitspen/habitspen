@@ -1,6 +1,6 @@
 # Accounts, Security, Limits & Server Settings
 
-How accounts, emailed codes/links, security activity, plans & limits, rate limits, quotas, and backend environment variables work in **Habits Pen**.
+How accounts, emailed codes/links, security activity, limits, rate limits, quotas, and backend environment variables work in **Habits Pen**.
 
 For general app screens and scoring, see [behaviour.md](behaviour.md). For deletion retention and privacy facts, see [privacy-and-retention.md](privacy-and-retention.md). For nginx and server-level limit reasoning, see [../operations/security-nginx-and-limits.md](../operations/security-nginx-and-limits.md).
 
@@ -8,7 +8,7 @@ For general app screens and scoring, see [behaviour.md](behaviour.md). For delet
 
 ## Account Lifecycle
 
-- **Sign-in & sessions:** Each device stays signed in until explicitly signed out or unused for **14 days**. The number of signed-in devices depends on the plan (**2** free, **8** Pro; see [Plans & Limits](#plans--limits-free--pro)): signing in on one more signs out the least recently used one. **Settings › Privacy & security** lists all devices and can sign out any or all others. Changing the password signs out every other device. A phone signed out remotely keeps unsynced offline changes and uploads them after logging in again.
+- **Sign-in & sessions:** Each device stays signed in until explicitly signed out or unused for **14 days**. An account can be signed in on up to **16** devices ([Limits](#limits)): signing in on one more signs out the least recently used one. **Settings › Privacy & security** lists all devices and can sign out any or all others. Changing the password signs out every other device. A phone signed out remotely keeps unsynced offline changes and uploads them after logging in again.
 - **Sign-up:** Open on both web (`/signup`) and Android (`"New here? Create an account"`): email, password, and optional name (`HABITS_SIGNUP_OPEN=false` closes sign-up and hides the UI link).
   - If the email already belongs to a **confirmed** account, sign-up answers directly (`409 email_taken`: `"An account with this email already exists."`) with links to log in or reset password, and sends **no email**.
   - For a new address, the server emails a confirmation link (24 h) opening the web app (`"Email confirmed"`). Signing in before confirmation returns `"Confirm your email address first"` with a resend button.
@@ -25,42 +25,35 @@ For general app screens and scoring, see [behaviour.md](behaviour.md). For delet
 
 ---
 
-## Plans & Limits (Free / Pro)
+## Limits
 
-One server-side answer decides an account's plan ([backend/app/plans.py](../../backend/app/plans.py)); the apps only show what it says. The numbers live in `PLAN_LIMITS` ([backend/app/config.py](../../backend/app/config.py)) and its hand-written copy [shared/plan-limits.json](../../shared/plan-limits.json), which the web and Android tests read (a backend test fails if the two differ). Owner's decision `T1`, 7 Dec 2026 ([DECISIONS.md](../plans/pricing-and-guest/DECISIONS.md)).
+Habits Pen is free and open source with **no paid tiers** (owner, 16 Dec 2026): every account, and every Android guest, gets every feature (all 4 themes, AI & MCP, journals, routines) and the same limits. They keep the server working for everyone. The server's numbers are settings in [backend/app/config.py](../../backend/app/config.py) (a self-hosted server can change them); the Android app checks the same numbers before saving (`lib/data/repository.dart`, `backup.dart`, `guest_merge.dart`), so nothing it can't keep is made offline.
 
-| | **Free** (and guests on Android) | **Pro** (monthly, yearly, Lifetime, or given by hand) |
-|---|---|---|
-| Active habits (not archived) | 24 | 256 |
-| Routines | 6 | 64 |
-| Journals | 1 | 8 |
-| Journal entries per day (all journals together, by the entry's own date) | 3 | 32 |
-| Signed-in devices | 2 | 8 |
-| AI & MCP connections | Paused | On |
+| What one account can have | Limit |
+|---|---|
+| Active habits (not archived) | **512** |
+| Habits in all, archived ones included | **1,024** (512 active + 512 archived) |
+| Routines | **128** |
+| Journals | **32** |
+| Journal entries a day (all journals together, by the entry's own date) | **128** |
+| Journal entries in all | **50,000** |
+| Logged habit-days (ticks) in all | **365,000** |
+| Reflection prompts of its own | **100** |
+| Signed-in devices | **16** |
+| AI & MCP connections | **20** |
 
-- **Keep all, block adding (`T4`):** an account over a limit (Pro ended, or over the free limits on launch day) keeps everything. Ticking, editing, archiving, deleting and moving an entry to another journal on the same day are never refused. Only **adding** is refused: a new habit or **restoring an archived one**, a new routine, a new journal, and a journal entry on a day that already has the plan's number (moving an entry **to another day** counts as adding it there). REST answers `403 {"detail", "code": "plan_limit", "limit", "kind"}`; sync refuses just that row (reason `plan_limit`, the same sentence, which older phones show in their refused-changes notice) and saves the rest; MCP answers the sentence as a tool error. Sentences: *"The free plan includes 24 active habits. Upgrade to Pro for up to 256."* / *"Pro includes up to 256 active habits. Archive or delete a habit to add another."* (likewise for routines, journals and journal entries a day).
-- **Devices:** a sign-in beyond the plan's number signs out the least recently used device; the hourly housekeeping does the same for accounts whose plan dropped and records *"Signed out 3 devices: the free plan includes 2 signed-in devices"* in Recent activity. Signed-out phones keep unsynced changes.
-- **AI & MCP on free: paused, not deleted.** Tool lists are empty and every call answers *"AI connections need Habits Pen Pro."*; new keys and new AI-app approvals are refused with the same sentence (`403 pro_required`). Existing connections stay listed with `paused: true` and work again the moment Pro returns (no reconnecting); the 90-day removal of unused connections still applies.
-- **The plan in replies:** `GET /api/plan`, `GET /api/auth/me` (`plan`) and every sync reply (`plan`) carry `{plan, source, pro_until, limits, usage, in_trial, auto_renewing, manage_url, has_active_subscription}`. `source` is `lifetime` / `grant` (by hand), `play_lifetime`, `play_monthly` or `play_yearly` (Google Play, [../operations/google-play-billing.md](../operations/google-play-billing.md)), or `none`. `in_trial` / `auto_renewing` describe the subscription giving Pro; `manage_url` is Google Play's subscriptions page while one can be managed (else `null`); `has_active_subscription` is `true` while Google may still charge (deleting the account doesn't cancel it, `T11`). `usage.journal_entries_per_day` counts the app's own date when it sends one (`GET /api/plan?today=YYYY-MM-DD`, sync `today`), the server's UTC date otherwise.
-- **Guests (`T8`, changed 7 Dec 2026):** the Android app holds guests to the free limits offline (a backup file over them can't be restored). Guest data moves into a **brand-new** account by sign-up (`main_journal_id` keeps the phone's main journal), or (since 15 Dec 2026, the owner's choice) into an **existing** account the guest logs in to, after asking: add the phone's data, use only the account's, or cancel. Either way it is an ordinary first sync with no exception to the server's limits; before adding to an existing account the phone checks that everything fits and moves nothing if it doesn't. An existing email at sign-up shows *"An account already exists on this email. Log in to it, or choose another."*
-- **Hard ceilings (every plan):** **300 habits** (archived included), **100 routines**, **8 journals**, **365,000 logged days**, **50,000 journal entries**, **100 reflection prompts**.
-
-### Giving Pro by hand (`grant-pro`, `T5`)
-
-`python -m app.cli grant-pro --email X (--lifetime | --until YYYY-MM-DD | --remove) [--note owner]` gives Pro for life, gives it through the end of that day (UTC; it then ends by itself), or takes a hand-given Pro away. It prints the plan the account is on now and adds *"Plan changed to Pro (lifetime)"* (or *"… Pro until 30 June 2027"*, *"… Free"*) to the account's Recent activity. It needs the database's **owner** login, because the API's own login may read an account's plan but never change it. In production only the one-off `migrate` container has that login, so the command runs there (on the live version: `.env`'s `IMAGE_TAG`), not with `docker compose exec` in the API container. On the server, in an interactive SSH session (`ssh` into the VPS first, then):
-
-```bash
-cd ~/habit-tracker
-docker compose run --rm --no-deps migrate python -m app.cli grant-pro --email you@example.com --lifetime --note owner
-```
-
-Use `--until 2027-06-30` or `--remove` in place of `--lifetime` as needed. Locally: `cd backend` then `.venv\Scripts\python -m app.cli grant-pro --email you@example.com --lifetime`.
+- **Why 365,000 ticks (owner, 16 Dec 2026):** an account with 2,000,000 made a 373 MB JSON export, which the server builds in memory: more than the API's 768 MB, so one download could stop the site for everyone. 365,000 is about 50 years for someone with 20 daily habits.
+- **At a limit:** changing, ticking, archiving and deleting always work; only **adding** is refused (a new habit or restoring an archived one, a new routine, journal or prompt, a journal entry on a full day). REST answers `422` with a sentence such as *"You can have up to 512 active habits. Archive or delete a habit to add a new one."*; sync refuses just that row (reason `quota`, the same sentence) and saves the rest; MCP answers the sentence as a tool error.
+- **Deleted rows:** deletion markers (kept 90 days) get room of their own: 3 times the habit and routine limits, 100 journals.
+- **Devices:** a sign-in beyond 16 signs out the least recently used device; the hourly housekeeping does the same if a self-hosted server lowers the number, and records it in Recent activity. Signed-out phones keep unsynced changes.
+- **Text lengths:** habit name 100 characters, description 2,000; routine name 60; a note on a habit's day or a day note 5,000; journal name 40; entry title 120; **entry text 50,000** (owner, 16 Dec 2026; was 10,000); 10 tags an entry of 1–30 characters; custom prompt 300; display name 100; AI connection name 60; password 8 to 200.
+- **Guests (`T8`):** the Android app holds guests to the same limits offline (a backup file over them can't be restored). Guest data moves into a **brand-new** account by sign-up (`main_journal_id` keeps the phone's main journal), or (since 15 Dec 2026, the owner's choice) into an **existing** account the guest logs in to, after asking: add the phone's data, use only the account's, or cancel. Either way it is an ordinary first sync with no exception to the server's limits; before adding to an existing account the phone checks that everything fits and moves nothing if it doesn't. An existing email at sign-up shows *"An account already exists on this email. Log in to it, or choose another."*
 
 ---
 
 ## Recent Activity, Security Emails & Server Errors
 
-- **Recent activity (`Settings › Privacy & security`, both apps):** Lists sign-ins (`"from a new device"` when unknown), failed sign-ins (grouped per IP within 1 hour, e.g., `"3 failed sign-ins"`), password changes and reset requests, email-change requests and completions, device sign-outs (also those for the plan's device limit), exports, public deletion requests, AI connection changes, and plan changes given by hand. Each row shows date + month + time, device, IP address, and `"this device"` when applicable. Settings shows the newest 5; **Show all activity** loads up to 90 days (included in JSON export; requires internet on Android).
+- **Recent activity (`Settings › Privacy & security`, both apps):** Lists sign-ins (`"from a new device"` when unknown), failed sign-ins (grouped per IP within 1 hour, e.g., `"3 failed sign-ins"`), password changes and reset requests, email-change requests and completions, device sign-outs (also those for the device limit), exports and imports, public deletion requests, and AI connection changes. Each row shows date + month + time, device, IP address, and `"this device"` when applicable. Settings shows the newest 5; **Show all activity** loads up to 90 days (included in JSON export; requires internet on Android).
 - **Security emails & `"This wasn't me"`:**
   - Sent on **new-device sign-ins** only when enabled in **Settings › Privacy & security › Email me about new sign-ins** (off by default; never sent for an account's very first sign-in; Recent activity still records new devices regardless).
   - Always sent on **password changes** and (to the old address) **email changes**.
@@ -87,7 +80,7 @@ Use `--until 2027-06-30` or `--remove` in place of `--lifetime` as needed. Local
   - **IP email-request blocks:** Two reports from *different* inboxes about sign-ups from the same IP (or IPv6 `/64`) within 24 h block that IP from requesting emails for **1 → 4 → 8 → 30 days** (forgotten 90 days after the last block). Signing in and normal app use continue working; self-reports and single reports never block.
 - **Wrong sign-in passwords:** Growing delays (**5 s** doubling up to **15 min**, never a lockout) tracked per IP (**8** free/day), per IP+email (**5** free), and per account from unknown IPs (**10** free). Known IPs for an account aren't delayed by strangers guessing elsewhere; unknown emails behave identically to real ones.
 - **Per-account quotas & ceilings:**
-  - The plan's limits and the hard ceilings: [Plans & Limits](#plans--limits-free--pro).
+  - What an account can hold: [Limits](#limits).
   - **1,200 requests/min** per account, **300 heavy requests/min** (stats/exports), **20 s/min** of stats/export CPU time (unchanged cached stats are free).
 - **Per-address outer wall (nginx):**
   - `/api/`: **25 req/s** (`burst=100`), **40** concurrent connections, **1 MB** max upload body.
@@ -109,13 +102,14 @@ Configure via environment variables or `backend/.env` (sign-in backoff steps are
 | `HABITS_HOUSEKEEPING_DATABASE_URL`, `HABITS_OWNER_DATABASE_URL` | Local PG as `habits_housekeeping` / `habits_owner` | Clean-up login and migration login (never used by API) |
 | `HABITS_WATCHDOG_DATABASE_URL` | Local PG as `habits_watchdog` | Watchdog read-only monitoring login |
 | `HABITS_COOKIE_SECURE` | `false` | Set `true` over HTTPS (production) |
-| `HABITS_SESSION_DAYS` | `14` | Idle session expiry (days); devices per account come from the plan (`PLAN_LIMITS`, not a setting) |
+| `HABITS_SESSION_DAYS` / `HABITS_MAX_DEVICES` | `14` / `16` | Idle session expiry (days) and signed-in devices per account |
 | `HABITS_RESET_CODE_MINUTES` / `HABITS_RESET_CODE_TRIES` | `15` / `5` | Reset code TTL (min) and max wrong attempts |
-| `HABITS_MAX_HABITS`, `HABITS_MAX_CATEGORIES`, `HABITS_MAX_ENTRIES`, `HABITS_MAX_JOURNAL_ENTRIES`, `HABITS_MAX_JOURNAL_PROMPTS` | `300`, `100`, `365000`, `50000`, `100` | Hard per-account ceilings, whatever the plan (first two mirrored in Android). The plan's own limits are `PLAN_LIMITS` in code, not settings |
+| `HABITS_MAX_ACTIVE_HABITS`, `HABITS_MAX_HABITS`, `HABITS_MAX_CATEGORIES`, `HABITS_MAX_JOURNALS`, `HABITS_MAX_JOURNAL_ENTRIES_PER_DAY` | `512`, `1024`, `128`, `32`, `128` | Per-account limits ([Limits](#limits)), the same in the Android app |
+| `HABITS_MAX_ENTRIES`, `HABITS_MAX_JOURNAL_ENTRIES`, `HABITS_MAX_JOURNAL_PROMPTS`, `HABITS_MAX_MCP_CONNECTIONS` | `365000`, `50000`, `100`, `20` | Per-account ceilings on logged days, journal entries, own prompts and AI connections |
 | `HABITS_ACCOUNT_REQUESTS_PER_MINUTE`, `HABITS_ACCOUNT_HEAVY_REQUESTS_PER_MINUTE` | `1200`, `300` | Per-account total and stats/export request ceilings |
 | `HABITS_ACCOUNT_STATS_SECONDS_PER_MINUTE` | `20` | Per-account stats/export compute budget (seconds/min) |
 | `HABITS_STATEMENT_TIMEOUT_MS`, `HABITS_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `10000`, `30000` | DB query and idle-transaction limits (ms) |
-| `HABITS_MIN_ANDROID_VERSION`, `HABITS_MIN_WEB_VERSION` | `1.7.0`, `1.1.0` | Oldest supported client versions (older receive `426`) |
+| `HABITS_MIN_ANDROID_VERSION`, `HABITS_MIN_WEB_VERSION` | `4.0.0`, `2.0.0` | Oldest supported client versions (older receive `426`) |
 | `HABITS_API_DOCS` | `true` | Serve `/api/docs` & `/api/openapi.json` (`false` in prod image) |
 | `HABITS_SIGNUP_OPEN` | `true` | Allow new account registration |
 | `HABITS_PUBLIC_URL` | `http://localhost:3000` | Base URL for emailed links (prod: `https://web.habitspen.com`) |
@@ -130,9 +124,6 @@ Configure via environment variables or `backend/.env` (sign-in backoff steps are
 | `HABITS_ACTIVITY_DAYS` / `HABITS_NOT_ME_LINK_DAYS` | `90` / `7` | Recent activity retention and `"This wasn't me"` TTL |
 | `HABITS_LOG_FORMAT` | `text` | `json` (prod image) or `text` (local) |
 | `HABITS_SENTRY_DSN` | none | Sentry DSN for server crash reports (empty = off) |
-| `HABITS_PLAY_PACKAGE_NAME` | `com.sharjeelasif.habits` | The Android app whose Google Play purchases count |
-| `HABITS_PLAY_SERVICE_ACCOUNT_JSON` | none | Billing service account's JSON key, base64 (empty = purchases off: billing routes answer `503 billing_off`) ([../operations/google-play-billing.md](../operations/google-play-billing.md)) |
-| `HABITS_PLAY_RTDN_AUDIENCE`, `HABITS_PLAY_RTDN_SERVICE_ACCOUNT` | none | Google's notification token: its audience and signer (either empty = notifications refused) |
 | `HABITS_STATUS_DIR` | none | Backup status folder (prod: `/status`, read-only) |
 | `HABITS_DISCORD_WEBHOOK_URL`, `HABITS_ALERT_EMAIL` | none | Watchdog alert destinations (each off when empty) |
 | `HABITS_ALERT_ERRORS`, `_ERROR_PERCENT`, `_DISK_PERCENT`, `_BACKUP_HOURS`, `_FAILED_SIGN_INS`, `_RESTARTS`, `_RESTART_MINUTES`, `_HOUSEKEEPING_HOURS` | `10`, `5`, `80`, `26`, `30`, `3`, `15`, `3` | Watchdog alert thresholds |

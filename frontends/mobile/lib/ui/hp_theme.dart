@@ -1,5 +1,5 @@
 /// Habits Pen design system for Android (4 themes: Light Grey mist, Dark
-/// Graphite, Pro Black OLED, Pro Liquid Glass; Outfit display + Urbanist
+/// Graphite, Black OLED, Liquid Glass; Outfit display + Urbanist
 /// UI/body; 14 px logical minimum).
 library;
 
@@ -223,10 +223,8 @@ class HpTokens extends ThemeExtension<HpTokens> {
       calShadeTexts[level.clamp(0, calShadeTexts.length - 1)];
 
   /// Primary CTA background & text (solid orange, WCAG AA ≥ 4.5:1).
-  Color get upgradeCtaBg =>
-      isDark ? const Color(0xFFFB923C) : const Color(0xFFC2410C);
-  Color get upgradeCtaFg =>
-      isDark ? const Color(0xFF0A0A0A) : const Color(0xFFFFFFFF);
+  Color get ctaBg => isDark ? const Color(0xFFFB923C) : const Color(0xFFC2410C);
+  Color get ctaFg => isDark ? const Color(0xFF0A0A0A) : const Color(0xFFFFFFFF);
 
   /// Decoration for `.surf` controls (`--srf` + `--hair`).
   BoxDecoration surfaceDecoration({
@@ -427,7 +425,7 @@ class HpTokens extends ThemeExtension<HpTokens> {
     calShadeTexts: _darkCalShadeTexts,
   );
 
-  /// Black (*True black for OLED*, Pro). Accent is `#FB923C` everywhere (`U7`).
+  /// Black (*True black for OLED*). Accent is `#FB923C` everywhere (`U7`).
   static const black = HpTokens(
     id: HpThemeId.black,
     isDark: true,
@@ -478,7 +476,7 @@ class HpTokens extends ThemeExtension<HpTokens> {
     calShadeTexts: _darkCalShadeTexts,
   );
 
-  /// Liquid Glass (*Frosted, see-through*, Pro). Accent is `#FB923C` (`U7`).
+  /// Liquid Glass (*Frosted, see-through*). Accent is `#FB923C` (`U7`).
   static const glass = HpTokens(
     id: HpThemeId.glass,
     isDark: true,

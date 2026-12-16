@@ -228,7 +228,7 @@ class SettingsScreen extends StatelessWidget {
 
                   const SizedBox(height: 14),
 
-                  // 8-row grouped card with live values (matching Web Prompt 06)
+                  // 7-row grouped card with live values
                   HpFrost(
                     borderRadius: cardRadius,
                     sigma: tokens.surfaceBlurSigma,

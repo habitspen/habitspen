@@ -98,16 +98,16 @@ def test_journal_crud_ceiling_main_protection_and_validation(web):
     assert web.post("/api/journals", json={"name": "x" * 41}).status_code == 422
     assert web.post("/api/journals", json={"name": "Legacy", "color": "sky"}).status_code == 422
 
-    # Pro: up to 8 journals total (main + 7 secondary); the 9th is refused by the plan (403)
+    # Up to 32 journals in all (main + 31 more); the 33rd is refused
     created_ids = []
-    for i in range(7):
+    for i in range(31):
         r = web.post("/api/journals", json={"name": f"Side {i}", "color": "green"})
         assert r.status_code == 201, r.text
         created_ids.append(r.json()["id"])
 
-    ninth = web.post("/api/journals", json={"name": "Ninth", "color": "red"})
-    assert ninth.status_code == 422
-    assert ninth.json()["detail"] == "You can have up to 8 journals. Delete a journal to add a new one."
+    one_more = web.post("/api/journals", json={"name": "One more", "color": "red"})
+    assert one_more.status_code == 422
+    assert one_more.json()["detail"] == "You can have up to 32 journals. Delete a journal to add a new one."
 
     # Detail endpoint returns entry_count
     detail = web.get(f"/api/journals/{created_ids[0]}")
