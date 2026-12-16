@@ -683,6 +683,135 @@ Future<void> _shot(
   });
 }
 
+/// Shows the app on a small phone (360 x 640 dp) with text at [textScale],
+/// or the usual Pixel 7 size; [launchIntro] plays the cold-start animation.
+Future<void> _showSized(
+  WidgetTester tester,
+  AppController controller, {
+  required bool small,
+  double textScale = 1.0,
+  bool launchIntro = false,
+  bool settle = true,
+}) async {
+  tester.view.physicalSize = small ? const Size(720, 1280) : _size;
+  tester.view.devicePixelRatio = small ? 2.0 : _ratio;
+  final pad = small
+      ? const FakeViewPadding(top: 48, bottom: 32)
+      : const FakeViewPadding(top: 118, bottom: 63);
+  tester.view.padding = pad;
+  tester.view.viewPadding = pad;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  addTearDown(controller.sync.stop);
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: _boundary,
+      child: HabitsApp(
+        key: UniqueKey(),
+        controller: controller,
+        launchIntro: launchIntro,
+      ),
+    ),
+  );
+  if (settle) await tester.pumpAndSettle();
+}
+
+/// The screen as a picture at [scale] of its logical size.
+Future<ui.Image> _grab(WidgetTester tester, double scale) async {
+  late ui.Image image;
+  await tester.runAsync(() async {
+    final boundary =
+        _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    image = await boundary.toImage(pixelRatio: scale);
+  });
+  return image;
+}
+
+/// [frames] side by side, 4 to a picture: `<name>-1.png`, `<name>-2.png`...
+Future<void> _strips(
+  WidgetTester tester,
+  String name,
+  List<ui.Image> frames,
+) async {
+  await tester.runAsync(() async {
+    for (var start = 0, n = 1; start < frames.length; start += 4, n++) {
+      final part = frames.skip(start).take(4).toList();
+      const gap = 12.0;
+      final w = part.first.width.toDouble();
+      final h = part.first.height.toDouble();
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder)
+        ..drawColor(const Color(0xFF808080), BlendMode.src);
+      for (final (i, f) in part.indexed) {
+        canvas.drawImage(f, Offset(i * (w + gap), 0), Paint());
+      }
+      final width = (part.length * (w + gap) - gap).round();
+      final image = await recorder.endRecording().toImage(width, h.round());
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      File('$_out/$name-$n.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(data!.buffer.asUint8List());
+      image.dispose();
+    }
+    for (final f in frames) {
+      f.dispose();
+    }
+  });
+}
+
+/// The open editor sheet from top to bottom, a screen at a time.
+Future<void> _sheetStrips(
+  WidgetTester tester,
+  String name,
+  double scale,
+) async {
+  final position = tester
+      .state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('hp-bottom-sheet')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      )
+      .position;
+  position.jumpTo(0);
+  await tester.pumpAndSettle();
+  final frames = <ui.Image>[await _grab(tester, scale)];
+  for (var i = 0; i < 11 && position.pixels < position.maxScrollExtent; i++) {
+    position.jumpTo(
+      min(
+        position.pixels + position.viewportDimension * 0.8,
+        position.maxScrollExtent,
+      ),
+    );
+    await tester.pumpAndSettle();
+    frames.add(await _grab(tester, scale));
+  }
+  position.jumpTo(0);
+  await tester.pumpAndSettle();
+  await _strips(tester, name, frames);
+}
+
+Future<void> _openMore(WidgetTester tester) async {
+  final more = find.byKey(const ValueKey('hp-more-options'));
+  await tester.scrollUntilVisible(
+    more,
+    200,
+    scrollable: find
+        .descendant(
+          of: find.byKey(const ValueKey('hp-bottom-sheet')),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.ensureVisible(more);
+  await tester.pumpAndSettle();
+  await tester.tap(more);
+  await tester.pumpAndSettle();
+}
+
 /// The button itself under [key] (a key on a row's outer box can sit
 /// beside a left-aligned button).
 Finder tappable(String key) => find
@@ -1110,6 +1239,108 @@ void main() {
     await _shot(tester, '07b-edit-routine');
     await tester.drag(find.byType(ListView).last, const Offset(0, -780));
     await _shot(tester, '07c-edit-routine-lower');
+  });
+
+  testWidgets('editors, icon picker & launch intro (16 Dec) in 4 themes', (
+    tester,
+  ) async {
+    clock = () => DateTime(2026, 12, 8, 12, 30);
+    addTearDown(() => clock = DateTime.now);
+
+    // The intro's first, middle and late frames (it's white in every theme).
+    for (final small in [false, true]) {
+      final ctrl = await _controller();
+      ctrl.selectTheme(HpThemeId.dark);
+      await _showSized(
+        tester,
+        ctrl,
+        small: small,
+        launchIntro: true,
+        settle: false,
+      );
+      final scale = small ? 1.0 : 1.05;
+      final frames = <ui.Image>[];
+      var at = 0;
+      for (final ms in [0, 280, 520, 680]) {
+        await tester.pump(Duration(milliseconds: ms - at));
+        at = ms;
+        frames.add(await _grab(tester, scale));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hp-launch-intro')), findsNothing);
+      await _strips(tester, '40-intro-${small ? 'small' : 'phone'}', frames);
+    }
+
+    for (final small in [true, false]) {
+      for (final theme in HpThemeId.values) {
+        final ctrl = await _controller();
+        ctrl.selectTheme(theme);
+        await _showSized(
+          tester,
+          ctrl,
+          small: small,
+          textScale: small ? 2.0 : 1.0,
+        );
+        final tag = '${small ? 'small2x' : 'phone'}-${theme.name}';
+        final scale = small ? 1.0 : 1.05;
+
+        // New habit from Today's + menu: as it opens, then with More options.
+        await tester.tap(find.byKey(const ValueKey('hp-today-fab')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('hp-create-habit')));
+        await tester.pumpAndSettle();
+        await _sheetStrips(tester, '41-new-habit-$tag', scale);
+        await _openMore(tester);
+        await _sheetStrips(tester, '42-new-habit-more-$tag', scale);
+
+        // Names on long-press: a first-row icon and one further down, in
+        // another group.
+        final bubbles = <ui.Image>[];
+        final first = find.byKey(const ValueKey('hp-icon-sun'));
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('hp-icon-grid')),
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const ValueKey('hp-bottom-sheet')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.ensureVisible(find.byKey(const ValueKey('hp-icon-grid')));
+        await tester.pumpAndSettle();
+        await tester.longPress(first);
+        await tester.pump(const Duration(milliseconds: 200));
+        bubbles.add(await _grab(tester, scale));
+        await tester.pump(const Duration(seconds: 2));
+        await tester.ensureVisible(find.byKey(const ValueKey('hp-icon-group-3')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('hp-icon-group-3')));
+        await tester.pumpAndSettle();
+        final group3 = hpHabitIconGroups[3].icons;
+        final lower = find.byKey(
+          ValueKey('hp-icon-${group3[min(group3.length - 1, 8)].key}'),
+        );
+        await tester.longPress(lower);
+        await tester.pump(const Duration(milliseconds: 200));
+        bubbles.add(await _grab(tester, scale));
+        await tester.pump(const Duration(seconds: 2));
+        await _strips(tester, '43-icon-names-$tag', bubbles);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        // New routine: as it opens, then with More options.
+        await tester.tap(find.byKey(const ValueKey('hp-today-fab')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('hp-create-routine')));
+        await tester.pumpAndSettle();
+        await _sheetStrips(tester, '44-new-routine-$tag', scale);
+        await _openMore(tester);
+        await _sheetStrips(tester, '45-new-routine-more-$tag', scale);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      }
+    }
   });
 
   testWidgets('Prompt 09 Tiles, Timeline, Editors & Habit Detail 4 themes', (

@@ -1610,6 +1610,8 @@ class HpSwitch extends StatelessWidget {
     final dur = hpDuration(context, const Duration(milliseconds: 300));
     final onTrack = activeColor ?? tokens.acc;
     return Semantics(
+      // Its own TalkBack item, never merged into the card's text around it.
+      container: true,
       toggled: value,
       enabled: active,
       label: semanticLabel,

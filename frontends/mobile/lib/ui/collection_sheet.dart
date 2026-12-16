@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -429,6 +430,23 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
               : hpTimeText(_endMins, use24Hour: use24)
         : 'Off';
 
+    // With large text the days badge goes under the name, so neither is
+    // squeezed into a few letters.
+    final badgeBelow = MediaQuery.textScalerOf(context).scale(14) > 21;
+    Widget daysBadge() => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      decoration: BoxDecoration(
+        color: tokens.raise,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tokens.hairBorder),
+      ),
+      child: Text(
+        hpDaysText(mask),
+        textAlign: TextAlign.center,
+        style: HpType.body(14, weight: FontWeight.w700, color: tokens.on2),
+      ),
+    );
+
     return PopScope(
       // Back with a confirmation card showing closes only that card.
       canPop: !_confirmDelete && !_askDiscard && !_dirty,
@@ -502,7 +520,10 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                                   ),
                                 ),
                                 const SizedBox(width: 10),
+                                // With large text the name keeps most of the
+                                // row; the days badge wraps instead.
                                 Expanded(
+                                  flex: 3,
                                   child: Text(
                                     _name.text.trim().isEmpty
                                         ? 'New routine'
@@ -519,39 +540,19 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                                     ),
                                   ),
                                 ),
-                                if (_hasTime) ...[
+                                if (_hasTime && !badgeBelow) ...[
                                   const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Container(
-                                      constraints: const BoxConstraints(
-                                        minHeight: 28,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 11,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: tokens.raise,
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                          color: tokens.hairBorder,
-                                        ),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Text(
-                                        hpDaysText(mask),
-                                        textAlign: TextAlign.center,
-                                        style: HpType.body(
-                                          14,
-                                          weight: FontWeight.w700,
-                                          color: tokens.on2,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                                  Flexible(flex: 2, child: daysBadge()),
                                 ],
                               ],
                             ),
+                            if (_hasTime && badgeBelow) ...[
+                              const SizedBox(height: HpSpace.s),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: daysBadge(),
+                              ),
+                            ],
                             const SizedBox(height: 12),
                             ConstrainedBox(
                               key: const ValueKey('hp-routine-preview-time'),
@@ -914,6 +915,26 @@ class _TwoColumnHabitGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rowHeight = _HabitPickTile.heightFor(context);
+    // With large text, one habit a row: two columns would cut names to a few
+    // letters.
+    if (MediaQuery.textScalerOf(context).scale(15) > 22.5) {
+      return Column(
+        children: [
+          for (final (i, h) in habits.indexed) ...[
+            if (i > 0) const SizedBox(height: HpSpace.s + 2),
+            SizedBox(
+              height: rowHeight,
+              child: _HabitPickTile(
+                habit: h,
+                selected: selectedIds.contains(h.id),
+                onTap: () => onToggle(h.id),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
     final rows = <Widget>[];
     for (var i = 0; i < habits.length; i += 2) {
       final left = habits[i];
@@ -923,7 +944,7 @@ class _TwoColumnHabitGrid extends StatelessWidget {
         // A fixed tile height instead of IntrinsicHeight: a routine with
         // dozens of habits laid each row out twice per frame.
         SizedBox(
-          height: _HabitPickTile.height,
+          height: rowHeight,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -964,7 +985,17 @@ class _HabitPickTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  static const double height = 64;
+  static const double _minHeight = 64;
+  static const double _nameSize = 15;
+  static const double _nameLineHeight = 1.15;
+
+  /// Room for two lines of the name at the person's text size (64 dp at
+  /// the usual size), so large text isn't cut off.
+  static double heightFor(BuildContext context) {
+    final line =
+        MediaQuery.textScalerOf(context).scale(_nameSize) * _nameLineHeight;
+    return math.max(_minHeight, 2 * line + 16 + 4);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1005,9 +1036,9 @@ class _HabitPickTile extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: HpType.body(
-                  15,
+                  _nameSize,
                   weight: FontWeight.w700,
-                  height: 1.15,
+                  height: _nameLineHeight,
                   color: selected ? tokens.sxk : tokens.ink,
                 ),
               ),
@@ -1250,12 +1281,19 @@ class _VibrationGrid extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              v.name,
-              style: HpType.body(
-                15,
-                weight: FontWeight.w700,
-                color: on ? tokens.revi : tokens.ink,
+            // Shrinks with very large text rather than breaking a word
+            // ("Heartbe / at").
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                v.name,
+                maxLines: 1,
+                style: HpType.body(
+                  15,
+                  weight: FontWeight.w700,
+                  color: on ? tokens.revi : tokens.ink,
+                ),
               ),
             ),
             SizedBox(

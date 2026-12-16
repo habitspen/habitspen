@@ -137,6 +137,27 @@ class _HpIconPickerState extends State<HpIconPicker> {
 
   late int _group = _groupOf(widget.value);
 
+  /// On the open group's chip, to scroll it into view as the picker appears.
+  final _openChip = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chip = _openChip.currentContext;
+      if (!mounted || chip == null || _group == 0) return;
+      // Only the chip row moves (the sheet stays put): the chip's own
+      // scrollable is the row.
+      final row = Scrollable.maybeOf(chip);
+      if (row == null || row.position.axis != Axis.horizontal) return;
+      row.position.ensureVisible(
+        chip.findRenderObject()!,
+        alignment: 0.5,
+        duration: Duration.zero,
+      );
+    });
+  }
+
   /// The choice whose name is showing, and where in the grid it is.
   ({HpIconChoice choice, int index})? _hint;
   Timer? _hintTimer;
@@ -180,6 +201,57 @@ class _HpIconPickerState extends State<HpIconPicker> {
     });
   }
 
+  /// The chip of group [g]: the open group is dark; the group holding the
+  /// picked icon has a dot in the picked colour.
+  Widget _groupChip(HpTokens tokens, int g) {
+    final on = g == _group;
+    final holdsPick = widget.groups[g].icons.any((c) => c.key == widget.value);
+    return HpPress(
+      key: ValueKey('${widget.keyPrefix}-group-$g'),
+      pressedScale: 0.96,
+      semanticLabel: '${widget.groups[g].name} icons',
+      selected: on,
+      onTap: () => setState(() {
+        _group = g;
+        _hint = null;
+      }),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? tokens.rev : tokens.card,
+          borderRadius: BorderRadius.circular(20),
+          border: on ? null : Border.all(color: tokens.hairBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.groups[g].name,
+              style: HpType.body(
+                14,
+                weight: FontWeight.w700,
+                color: on ? tokens.revi : tokens.ink,
+              ),
+            ),
+            if (holdsPick && !on) ...[
+              const SizedBox(width: 6),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: widget.color,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
@@ -206,63 +278,24 @@ class _HpIconPickerState extends State<HpIconPicker> {
           const SizedBox(height: HpSpace.m),
           SizedBox(
             height: 40,
-            child: ListView.separated(
+            // A dozen chips: one row, built at once, so the open group's chip
+            // can be scrolled into view when the picker appears.
+            child: SingleChildScrollView(
               key: ValueKey('${widget.keyPrefix}-groups'),
               scrollDirection: Axis.horizontal,
               // Lets the chips scroll to the sheet's edges.
               clipBehavior: Clip.none,
-              itemCount: widget.groups.length,
-              separatorBuilder: (_, _) => const SizedBox(width: HpSpace.s),
-              itemBuilder: (context, g) {
-                final on = g == _group;
-                final holdsPick = widget.groups[g].icons.any(
-                  (c) => c.key == widget.value,
-                );
-                return HpPress(
-                  key: ValueKey('${widget.keyPrefix}-group-$g'),
-                  pressedScale: 0.96,
-                  semanticLabel: '${widget.groups[g].name} icons',
-                  selected: on,
-                  onTap: () => setState(() {
-                    _group = g;
-                    _hint = null;
-                  }),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: on ? tokens.rev : tokens.card,
-                      borderRadius: BorderRadius.circular(20),
-                      border: on ? null : Border.all(color: tokens.hairBorder),
+              child: Row(
+                children: [
+                  for (var g = 0; g < widget.groups.length; g++) ...[
+                    if (g > 0) const SizedBox(width: HpSpace.s),
+                    KeyedSubtree(
+                      key: g == _group ? _openChip : null,
+                      child: _groupChip(tokens, g),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.groups[g].name,
-                          style: HpType.body(
-                            14,
-                            weight: FontWeight.w700,
-                            color: on ? tokens.revi : tokens.ink,
-                          ),
-                        ),
-                        // A dot on the group the picked icon is in.
-                        if (holdsPick && !on) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: widget.color,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
-              },
+                  ],
+                ],
+              ),
             ),
           ),
         ],
@@ -309,8 +342,11 @@ class _HpIconPickerState extends State<HpIconPicker> {
                         key: ValueKey('${widget.keyPrefix}-bubble'),
                         text: hint.choice.label,
                         centerX: (hint.index % _columns) * step + step / 2,
-                        bottom: (hint.index ~/ _columns) * (_cell + _rowGap),
-                        width: width,
+                        cellTop: (hint.index ~/ _columns) * (_cell + _rowGap),
+                        cellHeight: _cell,
+                        // Above the held icon; below it on the first row,
+                        // where above could be hidden under the header.
+                        below: hint.index < _columns,
                       ),
                   ],
                 ),
@@ -368,33 +404,41 @@ class _IconCell extends StatelessWidget {
   }
 }
 
-/// The held icon's name, in a small dark pill just above it.
+/// The held icon's name, in a small dark pill above (or below) it, as wide
+/// as its text and kept inside the grid's edges.
 class _NameBubble extends StatelessWidget {
   const _NameBubble({
     super.key,
     required this.text,
     required this.centerX,
-    required this.bottom,
-    required this.width,
+    required this.cellTop,
+    required this.cellHeight,
+    required this.below,
   });
 
   final String text;
   final double centerX;
+  final double cellTop;
+  final double cellHeight;
+  final bool below;
 
-  /// The top of the held icon's cell: the bubble sits above it.
-  final double bottom;
-  final double width;
+  static const _gap = 6.0;
+  static const _padV = 6.0;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    const bubbleW = 120.0;
-    final left = (centerX - bubbleW / 2).clamp(0.0, width - bubbleW);
+    final style = HpType.body(14, weight: FontWeight.w700, color: tokens.revi);
+    // One line of text at the person's text size, plus padding.
+    final height =
+        MediaQuery.textScalerOf(context).scale(14) * (style.height ?? 1.3) +
+        2 * _padV +
+        4;
     return Positioned(
-      left: left,
-      width: bubbleW,
-      top: bottom - 40,
-      height: 34,
+      left: 0,
+      right: 0,
+      top: below ? cellTop + cellHeight + _gap : cellTop - _gap - height,
+      height: height,
       child: IgnorePointer(
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
@@ -402,26 +446,26 @@ class _NameBubble extends StatelessWidget {
           builder: (context, t, child) => Opacity(
             opacity: t,
             child: Transform.translate(
-              offset: Offset(0, 4 * (1 - t)),
+              offset: Offset(0, (below ? -4 : 4) * (1 - t)),
               child: child,
             ),
           ),
-          child: Center(
+          child: CustomSingleChildLayout(
+            delegate: _BubbleLayout(centerX),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: _padV,
+              ),
               decoration: BoxDecoration(
                 color: tokens.rev,
-                borderRadius: BorderRadius.circular(17),
+                borderRadius: BorderRadius.circular(height / 2),
               ),
               child: Text(
                 text,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: HpType.body(
-                  14,
-                  weight: FontWeight.w700,
-                  color: tokens.revi,
-                ),
+                style: style,
               ),
             ),
           ),
@@ -429,6 +473,30 @@ class _NameBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Centres the bubble on the held icon, slid back inside the edges.
+class _BubbleLayout extends SingleChildLayoutDelegate {
+  const _BubbleLayout(this.centerX);
+
+  final double centerX;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        maxWidth: constraints.maxWidth,
+        minHeight: constraints.maxHeight,
+        maxHeight: constraints.maxHeight,
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    (centerX - childSize.width / 2).clamp(0.0, size.width - childSize.width),
+    0,
+  );
+
+  @override
+  bool shouldRelayout(_BubbleLayout old) => old.centerX != centerX;
 }
 
 /// "More options": a row with a one-line summary of what's inside; tapping it

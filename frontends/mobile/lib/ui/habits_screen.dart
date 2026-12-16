@@ -262,7 +262,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 18),
+                  const SizedBox(height: HpSpace.l),
 
                   // Sliding 2-way Habits | Routines segmented control (U1)
                   Padding(
@@ -297,7 +297,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 18),
+                  const SizedBox(height: HpSpace.l),
 
                   // Side-by-side finger-following pane pager (Habits ↔ Routines).
                   // Yields at its outer edges so swiping right on Habits goes to
@@ -371,7 +371,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 26),
+                  const SizedBox(height: HpSpace.xl),
 
                   // Today's timeline under both segments
                   Padding(
@@ -451,7 +451,7 @@ class _HabitsPane extends StatelessWidget {
           HabitReorderList(habits: active, onReorder: onReorder)
         else
           for (var i = 0; i < active.length; i++) ...[
-            if (i > 0) const SizedBox(height: 8),
+            if (i > 0) const SizedBox(height: HpSpace.m),
             _HabitRow(
               habit: active[i],
               use24: use24,
@@ -502,7 +502,7 @@ class _HabitsPane extends StatelessWidget {
           ),
           if (showArchived) ...[
             for (var i = 0; i < archived.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
+              if (i > 0) const SizedBox(height: HpSpace.m),
               _ArchivedHabitRow(
                 key: ValueKey('hp-archived-${archived[i].id}'),
                 habit: archived[i],
@@ -540,7 +540,7 @@ class _RoutinesPane extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < categories.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
+          if (i > 0) const SizedBox(height: HpSpace.m),
           _RoutineRow(
             key: ValueKey('hp-routine-row-${categories[i].id}'),
             category: categories[i],
@@ -552,9 +552,9 @@ class _RoutinesPane extends StatelessWidget {
             onTap: () => onEditRoutine(categories[i]),
           ),
         ],
-        if (categories.isNotEmpty) const SizedBox(height: 12),
+        if (categories.isNotEmpty) const SizedBox(height: HpSpace.m),
         _DashedNewRoutineButton(onTap: onNewRoutine),
-        const SizedBox(height: 12),
+        const SizedBox(height: HpSpace.m),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Text(
@@ -1102,7 +1102,7 @@ class _ReorderBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.hp;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: HpSpace.m),
       child: Row(
         children: [
           Expanded(

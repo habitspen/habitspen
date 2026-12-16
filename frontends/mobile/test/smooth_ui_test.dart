@@ -3,7 +3,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -381,15 +380,23 @@ void main() {
       most = math.max(most, maxAngle());
     }
     expect(_key('hp-create-menu'), findsOneWidget);
-    // The lighter blur behind the open menu (owner, 16 Dec 2026).
+    // The lighter blur behind the open menu (owner, 16 Dec 2026), drawn from
+    // a picture of the screen blurred once, not a live BackdropFilter.
     expect(hpCreateScrimBlur, 4.0);
-    final scrim = tester.widget<BackdropFilter>(
+    expect(
       find.descendant(
         of: _key('hp-create-scrim'),
         matching: find.byType(BackdropFilter),
       ),
+      findsNothing,
     );
-    expect(scrim.filter, ImageFilter.blur(sigmaX: 4, sigmaY: 4));
+    expect(
+      find.descendant(
+        of: _key('hp-create-backdrop'),
+        matching: find.byType(RawImage),
+      ),
+      findsNWidgets(2),
+    );
     expect(most, lessThanOrEqualTo(math.pi / 4 + 1e-6));
     expect(most, greaterThan(math.pi / 4 - 0.01), reason: 'it reaches ×');
     await tester.tap(_key('hp-create-scrim'), warnIfMissed: false);

@@ -134,7 +134,7 @@ class _StatsScreenState extends State<StatsScreen> {
                   ),
                   children: [
                     header,
-                    const SizedBox(height: 20),
+                    const SizedBox(height: HpSpace.l),
                     HpFrost(
                       borderRadius: radius,
                       sigma: tokens.surfaceBlurSigma,
@@ -334,7 +334,7 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
                 children: [
                   header,
-                  const SizedBox(height: 16),
+                  const SizedBox(height: HpSpace.l),
 
                   // 2×2 Summary tiles
                   IntrinsicHeight(
@@ -354,7 +354,7 @@ class _StatsScreenState extends State<StatsScreen> {
                             dark: true,
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: HpSpace.m),
                         Expanded(
                           child: HpStatTile(
                             label: '7-day average',
@@ -376,7 +376,7 @@ class _StatsScreenState extends State<StatsScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: HpSpace.m),
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -391,7 +391,7 @@ class _StatsScreenState extends State<StatsScreen> {
                                 '30-day average: ${summary.avg30 == null ? 'none' : '${summary.avg30}%'}',
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: HpSpace.m),
                         Expanded(
                           child: HpStatTile(
                             label: 'Longest streak',
@@ -412,7 +412,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: HpSpace.xl),
 
                   // Swipeable month calendar
                   HpMonthCalendarCard(
@@ -439,7 +439,7 @@ class _StatsScreenState extends State<StatsScreen> {
                           ),
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: HpSpace.xl),
 
                   // Trends heading + 7 / 30 / 90 switcher
                   Text(
@@ -451,13 +451,13 @@ class _StatsScreenState extends State<StatsScreen> {
                       letterSpacing: -0.3,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: HpSpace.m),
                   HpRangeSegmented(
                     value: _range,
                     onChanged: (r) => setState(() => _range = r),
                   ),
 
-                  const SizedBox(height: 14),
+                  const SizedBox(height: HpSpace.l),
 
                   // Custom trend chart
                   HpTrendChartCard(
@@ -466,7 +466,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     range: _range,
                   ),
 
-                  const SizedBox(height: 14),
+                  const SizedBox(height: HpSpace.l),
 
                   // Completion by habit
                   _CompletionByHabitCard(
@@ -477,7 +477,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     onOpenHabits: widget.onOpenHabits,
                   ),
 
-                  const SizedBox(height: 14),
+                  const SizedBox(height: HpSpace.l),
 
                   // Mood & Journal insight (7 / 30 / 90 range)
                   _MoodJournalInsightCard(

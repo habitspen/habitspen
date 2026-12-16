@@ -1049,17 +1049,25 @@ class _WideButton extends StatelessWidget {
       pressedScale: 0.97,
       semanticLabel: label,
       onTap: onTap,
+      // Grows to two lines with large text instead of running off the side.
       child: Container(
-        height: 48,
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: HpSpace.l,
+          vertical: HpSpace.s,
+        ),
         decoration: decoration,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             HpIcon(icon, size: 18, color: color),
             const SizedBox(width: HpSpace.s),
-            Text(
-              label,
-              style: HpType.body(16, weight: FontWeight.w700, color: color),
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: HpType.body(16, weight: FontWeight.w700, color: color),
+              ),
             ),
           ],
         ),

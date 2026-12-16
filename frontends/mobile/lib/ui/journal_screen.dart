@@ -1128,7 +1128,7 @@ class _JournalScreenState extends State<JournalScreen> {
                       ),
                     ],
 
-                    const SizedBox(height: 20),
+                    const SizedBox(height: HpSpace.l),
                   ];
                   Widget emptyCard() => Container(
                     padding: const EdgeInsets.symmetric(
@@ -1209,7 +1209,7 @@ class _JournalScreenState extends State<JournalScreen> {
                       return i == 0
                           ? section
                           : Padding(
-                              padding: const EdgeInsets.only(top: 22),
+                              padding: const EdgeInsets.only(top: HpSpace.xl),
                               child: section,
                             );
                     },
@@ -1448,7 +1448,7 @@ class _DayGroupSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: HpSpace.m),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,

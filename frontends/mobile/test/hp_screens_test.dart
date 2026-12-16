@@ -101,6 +101,15 @@ AppController _makeApp({bool signedIn = true}) {
   return controller;
 }
 
+/// Unfolds an editor's "More options".
+Future<void> _openMoreOptions(WidgetTester tester) async {
+  final more = find.byKey(const ValueKey('hp-more-options'));
+  await tester.ensureVisible(more);
+  await tester.pumpAndSettle();
+  await tester.tap(more);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _pump(
   WidgetTester tester,
   AppController controller, {
@@ -881,7 +890,10 @@ void main() {
         await tester.tap(find.text('Morning').first);
         await tester.pumpAndSettle();
 
-        // Pick Sunrise -> plays preview sound.
+        // Pick Sunrise (under More options) -> plays preview sound.
+        await _openMoreOptions(tester);
+        await tester.ensureVisible(find.text('Sunrise'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Sunrise'));
         await tester.pump();
         expect(
@@ -890,6 +902,8 @@ void main() {
         );
 
         // Pick Heartbeat -> vibrates heartbeat pattern.
+        await tester.ensureVisible(find.text('Heartbeat'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Heartbeat'));
         await tester.pump();
         expect(
@@ -902,10 +916,12 @@ void main() {
         );
 
         // Clear Monday (only active day) -> routine mutes without blocking save.
+        await tester.ensureVisible(find.bySemanticsLabel('Monday, on'));
+        await tester.pumpAndSettle();
         await tester.tap(find.bySemanticsLabel('Monday, on'));
         await tester.pumpAndSettle();
         expect(
-          find.text('No days picked · this routine won’t ring.'),
+          find.text('No days picked · it won’t ring.'),
           findsOneWidget,
         );
         expect(find.text('Muted'), findsOneWidget);
@@ -2296,10 +2312,11 @@ void main() {
     );
 
     testWidgets(
-      'all 24 icons draw a real shape, fill 4 full rows of 6, and an automatic icon is never a false edit',
+      'all 81 icons draw a real shape, sit in groups of rows of 6, show their name on long-press, and an automatic icon is never a false edit',
       (tester) async {
-        expect(hpHabitIconChoices, hasLength(24));
-        expect(hpHabitIconNames, hasLength(24));
+        expect(hpHabitIconChoices, hasLength(81));
+        expect(hpHabitIconNames, hasLength(81));
+        expect(hpHabitIconGroups, hasLength(11));
         await tester.pumpWidget(
           MaterialApp(
             home: Wrap(
@@ -2328,7 +2345,7 @@ void main() {
             reason: '${c.key} $bounds',
           );
         }
-        // Automatic icons (icon '') always come from the 24: no star, no tick.
+        // Automatic icons (icon '') always come from the list: no star, no tick.
         for (final kind in HabitKind.values) {
           for (final color in [...hpPalette.map((p) => p.key), 'teal', 'x']) {
             final shown = hpHabitIcon(
@@ -2353,15 +2370,34 @@ void main() {
         await openHabits(tester);
         await tester.tap(find.text('Drink water'));
         await tester.pumpAndSettle();
-        final rows = {
-          for (final c in hpHabitIconChoices)
-            tester.getTopLeft(find.byKey(ValueKey('hp-icon-${c.key}'))).dy,
-        };
-        expect(rows, hasLength(4));
-        expect(
-          tester.getTopLeft(find.byKey(const ValueKey('hp-icon-phone'))).dy,
-          tester.getTopLeft(find.byKey(const ValueKey('hp-icon-run'))).dy,
+        // The picker opens on the group that holds the habit's icon.
+        final waterGroup = hpHabitIconGroups.firstWhere(
+          (g) => g.icons.any((c) => c.key == 'water'),
         );
+        final tops = [
+          for (final c in waterGroup.icons)
+            tester.getTopLeft(find.byKey(ValueKey('hp-icon-${c.key}'))).dy,
+        ];
+        expect(tops.toSet(), hasLength((waterGroup.icons.length + 5) ~/ 6));
+        for (var i = 0; i < tops.length; i++) {
+          expect(tops[i], tops[i - i % 6], reason: 'rows of 6');
+        }
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('hp-icon-name')),
+            matching: find.text('Water'),
+            matchRoot: true,
+          ),
+          findsOneWidget,
+        );
+        // Holding an icon shows its name in a bubble for a moment.
+        await tester.ensureVisible(find.byKey(const ValueKey('hp-icon-water')));
+        await tester.pumpAndSettle();
+        await tester.longPress(find.byKey(const ValueKey('hp-icon-water')));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.byKey(const ValueKey('hp-icon-bubble')), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.byKey(const ValueKey('hp-icon-bubble')), findsNothing);
         // Colours: two centred rows, 5 + 4.
         for (final (row, count) in [(0, 5), (1, 4)]) {
           expect(
@@ -2452,13 +2488,26 @@ void main() {
           find.descendant(
             of: find.byKey(const ValueKey('hp-routine-time')),
             matching: find.byType(HpTimeStepper),
+            matchRoot: true,
           ),
           findsOneWidget,
         );
 
+        await _openMoreOptions(tester);
+        await tester.ensureVisible(find.byKey(const ValueKey('hp-vibe-none')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('hp-vibe-none')));
         await tester.pumpAndSettle();
-        expect(find.text('Chime · No vibration'), findsOneWidget);
+        // Folded, More options sums it up.
+        await tester.tap(find.byKey(const ValueKey('hp-more-options')));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('hp-more-options')),
+            matching: find.textContaining('Chime · No vibration'),
+          ),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
         expect(repo.db.category(evening.id)!.vibration, 'none');
@@ -2466,6 +2515,8 @@ void main() {
         // Reopen: unpick every Rings on day -> Sound and Vibration go.
         await tester.tap(find.text('Evening').first);
         await tester.pumpAndSettle();
+        expect(find.text('Sound'), findsNothing); // folded away
+        await _openMoreOptions(tester);
         expect(find.text('Sound'), findsOneWidget);
         for (final day in [
           'Monday',
@@ -2476,13 +2527,15 @@ void main() {
           'Saturday',
           'Sunday',
         ]) {
+          await tester.ensureVisible(find.bySemanticsLabel('$day, on'));
+          await tester.pumpAndSettle();
           await tester.tap(find.bySemanticsLabel('$day, on'));
           await tester.pumpAndSettle();
         }
         expect(find.text('Sound'), findsNothing);
         expect(find.text('Vibration'), findsNothing);
         expect(
-          find.text('No days picked · this routine won’t ring.'),
+          find.text('No days picked · it won’t ring.'),
           findsOneWidget,
         );
         await tester.tap(find.text('Cancel'));
@@ -2518,6 +2571,9 @@ void main() {
       await tester.tap(find.text('Drink water'));
       await tester.pumpAndSettle();
       const box = ValueKey('hp-habit-description');
+      // The description sits under More options, named in its summary.
+      expect(find.textContaining('no reminder · note'), findsOneWidget);
+      await _openMoreOptions(tester);
       expect(boxController(tester, box).text, 'Keep a bottle on the desk');
       await tester.enterText(find.byKey(box), '');
       await tester.pumpAndSettle();
@@ -2533,7 +2589,8 @@ void main() {
             .first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Short cue or goal (optional)'), findsOneWidget);
+      await _openMoreOptions(tester);
+      expect(find.text('A short cue or goal (optional)'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('hp-habit-name')),
         'Read',

@@ -1183,13 +1183,13 @@ class _PrivacyBodyState extends State<_PrivacyBody> {
           description: 'Protect the app with your phone’s biometrics every time it opens.',
           child: _LockCard(),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: HpSpace.xl),
         const _SettingsSection(
           label: 'New sign-in emails',
           description: 'Get an email when a device that never signed in before signs in to your account.',
           child: _SignInEmailsCard(),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: HpSpace.xl),
         _SettingsSection(
           label: devicesLabel,
           description:
@@ -1204,7 +1204,7 @@ class _PrivacyBodyState extends State<_PrivacyBody> {
             onChanged: () => _activityRefresh.value++,
           ),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: HpSpace.xl),
         _SettingsSection(
           label: 'Recent activity',
           description: 'Account security events from the last 90 days, newest first: sign-ins, password and email changes, sign-outs, exports and deletion requests. Something you don’t recognise? Change your password, then sign out your other devices.',

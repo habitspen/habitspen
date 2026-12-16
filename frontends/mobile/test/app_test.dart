@@ -437,6 +437,16 @@ Future<void> typeField(WidgetTester tester, String label, String text) {
   return tester.enterText(find.widgetWithText(TextField, label), text);
 }
 
+/// Unfolds an editor's "More options" (description, importance, routines and
+/// reminder of a habit; end time, ring days, sound and vibration of a routine).
+Future<void> openMoreOptions(WidgetTester tester) async {
+  final more = find.byKey(const ValueKey('hp-more-options'));
+  await tester.ensureVisible(more);
+  await tester.pumpAndSettle();
+  await tester.tap(more);
+  await tester.pumpAndSettle();
+}
+
 Finder findHpSwitch(String semanticLabel) => find.byWidgetPredicate(
   (w) => w is HpSwitch && w.semanticLabel == semanticLabel,
 );
@@ -1164,8 +1174,12 @@ void main() {
       final nameBox = find.byKey(const ValueKey('hp-habit-name'));
       await tester.enterText(nameBox, 'Meditate');
       await tester.tap(find.text('Percentage'));
-      await tester.tap(find.text('High'));
       await tester.tap(find.text('Weekdays'));
+      await tester.pumpAndSettle();
+      await openMoreOptions(tester);
+      await tester.ensureVisible(find.text('High'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('High'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
@@ -1182,7 +1196,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit habit'), findsOneWidget);
       expect(
-        find.text('To log it differently, make a new habit.'),
+        find.text('Can’t be changed. Make a new habit instead.'),
         findsOneWidget,
       );
       await tester.tap(find.text('View history & stats'));
@@ -1253,10 +1267,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Morning');
       await tester.tap(find.bySemanticsLabel('Green'));
-      await tester.tap(find.text('Weekdays'));
-      await tester.tap(find.text('Sunrise'));
-      await tester.tap(find.text('Heartbeat'));
       await tester.pumpAndSettle();
+      await openMoreOptions(tester);
+      for (final label in const ['Weekdays', 'Sunrise', 'Heartbeat']) {
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
 

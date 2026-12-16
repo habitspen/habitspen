@@ -346,24 +346,38 @@ void main() {
         );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
+        final sheetScroll = find
+            .descendant(
+              of: find.byKey(const ValueKey('hp-bottom-sheet')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
 
-        // Enable End time + pick Moon icon
-        await tester.tap(find.byKey(const ValueKey('hp-routine-end-switch')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('hp-routine-end-time')), findsOneWidget);
-
+        // Pick Moon icon (up front), then End time (under More options).
         await tester.scrollUntilVisible(
           find.byKey(const ValueKey('hp-routine-icon-moon')),
           200,
-          scrollable: find
-              .descendant(
-                of: find.byKey(const ValueKey('hp-bottom-sheet')),
-                matching: find.byType(Scrollable),
-              )
-              .first,
+          scrollable: sheetScroll,
         );
         await tester.tap(find.byKey(const ValueKey('hp-routine-icon-moon')));
         await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('hp-routine-end-switch')), findsNothing);
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('hp-more-options')),
+          200,
+          scrollable: sheetScroll,
+        );
+        await tester.tap(find.byKey(const ValueKey('hp-more-options')));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('hp-routine-end-switch')),
+          200,
+          scrollable: sheetScroll,
+        );
+        await tester.tap(find.byKey(const ValueKey('hp-routine-end-switch')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('hp-routine-end-time')), findsOneWidget);
 
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
@@ -387,6 +401,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.bySemanticsLabel('Start time'));
         await tester.pumpAndSettle();
+        // With no start time, More options (end time, ringing) is gone.
+        expect(find.byKey(const ValueKey('hp-more-options')), findsNothing);
         expect(find.byKey(const ValueKey('hp-routine-end-switch')), findsNothing);
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
@@ -401,7 +417,7 @@ void main() {
     );
 
     testWidgets(
-      'HabitFormScreen uses Half/Full labels for compact/wide and guards unsaved discard',
+      'HabitFormScreen gives new habits a Full tile, keeps an existing size, and guards unsaved discard',
       (tester) async {
         final app = _makeApp();
         tester.view.physicalSize = const Size(390, 844);
@@ -443,22 +459,51 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Discard unsaved changes?'), findsNothing);
 
-        // 2. Half / Full labels persist compact / wide
-        await tester.scrollUntilVisible(
-          find.text('Full'),
-          300,
-          scrollable: find
-              .descendant(
-                of: find.byKey(const ValueKey('hp-bottom-sheet')),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
-        await tester.tap(find.text('Full'));
-        await tester.pumpAndSettle();
+        // 2. No tile-size field: a new habit gets a Full ('wide') tile.
+        expect(find.text('Tile on Today'), findsNothing);
         await tester.tap(find.text('Add'));
         await tester.pumpAndSettle();
         expect(app.repository.habits.single.tileSize, 'wide');
+
+        // 3. Editing a habit keeps the size it has (set with Edit layout).
+        final compact = app.repository.addHabit(
+          name: 'Small one',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          tileSize: 'compact',
+        );
+        await tester.pumpWidget(
+          AppScope(
+            controller: app,
+            child: MaterialApp(
+              theme: hpThemeData(HpThemeId.light),
+              home: Scaffold(
+                body: Builder(
+                  builder: (ctx) => Center(
+                    child: ElevatedButton(
+                      onPressed: () => editHabitSheet(ctx, habit: compact),
+                      child: const Text('Edit'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Edit'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('hp-habit-name')),
+          'Small one, renamed',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        final saved = app.repository.db.habit(compact.id)!;
+        expect(saved.name, 'Small one, renamed');
+        expect(saved.tileSize, 'compact');
       },
     );
   });
@@ -517,15 +562,27 @@ void main() {
             // Open Routine editor with End time ON
             await tester.tap(find.text('Morning kickstart').first);
             await tester.pumpAndSettle();
+            final sheetScroll = find
+                .descendant(
+                  of: find.byKey(const ValueKey('hp-bottom-sheet')),
+                  matching: find.byType(Scrollable),
+                )
+                .first;
+            await tester.scrollUntilVisible(
+              find.byKey(const ValueKey('hp-more-options')),
+              200,
+              scrollable: sheetScroll,
+            );
+            await tester.ensureVisible(
+              find.byKey(const ValueKey('hp-more-options')),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const ValueKey('hp-more-options')));
+            await tester.pumpAndSettle();
             await tester.scrollUntilVisible(
               find.byKey(const ValueKey('hp-routine-end-switch')),
               200,
-              scrollable: find
-                  .descendant(
-                    of: find.byKey(const ValueKey('hp-bottom-sheet')),
-                    matching: find.byType(Scrollable),
-                  )
-                  .first,
+              scrollable: sheetScroll,
             );
             await tester.ensureVisible(
               find.byKey(const ValueKey('hp-routine-end-switch')),
@@ -540,6 +597,58 @@ void main() {
             await tester.ensureVisible(find.text('Discard'));
             await tester.pumpAndSettle();
             await tester.tap(find.text('Discard'));
+            await tester.pumpAndSettle();
+
+            // The habit editor with More options open.
+            await tester.pumpWidget(
+              MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(360, 640),
+                  textScaler: TextScaler.linear(2.0),
+                ),
+                child: AppScope(
+                  controller: app,
+                  child: MaterialApp(
+                    key: UniqueKey(),
+                    theme: hpThemeData(theme),
+                    home: Scaffold(
+                      body: Builder(
+                        builder: (ctx) => Center(
+                          child: ElevatedButton(
+                            onPressed: () => editHabitSheet(ctx, habit: run),
+                            child: const Text('Edit run'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.tap(find.text('Edit run'));
+            await tester.pumpAndSettle();
+            final habitScroll = find
+                .descendant(
+                  of: find.byKey(const ValueKey('hp-bottom-sheet')),
+                  matching: find.byType(Scrollable),
+                )
+                .first;
+            await tester.scrollUntilVisible(
+              find.byKey(const ValueKey('hp-more-options')),
+              200,
+              scrollable: habitScroll,
+            );
+            await tester.ensureVisible(
+              find.byKey(const ValueKey('hp-more-options')),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const ValueKey('hp-more-options')));
+            await tester.pumpAndSettle();
+            await tester.scrollUntilVisible(
+              find.text('Delete habit'),
+              200,
+              scrollable: habitScroll,
+            );
             await tester.pumpAndSettle();
 
             // Open Habit Detail directly in this theme

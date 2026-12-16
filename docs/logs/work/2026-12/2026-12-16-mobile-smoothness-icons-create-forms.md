@@ -1,7 +1,7 @@
 # Smoother Android app, 81 grouped icons, simpler editors, splash (handed over)
 
 ## 1. Branch, date and status
-16 December 2026, branch `perf/mobile-smoothness-and-create-screens` (from `main` at `7ef8fa6`). Not committed. **Unfinished:** the code is written, but much of it is not verified yet. The rest is split into three prompts in [docs/plans/mobile-smoothness/](../../../plans/mobile-smoothness/README.md), to run one after another. Release version: **`4.0.8+27`** (already bumped in `pubspec.yaml` and `lib/core/version.dart`).
+16 December 2026, branch `perf/mobile-smoothness-and-create-screens` (from `main` at `7ef8fa6`). Not committed. **Unfinished:** prompt 1 (Android review, tests, screenshots, spacing) is done; prompts 2 and 3 are not. The rest is split into three prompts in [docs/plans/mobile-smoothness/](../../../plans/mobile-smoothness/README.md), to run one after another. Release version: **`4.0.8+27`** (already bumped in `pubspec.yaml` and `lib/core/version.dart`).
 
 ## 2. Owner decisions (16 Dec 2026)
 - Fix frame drops on Android, especially the Today month calendar opened in full, day changes, the + (create) menu and the habit and routine editors. Use caching so busy accounts stay fast.
@@ -39,7 +39,7 @@
 - **Web:** the tile field is removed and new habits default to `wide`. Today tile and routine icons are 10% bigger. **The web editors are not simplified yet** (no More options fold).
 - **Smoothness (Android):**
   - `Repository.dayView(day)` is memoized per day.
-  - Past-day streaks come from the per-habit prefix tables `streakStats(day)` and `_StreakTable`, warmed at idle priority by Today.
+  - Past-day streaks come from the per-habit prefix tables `streakStats(day)` and `_StreakTable`, warmed by Today a few at a time (a cancelable timer, only while nothing animates).
   - The + menu draws a frozen picture of the screen, blurred once, instead of a live `BackdropFilter`.
   - Both editors open with `showHpBottomSheet(freezeBackground: true)` (`_HpFrozenSheetRoute`, opaque once open).
   - Details are in [mobile-gotchas.md](../../../architecture/mobile-gotchas.md#performance-rules-311).
@@ -51,7 +51,14 @@
   - Habit and routine icons are about 10% bigger on Today tiles (22→24 in a 44 box), on routine rows and the timeline (16→18), and in the Tiles list and habit page.
   - Today uses one 24 dp gap between sections and a 12 dp gap between tiles.
   - The `HpSpace` scale lives in `hp_theme.dart`.
-  - **The other tabs (Tiles, Journal, Stats, Settings) are not spaced yet.**
+  - Prompt 1 put the other tabs on the same scale: 16 dp under each tab's title, 12 dp between list rows and grid tiles, 16 dp between stacked cards, 24 dp between sections (Tiles, Journal, Stats, Settings and its pages, the habit page).
+- **Fixes from prompt 1 (Android):**
+  - **Memory blow-up in tests:** Today's streak warm-up used `scheduleTask(Priority.idle)`. While anything animated, that task re-queued itself without end; widget tests then never finished and grew by about 90 MB a second (the ~7 GB `app_test.dart` and the crashed PC). On the phone it kept the UI thread spinning during animations. It is now a cancelable timer (rule in [mobile-gotchas.md](../../../architecture/mobile-gotchas.md#performance-rules-311)).
+  - **Splash:** the "Habits Pen" name had a yellow double underline (Flutter's fallback text style). Fixed.
+  - **Icon picker:** the chip of the open group is scrolled into view (new habits open on Outdoors, the 10th group). The name bubble fits its text at any text size, stays inside the edges, and shows under first-row icons so the header can't hide it.
+  - **Routine editor at large text:** habit names in the Habits grid were cut off (fixed-height rows). Rows now size for two lines at the person's text size, and at large text (≥1.5×) the list is one column and the days badge moves under the name. Vibration names shrink instead of breaking mid-word ("Heartbe/at").
+  - **Habit editor:** "View history & stats" and "Archive habit" ran off the side at 2× text; they wrap now.
+  - **TalkBack:** every switch is its own item; the screen reader had merged the routine's Start time switch with the text around it.
 - **Walk-through:** `HP_SAMPLE=heavy` sample data (40+10 habits, 12 routines, 18 months). New measured actions `today_new_habit_form` and `today_new_routine_form`.
 
 ## 4. What was checked
@@ -65,15 +72,14 @@
   - `pnpm lint` and `tsc --noEmit` are clean.
   - vitest: 470/473. The 3 failures are in `journal-screen.test.tsx`, which this work doesn't touch. They were likely timeouts while the PC was overloaded; **rerun them alone.**
   - **Not done:** `pnpm build` and the web E2E.
-- Android tests:
-  - One overloaded run got about 300 passed and 1 failed (the smile icon's roles, since fixed). The run then crashed when the PC ran out of memory.
-  - **Not done:** a clean pass of the whole suite.
-  - Tests expected to fail because the editors changed, and need updating:
-    - `hp_screens_test.dart`: `hasLength(24)` at lines 2301–2302, icon-grid row positions near line 2358, "How you log it"/"Tile on Today" texts, and `hp-ring-needs-habit`.
-    - `tiles_editors_detail_test.dart`: `hp-routine-end-switch` and the routine icons now sit under More options.
-    - `smooth_ui_test.dart`: the create-menu scrim.
-  - Watch memory: `app_test.dart` alone took the free memory from 18.5 to 11.5 GB. **Find out whether a test leaks or only uses a lot of memory.**
-- **Not done:** screenshots of the new editors, splash and spacing; the A15 after-run; installing the release build.
+- Android tests (prompt 1):
+  - Before the fix, every widget test file grew by about 90 MB a second and its first test never ended (the idle-task loop in §3). That was the crash, not a leak in one test.
+  - `flutter analyze`: no issues after the last change.
+  - `flutter test -j 1`, 35 files in 12 batches of 1–4 files: **507 passed, 15 skipped (live sync), 0 failed.** The biggest single test process peaked at 434 MB (`app_test.dart` had reached about 7 GB before); free memory stayed near 8.7 GB.
+  - Updated on purpose for the new editors: `hp_screens_test.dart` (81 icons in 11 groups, More options, new hints, name bubble), `tiles_editors_detail_test.dart` (More options, new habits get Full, existing keep their size, editors at 360×640 with 2× text), `app_test.dart` (opens More options), `smooth_ui_test.dart` (frozen picture instead of a live blur).
+  - `tool/screenshots_test.dart`: 18 of 18 passed with no overflow; `tool/icon_sheet_test.dart` passed.
+- Screenshots looked at (`build/screenshots/40`–`45`, 4 themes, 360×640 with 2× text and phone size): launch intro, new habit and its More options, icon names bubble, new routine and its More options. Also Tiles, Stats and the habit page after the spacing pass. The faults found are fixed in §3. Left alone: the sheet header shortens "New habit" to "New h…" at 2× text (as before this work).
+- **Not done (prompt 3):** the A15 after-run and installing the release build.
 - **A15 baseline before this work** (heavy sample, 90 Hz, late frames / all frames):
   - New-habit editor: Light 211/671, Dark 448/579, Black 272/676 (raster p50 10.4–14.3 ms).
   - New-routine editor: Light 236/688, Dark 440/584, Black 278/679.
@@ -89,7 +95,7 @@
 Android app, web app (icons, hints, tile default, icon sizes), backend (icon lists, migration `0023`), shared icon list, and docs. Scoring is unchanged. No sync protocol change: new icon names are only new allowed values.
 
 ## 7. Follow-up
-- Prompt 1: verify and finish the Android part (tests, screenshots, spacing on the other tabs).
+- ~~Prompt 1: verify and finish the Android part~~ (done 16 Dec 2026, see §3 and §4).
 - Prompt 2: verify the web and backend, and simplify the web editors for parity.
 - Prompt 3: on-phone timings against the baseline, release build, final review, and the release hand-off (notes, build commands, commit message).
 
@@ -107,4 +113,5 @@ Android app, web app (icons, hints, tile default, icon sizes), backend (icon lis
   - Android resources: `res/drawable/launch_background.xml`, `res/drawable-v21/launch_background.xml`, `res/values-night-v31/styles.xml` (new)
   - `integration_test/sample_data.dart`, `integration_test/walkthrough_test.dart`, `pubspec.yaml`
   - tests and tools: `test/hp_foundation_test.dart`, `test/hp_screens_test.dart`, `test/today_view_test.dart`; new: `test/streak_table_test.dart`, `tool/icon_sheet_test.dart`
-- **Docs:** `AGENTS.md`, `backend/AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/README.md`, `docs/architecture/backend-data-and-sync.md`, `docs/architecture/mobile-architecture.md`, `docs/architecture/mobile-gotchas.md`, `docs/architecture/web-architecture.md`, `docs/product/app-overview-for-agents.md`, `docs/product/behaviour.md`, `docs/product/ui-ux-brief.md`, this log, `docs/plans/README.md`, `docs/plans/mobile-smoothness/` (new).
+  - prompt 1 added: `lib/ui/journal_screen.dart`, `stats_screen.dart`, `settings_screen.dart`, `settings_cards.dart` (spacing); `test/app_test.dart`, `test/smooth_ui_test.dart`, `test/tiles_editors_detail_test.dart`; `tool/screenshots_test.dart` (new case *editors, icon picker & launch intro*, 4 themes at 360×640 with 2× text and at phone size)
+- **Docs:** `AGENTS.md`, `backend/AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/README.md`, `docs/architecture/backend-data-and-sync.md`, `docs/architecture/mobile-architecture.md`, `docs/architecture/mobile-gotchas.md`, `docs/architecture/testing.md`, `docs/architecture/web-architecture.md`, `docs/product/app-overview-for-agents.md`, `docs/product/behaviour.md`, `docs/product/ui-ux-brief.md`, this log, `docs/plans/README.md`, `docs/plans/mobile-smoothness/` (new).

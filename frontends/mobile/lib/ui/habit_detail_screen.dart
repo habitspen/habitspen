@@ -551,7 +551,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                     ),
                   ],
 
-                  const SizedBox(height: 18),
+                  const SizedBox(height: HpSpace.xl),
 
                   // 2×2 Count-up summary tiles
                   IntrinsicHeight(
@@ -575,7 +575,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                             flameLit: currentStreak > 0,
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: HpSpace.m),
                         Expanded(
                           child: _DetailStatTile(
                             label: 'Best streak',
@@ -593,7 +593,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: HpSpace.m),
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -614,7 +614,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                                 '${isPercent ? '30-day average' : '30-day completion'}: ${metric30 == null ? 'not due' : '$metric30%'}',
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: HpSpace.m),
                         Expanded(
                           child: _DetailStatTile(
                             label: isPercent
@@ -631,7 +631,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: HpSpace.xl),
 
                   // Month calendar
                   _DetailMonthCalendarCard(
@@ -680,7 +680,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                           ),
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: HpSpace.l),
 
                   // Completion / average progress 7 / 30 / 90 bars
                   _HabitCompletionCard(
@@ -689,7 +689,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                     color: palette.color,
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: HpSpace.l),
 
                   // Notes: a tap picks that day on the calendar above
                   _HabitNotesCard(
@@ -700,7 +700,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                     onPick: _showDay,
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: HpSpace.l),
 
                   // Dedicated Journal entries card (separate from check-in Notes)
                   _HabitJournalCard(

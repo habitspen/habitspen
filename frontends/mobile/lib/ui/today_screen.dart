@@ -117,6 +117,7 @@ class _TodayScreenState extends State<TodayScreen>
   void dispose() {
     _minuteTimer?.cancel();
     _celebrationTimer?.cancel();
+    _warmTimer?.cancel();
     _lifecycle.dispose();
     _scrollController.dispose();
     _menuAnim.dispose();
@@ -125,21 +126,37 @@ class _TodayScreenState extends State<TodayScreen>
   }
 
   int _warmedRevision = -1;
+  Timer? _warmTimer;
 
-  /// Builds each habit's streak table (Repository.streakStats) a habit at a
-  /// time whenever nothing is animating, so the first swipe to another day
-  /// doesn't pay for all of them at once.
+  /// Builds each habit's streak table (Repository.streakStats) a few habits
+  /// at a time (about 4 ms a step) whenever nothing is animating, so the
+  /// first swipe to another day doesn't pay for all of them at once.
+  ///
+  /// A timer, not `scheduleTask(Priority.idle)`: an idle task waiting out an
+  /// animation re-queues itself with a zero-delay timer over and over, which
+  /// spins the UI thread on the phone and never ends in widget tests (the
+  /// fake clock can't move on, and the test grew to gigabytes).
   void _warmStreakTables(Repository repo) {
     if (_warmedRevision == repo.revision) return;
     _warmedRevision = repo.revision;
     final revision = repo.revision;
-    for (final habit in repo.habits) {
-      SchedulerBinding.instance.scheduleTask<void>(() {
-        if (mounted && repo.revision == revision) {
-          repo.warmStreakTable(habit.id);
+    final ids = [for (final habit in repo.habits) habit.id];
+    var next = 0;
+    const pause = Duration(milliseconds: 32);
+    void step() {
+      _warmTimer = null;
+      if (!mounted || repo.revision != revision) return;
+      if (SchedulerBinding.instance.transientCallbackCount == 0) {
+        final watch = Stopwatch()..start();
+        while (next < ids.length && watch.elapsedMilliseconds < 4) {
+          repo.warmStreakTable(ids[next++]);
         }
-      }, Priority.idle);
+      }
+      if (next < ids.length) _warmTimer = Timer(pause, step);
     }
+
+    _warmTimer?.cancel();
+    if (ids.isNotEmpty) _warmTimer = Timer(pause, step);
   }
 
   void _scheduleMinuteTick() {

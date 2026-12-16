@@ -70,7 +70,7 @@ Run everything you touched before reporting done. Detailed runner docs & baselin
 | **Backend** (497 tests + migration check) | `cd backend && uv sync --locked && .venv/Scripts/python -m pytest && .venv/Scripts/python devdb.py check-migrations` |
 | **Web checks** (lint + 465 unit tests + build) | `cd frontends/browser && pnpm lint && pnpm test && pnpm build` |
 | **Web E2E** (210 Edge checks; `--built` for prod build, `--serve` for `design.mjs`) | `backend/.venv/Scripts/python scripts/test_web_e2e.py --built` |
-| **Mobile** (analyze + 487 unit/widget tests; 15 live sync skipped) | `cd frontends/mobile && flutter analyze && flutter test` |
+| **Mobile** (analyze + 507 unit/widget tests; 15 live sync skipped) | `cd frontends/mobile && flutter analyze && flutter test` |
 | **Mobile live sync** (15 tests vs. real server) | `backend/.venv/Scripts/python scripts/test_live_sync.py` |
 | **Deploy / backups / migrations** (10–20 min) | `backend/.venv/Scripts/python scripts/test_production_stack.py` |
 | **nginx & headers** (~1 min) | `backend/.venv/Scripts/python scripts/test_nginx.py` |

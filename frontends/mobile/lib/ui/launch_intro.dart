@@ -142,7 +142,11 @@ class _IntroCard extends StatelessWidget {
                   child: Text.rich(
                     TextSpan(
                       text: 'Habits',
+                      // The intro sits above every page's text style: without
+                      // decoration: none, Flutter's fallback style would draw a
+                      // yellow double underline under the name.
                       style: TextStyle(
+                        decoration: TextDecoration.none,
                         fontFamily: HpFonts.display,
                         fontSize: _wordSize,
                         fontWeight: FontWeight.w600,

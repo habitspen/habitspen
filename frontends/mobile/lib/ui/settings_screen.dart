@@ -226,7 +226,7 @@ class SettingsScreen extends StatelessWidget {
                       child: profileFrame(profileRow),
                     ),
 
-                  const SizedBox(height: 14),
+                  const SizedBox(height: HpSpace.l),
 
                   // 7-row grouped card with live values
                   HpFrost(
@@ -575,19 +575,19 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
           description: 'Your display name and the email address linked to your Habits Pen account.',
           child: _AccountCard(),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: HpSpace.xl),
         const _SettingsSection(
           label: 'Password',
           description: 'Update your password at any time. Changing it signs out every other device.',
           child: _PasswordCard(),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: HpSpace.xl),
         const _SettingsSection(
           label: 'Session',
           description: 'End your session on this phone.',
           child: _SignOutButton(),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: HpSpace.xl),
         const _SettingsSection(
           label: 'Danger zone',
           description: 'Permanently remove your account, habits, logs and notes from Habits Pen.',
@@ -601,7 +601,7 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
           description: 'Routines and habit reminders ring on this phone on the days they’re due. Set the times on the Tiles screen.',
           child: _RemindersCard(),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: HpSpace.xl),
         _SettingsSection(
           label: 'What rings',
           description: 'Everything that can remind you.',
@@ -620,7 +620,7 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
           description: 'How your changes stay up to date between this phone and the web.',
           child: _SyncCard(),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: HpSpace.xl),
         const _SettingsSection(
           label: 'Export & import',
           description: 'Save a complete copy of your habits, logs, and journal, or import from JSON, CSV, or Loop.',
