@@ -1,7 +1,7 @@
 # Sliding calendars, level tab titles, calmer Create button (Android 4.0.4)
 
 ## 1. Branch, date and status
-16 December 2026. Android only, on `smooth-calendars-headers` from `main` at `807d079`. Not committed. The branch also carries the separate, earlier uncommitted backup-wording change ([2026-12-16-backup-retention-32-days.md](2026-12-16-backup-retention-32-days.md)); its files were not touched here.
+16 December 2026. Android only, on `smooth-calendars-headers` from `main` at `807d079`. Not committed. The branch also carries the separate, earlier uncommitted backup-wording change ([2026-12-16-backup-retention-32-days.md](2026-12-16-backup-retention-32-days.md)); its files were not touched here. Committed by the owner as `c31044e`; a follow-up (lighter Create-menu blur, phone install script) is on the same branch, uncommitted.
 
 ## 2. Owner decisions (16 Dec 2026)
 - The week strip shows exactly 7 days at rest and slides with the finger like a carousel.
@@ -12,13 +12,15 @@
 - Tab titles sit level with Today's month name ("Dec."). The owner guessed about 4 px; measured, it was 12–21 dp.
 - The Create (+) button turns less and has no bounce.
 - Flutter only for now; the web follows in a later piece of work.
+- Follow-up, same day: use the lighter blur behind the Create menu, and always keep the latest app installed on the test phone, as close to the release version as possible.
 
 ## 3. What the app does now
 - **Week strip:** the days follow your finger, and last or next week slides in right beside them as one row of days. Let go past about a third of the way, or flick, and it moves to that week; otherwise it springs back. The incoming week already shows its day picked, so nothing jumps when it lands. **Today** slides home in one smooth move, even from weeks away.
 - **Month calendar:** months slide side by side with a small gap, never on top of each other. The height glides between 5- and 6-week months. The month name slides out and the new one slides in, and the big "Dec." title rolls instead of cross-fading. Picking a day no longer closes the calendar. The arrows and the **Today** pill slide too.
 - **Stats and habit pages:** their month calendars slide with the finger the same way.
 - **Tab titles:** "Tiles.", "Journal.", "Stats." and "Settings." now sit exactly where "Dec." does, in every theme and at larger text sizes. Their buttons (Tiles +, Journal search and filter) line up with the title.
-- **Create button:** the + turns a quarter-turn into × (45°, was 135° with a bounce) in 0.26 s. The menu grows gently from 92% instead of popping.
+- **Create button:** the + turns a quarter-turn into × (45°, was 135° with a bounce) in 0.26 s. The menu grows gently from 92% instead of popping. The blur behind the open menu is half as strong (4, was 8).
+- **Test phone:** the A15 always has the latest app, built as a release build (the same optimised code as the Play version) and installed by `tool/install_phone_build.ps1`, which keeps the app's data. It is signed with a throwaway phone-test key, never the upload key, so the Play version can't be installed over it without uninstalling first.
 - **Bottom bar:** the pill slides in 360 ms (was 440 ms), and its colour change takes 250 ms (was 300 ms).
 - Version **4.0.4 (23)**.
 
@@ -61,18 +63,14 @@ No scoring, data, sync or server change. Web untouched.
 
 ## 7. Follow-up
 - **Web parity:** the finger-following week strip and calendars, the calendar staying open on a pick, the 45° Create button and the level tab titles. The web pill stays at 380 ms.
-- **Create menu on budget phones:** on the A15 about 2 in 5 of its frames are late in Light and Dark (raster p90 15 ms against an 11.1 ms budget); the cause is the full-screen blur behind the menu, not the button. This is unchanged here because it is a look decision. Options for the owner:
-  1. Keep it.
-  2. A lighter blur (half the strength).
-  3. A plain dimmed backdrop with no blur, on all phones or only when the phone is slow.
-  4. Blur a still picture of the screen once, then fade it in.
+- **Create menu on budget phones:** the owner chose the lighter blur. Measured on the A15 afterwards (Today, Light/Dark/Black), the menu's late frames did not drop: Light 38% → 37%, Dark 39% → 38%, Black 21% → 36%. Every action in that run was slower, including ones the change doesn't touch (Dark scrolling 8% → 14%), which points to a warm phone after back-to-back runs. Even so, there is no gain. The phone's graphics engine shrinks the screen more before blurring when the blur is stronger, so a softer blur isn't cheaper; the cost is having a full-screen blur at all. If the menu should be smooth on budget phones, the remaining options are a plain dimmed backdrop (on all phones, or only on slow ones) or blurring a still picture of the screen once.
 
 ## 8. Files changed
 - `frontends/mobile/lib/ui/hp_slide_pager.dart` (new)
 - `frontends/mobile/lib/ui/today_week_header.dart`, `today_screen.dart`, `home_shell.dart`, `hp_theme.dart`
 - `frontends/mobile/lib/ui/habits_screen.dart`, `journal_screen.dart`, `stats_screen.dart`, `stats_charts.dart`, `settings_screen.dart`, `habit_detail_screen.dart`
 - `frontends/mobile/test/slide_pager_test.dart` (new), `test/smooth_ui_test.dart` (new), `test/today_view_test.dart`, `test/hp_screens_test.dart`
-- `frontends/mobile/integration_test/walkthrough_test.dart`, `frontends/mobile/tool/screenshots_test.dart`
+- `frontends/mobile/integration_test/walkthrough_test.dart`, `frontends/mobile/tool/screenshots_test.dart`, `frontends/mobile/tool/install_phone_build.ps1` (new, follow-up)
 - `frontends/mobile/pubspec.yaml`, `frontends/mobile/lib/core/version.dart`
 - `AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/architecture/mobile-architecture.md`, `docs/architecture/mobile-gotchas.md`, `docs/architecture/testing.md`, `docs/product/behaviour.md`, `docs/product/ui-ux-brief.md`
 - `docs/logs/work/2026-12/2026-12-16-smooth-calendars-and-headers.md`

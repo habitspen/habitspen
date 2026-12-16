@@ -21,7 +21,7 @@ Flutter 3.47.9, offline-first Android client (`4.0.4+23`, app ID `com.habitspen.
 - `android/.../MainActivity.kt`: `"habits/system"` MethodChannel (files folder, time zone, browser, `preferredDisplayModeId` for High refresh rate), `"habits/feedback"` MethodChannel (WAV sound preview via `MediaPlayer` + `VibrationEffect` waveforms + haptics) and `"habits/backup"` MethodChannel (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`, no storage permission).
 - `test/support/guest_server.dart`: in-memory sync server (sign-up, confirm, login, logout, `/api/sync` with the server's refusals, the account's lists for the fit check, `addRow` for an account that already has data) for `guest_sync_test.dart`.
 - `integration_test/` + `test_driver/perf_driver.dart`: the on-phone walk-through (`walkthrough_test.dart`, sample guest data in `sample_data.dart`): every screen in all 4 themes on a real phone in profile mode, frame times per action written to `build/perf/<HP_WALK_NAME>.json` (command in [mobile-gotchas.md](../../docs/architecture/mobile-gotchas.md#frame-times-on-a-real-phone)).
-- `tool/`: `screenshots_test.dart`, `icons_test.dart`, `generate_sounds.py`, `make_upload_key.ps1` (owner runs it once to create the upload key and `key.properties`; agents never run it with the real password).
+- `tool/`: `screenshots_test.dart`, `icons_test.dart`, `install_phone_build.ps1` (release build signed with a throwaway phone-test key, installed over the phone's copy, keeping its data), `generate_sounds.py`, `make_upload_key.ps1` (owner runs it once to create the upload key and `key.properties`; agents never run it with the real password).
 
 ---
 
@@ -39,11 +39,14 @@ Flutter 3.47.9, offline-first Android client (`4.0.4+23`, app ID `com.habitspen.
 
 ## Verification Commands
 
+**Keep the owner's phone current (owner, 16 Dec 2026):** after every app change, once the tests pass, install the latest release build on the connected test phone (Galaxy A15, serial `RF8WC04AAZY`) with `tool/install_phone_build.ps1`. A perf walk-through (`flutter drive`) replaces the app and removes it afterwards, so reinstall after each one.
+
 ```powershell
 cd frontends\mobile
 flutter analyze
 flutter test
 flutter test tool/screenshots_test.dart         # visual inspection in build/screenshots/
+powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 -Serial <serial>   # latest app on the owner's phone
 ```
 
 From the repo root (Docker Desktop running):

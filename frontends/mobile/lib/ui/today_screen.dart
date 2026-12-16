@@ -845,6 +845,10 @@ class _DashedRRectBorderPainter extends CustomPainter {
 /// into a cross.
 const hpCreateFabTurn = math.pi / 4;
 
+/// Blur behind the open Create menu: half the old 8 (owner, 16 Dec 2026),
+/// as the full-screen blur made 2 in 5 frames late on a Galaxy A15.
+const hpCreateScrimBlur = 4.0;
+
 /// The Create menu opens in 260 ms and closes in 200 ms.
 const _menuOpenDuration = Duration(milliseconds: 260);
 
@@ -1055,8 +1059,8 @@ class _CreateMenuOverlay extends StatelessWidget {
                   onTap: onClose,
                   child: BackdropFilter(
                     filter: ImageFilter.blur(
-                      sigmaX: 8.0 * scrimT,
-                      sigmaY: 8.0 * scrimT,
+                      sigmaX: hpCreateScrimBlur * scrimT,
+                      sigmaY: hpCreateScrimBlur * scrimT,
                     ),
                     child: ColoredBox(
                       color: tokens.menuScrim.withValues(

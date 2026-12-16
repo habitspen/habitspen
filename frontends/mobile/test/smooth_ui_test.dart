@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,7 +18,8 @@ import 'package:habits/data/reminders.dart';
 import 'package:habits/data/repository.dart';
 import 'package:habits/main.dart';
 import 'package:habits/ui/habit_detail_screen.dart';
-import 'package:habits/ui/today_screen.dart' show hpCreateFabTurn;
+import 'package:habits/ui/today_screen.dart'
+    show hpCreateFabTurn, hpCreateScrimBlur;
 import 'package:habits/ui/today_week_header.dart';
 import 'package:habits/ui/hp_theme.dart';
 import 'package:http/http.dart' as http;
@@ -378,6 +380,15 @@ void main() {
       most = math.max(most, maxAngle());
     }
     expect(_key('hp-create-menu'), findsOneWidget);
+    // The lighter blur behind the open menu (owner, 16 Dec 2026).
+    expect(hpCreateScrimBlur, 4.0);
+    final scrim = tester.widget<BackdropFilter>(
+      find.descendant(
+        of: _key('hp-create-scrim'),
+        matching: find.byType(BackdropFilter),
+      ),
+    );
+    expect(scrim.filter, ImageFilter.blur(sigmaX: 4, sigmaY: 4));
     expect(most, lessThanOrEqualTo(math.pi / 4 + 1e-6));
     expect(most, greaterThan(math.pi / 4 - 0.01), reason: 'it reaches ×');
     await tester.tap(_key('hp-create-scrim'), warnIfMissed: false);
