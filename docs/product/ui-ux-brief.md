@@ -52,9 +52,9 @@ Habits Pen is free and open source: no paid tiers, prices, trials or purchases. 
 
 The current design system is called the **Habits Pen design**. A designer may propose changes, but the owner set these rules deliberately:
 
-- **White and calm:** white pages (a very light grey `#F7F7F8` behind white cards on desktop), near-black ink `#0A0A0A`, and **one orange accent** (`#EA580C` for shapes, `#C2410C` for orange text). Routines and journals pick from 9 fixed colours. Gold is used only for perfect-day crowns.
-- **Type:** *Outfit* for headings and big numbers, *Urbanist* for everything else. Nothing smaller than 14 px, no extra-bold (800) weight. Page titles end with an orange full stop ("Today.", "Habits.", "Stats.").
-- **Retired on purpose:** an older dark "glass" look, gradients, and a user-chosen accent colour. A future dark mode is on the wish list but must follow the same rules.
+- **Calm themes & 4 accents:** four themes (Light, Dark, Black, Liquid Glass) and four accent colours (Orange default `#EA580C`/`#C2410C` on Light, `#FB923C` on dark; plus Blue, Green, and Magenta on Android with web parity following). Routines and journals pick from 9 fixed colours. Gold is used only for perfect-day crowns.
+- **Type:** *Outfit* for headings and big numbers, *Urbanist* for everything else. Nothing smaller than 14 px, no extra-bold (800) weight. Page titles end with an accented full stop ("Today.", "Tiles.", "Stats.").
+- **Retired on purpose:** an older dark "glass" look and decorative gradients.
 - **Same app everywhere:** the Android app and the web app must have the same screens, behaviour, colours and wording. Dates always show the month (and the year when it isn't the current one). Weeks start on Monday.
 - **Accessibility:** colour contrast meets WCAG AA; there's a **Reduce motion** option and a setting to turn off celebrations; keyboard shortcuts on web Today (← → to change day, T for today).
 - **Feedback:** saves are instant. If the server refuses a change, the screen undoes it and a black toast appears at the bottom. Undo toasts appear after archiving and after clearing a habit that had a note.

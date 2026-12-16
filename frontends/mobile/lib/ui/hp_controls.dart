@@ -8,6 +8,7 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1572,9 +1573,12 @@ class _StepSegmentIntent extends Intent {
   final int delta;
 }
 
-/// Pill segmented control matching web `Segmented` (`--card` track, sliding
-/// `--raise` knob in `380 ms ease-slide`, keyboard & TalkBack semantics).
-class HpSegmented<T> extends StatelessWidget {
+/// Pill segmented control matching web `Segmented` (`--card` track, GPU-shifted
+/// sliding `--raise` knob, smooth label tinting, keyboard & TalkBack semantics).
+///
+/// When [position] is supplied (e.g. driven by an `HpSlidePager`), the pill
+/// follows the finger 1:1 and glides in lockstep with the page underneath.
+class HpSegmented<T> extends StatefulWidget {
   const HpSegmented({
     super.key,
     required this.value,
@@ -1582,6 +1586,9 @@ class HpSegmented<T> extends StatelessWidget {
     required this.onChanged,
     this.slide = true,
     this.height = 48,
+    this.fontSize = 15,
+    this.padding = const EdgeInsets.all(4),
+    this.position,
     this.disabled = false,
   });
 
@@ -1590,29 +1597,77 @@ class HpSegmented<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final bool slide;
   final double height;
+  final double fontSize;
+  final EdgeInsetsGeometry padding;
+
+  /// Optional continuous slot index (`0 .. options.length - 1`) for live
+  /// finger-following synchronization with a pager.
+  final ValueListenable<double>? position;
   final bool disabled;
 
+  @override
+  State<HpSegmented<T>> createState() => _HpSegmentedState<T>();
+}
+
+class _HpSegmentedState<T> extends State<HpSegmented<T>>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _slide = AnimationController.unbounded(
+    vsync: this,
+    value: _targetIndex().toDouble(),
+  );
+
+  int _targetIndex() =>
+      math.max(0, widget.options.indexWhere((o) => o.value == widget.value));
+
+  @override
+  void didUpdateWidget(covariant HpSegmented<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextIdx = _targetIndex().toDouble();
+    if (widget.position != null) {
+      _slide.value = nextIdx;
+      return;
+    }
+    if ((_slide.value - nextIdx).abs() < 0.0001) return;
+    if (!widget.slide || hpNoMotion(context)) {
+      _slide.value = nextIdx;
+    } else {
+      _slide.animateTo(
+        nextIdx,
+        duration: const Duration(milliseconds: 300),
+        curve: HpCurves.navGlide,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
+  }
+
   void _step(int delta) {
-    if (disabled || options.isEmpty) return;
-    final current = math.max(0, options.indexWhere((o) => o.value == value));
-    final next = (current + delta + options.length) % options.length;
-    onChanged(options[next].value);
+    if (widget.disabled || widget.options.isEmpty) return;
+    final current = _targetIndex();
+    final next =
+        (current + delta + widget.options.length) % widget.options.length;
+    widget.onChanged(widget.options[next].value);
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final idx = math.max(0, options.indexWhere((o) => o.value == value));
-    final dur = hpDuration(context, const Duration(milliseconds: 380));
+    final count = widget.options.length;
     final trackRadius = BorderRadius.circular(999);
     final knobRadius = BorderRadius.circular(999);
+    final listenable = widget.position ?? _slide;
+    final maxPos = math.max(0, count - 1).toDouble();
 
     return HpFrost(
       borderRadius: trackRadius,
       sigma: tokens.surfaceBlurSigma,
       topHighlight: tokens.hairTopHighlight,
       child: Container(
-        padding: const EdgeInsets.all(4),
+        padding: widget.padding,
         decoration: BoxDecoration(
           color: tokens.card,
           borderRadius: trackRadius,
@@ -1620,32 +1675,42 @@ class HpSegmented<T> extends StatelessWidget {
               ? Border.all(color: tokens.hairBorder, width: 1)
               : null,
         ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final slotW = constraints.maxWidth / options.length;
+        child: AnimatedBuilder(
+          animation: listenable,
+          builder: (context, _) {
+            final rawPos = widget.position != null
+                ? widget.position!.value
+                : _slide.value;
+            final pos = rawPos.clamp(0.0, maxPos);
             return Stack(
               children: [
-                if (slide)
-                  AnimatedPositioned(
-                    duration: dur,
-                    curve: HpCurves.easeSlide,
-                    left: idx * slotW,
-                    top: 0,
-                    bottom: 0,
-                    width: slotW,
+                if (widget.slide && count > 0)
+                  Positioned.fill(
                     child: IgnorePointer(
-                      child: HpFrost(
-                        borderRadius: knobRadius,
-                        topHighlight: tokens.raiseTopHighlight,
-                        shadows: tokens.raiseShadows,
-                        child: DecoratedBox(
-                          key: const ValueKey('hp-seg-knob'),
-                          decoration: BoxDecoration(
-                            color: tokens.raise,
-                            borderRadius: knobRadius,
-                            border: Border.all(
-                              color: tokens.raiseBorder,
-                              width: 1,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: 1.0 / count,
+                          heightFactor: 1.0,
+                          child: RepaintBoundary(
+                            child: FractionalTranslation(
+                              translation: Offset(pos, 0.0),
+                              child: HpFrost(
+                                borderRadius: knobRadius,
+                                topHighlight: tokens.raiseTopHighlight,
+                                shadows: tokens.raiseShadows,
+                                child: DecoratedBox(
+                                  key: const ValueKey('hp-seg-knob'),
+                                  decoration: BoxDecoration(
+                                    color: tokens.raise,
+                                    borderRadius: knobRadius,
+                                    border: Border.all(
+                                      color: tokens.raiseBorder,
+                                      width: 1,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -1656,15 +1721,22 @@ class HpSegmented<T> extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var i = 0; i < options.length; i++)
+                      for (var i = 0; i < count; i++)
                         Expanded(
                           child: _HpSegmentButton<T>(
-                            option: options[i],
-                            selected: options[i].value == value,
-                            slide: slide,
-                            height: height,
-                            disabled: disabled,
-                            onTap: () => onChanged(options[i].value),
+                            option: widget.options[i],
+                            selected: widget.options[i].value == widget.value,
+                            activeWeight: widget.slide
+                                ? (1.0 - (pos - i).abs()).clamp(0.0, 1.0)
+                                : (widget.options[i].value == widget.value
+                                      ? 1.0
+                                      : 0.0),
+                            slide: widget.slide,
+                            height: widget.height,
+                            fontSize: widget.fontSize,
+                            disabled: widget.disabled,
+                            onTap: () =>
+                                widget.onChanged(widget.options[i].value),
                             onStep: _step,
                           ),
                         ),
@@ -1684,8 +1756,10 @@ class _HpSegmentButton<T> extends StatelessWidget {
   const _HpSegmentButton({
     required this.option,
     required this.selected,
+    required this.activeWeight,
     required this.slide,
     required this.height,
+    required this.fontSize,
     required this.disabled,
     required this.onTap,
     required this.onStep,
@@ -1693,8 +1767,10 @@ class _HpSegmentButton<T> extends StatelessWidget {
 
   final HpSegmentOption<T> option;
   final bool selected;
+  final double activeWeight;
   final bool slide;
   final double height;
+  final double fontSize;
   final bool disabled;
   final VoidCallback onTap;
   final ValueChanged<int> onStep;
@@ -1703,6 +1779,7 @@ class _HpSegmentButton<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final knobRadius = BorderRadius.circular(999);
+    final labelColor = Color.lerp(tokens.mute, tokens.on2, activeWeight)!;
     return Semantics(
       container: true,
       button: true,
@@ -1753,9 +1830,9 @@ class _HpSegmentButton<T> extends StatelessWidget {
                 opacity: disabled && !selected ? 0.55 : 1.0,
                 child: DefaultTextStyle(
                   style: HpType.body(
-                    15,
+                    fontSize,
                     weight: FontWeight.w700,
-                    color: selected ? tokens.on2 : tokens.mute,
+                    color: labelColor,
                   ),
                   child: FittedBox(fit: BoxFit.scaleDown, child: option.child),
                 ),

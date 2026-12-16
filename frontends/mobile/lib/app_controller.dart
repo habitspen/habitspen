@@ -55,6 +55,28 @@ enum HpThemeId {
   };
 }
 
+/// The four Habits Pen accent colours (per-device, open to everyone).
+enum HpAccentId {
+  orange,
+  blue,
+  green,
+  magenta;
+
+  String get label => switch (this) {
+    HpAccentId.orange => 'Orange',
+    HpAccentId.blue => 'Blue',
+    HpAccentId.green => 'Green',
+    HpAccentId.magenta => 'Magenta',
+  };
+
+  static HpAccentId parse(String? value) => switch (value) {
+    'blue' => HpAccentId.blue,
+    'green' => HpAccentId.green,
+    'magenta' => HpAccentId.magenta,
+    _ => HpAccentId.orange,
+  };
+}
+
 /// What a save of the backup file came to.
 enum BackupSaveOutcome { saved, cancelled }
 
@@ -152,6 +174,10 @@ class AppController extends ChangeNotifier {
   /// Where `meta` stores the phone-local theme choice (`light` | `dark` |
   /// `black` | `glass`, default `light`). Survives sign-out & `_wipePhone`.
   static const themeMetaKey = 'theme';
+
+  /// Where `meta` stores the phone-local accent choice (`orange` | `blue` |
+  /// `green` | `magenta`, default `orange`). Survives sign-out & `_wipePhone`.
+  static const accentMetaKey = 'hp_accent';
 
   /// Used without an account: the data is this phone's own, and nothing is
   /// ever sent to the server (T6).
@@ -265,6 +291,13 @@ class AppController extends ChangeNotifier {
   /// Alias for [activeTheme].
   HpThemeId get theme => activeTheme;
 
+  /// Persisted accent choice in local `meta` (default [HpAccentId.orange]).
+  HpAccentId get savedAccent =>
+      HpAccentId.parse(repository.db.meta(accentMetaKey));
+
+  /// Effective accent rendered right now across the app, auth, and lock screens.
+  HpAccentId get activeAccent => savedAccent;
+
   String get serverUrl => repository.db.meta('server_url') ?? defaultServer;
   String get email => repository.db.meta('user_email') ?? '';
   String get displayName => repository.db.meta('user_name') ?? '';
@@ -302,6 +335,7 @@ class AppController extends ChangeNotifier {
     'haptics',
     'high_refresh',
     themeMetaKey,
+    accentMetaKey,
   ];
 
   /// Empties the phone's database (sign-out, a deleted account, another
@@ -545,6 +579,13 @@ class AppController extends ChangeNotifier {
   void selectTheme(HpThemeId next) {
     if (savedTheme == next) return;
     repository.db.setMeta(themeMetaKey, next.name);
+    notifyListeners();
+  }
+
+  /// Selects [next] as the device accent colour.
+  void selectAccent(HpAccentId next) {
+    if (savedAccent == next) return;
+    repository.db.setMeta(accentMetaKey, next.name);
     notifyListeners();
   }
 

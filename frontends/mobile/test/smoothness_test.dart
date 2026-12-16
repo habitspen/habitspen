@@ -200,12 +200,57 @@ void main() {
     expect(frameBudgetMicros(double.nan), 16666);
   });
 
-  test('the theme is built once per theme, not on every rebuild', () {
+  test('the theme is built once per (theme, accent) pair', () {
     expect(
       identical(hpThemeData(HpThemeId.dark), hpThemeData(HpThemeId.dark)),
       isTrue,
     );
+    expect(
+      identical(
+        hpThemeData(HpThemeId.dark, accent: HpAccentId.blue),
+        hpThemeData(HpThemeId.dark, accent: HpAccentId.blue),
+      ),
+      isTrue,
+    );
+    expect(
+      identical(
+        hpThemeData(HpThemeId.dark, accent: HpAccentId.blue),
+        hpThemeData(HpThemeId.dark, accent: HpAccentId.green),
+      ),
+      isFalse,
+    );
   });
+
+  testWidgets(
+    'Liquid Glass page transitions keep a transparent fallback so glows never flash black',
+    (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: hpThemeData(HpThemeId.glass),
+          home: const Text('Home'),
+        ),
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const Text('Appearance')),
+      );
+      await tester.pumpAndSettle();
+
+      navigator.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final opaqueDarkBoxes = tester
+          .widgetList<ColoredBox>(find.byType(ColoredBox))
+          .where((b) => b.color == HpTokens.glass.bg);
+      expect(
+        opaqueDarkBoxes,
+        isEmpty,
+        reason: 'Glass transitions must not paint opaque #0B0B10 over glows',
+      );
+      await tester.pumpAndSettle();
+    },
+  );
 
   group('page transitions', () {
     /// Whether each page on the stack shows as a picture now, bottom first.

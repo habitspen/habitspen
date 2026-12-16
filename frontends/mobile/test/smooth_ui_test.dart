@@ -394,4 +394,176 @@ void main() {
     await tester.tap(_key('hp-create-scrim'), warnIfMissed: false);
     await tester.pumpAndSettle();
   });
+
+  group('Settings sticky header, Motion toggle exception & 4 accents', () {
+    testWidgets('Settings sub-page header stays pinned while scrolling', (
+      tester,
+    ) async {
+      _pinClock(DateTime(2026, 12, 16, 12));
+      final app = _makeApp();
+      await _pumpPhone(tester, app, size: const Size(360, 640));
+
+      await tester.tap(_key('hp-nav-settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('hp-settings-row-appearance'));
+      await tester.pumpAndSettle();
+
+      final headerBefore = tester.getRect(_key('hp-settings-pinned-header'));
+      await tester.drag(find.byType(ListView), const Offset(0, -240));
+      await tester.pumpAndSettle();
+      final headerAfter = tester.getRect(_key('hp-settings-pinned-header'));
+
+      expect(headerAfter.top, moreOrLessEquals(headerBefore.top, epsilon: 0.5));
+      expect(
+        headerAfter.bottom,
+        moreOrLessEquals(headerBefore.bottom, epsilon: 0.5),
+      );
+    });
+
+    testWidgets(
+      'Motion toggle glides smoothly both ways even when Reduce motion is on',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        await _pumpPhone(tester, app);
+
+        await tester.tap(_key('hp-nav-settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('hp-settings-row-appearance'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(_key('hp-motion-segmented'));
+        await tester.pumpAndSettle();
+
+        final reduceBtn = find.descendant(
+          of: _key('hp-motion-segmented'),
+          matching: find.text('Reduce'),
+        );
+        final matchBtn = find.descendant(
+          of: _key('hp-motion-segmented'),
+          matching: find.text('Match device'),
+        );
+
+        await tester.tap(reduceBtn);
+        await tester.pump();
+        expect(app.reduceMotion, isTrue);
+        final knobOnReduce = tester.widget<AnimatedSlide>(
+          _key('hp-motion-knob'),
+        );
+        expect(knobOnReduce.duration, greaterThan(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.pumpAndSettle();
+
+        await tester.tap(matchBtn);
+        await tester.pump();
+        expect(app.reduceMotion, isFalse);
+        final knobOnMatch = tester.widget<AnimatedSlide>(
+          _key('hp-motion-knob'),
+        );
+        expect(knobOnMatch.duration, greaterThan(Duration.zero));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets('all 4 accent colours switch cleanly and fit 360x640 @ 2.0x', (
+      tester,
+    ) async {
+      _pinClock(DateTime(2026, 12, 16, 12));
+      final app = _makeApp();
+      await _pumpPhone(tester, app, size: const Size(360, 640), textScale: 2.0);
+
+      await tester.tap(_key('hp-nav-settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('hp-settings-row-appearance'));
+      await tester.pumpAndSettle();
+
+      for (final accent in HpAccentId.values) {
+        final option = _key('hp-accent-option-${accent.name}');
+        await tester.ensureVisible(option);
+        await tester.pumpAndSettle();
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        expect(app.activeAccent, accent);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Habits/Routines slide & main tab swiping', () {
+    testWidgets(
+      'Habits/Routines pill is 52 dp tall and panes slide side by side',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        await tester.tap(_key('hp-nav-tiles'));
+        await tester.pumpAndSettle();
+
+        final knobRect = tester.getRect(_key('hp-seg-knob'));
+        expect(knobRect.height, greaterThanOrEqualTo(52));
+
+        // Drag left on Habits pane: Routines slides in beside Habits.
+        final g = await _holdDrag(
+          tester,
+          _key('hp-tiles-pane-habits'),
+          const Offset(-160, 0),
+        );
+        final habitsRect = tester.getRect(_key('hp-tiles-pane-habits'));
+        final routinesRect = tester.getRect(_key('hp-tiles-pane-routines'));
+        expect(
+          routinesRect.left,
+          greaterThanOrEqualTo(habitsRect.right - 1.0),
+          reason: 'Habits and Routines sit side by side without overlapping',
+        );
+        await g.up();
+        await tester.pumpAndSettle();
+        expect(_key('hp-tiles-pane-routines'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'swiping switches main tabs and nested Tiles edges yield to Today / Journal',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        // Swipe left on Today's header area -> moves to Tiles.
+        await tester.fling(find.text('Dec.'), const Offset(-260, 0), 900);
+        await tester.pumpAndSettle();
+        expect(find.text('Tiles.'), findsOneWidget);
+        expect(_key('hp-tiles-pane-habits'), findsOneWidget);
+
+        // On Tiles › Habits, swiping right yields past left edge -> back to Today.
+        await tester.fling(
+          _key('hp-tiles-pane-habits'),
+          const Offset(260, 0),
+          900,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Dec.'), findsOneWidget);
+
+        // Back to Tiles -> swipe left on Habits -> Routines -> swipe left again -> Journal.
+        await tester.fling(find.text('Dec.'), const Offset(-260, 0), 900);
+        await tester.pumpAndSettle();
+        await tester.fling(
+          _key('hp-tiles-pane-habits'),
+          const Offset(-260, 0),
+          900,
+        );
+        await tester.pumpAndSettle();
+        expect(_key('hp-tiles-pane-routines'), findsOneWidget);
+
+        await tester.fling(
+          _key('hp-tiles-pane-routines'),
+          const Offset(-260, 0),
+          900,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Journal.'), findsOneWidget);
+      },
+    );
+  });
 }

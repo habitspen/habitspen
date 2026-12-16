@@ -34,6 +34,7 @@ class TodayHabitGrid extends StatefulWidget {
     required this.onAddHabit,
     this.onReorder,
     this.onMove,
+    this.onEditingChanged,
   });
 
   final List<TodayHabitTile> habits;
@@ -52,6 +53,9 @@ class TodayHabitGrid extends StatefulWidget {
 
   /// Accessible move fallback (-1 earlier, +1 later).
   final void Function(TodayHabitTile tile, int delta)? onMove;
+
+  /// Notifies the parent when Edit layout mode opens or closes.
+  final ValueChanged<bool>? onEditingChanged;
 
   @override
   State<TodayHabitGrid> createState() => _TodayHabitGridState();
@@ -133,6 +137,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
 
   @override
   void dispose() {
+    if (_editing) widget.onEditingChanged?.call(false);
     _autoScrollTimer?.cancel();
     _jiggle.dispose();
     _editAnim.dispose();
@@ -147,6 +152,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
       _editing = next;
       _cards.clear();
     });
+    widget.onEditingChanged?.call(next);
     _syncJiggle();
     if (next) {
       if (hpNoMotion(context)) {

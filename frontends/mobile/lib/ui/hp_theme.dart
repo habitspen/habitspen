@@ -14,7 +14,7 @@ import '../app_controller.dart';
 import '../core/models.dart';
 import 'hp_icons.dart';
 
-export '../app_controller.dart' show HpThemeId;
+export '../app_controller.dart' show HpAccentId, HpThemeId;
 
 /// What the app says when the server no longer serves this version. The web
 /// app says the same when an open page is out of date.
@@ -94,16 +94,178 @@ Color hpShadeText(int shade) => shade >= 5 ? Colors.white : HpColors.ink;
 Color hpColorMix(Color fg, double percent, Color bg) =>
     Color.lerp(bg, fg, (percent / 100.0).clamp(0.0, 1.0))!;
 
+/// Verified WCAG AA accent colour bundle for one of the four [HpAccentId]
+/// choices across Light, Dark, Black, and Liquid Glass.
+@immutable
+class HpAccentSpec {
+  const HpAccentSpec({
+    required this.id,
+    required this.lightAcc,
+    required this.lightAcct,
+    required this.darkAcc,
+    required this.avatarBg,
+    required this.toastIcon,
+    required this.toastAction,
+    required this.glassGlows,
+    required this.glassPreviewGlows,
+    required this.lightCalShades,
+    required this.darkCalSteps,
+  });
+
+  final HpAccentId id;
+  final Color lightAcc;
+  final Color lightAcct;
+  final Color darkAcc;
+  final Color avatarBg;
+  final Color toastIcon;
+  final Color toastAction;
+
+  /// Three Liquid Glass backdrop glow colours (top-left, right, bottom).
+  final List<Color> glassGlows;
+
+  /// Higher-alpha glow colours for the small Liquid Glass preview card.
+  final List<Color> glassPreviewGlows;
+
+  /// Six Light calendar shades (0..5; index 0 is neutral `#E4E4E7`).
+  final List<Color> lightCalShades;
+
+  /// Five Dark/Black/Glass heat shades (1..5; index 0 is theme-specific).
+  final List<Color> darkCalSteps;
+
+  Color swatchColor(bool isDark) => isDark ? darkAcc : lightAcc;
+}
+
+const _accentSpecs = <HpAccentId, HpAccentSpec>{
+  HpAccentId.orange: HpAccentSpec(
+    id: HpAccentId.orange,
+    lightAcc: Color(0xFFEA580C),
+    lightAcct: Color(0xFFC2410C),
+    darkAcc: Color(0xFFFB923C),
+    avatarBg: Color(0xFFEA580C),
+    toastIcon: Color(0xFFFB923C),
+    toastAction: Color(0xFFFDBA74),
+    glassGlows: [Color(0x47EA580C), Color(0x383B82F6), Color(0x387C3AED)],
+    glassPreviewGlows: [
+      Color(0xA6EA580C),
+      Color(0x883B82F6),
+      Color(0x787C3AED),
+    ],
+    lightCalShades: HpColors.shades,
+    darkCalSteps: [
+      Color(0xFF3A2215),
+      Color(0xFF633116),
+      Color(0xFF9A4315),
+      Color(0xFFD96F26),
+      Color(0xFFFB923C),
+    ],
+  ),
+  HpAccentId.blue: HpAccentSpec(
+    id: HpAccentId.blue,
+    lightAcc: Color(0xFF2563EB),
+    lightAcct: Color(0xFF1D4ED8),
+    darkAcc: Color(0xFF60A5FA),
+    avatarBg: Color(0xFF2563EB),
+    toastIcon: Color(0xFF60A5FA),
+    toastAction: Color(0xFF93C5FD),
+    glassGlows: [Color(0x472563EB), Color(0x3806B6D4), Color(0x386366F1)],
+    glassPreviewGlows: [
+      Color(0xA62563EB),
+      Color(0x8806B6D4),
+      Color(0x786366F1),
+    ],
+    lightCalShades: [
+      Color(0xFFE4E4E7),
+      Color(0xFFDBEAFE),
+      Color(0xFFBFDBFE),
+      Color(0xFF93C5FD),
+      Color(0xFF60A5FA),
+      Color(0xFF1D4ED8),
+    ],
+    darkCalSteps: [
+      Color(0xFF172554),
+      Color(0xFF1E3A8A),
+      Color(0xFF1D4ED8),
+      Color(0xFF3B82F6),
+      Color(0xFF60A5FA),
+    ],
+  ),
+  HpAccentId.green: HpAccentSpec(
+    id: HpAccentId.green,
+    lightAcc: Color(0xFF15803D),
+    lightAcct: Color(0xFF15803D),
+    darkAcc: Color(0xFF4ADE80),
+    avatarBg: Color(0xFF15803D),
+    toastIcon: Color(0xFF4ADE80),
+    toastAction: Color(0xFF86EFAC),
+    glassGlows: [Color(0x4716A34A), Color(0x380D9488), Color(0x382563EB)],
+    glassPreviewGlows: [
+      Color(0xA616A34A),
+      Color(0x880D9488),
+      Color(0x782563EB),
+    ],
+    lightCalShades: [
+      Color(0xFFE4E4E7),
+      Color(0xFFDCFCE7),
+      Color(0xFFBBF7D0),
+      Color(0xFF86EFAC),
+      Color(0xFF4ADE80),
+      Color(0xFF15803D),
+    ],
+    darkCalSteps: [
+      Color(0xFF0F2E1B),
+      Color(0xFF14532D),
+      Color(0xFF166534),
+      Color(0xFF22C55E),
+      Color(0xFF4ADE80),
+    ],
+  ),
+  HpAccentId.magenta: HpAccentSpec(
+    id: HpAccentId.magenta,
+    lightAcc: Color(0xFFDB2777),
+    lightAcct: Color(0xFFBE185D),
+    darkAcc: Color(0xFFF472B6),
+    avatarBg: Color(0xFFBE185D),
+    toastIcon: Color(0xFFF472B6),
+    toastAction: Color(0xFFF9A8D4),
+    glassGlows: [Color(0x47DB2777), Color(0x388B5CF6), Color(0x383B82F6)],
+    glassPreviewGlows: [
+      Color(0xA6DB2777),
+      Color(0x888B5CF6),
+      Color(0x783B82F6),
+    ],
+    lightCalShades: [
+      Color(0xFFE4E4E7),
+      Color(0xFFFCE7F3),
+      Color(0xFFFBCFE8),
+      Color(0xFFF9A8D4),
+      Color(0xFFF472B6),
+      Color(0xFFBE185D),
+    ],
+    darkCalSteps: [
+      Color(0xFF3B1124),
+      Color(0xFF6B143B),
+      Color(0xFF9D174D),
+      Color(0xFFEC4899),
+      Color(0xFFF472B6),
+    ],
+  ),
+};
+
+HpAccentSpec hpAccentSpec(HpAccentId accent) => _accentSpecs[accent]!;
+
 // ---------------------------------------------------------------- HpTokens
 
 /// Complete 4-theme token set (`SPEC-tokens-and-icons.md` §1) with WCAG AA
-/// contrast verified across Light, Dark, Black, and Liquid Glass.
+/// contrast verified across Light, Dark, Black, and Liquid Glass and all 4
+/// accent colours.
 @immutable
 class HpTokens extends ThemeExtension<HpTokens> {
   const HpTokens({
     required this.id,
+    this.accentId = HpAccentId.orange,
     required this.isDark,
     required this.isGlass,
+    required this.glassFactor,
     required this.bg,
     required this.deskBg,
     required this.panel,
@@ -116,6 +278,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
     required this.acc,
     required this.acct,
     required this.bacc,
+    required this.ctaBg,
+    required this.ctaFg,
+    required this.avatarBg,
+    required this.toastIcon,
+    required this.toastAction,
+    required this.glassGlows,
     required this.gold,
     required this.good,
     required this.rev,
@@ -150,8 +318,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
   });
 
   final HpThemeId id;
+  final HpAccentId accentId;
   final bool isDark;
   final bool isGlass;
+
+  /// Smooth 0..1 interpolation weight for Liquid Glass glows during theme fades.
+  final double glassFactor;
 
   final Color bg;
   final Color deskBg;
@@ -165,6 +337,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
   final Color acc;
   final Color acct;
   final Color bacc;
+  final Color ctaBg;
+  final Color ctaFg;
+  final Color avatarBg;
+  final Color toastIcon;
+  final Color toastAction;
+  final List<Color> glassGlows;
   final Color gold;
   final Color good;
   final Color rev;
@@ -221,10 +399,6 @@ class HpTokens extends ThemeExtension<HpTokens> {
   /// Text colour for a calendar shade level `0..5` in this theme.
   Color calShadeText(int level) =>
       calShadeTexts[level.clamp(0, calShadeTexts.length - 1)];
-
-  /// Primary CTA background & text (solid orange, WCAG AA ≥ 4.5:1).
-  Color get ctaBg => isDark ? const Color(0xFFFB923C) : const Color(0xFFC2410C);
-  Color get ctaFg => isDark ? const Color(0xFF0A0A0A) : const Color(0xFFFFFFFF);
 
   /// Decoration for `.surf` controls (`--srf` + `--hair`).
   BoxDecoration surfaceDecoration({
@@ -296,11 +470,19 @@ class HpTokens extends ThemeExtension<HpTokens> {
     Color(0xFFFFFFFF),
   ];
 
+  static const _orangeGlassGlows = <Color>[
+    Color(0x47EA580C),
+    Color(0x383B82F6),
+    Color(0x387C3AED),
+  ];
+
   /// Light (*Grey mist*, Free).
   static const light = HpTokens(
     id: HpThemeId.light,
+    accentId: HpAccentId.orange,
     isDark: false,
     isGlass: false,
+    glassFactor: 0.0,
     bg: Color(0xFFFFFFFF),
     deskBg: Color(0xFFF7F7F8),
     panel: Color(0xFFFFFFFF),
@@ -313,6 +495,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
     acc: Color(0xFFEA580C),
     acct: Color(0xFFC2410C),
     bacc: Color(0xFFEA580C),
+    ctaBg: Color(0xFFC2410C),
+    ctaFg: Color(0xFFFFFFFF),
+    avatarBg: Color(0xFFEA580C),
+    toastIcon: Color(0xFFFB923C),
+    toastAction: Color(0xFFFDBA74),
+    glassGlows: _orangeGlassGlows,
     gold: Color(0xFFE0A100),
     good: Color(0xFF15803D),
     rev: Color(0xFF0A0A0A),
@@ -361,11 +549,13 @@ class HpTokens extends ThemeExtension<HpTokens> {
     calShadeTexts: _lightCalShadeTexts,
   );
 
-  /// Dark (*Graphite*, Free). Accent is `#FB923C` everywhere (`U7`).
+  /// Dark (*Graphite*, Free). Default accent is `#FB923C` (`U7`).
   static const dark = HpTokens(
     id: HpThemeId.dark,
+    accentId: HpAccentId.orange,
     isDark: true,
     isGlass: false,
+    glassFactor: 0.0,
     bg: Color(0xFF0A0A0A),
     deskBg: Color(0xFF0A0A0A),
     panel: Color(0xFF0A0A0A),
@@ -378,6 +568,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
     acc: Color(0xFFFB923C),
     acct: Color(0xFFFB923C),
     bacc: Color(0xFFFB923C),
+    ctaBg: Color(0xFFFB923C),
+    ctaFg: Color(0xFF0A0A0A),
+    avatarBg: Color(0xFFEA580C),
+    toastIcon: Color(0xFFFB923C),
+    toastAction: Color(0xFFFDBA74),
+    glassGlows: _orangeGlassGlows,
     gold: Color(0xFFE0A100),
     good: Color(0xFF4ADE80),
     rev: Color(0xFF2E2E33),
@@ -425,11 +621,13 @@ class HpTokens extends ThemeExtension<HpTokens> {
     calShadeTexts: _darkCalShadeTexts,
   );
 
-  /// Black (*True black for OLED*). Accent is `#FB923C` everywhere (`U7`).
+  /// Black (*True black for OLED*). Default accent is `#FB923C` (`U7`).
   static const black = HpTokens(
     id: HpThemeId.black,
+    accentId: HpAccentId.orange,
     isDark: true,
     isGlass: false,
+    glassFactor: 0.0,
     bg: Color(0xFF000000),
     deskBg: Color(0xFF000000),
     panel: Color(0xFF000000),
@@ -442,6 +640,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
     acc: Color(0xFFFB923C),
     acct: Color(0xFFFB923C),
     bacc: Color(0xFFFB923C),
+    ctaBg: Color(0xFFFB923C),
+    ctaFg: Color(0xFF0A0A0A),
+    avatarBg: Color(0xFFEA580C),
+    toastIcon: Color(0xFFFB923C),
+    toastAction: Color(0xFFFDBA74),
+    glassGlows: _orangeGlassGlows,
     gold: Color(0xFFE0A100),
     good: Color(0xFF4ADE80),
     rev: Color(0xFF18181B),
@@ -476,11 +680,13 @@ class HpTokens extends ThemeExtension<HpTokens> {
     calShadeTexts: _darkCalShadeTexts,
   );
 
-  /// Liquid Glass (*Frosted, see-through*). Accent is `#FB923C` (`U7`).
+  /// Liquid Glass (*Frosted, see-through*). Default accent is `#FB923C` (`U7`).
   static const glass = HpTokens(
     id: HpThemeId.glass,
+    accentId: HpAccentId.orange,
     isDark: true,
     isGlass: true,
+    glassFactor: 1.0,
     bg: Color(0xFF0B0B10),
     deskBg: Color(0xFF0B0B10),
     panel: Color(0x0DFFFFFF),
@@ -493,6 +699,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
     acc: Color(0xFFFB923C),
     acct: Color(0xFFFB923C),
     bacc: Color(0xFFFB923C),
+    ctaBg: Color(0xFFFB923C),
+    ctaFg: Color(0xFF0A0A0A),
+    avatarBg: Color(0xFFEA580C),
+    toastIcon: Color(0xFFFB923C),
+    toastAction: Color(0xFFFDBA74),
+    glassGlows: _orangeGlassGlows,
     gold: Color(0xFFE0A100),
     good: Color(0xFF4ADE80),
     rev: Color(0x1FFFFFFF),
@@ -534,12 +746,47 @@ class HpTokens extends ThemeExtension<HpTokens> {
     calShadeTexts: _darkCalShadeTexts,
   );
 
-  static HpTokens forTheme(HpThemeId id) => switch (id) {
-    HpThemeId.light => light,
-    HpThemeId.dark => dark,
-    HpThemeId.black => black,
-    HpThemeId.glass => glass,
-  };
+  static HpTokens forTheme(
+    HpThemeId id, {
+    HpAccentId accent = HpAccentId.orange,
+  }) {
+    final base = switch (id) {
+      HpThemeId.light => light,
+      HpThemeId.dark => dark,
+      HpThemeId.black => black,
+      HpThemeId.glass => glass,
+    };
+    if (accent == HpAccentId.orange) return base;
+    final spec = hpAccentSpec(accent);
+    if (!base.isDark) {
+      return base.copyWith(
+        accentId: accent,
+        acc: spec.lightAcc,
+        acct: spec.lightAcct,
+        bacc: spec.lightAcc,
+        ctaBg: spec.lightAcct,
+        ctaFg: const Color(0xFFFFFFFF),
+        avatarBg: spec.avatarBg,
+        toastIcon: spec.toastIcon,
+        toastAction: spec.toastAction,
+        glassGlows: spec.glassGlows,
+        calShades: spec.lightCalShades,
+      );
+    }
+    return base.copyWith(
+      accentId: accent,
+      acc: spec.darkAcc,
+      acct: spec.darkAcc,
+      bacc: spec.darkAcc,
+      ctaBg: spec.darkAcc,
+      ctaFg: const Color(0xFF0A0A0A),
+      avatarBg: spec.avatarBg,
+      toastIcon: spec.toastIcon,
+      toastAction: spec.toastAction,
+      glassGlows: spec.glassGlows,
+      calShades: [base.calShades.first, ...spec.darkCalSteps],
+    );
+  }
 
   static HpTokens of(BuildContext context) =>
       Theme.of(context).extension<HpTokens>() ?? light;
@@ -547,8 +794,10 @@ class HpTokens extends ThemeExtension<HpTokens> {
   @override
   HpTokens copyWith({
     HpThemeId? id,
+    HpAccentId? accentId,
     bool? isDark,
     bool? isGlass,
+    double? glassFactor,
     Color? bg,
     Color? deskBg,
     Color? panel,
@@ -561,6 +810,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
     Color? acc,
     Color? acct,
     Color? bacc,
+    Color? ctaBg,
+    Color? ctaFg,
+    Color? avatarBg,
+    Color? toastIcon,
+    Color? toastAction,
+    List<Color>? glassGlows,
     Color? gold,
     Color? good,
     Color? rev,
@@ -594,8 +849,10 @@ class HpTokens extends ThemeExtension<HpTokens> {
     List<Color>? calShadeTexts,
   }) => HpTokens(
     id: id ?? this.id,
+    accentId: accentId ?? this.accentId,
     isDark: isDark ?? this.isDark,
     isGlass: isGlass ?? this.isGlass,
+    glassFactor: glassFactor ?? this.glassFactor,
     bg: bg ?? this.bg,
     deskBg: deskBg ?? this.deskBg,
     panel: panel ?? this.panel,
@@ -608,6 +865,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
     acc: acc ?? this.acc,
     acct: acct ?? this.acct,
     bacc: bacc ?? this.bacc,
+    ctaBg: ctaBg ?? this.ctaBg,
+    ctaFg: ctaFg ?? this.ctaFg,
+    avatarBg: avatarBg ?? this.avatarBg,
+    toastIcon: toastIcon ?? this.toastIcon,
+    toastAction: toastAction ?? this.toastAction,
+    glassGlows: glassGlows ?? this.glassGlows,
     gold: gold ?? this.gold,
     good: good ?? this.good,
     rev: rev ?? this.rev,
@@ -647,8 +910,10 @@ class HpTokens extends ThemeExtension<HpTokens> {
     Color c(Color a, Color b) => Color.lerp(a, b, t)!;
     return HpTokens(
       id: t < 0.5 ? id : other.id,
+      accentId: t < 0.5 ? accentId : other.accentId,
       isDark: t < 0.5 ? isDark : other.isDark,
       isGlass: t < 0.5 ? isGlass : other.isGlass,
+      glassFactor: ui.lerpDouble(glassFactor, other.glassFactor, t)!,
       bg: c(bg, other.bg),
       deskBg: c(deskBg, other.deskBg),
       panel: c(panel, other.panel),
@@ -661,6 +926,15 @@ class HpTokens extends ThemeExtension<HpTokens> {
       acc: c(acc, other.acc),
       acct: c(acct, other.acct),
       bacc: c(bacc, other.bacc),
+      ctaBg: c(ctaBg, other.ctaBg),
+      ctaFg: c(ctaFg, other.ctaFg),
+      avatarBg: c(avatarBg, other.avatarBg),
+      toastIcon: c(toastIcon, other.toastIcon),
+      toastAction: c(toastAction, other.toastAction),
+      glassGlows: [
+        for (var i = 0; i < glassGlows.length; i++)
+          c(glassGlows[i], other.glassGlows[i]),
+      ],
       gold: c(gold, other.gold),
       good: c(good, other.good),
       rev: c(rev, other.rev),
@@ -1252,12 +1526,14 @@ const hpSystemOverlay = SystemUiOverlayStyle(
   systemNavigationBarIconBrightness: Brightness.dark,
 );
 
-final _hpThemeDataCache = <HpThemeId, ThemeData>{};
+final _hpThemeDataCache = <(HpThemeId, HpAccentId), ThemeData>{};
 
-/// Builds the full Material [ThemeData] carrying [HpTokens] for [theme].
+/// Builds the full Material [ThemeData] carrying [HpTokens] for [theme] and
+/// [accent].
 ///
-/// Built once per theme and reused: a new [ThemeData] on every app-level
-/// rebuild would make every widget that reads the theme rebuild with it.
+/// Built once per `(theme, accent)` pair and reused: a new [ThemeData] on
+/// every app-level rebuild would make every widget that reads the theme
+/// rebuild with it.
 /// Opening and closing a page on Android (15 December 2026): Flutter's own
 /// transition (the predictive back preview while swiping, otherwise a 450 ms
 /// fade and slide of both pages), with the page that is being covered,
@@ -1265,10 +1541,17 @@ final _hpThemeDataCache = <HpThemeId, ThemeData>{};
 /// Flutter's zoom transition does. Fading a live page puts the whole screen
 /// in an offscreen layer on every frame and redoes every blur on it (the
 /// strip above the tab bar). The opening page stays live.
+///
+/// In Liquid Glass, `fallbackColor: Colors.transparent` stops Flutter's
+/// `FadeForwardsPageTransitionsBuilder` from painting a solid `#0B0B10` box
+/// over the root `HpBackdrop` glows while a pushed page opens or closes.
 class HpPageTransitionsBuilder extends PageTransitionsBuilder {
   const HpPageTransitionsBuilder();
 
   static const _flutter = PredictiveBackPageTransitionsBuilder();
+  static const _flutterGlass = PredictiveBackPageTransitionsBuilder(
+    fallbackColor: Colors.transparent,
+  );
 
   @override
   Duration get transitionDuration => _flutter.transitionDuration;
@@ -1287,18 +1570,21 @@ class HpPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _flutter.buildTransitions(
-    route,
-    context,
-    animation,
-    secondaryAnimation,
-    HpPageSnapshot(
-      route: route,
-      animation: animation,
-      secondaryAnimation: secondaryAnimation,
-      child: child,
-    ),
-  );
+  ) {
+    final builder = context.hp.isGlass ? _flutterGlass : _flutter;
+    return builder.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      HpPageSnapshot(
+        route: route,
+        animation: animation,
+        secondaryAnimation: secondaryAnimation,
+        child: child,
+      ),
+    );
+  }
 }
 
 /// Shows [child] as a picture while its page is being covered, uncovered or
@@ -1379,11 +1665,13 @@ class _HpPageSnapshotState extends State<HpPageSnapshot> {
   );
 }
 
-ThemeData hpThemeData(HpThemeId theme) =>
-    _hpThemeDataCache[theme] ??= _buildHpThemeData(theme);
+ThemeData hpThemeData(
+  HpThemeId theme, {
+  HpAccentId accent = HpAccentId.orange,
+}) => _hpThemeDataCache[(theme, accent)] ??= _buildHpThemeData(theme, accent);
 
-ThemeData _buildHpThemeData(HpThemeId theme) {
-  final tokens = HpTokens.forTheme(theme);
+ThemeData _buildHpThemeData(HpThemeId theme, HpAccentId accent) {
+  final tokens = HpTokens.forTheme(theme, accent: accent);
   final scheme = tokens.isDark
       ? ColorScheme.dark(
           primary: tokens.acc,
@@ -1476,23 +1764,84 @@ class HpBackdrop extends StatelessWidget {
 /// Liquid Glass. Used by [HpBackdrop] and by the tab-switch cover in
 /// `HomeShell`, so the cover always matches the real background. Painted in
 /// its own layer, once.
-class HpBackdropFill extends StatelessWidget {
+class HpBackdropFill extends StatefulWidget {
   const HpBackdropFill({super.key, this.tokens});
 
   final HpTokens? tokens;
 
   @override
+  State<HpBackdropFill> createState() => _HpBackdropFillState();
+}
+
+class _HpBackdropFillState extends State<HpBackdropFill> {
+  static int _glassMounts = 0;
+  bool _countedGlass = false;
+
+  void _syncGlassCount(bool wantsGlass) {
+    if (wantsGlass == _countedGlass) return;
+    _countedGlass = wantsGlass;
+    if (wantsGlass) {
+      _glassMounts++;
+    } else {
+      _glassMounts = math.max(0, _glassMounts - 1);
+      if (_glassMounts == 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_glassMounts == 0) _HpGlassBackdropPainter.release();
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _syncGlassCount(false);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final t = tokens ?? context.hp;
-    if (!t.isGlass) _HpGlassBackdropPainter.release();
+    final t = widget.tokens ?? context.hp;
+    final gf = t.glassFactor.clamp(0.0, 1.0);
+    _syncGlassCount(gf > 0.0);
     final ratio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+
+    if (gf >= 1.0) {
+      return RepaintBoundary(
+        child: CustomPaint(
+          key: const ValueKey('hp-glass-backdrop'),
+          painter: _HpGlassBackdropPainter(
+            pixelRatio: ratio,
+            accent: t.accentId,
+            glowColors: t.glassGlows,
+          ),
+        ),
+      );
+    }
+    if (gf <= 0.0) {
+      return RepaintBoundary(
+        child: ColoredBox(
+          key: ValueKey('hp-backdrop-${t.id.name}'),
+          color: t.bg,
+        ),
+      );
+    }
     return RepaintBoundary(
-      child: t.isGlass
-          ? CustomPaint(
-              key: const ValueKey('hp-glass-backdrop'),
-              painter: _HpGlassBackdropPainter(pixelRatio: ratio),
-            )
-          : ColoredBox(key: ValueKey('hp-backdrop-${t.id.name}'), color: t.bg),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(color: t.bg),
+          Opacity(
+            opacity: gf,
+            child: CustomPaint(
+              painter: _HpGlassBackdropPainter(
+                pixelRatio: ratio,
+                accent: t.accentId,
+                glowColors: t.glassGlows,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1505,12 +1854,19 @@ class HpBackdropFill extends StatelessWidget {
 /// -> 15.5 ms; switching tabs 18.1 -> 12.2). The picture has the screen's own
 /// pixels, so it looks the same (checked pixel by pixel on the phone).
 class _HpGlassBackdropPainter extends CustomPainter {
-  const _HpGlassBackdropPainter({this.pixelRatio = 1.0});
+  const _HpGlassBackdropPainter({
+    this.pixelRatio = 1.0,
+    this.accent = HpAccentId.orange,
+    required this.glowColors,
+  });
 
   final double pixelRatio;
+  final HpAccentId accent;
+  final List<Color> glowColors;
 
-  /// The glows drawn once, for one size and pixel ratio.
-  static ({ui.Image image, Size size, double ratio})? _cached;
+  /// The glows drawn once, for one size, pixel ratio, and accent.
+  static ({ui.Image image, Size size, double ratio, HpAccentId accent})?
+  _cached;
 
   /// Frees the picture (a screen's worth of memory) once no theme needs it.
   static void release() {
@@ -1519,20 +1875,23 @@ class _HpGlassBackdropPainter extends CustomPainter {
   }
 
   static const _base = Color(0xFF0B0B10);
-  static const _glows = [
-    // radial-gradient(60% 40% at 15% 10%, rgba(234,88,12,.28), transparent 70%)
-    (cx: 0.15, cy: 0.10, rx: 0.60, ry: 0.40, color: Color(0x47EA580C)),
-    // radial-gradient(55% 45% at 90% 35%, rgba(59,130,246,.22), transparent 70%)
-    (cx: 0.90, cy: 0.35, rx: 0.55, ry: 0.45, color: Color(0x383B82F6)),
-    // radial-gradient(60% 45% at 30% 85%, rgba(124,58,237,.22), transparent 70%)
-    (cx: 0.30, cy: 0.85, rx: 0.60, ry: 0.45, color: Color(0x387C3AED)),
+  static const _glowGeometry = [
+    // radial-gradient(60% 40% at 15% 10%, ..., transparent 70%)
+    (cx: 0.15, cy: 0.10, rx: 0.60, ry: 0.40),
+    // radial-gradient(55% 45% at 90% 35%, ..., transparent 70%)
+    (cx: 0.90, cy: 0.35, rx: 0.55, ry: 0.45),
+    // radial-gradient(60% 45% at 30% 85%, ..., transparent 70%)
+    (cx: 0.30, cy: 0.85, rx: 0.60, ry: 0.45),
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     var cached = _cached;
-    if (cached == null || cached.size != size || cached.ratio != pixelRatio) {
+    if (cached == null ||
+        cached.size != size ||
+        cached.ratio != pixelRatio ||
+        cached.accent != accent) {
       cached?.image.dispose();
       final recorder = ui.PictureRecorder();
       final c = Canvas(recorder)..scale(pixelRatio);
@@ -1543,7 +1902,12 @@ class _HpGlassBackdropPainter extends CustomPainter {
         (size.height * pixelRatio).ceil(),
       );
       picture.dispose();
-      _cached = cached = (image: image, size: size, ratio: pixelRatio);
+      _cached = cached = (
+        image: image,
+        size: size,
+        ratio: pixelRatio,
+        accent: accent,
+      );
     }
     final image = cached.image;
     canvas.drawImageRect(
@@ -1559,7 +1923,9 @@ class _HpGlassBackdropPainter extends CustomPainter {
     canvas.drawRect(bounds, Paint()..color = _base);
     if (size.width <= 0 || size.height <= 0) return;
 
-    for (final g in _glows) {
+    for (var i = 0; i < _glowGeometry.length; i++) {
+      final g = _glowGeometry[i];
+      final color = glowColors[i % glowColors.length];
       final rx = size.width * g.rx;
       final ry = size.height * g.ry;
       if (rx <= 0 || ry <= 0) continue;
@@ -1570,7 +1936,7 @@ class _HpGlassBackdropPainter extends CustomPainter {
         ..shader = ui.Gradient.radial(
           Offset.zero,
           rx,
-          [g.color, g.color.withValues(alpha: 0)],
+          [color, color.withValues(alpha: 0)],
           const [0.0, 0.70],
         );
       canvas.drawCircle(Offset.zero, rx, paint);
@@ -1580,7 +1946,7 @@ class _HpGlassBackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HpGlassBackdropPainter oldDelegate) =>
-      oldDelegate.pixelRatio != pixelRatio;
+      oldDelegate.pixelRatio != pixelRatio || oldDelegate.accent != accent;
 }
 
 /// Applies frosted backdrop blur & Liquid Glass top specular edge when active.
@@ -1887,7 +2253,7 @@ void showHpToast(
           HpIcon(
             isError ? HpIconName.info : HpIconName.check,
             size: 17,
-            color: const Color(0xFFFB923C),
+            color: tokens.toastIcon,
             strokeWidth: 2.3,
           ),
           const SizedBox(width: 10),
@@ -1938,7 +2304,7 @@ void showHpToast(
                         style: HpType.body(
                           15,
                           weight: FontWeight.w700,
-                          color: const Color(0xFFFDBA74),
+                          color: tokens.toastAction,
                         ),
                       ),
                     ),

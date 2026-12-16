@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'app_controller.dart';
@@ -66,23 +69,52 @@ class HabitsApp extends StatefulWidget {
   State<HabitsApp> createState() => _HabitsAppState();
 }
 
-class _HabitsAppState extends State<HabitsApp> with WidgetsBindingObserver {
+class _HabitsAppState extends State<HabitsApp>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   final _navigator = GlobalKey<NavigatorState>();
+  final _themeBoundary = GlobalKey();
   late AppMode _mode;
+  late HpThemeId _shownTheme;
+  late HpAccentId _shownAccent;
+  late final AnimationController _themeFade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+    value: 1.0,
+  );
+  ui.Image? _themeSnapshot;
+  double _snapshotRatio = 1.0;
+  bool _capturePending = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _mode = widget.controller.mode;
-    widget.controller.addListener(_closePagesOnSignOut);
+    _shownTheme = widget.controller.activeTheme;
+    _shownAccent = widget.controller.activeAccent;
+    _themeFade.addStatusListener(_onThemeFadeStatus);
+    widget.controller.addListener(_onControllerChanged);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.controller.removeListener(_closePagesOnSignOut);
+    widget.controller.removeListener(_onControllerChanged);
+    _themeFade.removeStatusListener(_onThemeFadeStatus);
+    _themeFade.dispose();
+    _disposeSnapshot();
     super.dispose();
+  }
+
+  void _disposeSnapshot() {
+    _themeSnapshot?.dispose();
+    _themeSnapshot = null;
+  }
+
+  void _onThemeFadeStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _themeSnapshot != null) {
+      setState(_disposeSnapshot);
+    }
   }
 
   /// Intercepts Android system Back while the app is locked so it never pops
@@ -93,6 +125,11 @@ class _HabitsAppState extends State<HabitsApp> with WidgetsBindingObserver {
       return true;
     }
     return false;
+  }
+
+  void _onControllerChanged() {
+    _closePagesOnSignOut();
+    _syncAppearance();
   }
 
   /// Pages opened on top of the tabs (a group of Settings, a habit) belong
@@ -108,9 +145,94 @@ class _HabitsAppState extends State<HabitsApp> with WidgetsBindingObserver {
     });
   }
 
+  /// Captures the current screen into a single GPU texture and smoothly
+  /// cross-dissolves to the newly selected theme or accent colour, so every
+  /// surface (including Liquid Glass glows) shifts in one frame with zero
+  /// mid-fade pop or multi-frame rebuild stutter.
+  void _syncAppearance() {
+    final c = widget.controller;
+    if (c.activeTheme == _shownTheme && c.activeAccent == _shownAccent) return;
+    final disableAnimations = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
+    if (disableAnimations) {
+      _capturePending = false;
+      _themeFade.value = 1.0;
+      setState(() {
+        _disposeSnapshot();
+        _shownTheme = c.activeTheme;
+        _shownAccent = c.activeAccent;
+      });
+      SystemChrome.setSystemUIOverlayStyle(hpSystemOverlayFor(_shownTheme));
+      return;
+    }
+
+    final boundary =
+        _themeBoundary.currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
+    if (boundary != null && boundary.hasSize && !boundary.debugNeedsPaint) {
+      _captureAndSwitch(boundary);
+      return;
+    }
+    if (_capturePending) return;
+    _capturePending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _capturePending = false;
+      if (!mounted) return;
+      final cNow = widget.controller;
+      if (cNow.activeTheme == _shownTheme &&
+          cNow.activeAccent == _shownAccent) {
+        return;
+      }
+      final b =
+          _themeBoundary.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
+      if (b != null && b.hasSize && !b.debugNeedsPaint) {
+        _captureAndSwitch(b);
+      } else {
+        setState(() {
+          _disposeSnapshot();
+          _shownTheme = cNow.activeTheme;
+          _shownAccent = cNow.activeAccent;
+        });
+        SystemChrome.setSystemUIOverlayStyle(hpSystemOverlayFor(_shownTheme));
+      }
+    });
+  }
+
+  void _captureAndSwitch(RenderRepaintBoundary boundary) {
+    final c = widget.controller;
+    final ratio =
+        MediaQuery.maybeDevicePixelRatioOf(context) ??
+        WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio;
+    ui.Image? captured;
+    try {
+      captured = boundary.toImageSync(pixelRatio: ratio);
+    } catch (_) {
+      captured = null;
+    }
+    setState(() {
+      _disposeSnapshot();
+      _themeSnapshot = captured;
+      _snapshotRatio = ratio;
+      _shownTheme = c.activeTheme;
+      _shownAccent = c.activeAccent;
+    });
+    SystemChrome.setSystemUIOverlayStyle(hpSystemOverlayFor(_shownTheme));
+    if (captured != null) {
+      _themeFade.duration = c.reduceMotion
+          ? const Duration(milliseconds: 120)
+          : const Duration(milliseconds: 360);
+      _themeFade.forward(from: 0.0);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    final dissolveActive = _themeSnapshot != null;
     return AppScope(
       controller: controller,
       child: ListenableBuilder(
@@ -119,13 +241,38 @@ class _HabitsAppState extends State<HabitsApp> with WidgetsBindingObserver {
           navigatorKey: _navigator,
           title: 'Habits Pen',
           debugShowCheckedModeBanner: false,
-          theme: hpThemeData(controller.activeTheme),
+          theme: hpThemeData(_shownTheme, accent: _shownAccent),
+          themeAnimationDuration: dissolveActive
+              ? Duration.zero
+              : (controller.reduceMotion
+                    ? const Duration(milliseconds: 120)
+                    : const Duration(milliseconds: 360)),
+          themeAnimationCurve: Curves.easeInOutCubic,
           builder: (context, child) => HpMotionScope(
             reduceMotion: controller.reduceMotion,
             celebrations: controller.celebrationsEnabled,
             haptics: controller.hapticsEnabled,
-            child: HpBackdrop(
-              child: LockGate(controller: controller, child: child!),
+            child: RepaintBoundary(
+              key: _themeBoundary,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  HpBackdrop(
+                    child: LockGate(controller: controller, child: child!),
+                  ),
+                  if (_themeSnapshot != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        key: const ValueKey('hp-theme-dissolve'),
+                        child: _ThemeDissolveOverlay(
+                          image: _themeSnapshot!,
+                          pixelRatio: _snapshotRatio,
+                          animation: _themeFade,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           // A different key per state, so signing in or out starts from a clean screen.
@@ -152,4 +299,65 @@ class _HabitsAppState extends State<HabitsApp> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+/// Fades a single captured frame of the previous theme/accent out over the
+/// newly switched theme as one GPU quad per frame.
+class _ThemeDissolveOverlay extends StatelessWidget {
+  const _ThemeDissolveOverlay({
+    required this.image,
+    required this.pixelRatio,
+    required this.animation,
+  });
+
+  final ui.Image image;
+  final double pixelRatio;
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: animation,
+    builder: (context, _) {
+      final opacity = (1.0 - Curves.easeInOutCubic.transform(animation.value))
+          .clamp(0.0, 1.0);
+      return CustomPaint(
+        painter: _SnapshotPainter(
+          image: image,
+          pixelRatio: pixelRatio,
+          opacity: opacity,
+        ),
+      );
+    },
+  );
+}
+
+class _SnapshotPainter extends CustomPainter {
+  const _SnapshotPainter({
+    required this.image,
+    required this.pixelRatio,
+    required this.opacity,
+  });
+
+  final ui.Image image;
+  final double pixelRatio;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (opacity <= 0.001) return;
+    canvas.drawImageRect(
+      image,
+      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & Size(image.width / pixelRatio, image.height / pixelRatio),
+      Paint()
+        ..filterQuality = FilterQuality.low
+        ..color = Color.fromRGBO(0, 0, 0, opacity),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SnapshotPainter old) =>
+      old.image != image ||
+      old.opacity != opacity ||
+      old.pixelRatio != pixelRatio;
 }

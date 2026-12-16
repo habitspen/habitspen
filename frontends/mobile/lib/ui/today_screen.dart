@@ -33,11 +33,17 @@ import 'today_week_header.dart';
 /// - Dashed `"Write about today"` row & floating Create FAB + blurred scrim +
 ///   staggered 2-row menu (`U1`: Routine & Habit)
 class TodayScreen extends StatefulWidget {
-  const TodayScreen({super.key, required this.day, required this.onDayChanged});
+  const TodayScreen({
+    super.key,
+    required this.day,
+    required this.onDayChanged,
+    this.onEditingChanged,
+  });
 
   /// The day to show, or null for today.
   final String? day;
   final ValueChanged<String?> onDayChanged;
+  final ValueChanged<bool>? onEditingChanged;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -648,6 +654,7 @@ class _TodayScreenState extends State<TodayScreen>
                             selectedDay: selectedDay,
                             isFuture: isFuture,
                             scrollController: _scrollController,
+                            onEditingChanged: widget.onEditingChanged,
                             onTick: (tile) =>
                                 _tickHabit(context, tile, selectedDay, isToday),
                             onSetValue: (tile, value) => _setHabitValue(
@@ -921,8 +928,8 @@ class _CreateFab extends StatelessWidget {
         blurSigma = 18.0;
     }
 
-    const openBg = Color(0xFFEA580C);
-    final openFg = tokens.isDark ? const Color(0xFF1A0A02) : Colors.white;
+    final openBg = tokens.acc;
+    final openFg = tokens.sxk;
     final bg = Color.lerp(restBg, openBg, t.clamp(0.0, 1.0))!;
     final fg = Color.lerp(tokens.acc, openFg, t.clamp(0.0, 1.0))!;
 
@@ -937,12 +944,12 @@ class _CreateFab extends StatelessWidget {
         sigma: open ? 0.0 : blurSigma,
         topHighlight: open ? null : tokens.raiseTopHighlight,
         shadows: open
-            ? const [
+            ? [
                 BoxShadow(
-                  color: Color(0x52EA580C),
+                  color: tokens.acc.withValues(alpha: 0.32),
                   blurRadius: 20,
                   spreadRadius: -4,
-                  offset: Offset(0, 8),
+                  offset: const Offset(0, 8),
                 ),
               ]
             : restShadows,

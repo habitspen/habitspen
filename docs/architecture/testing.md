@@ -31,6 +31,18 @@ All backend tests and `scripts/` runners create and drop their own temporary Pos
 | **CVE vulnerability scan** | `bash scripts/scan_vulnerabilities.sh <image>...` (Git Bash) | Docker Desktop; internet. Build images first; matches CI Trivy gate. |
 | **Workflow & shellcheck lint** (Git Bash) | `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/repo -w /repo <actionlint-image> -no-color`<br>`MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/mnt -w /mnt <shellcheck-image> deploy/*.sh deploy/habits-deploy deploy/habits-switch-slot deploy/postgres/*.sh scripts/*.sh` | Pinned tool images live in [scripts/images/Dockerfile](../../scripts/images/Dockerfile). |
 
+### Manual Test Accounts
+
+Five verified manual test accounts exist on `https://web.habitspen.com` for live testing, phone/web sync checks, and Google Play reviewer access, matching the five presets in `scripts/seed_test_account.py`:
+
+- **`fresh`**: Empty verified account
+- **`starter`**: 14 days (2 routines, 6 active habits, ~10 journal entries)
+- **`year`**: 365 days (6 routines, 24 active + 2 archived habits, 4 journals, ~250 entries)
+- **`heavy`**: 540 days (12 routines, 40 active + 10 archived habits, 8 journals, ~420 entries)
+- **`sync`**: 14 days (small baseline for phone + web sync and guest-merge tests)
+
+Real emails and passwords live strictly in the **git-ignored** `test-accounts.local.md` file at the repo root (never commit credentials to this public repository).
+
 ### Manual Mobile Live-Sync Invocation
 
 To run the 15 skipped Flutter live-sync tests manually against a local backend (use a throwaway account — tests create and delete data):

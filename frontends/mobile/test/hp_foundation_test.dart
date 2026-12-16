@@ -242,12 +242,57 @@ void main() {
       }
 
       // ThemeExtension copyWith and lerp work cleanly.
-      final mid = HpTokens.light.lerp(HpTokens.dark, 0.5);
-      expect(mid.id, HpThemeId.dark);
+      final mid = HpTokens.light.lerp(HpTokens.glass, 0.5);
+      expect(mid.id, HpThemeId.glass);
       expect(mid.isDark, isTrue);
+      expect(mid.glassFactor, closeTo(0.5, 0.001));
       final copied = HpTokens.glass.copyWith(barBlurSigma: 32);
       expect(copied.barBlurSigma, 32);
       expect(copied.isGlass, isTrue);
+    });
+
+    test('all 4 accent colours pass WCAG AA contrast in all 4 themes', () {
+      expect(HpAccentId.values, hasLength(4));
+      for (final accent in HpAccentId.values) {
+        for (final id in HpThemeId.values) {
+          final t = HpTokens.forTheme(id, accent: accent);
+          final cardSurface = Color.alphaBlend(t.card, t.bg);
+          final bgSurface = t.bg;
+          expect(
+            _contrast(t.acct, bgSurface),
+            greaterThanOrEqualTo(4.5),
+            reason: '${accent.name}/${id.name} acct on bg',
+          );
+          expect(
+            _contrast(t.acct, cardSurface),
+            greaterThanOrEqualTo(4.5),
+            reason: '${accent.name}/${id.name} acct on card',
+          );
+          expect(
+            _contrast(t.ctaFg, t.ctaBg),
+            greaterThanOrEqualTo(4.5),
+            reason: '${accent.name}/${id.name} ctaFg on ctaBg',
+          );
+          expect(
+            _contrast(t.toastAction, const Color(0xFF27272A)),
+            greaterThanOrEqualTo(4.5),
+            reason: '${accent.name}/${id.name} toastAction on Undo pill',
+          );
+          expect(
+            _contrast(Colors.white, t.avatarBg),
+            greaterThanOrEqualTo(3.0),
+            reason: '${accent.name}/${id.name} avatar initial contrast',
+          );
+          for (var s = 0; s < t.calShades.length; s++) {
+            final cellBg = Color.alphaBlend(t.calShades[s], cardSurface);
+            expect(
+              _contrast(t.calShadeText(s), cellBg),
+              greaterThanOrEqualTo(4.5),
+              reason: '${accent.name}/${id.name} calendar shade $s',
+            );
+          }
+        }
+      }
     });
 
     test(
@@ -323,21 +368,27 @@ void main() {
       expect(app.activeTheme, HpThemeId.glass);
       expect(db.meta(AppController.themeMetaKey), 'glass');
 
-      // Sign-out wipes user data but preserves Appearance theme & toggles.
+      // Sign-out wipes user data but preserves Appearance theme, accent & toggles.
       app.selectTheme(HpThemeId.dark);
+      app.selectAccent(HpAccentId.magenta);
       app.setReduceMotion(true);
       app.setHapticsEnabled(false);
       await app.logout();
       expect(db.meta(AppController.themeMetaKey), 'dark');
+      expect(db.meta(AppController.accentMetaKey), 'magenta');
       expect(db.meta('reduce_motion'), 'on');
       expect(db.meta('haptics'), 'off');
       expect(app.savedTheme, HpThemeId.dark);
+      expect(app.savedAccent, HpAccentId.magenta);
 
-      // Guest wipe also preserves Appearance theme.
+      // Guest wipe also preserves Appearance theme & accent.
       app.startGuest();
       app.selectTheme(HpThemeId.dark);
+      app.selectAccent(HpAccentId.blue);
       await app.deleteGuestData();
       expect(db.meta(AppController.themeMetaKey), 'dark');
+      expect(db.meta(AppController.accentMetaKey), 'blue');
+      expect(HpAccentId.parse('unknown'), HpAccentId.orange);
     });
   });
 

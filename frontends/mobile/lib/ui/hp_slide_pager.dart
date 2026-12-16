@@ -13,6 +13,7 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -86,6 +87,9 @@ class HpSlidePager<T extends Object> extends StatefulWidget {
     this.controller,
     this.glideChanges = true,
     this.pageGap = 0,
+    this.yieldAtEdges = false,
+    this.interruptible = false,
+    this.swipeEnabled = true,
     this.prevActionLabel,
     this.nextActionLabel,
   });
@@ -106,6 +110,19 @@ class HpSlidePager<T extends Object> extends StatefulWidget {
   /// Space between two pages while they slide (0: one continuous strip, as
   /// the week's days; a month calendar gets a gap so the months read apart).
   final double pageGap;
+
+  /// When true, a horizontal drag heading past the first or last page rejects
+  /// the gesture arena instead of stretching, so an outer pager (e.g. main
+  /// bottom tabs) can take over cleanly.
+  final bool yieldAtEdges;
+
+  /// When true, changing [current] back to the currently shown page mid-glide
+  /// reverses immediately from the current offset instead of waiting for the
+  /// first glide to finish.
+  final bool interruptible;
+
+  /// Whether horizontal finger swiping is enabled on this pager.
+  final bool swipeEnabled;
 
   /// TalkBack actions that turn one page ("Previous week", "Next week").
   final String? prevActionLabel;
@@ -151,6 +168,23 @@ class _HpSlidePagerState<T extends Object> extends State<HpSlidePager<T>>
     // just refresh the pages.
     final changed = widget.compare(target, old.current) != 0;
     if (_pos.isAnimating && !_dragging) {
+      if (widget.interruptible && changed) {
+        _pending = null;
+        if (widget.compare(target, _shown) == 0) {
+          _heading = _shown;
+          _pos
+              .animateTo(
+                0.0,
+                duration: hpSlideGlideDuration,
+                curve: HpCurves.easeSlide,
+              )
+              .then((_) => _arrive(0, report: false));
+          return;
+        }
+        _pos.stop();
+        _moveTo(target);
+        return;
+      }
       // Mid-slide: finish it first, then go on to where the parent wants.
       if (changed) {
         _pending = widget.compare(target, _heading) == 0 ? null : target;
@@ -369,9 +403,52 @@ class _HpSlidePagerState<T extends Object> extends State<HpSlidePager<T>>
       if (widget.nextActionLabel != null && widget.next(_shown) != null)
         CustomSemanticsAction(label: widget.nextActionLabel!): () => _turn(1),
     };
-    return Semantics(
-      customSemanticsActions: actions.isEmpty ? null : actions,
-      child: GestureDetector(
+    final box = LayoutBuilder(
+      builder: (context, constraints) {
+        // One page is a page and its gap, so the finger moves it 1:1.
+        _width = math.max(1, constraints.maxWidth + widget.pageGap);
+        return _SlidePagerBox(
+          position: _pos,
+          dir: _dir,
+          gap: widget.pageGap,
+          children: children,
+        );
+      },
+    );
+
+    Widget interactive;
+    if (!widget.swipeEnabled) {
+      interactive = box;
+    } else if (widget.yieldAtEdges) {
+      interactive = RawGestureDetector(
+        behavior: HitTestBehavior.translucent,
+        gestures: <Type, GestureRecognizerFactory>{
+          _EdgeYieldHorizontalDragRecognizer:
+              GestureRecognizerFactoryWithHandlers<
+                _EdgeYieldHorizontalDragRecognizer
+              >(
+                () => _EdgeYieldHorizontalDragRecognizer(
+                  canDragPrev: () => widget.prev(_shown) != null,
+                  canDragNext: () => widget.next(_shown) != null,
+                ),
+                (instance) {
+                  instance.canDragPrev = () => widget.prev(_shown) != null;
+                  instance.canDragNext = () => widget.next(_shown) != null;
+                  instance.onStart = _onDragStart;
+                  instance.onUpdate = _onDragUpdate;
+                  instance.onEnd = _onDragEnd;
+                  instance.onCancel = () {
+                    if (_dragging) {
+                      _onDragEnd(DragEndDetails(primaryVelocity: 0));
+                    }
+                  };
+                },
+              ),
+        },
+        child: box,
+      );
+    } else {
+      interactive = GestureDetector(
         behavior: HitTestBehavior.translucent,
         onHorizontalDragStart: _onDragStart,
         onHorizontalDragUpdate: _onDragUpdate,
@@ -379,20 +456,65 @@ class _HpSlidePagerState<T extends Object> extends State<HpSlidePager<T>>
         onHorizontalDragCancel: () {
           if (_dragging) _onDragEnd(DragEndDetails(primaryVelocity: 0));
         },
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            // One page is a page and its gap, so the finger moves it 1:1.
-            _width = math.max(1, constraints.maxWidth + widget.pageGap);
-            return _SlidePagerBox(
-              position: _pos,
-              dir: _dir,
-              gap: widget.pageGap,
-              children: children,
-            );
-          },
-        ),
-      ),
+        child: box,
+      );
+    }
+
+    return Semantics(
+      customSemanticsActions: actions.isEmpty ? null : actions,
+      child: interactive,
     );
+  }
+}
+
+/// Horizontal drag recognizer that rejects the gesture arena early when the
+/// user drags past the first or last page, letting an enclosing pager take over.
+class _EdgeYieldHorizontalDragRecognizer
+    extends HorizontalDragGestureRecognizer {
+  _EdgeYieldHorizontalDragRecognizer({
+    required this.canDragPrev,
+    required this.canDragNext,
+  });
+
+  bool Function() canDragPrev;
+  bool Function() canDragNext;
+
+  Offset? _downPos;
+  bool _decided = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _downPos = event.position;
+    _decided = false;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void acceptGesture(int pointer) {
+    _decided = true;
+    super.acceptGesture(pointer);
+  }
+
+  @override
+  void rejectGesture(int pointer) {
+    _decided = true;
+    super.rejectGesture(pointer);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (!_decided && event is PointerMoveEvent && _downPos != null) {
+      final dx = event.position.dx - _downPos!.dx;
+      final dy = event.position.dy - _downPos!.dy;
+      if (dx.abs() > 4.0 && dx.abs() > dy.abs()) {
+        if ((dx > 0 && !canDragPrev()) || (dx < 0 && !canDragNext())) {
+          _decided = true;
+          resolve(GestureDisposition.rejected);
+          return;
+        }
+      }
+    }
+    super.handleEvent(event);
   }
 }
 

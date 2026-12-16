@@ -107,8 +107,8 @@ class SettingsScreen extends StatelessWidget {
                   Container(
                     width: 52,
                     height: 52,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEA580C),
+                    decoration: BoxDecoration(
+                      color: tokens.avatarBg,
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
@@ -427,7 +427,7 @@ class _GroupRow extends StatelessWidget {
 }
 
 /// One group's settings, pushed over the floating bar so the bar stays tucked away.
-class SettingsGroupScreen extends StatelessWidget {
+class SettingsGroupScreen extends StatefulWidget {
   const SettingsGroupScreen({
     super.key,
     required this.group,
@@ -436,6 +436,26 @@ class SettingsGroupScreen extends StatelessWidget {
 
   final SettingsGroup group;
   final VoidCallback? onOpenHabits;
+
+  @override
+  State<SettingsGroupScreen> createState() => _SettingsGroupScreenState();
+}
+
+class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
+  final ValueNotifier<bool> _scrolled = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _scrolled.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    final next = notification.metrics.pixels > 2.0;
+    if (next != _scrolled.value) _scrolled.value = next;
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -449,50 +469,78 @@ class SettingsGroupScreen extends StatelessWidget {
           backgroundColor: Colors.transparent,
           body: SafeArea(
             bottom: false,
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(18, 12, 18, 40 + bottomPad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Tooltip(
-                    message: 'Back',
-                    child: HpPress(
-                      key: const ValueKey('hp-settings-back'),
-                      pressedScale: 0.94,
-                      minTap: 48,
-                      semanticLabel: 'Back to Settings',
-                      onTap: () => Navigator.of(context).pop(),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 44),
-                        padding: const EdgeInsets.only(right: 12),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            HpIcon(
-                              HpIconName.cl,
-                              size: 18,
-                              strokeWidth: 2.1,
-                              color: tokens.mute,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Settings',
-                              style: HpType.body(
-                                15,
-                                weight: FontWeight.w600,
-                                color: tokens.mute,
+                // Pinned header: stays visible while the settings content scrolls.
+                Padding(
+                  key: const ValueKey('hp-settings-pinned-header'),
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Tooltip(
+                          message: 'Back',
+                          child: HpPress(
+                            key: const ValueKey('hp-settings-back'),
+                            pressedScale: 0.94,
+                            minTap: 48,
+                            semanticLabel: 'Back to Settings',
+                            onTap: () => Navigator.of(context).pop(),
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              padding: const EdgeInsets.only(right: 12),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  HpIcon(
+                                    HpIconName.cl,
+                                    size: 18,
+                                    strokeWidth: 2.1,
+                                    color: tokens.mute,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Settings',
+                                    style: HpType.body(
+                                      15,
+                                      weight: FontWeight.w600,
+                                      color: tokens.mute,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      HpPageTitle('${widget.group.title}.', fontSize: 40),
+                    ],
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: _scrolled,
+                  builder: (context, scrolled, _) => AnimatedContainer(
+                    duration: hpFadeDuration(
+                      context,
+                      const Duration(milliseconds: 160),
+                    ),
+                    height: 1,
+                    color: scrolled ? tokens.line : Colors.transparent,
+                  ),
+                ),
+                Expanded(
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(18, 8, 18, 40 + bottomPad),
+                      children: _sections(context),
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                HpPageTitle('${group.title}.', fontSize: 40),
-                const SizedBox(height: 22),
-                ..._sections(context),
               ],
             ),
           ),
@@ -502,6 +550,8 @@ class SettingsGroupScreen extends StatelessWidget {
   }
 
   List<Widget> _sections(BuildContext context) {
+    final group = widget.group;
+    final onOpenHabits = widget.onOpenHabits;
     if (AppScope.of(context).isGuest) {
       switch (group) {
         case SettingsGroup.account:

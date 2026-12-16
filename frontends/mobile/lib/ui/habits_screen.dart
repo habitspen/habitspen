@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app_controller.dart';
 import '../core/dates.dart';
 import '../core/models.dart';
+import '../data/device_feedback.dart';
 import '../data/repository.dart';
 import '../data/routine.dart';
 import 'collection_sheet.dart';
@@ -13,6 +14,7 @@ import 'habit_detail_screen.dart';
 import 'habit_form_screen.dart';
 import 'hp_controls.dart';
 import 'hp_icons.dart';
+import 'hp_slide_pager.dart';
 import 'hp_theme.dart';
 import 'today_timeline.dart';
 import 'today_view.dart';
@@ -102,7 +104,11 @@ class HabitsScreen extends StatefulWidget {
 
 class _HabitsScreenState extends State<HabitsScreen> {
   late HabitsTab _tab = widget.initialTab;
-  int _slideDir = 1;
+  late final HpSlideController<HabitsTab> _pagerCtrl =
+      HpSlideController<HabitsTab>();
+  late final ValueNotifier<double> _pillPos = ValueNotifier<double>(
+    widget.initialTab.index.toDouble(),
+  );
   bool _archivedOpen = false;
   bool _reordering = false;
   Timer? _minuteTimer;
@@ -111,6 +117,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
   @override
   void initState() {
     super.initState();
+    _pagerCtrl.addListener(_syncPillFromPager);
     _lifecycle = AppLifecycleListener(
       onPause: () => _minuteTimer?.cancel(),
       onHide: () => _minuteTimer?.cancel(),
@@ -123,8 +130,20 @@ class _HabitsScreenState extends State<HabitsScreen> {
     _scheduleMinuteTick();
   }
 
+  void _syncPillFromPager() {
+    final s = _pagerCtrl.state;
+    if (s == null) return;
+    final next = (s.shown.index + s.t).clamp(0.0, 1.0);
+    if ((_pillPos.value - next).abs() > 0.0001) {
+      _pillPos.value = next;
+    }
+  }
+
   @override
   void dispose() {
+    _pagerCtrl.removeListener(_syncPillFromPager);
+    _pagerCtrl.dispose();
+    _pillPos.dispose();
     _minuteTimer?.cancel();
     _lifecycle.dispose();
     super.dispose();
@@ -180,7 +199,6 @@ class _HabitsScreenState extends State<HabitsScreen> {
     final tokens = context.hp;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final use24 = MediaQuery.alwaysUse24HourFormatOf(context);
-    final noMotion = hpNoMotion(context);
 
     return HpSurface(
       child: Scaffold(
@@ -206,105 +224,107 @@ class _HabitsScreenState extends State<HabitsScreen> {
 
               return ListView(
                 padding: EdgeInsets.fromLTRB(
-                  18,
+                  0,
                   hpTabTopPadding,
-                  18,
+                  0,
                   124 + bottomPad,
                 ),
                 children: [
                   // Header: "Tiles." + raised "+" button, active habit count
-                  HpTabHeader(
-                    title: const HpPageTitle('Tiles.'),
-                    subtitle: Text(
-                      subLine,
-                      style: HpType.body(
-                        14,
-                        weight: FontWeight.w500,
-                        color: tokens.mute,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: HpTabHeader(
+                      title: const HpPageTitle('Tiles.'),
+                      subtitle: Text(
+                        subLine,
+                        style: HpType.body(
+                          14,
+                          weight: FontWeight.w500,
+                          color: tokens.mute,
+                        ),
                       ),
+                      trailing: [
+                        const SizedBox(width: 12),
+                        HpCircleButton(
+                          key: const ValueKey('hp-tiles-add'),
+                          icon: HpIconName.plus,
+                          size: 44,
+                          iconSize: 22,
+                          raised: true,
+                          semanticLabel: _tab == HabitsTab.habits
+                              ? 'New habit'
+                              : 'New routine',
+                          onTap: () => _tab == HabitsTab.habits
+                              ? _openNewHabit(repo, active.length)
+                              : _openNewRoutine(repo, categories.length),
+                        ),
+                      ],
                     ),
-                    trailing: [
-                      const SizedBox(width: 12),
-                      HpCircleButton(
-                        key: const ValueKey('hp-tiles-add'),
-                        icon: HpIconName.plus,
-                        size: 44,
-                        iconSize: 22,
-                        raised: true,
-                        semanticLabel: _tab == HabitsTab.habits
-                            ? 'New habit'
-                            : 'New routine',
-                        onTap: () => _tab == HabitsTab.habits
-                            ? _openNewHabit(repo, active.length)
-                            : _openNewRoutine(repo, categories.length),
-                      ),
-                    ],
                   ),
 
                   const SizedBox(height: 18),
 
                   // Sliding 2-way Habits | Routines segmented control (U1)
-                  HpSegmented<HabitsTab>(
-                    value: _tab,
-                    slide: true,
-                    onChanged: (next) {
-                      if (next == _tab) return;
-                      setState(() {
-                        _slideDir = next == HabitsTab.routines ? 1 : -1;
-                        _tab = next;
-                      });
-                    },
-                    options: [
-                      HpSegmentOption(
-                        value: HabitsTab.habits,
-                        semanticLabel: 'Habits, ${active.length}',
-                        child: const Text('Habits'),
-                      ),
-                      HpSegmentOption(
-                        value: HabitsTab.routines,
-                        semanticLabel: 'Routines, ${categories.length}',
-                        child: const Text('Routines'),
-                      ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: HpSegmented<HabitsTab>(
+                      key: const ValueKey('hp-tiles-segmented'),
+                      value: _tab,
+                      slide: true,
+                      height: 52,
+                      fontSize: 16.5,
+                      position: _pillPos,
+                      onChanged: (next) {
+                        if (next == _tab) return;
+                        DeviceFeedback.tick(enabled: hpHapticsOn(context));
+                        setState(() {
+                          _tab = next;
+                          if (next != HabitsTab.habits) _reordering = false;
+                        });
+                      },
+                      options: [
+                        HpSegmentOption(
+                          value: HabitsTab.habits,
+                          semanticLabel: 'Habits, ${active.length}',
+                          child: const Text('Habits'),
+                        ),
+                        HpSegmentOption(
+                          value: HabitsTab.routines,
+                          semanticLabel: 'Routines, ${categories.length}',
+                          child: const Text('Routines'),
+                        ),
+                      ],
+                    ),
                   ),
 
                   const SizedBox(height: 18),
 
-                  // Sliding pane content (Habits vs Routines)
-                  ClipRect(
-                    child: AnimatedSwitcher(
-                      duration: hpDuration(
-                        context,
-                        const Duration(milliseconds: 380),
-                      ),
-                      switchInCurve: HpCurves.easeSlide,
-                      switchOutCurve: HpCurves.easeSlide,
-                      layoutBuilder: (current, previous) => Stack(
-                        alignment: Alignment.topCenter,
-                        children: [...previous, ?current],
-                      ),
-                      transitionBuilder: (child, animation) {
-                        if (noMotion) return child;
-                        final isIncoming =
-                            child.key == ValueKey('hp-tiles-pane-${_tab.name}');
-                        return AnimatedBuilder(
-                          animation: animation,
-                          builder: (context, inner) {
-                            final dx = isIncoming
-                                ? _slideDir * 28.0 * (1.0 - animation.value)
-                                : -_slideDir * 28.0 * (1.0 - animation.value);
-                            return Transform.translate(
-                              offset: Offset(dx, 0),
-                              child: inner,
-                            );
-                          },
-                          child: FadeTransition(
-                            opacity: animation,
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: _tab == HabitsTab.habits
+                  // Side-by-side finger-following pane pager (Habits ↔ Routines).
+                  // Yields at its outer edges so swiping right on Habits goes to
+                  // Today and swiping left on Routines goes to Journal.
+                  HpSlidePager<HabitsTab>(
+                    key: const ValueKey('hp-tiles-pager'),
+                    current: _tab,
+                    controller: _pagerCtrl,
+                    yieldAtEdges: true,
+                    interruptible: true,
+                    swipeEnabled: !_reordering,
+                    prev: (t) =>
+                        t == HabitsTab.routines ? HabitsTab.habits : null,
+                    next: (t) =>
+                        t == HabitsTab.habits ? HabitsTab.routines : null,
+                    compare: (a, b) => a.index.compareTo(b.index),
+                    onSettled: (next) {
+                      if (next == _tab) return;
+                      DeviceFeedback.tick(enabled: hpHapticsOn(context));
+                      setState(() {
+                        _tab = next;
+                        if (next != HabitsTab.habits) _reordering = false;
+                      });
+                    },
+                    pageBuilder: (context, pane) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: pane == HabitsTab.habits
                           ? _HabitsPane(
                               key: const ValueKey('hp-tiles-pane-habits'),
                               active: active,
@@ -354,7 +374,10 @@ class _HabitsScreenState extends State<HabitsScreen> {
                   const SizedBox(height: 26),
 
                   // Today's timeline under both segments
-                  TodayTimeline(onOpenDay: widget.onOpenDay),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: TodayTimeline(onOpenDay: widget.onOpenDay),
+                  ),
                 ],
               );
             },

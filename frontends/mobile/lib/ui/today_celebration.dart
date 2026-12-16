@@ -342,7 +342,12 @@ class _RingCelebrationPainter extends CustomPainter {
     );
     canvas.drawPath(
       _innerFlame,
-      Paint()..color = const Color(0xFFFDBA74).withValues(alpha: flameAlpha),
+      Paint()
+        ..color = Color.lerp(
+          accent,
+          Colors.white,
+          0.52,
+        )!.withValues(alpha: flameAlpha),
     );
     canvas.restore();
   }

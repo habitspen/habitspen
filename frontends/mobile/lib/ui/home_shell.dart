@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../app_controller.dart';
 import '../core/dates.dart';
@@ -10,6 +12,7 @@ import '../data/reminders.dart';
 import 'habit_detail_screen.dart';
 import 'habits_screen.dart';
 import 'hp_icons.dart';
+import 'hp_slide_pager.dart' show hpSlideFlingVelocity, hpSlideSpring;
 import 'hp_theme.dart';
 import 'journal_screen.dart';
 import 'settings_screen.dart';
@@ -31,16 +34,32 @@ class HomeShell extends StatefulWidget {
 const _tabSwitchDuration = Duration(milliseconds: 260);
 const _tabSlideDistance = 16.0;
 
-class _HomeShellState extends State<HomeShell>
-    with SingleTickerProviderStateMixin {
+class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   int _tab = 0;
 
-  /// Drives the tab switch. At rest it sits at 1.0: no cover, no offset.
+  /// Drives the tap tab switch. At rest it sits at 1.0: no cover, no offset.
   late final AnimationController _switch = AnimationController(
     vsync: this,
     duration: _tabSwitchDuration,
     value: 1.0,
   );
+
+  /// Drives finger-following horizontal tab swipes (`-1..1` in page widths).
+  late final AnimationController _drag = AnimationController.unbounded(
+    vsync: this,
+    value: 0.0,
+  )..addListener(_syncBarDrag);
+
+  /// Continuous tab index (`0..4`) while swiping so the bottom bar pill
+  /// glides with the finger; null at rest or on taps.
+  final ValueNotifier<double?> _barDragIndex = ValueNotifier<double?>(null);
+
+  int? _dragIncoming;
+  int _dragDir = 0;
+  bool _dragging = false;
+  double _reducedDragDx = 0.0;
+  double _viewportWidth = 1.0;
+  bool _editingToday = false;
 
   /// Opacity of the cover (the page canvas drawn over the new tab).
   late final _CoverOpacity _cover = _CoverOpacity(_switch);
@@ -58,6 +77,7 @@ class _HomeShellState extends State<HomeShell>
   // Pixel 7). Today is remade only when its day changes, when "Today" is
   // tapped while on it, or when the app comes back to the front.
   late final Widget _habitsTab = HabitsScreen(onOpenDay: _openDay);
+  late final Widget _journalTab = const JournalScreen();
   late final Widget _statsTab = StatsScreen(
     onOpenDay: _openDay,
     onOpenHabits: _openHabits,
@@ -71,7 +91,11 @@ class _HomeShellState extends State<HomeShell>
     final key = (day: _day, refresh: _todayRefresh);
     if (_todayTab == null || _todayTabFor != key) {
       _todayTabFor = key;
-      _todayTab = TodayScreen(day: _day, onDayChanged: _onDayChanged);
+      _todayTab = TodayScreen(
+        day: _day,
+        onDayChanged: _onDayChanged,
+        onEditingChanged: (editing) => _editingToday = editing,
+      );
     }
     return _todayTab!;
   }
@@ -124,8 +148,132 @@ class _HomeShellState extends State<HomeShell>
     _app?.removeListener(_checkNotificationDeepLink);
     _lifecycle.dispose();
     _switch.dispose();
+    _drag.dispose();
+    _barDragIndex.dispose();
     _coverShown.dispose();
     super.dispose();
+  }
+
+  void _syncBarDrag() {
+    if (_dragIncoming == null && _drag.value == 0.0) {
+      if (_barDragIndex.value != null) _barDragIndex.value = null;
+      return;
+    }
+    final maxIdx = (HpBottomBar.destinations.length - 1).toDouble();
+    _barDragIndex.value = (_tab + _drag.value).clamp(0.0, maxIdx);
+  }
+
+  void _cancelTabSwipe() {
+    if (!_dragging && !_drag.isAnimating && _dragIncoming == null) return;
+    _dragging = false;
+    _drag.stop();
+    _drag.value = 0.0;
+    _dragIncoming = null;
+    _dragDir = 0;
+    _barDragIndex.value = null;
+  }
+
+  void _onTabDragStart(DragStartDetails _) {
+    if (_tab == 0 && _editingToday) return;
+    _switch.value = 1.0;
+    _drag.stop();
+    _dragging = true;
+    _reducedDragDx = 0.0;
+  }
+
+  void _onTabDragUpdate(DragUpdateDetails d) {
+    if (!_dragging) return;
+    if (hpNoMotion(context)) {
+      _reducedDragDx += d.delta.dx;
+      return;
+    }
+    final count = HpBottomBar.destinations.length;
+    var t = _drag.value;
+    var dt = -d.delta.dx / _viewportWidth;
+    final heading = (t + dt).sign.toInt();
+    final atEdge =
+        (heading < 0 && _tab == 0) || (heading > 0 && _tab == count - 1);
+    if (atEdge) {
+      dt *= 0.25;
+      t = (t + dt).clamp(-0.08, 0.08);
+    } else {
+      t = (t + dt).clamp(-1.0, 1.0);
+    }
+    final dir = t > 0 ? 1 : (t < 0 ? -1 : _dragDir);
+    final candidate = dir == 0 ? null : _tab + dir;
+    final incoming = candidate != null && candidate >= 0 && candidate < count
+        ? candidate
+        : null;
+    final nextDir = incoming == null ? 0 : dir;
+    if (incoming != _dragIncoming || nextDir != _dragDir) {
+      setState(() {
+        _dragIncoming = incoming;
+        _dragDir = nextDir;
+      });
+    }
+    _drag.value = t;
+  }
+
+  void _onTabDragEnd(DragEndDetails d) {
+    if (!_dragging) return;
+    _dragging = false;
+    final count = HpBottomBar.destinations.length;
+    final velocityPx = d.primaryVelocity ?? 0.0;
+
+    if (hpNoMotion(context)) {
+      int dir = 0;
+      if (velocityPx.abs() > hpSlideFlingVelocity) {
+        dir = velocityPx < 0 ? 1 : -1;
+      } else if (_reducedDragDx.abs() > _viewportWidth * 0.25) {
+        dir = _reducedDragDx < 0 ? 1 : -1;
+      }
+      final target = _tab + dir;
+      if (dir != 0 && target >= 0 && target < count) {
+        _selectTab(target);
+      }
+      return;
+    }
+
+    final t = _drag.value;
+    final v = -velocityPx / _viewportWidth;
+    final flingDir = velocityPx.abs() > hpSlideFlingVelocity
+        ? v.sign.toInt()
+        : 0;
+    var end = 0;
+    if (flingDir != 0) {
+      end = (t == 0 || t.sign.toInt() == flingDir) ? flingDir : 0;
+    } else if (t.abs() > 0.30) {
+      end = t.sign.toInt();
+    }
+    final targetIdx = _tab + end;
+    if (end != 0 && (targetIdx < 0 || targetIdx >= count)) end = 0;
+    if (end != 0 && _dragIncoming != targetIdx) {
+      setState(() {
+        _dragIncoming = targetIdx;
+        _dragDir = end;
+      });
+    }
+    final sim = SpringSimulation(
+      hpSlideSpring,
+      _drag.value,
+      end.toDouble(),
+      v,
+      tolerance: const Tolerance(distance: 0.001, velocity: 0.01),
+    );
+    _drag.animateWith(sim).then((_) {
+      if (!mounted || _dragging) return;
+      final arrived = end != 0 && _dragIncoming != null ? _dragIncoming! : _tab;
+      if (arrived != _tab) {
+        DeviceFeedback.tick(enabled: hpHapticsOn(context));
+      }
+      _drag.value = 0.0;
+      _barDragIndex.value = null;
+      setState(() {
+        _tab = arrived;
+        _dragIncoming = null;
+        _dragDir = 0;
+      });
+    });
   }
 
   void _checkNotificationDeepLink() {
@@ -189,6 +337,7 @@ class _HomeShellState extends State<HomeShell>
   }
 
   void _selectTab(int index) {
+    _cancelTabSwipe();
     final changed = index != _tab;
     if (changed) {
       DeviceFeedback.tick(enabled: hpHapticsOn(context));
@@ -207,6 +356,7 @@ class _HomeShellState extends State<HomeShell>
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
+    final tabs = [_today(), _habitsTab, _journalTab, _statsTab, _settingsTab];
     return PopScope(
       canPop: _tab == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -218,7 +368,7 @@ class _HomeShellState extends State<HomeShell>
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // The page drifts to rest during a tab switch. The transform is
+            // The page drifts to rest during a tap tab switch. The transform is
             // always there (offset zero at rest) and the pages sit in their
             // own layer, so a moving frame only shifts that layer.
             AnimatedBuilder(
@@ -233,15 +383,29 @@ class _HomeShellState extends State<HomeShell>
               // Tells the tabs (and their toasts) that the bar is on screen.
               child: RepaintBoundary(
                 child: HpBottomBarScope(
-                  child: IndexedStack(
-                    index: _tab,
-                    children: [
-                      _TabSlot(active: _tab == 0, child: _today()),
-                      _TabSlot(active: _tab == 1, child: _habitsTab),
-                      _TabSlot(active: _tab == 2, child: const JournalScreen()),
-                      _TabSlot(active: _tab == 3, child: _statsTab),
-                      _TabSlot(active: _tab == 4, child: _settingsTab),
-                    ],
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      _viewportWidth = math.max(1.0, constraints.maxWidth);
+                      return GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onHorizontalDragStart: _onTabDragStart,
+                        onHorizontalDragUpdate: _onTabDragUpdate,
+                        onHorizontalDragEnd: _onTabDragEnd,
+                        onHorizontalDragCancel: () {
+                          if (_dragging) {
+                            _onTabDragEnd(DragEndDetails(primaryVelocity: 0));
+                          }
+                        },
+                        child: _TabSwipeStage(
+                          active: _tab,
+                          incoming: _dragIncoming,
+                          dir: _dragDir,
+                          drag: _drag,
+                          width: _viewportWidth,
+                          children: tabs,
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -273,10 +437,102 @@ class _HomeShellState extends State<HomeShell>
               // Its own layer: the pill slide and icon pops repaint the bar
               // only, not the page behind it.
               child: RepaintBoundary(
-                child: HpBottomBar(selected: _tab, onSelect: _selectTab),
+                child: HpBottomBar(
+                  selected: _tab,
+                  dragIndex: _barDragIndex,
+                  onSelect: _selectTab,
+                ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps all five tabs mounted (preserving scroll positions and state) while
+/// rendering only [active] at rest, and [active] + [incoming] side-by-side in
+/// separate compositor layers during a horizontal swipe.
+class _TabSwipeStage extends StatelessWidget {
+  const _TabSwipeStage({
+    required this.active,
+    required this.incoming,
+    required this.dir,
+    required this.drag,
+    required this.width,
+    required this.children,
+  });
+
+  final int active;
+  final int? incoming;
+  final int dir;
+  final Animation<double> drag;
+  final double width;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (var i = 0; i < children.length; i++)
+            _TabSwipeSlot(
+              index: i,
+              active: active,
+              incoming: incoming,
+              dir: dir,
+              drag: drag,
+              width: width,
+              child: children[i],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabSwipeSlot extends StatelessWidget {
+  const _TabSwipeSlot({
+    required this.index,
+    required this.active,
+    required this.incoming,
+    required this.dir,
+    required this.drag,
+    required this.width,
+    required this.child,
+  });
+
+  final int index;
+  final int active;
+  final int? incoming;
+  final int dir;
+  final Animation<double> drag;
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = index == active;
+    final isIncoming = index == incoming;
+    final visible = isActive || isIncoming;
+
+    return Offstage(
+      offstage: !visible,
+      child: AnimatedBuilder(
+        animation: drag,
+        builder: (context, inner) {
+          final t = drag.value;
+          final dx = isActive
+              ? -t * width
+              : isIncoming
+              ? (dir - t) * width
+              : 0.0;
+          return Transform.translate(offset: Offset(dx, 0), child: inner);
+        },
+        child: RepaintBoundary(
+          child: _TabSlot(active: visible, child: child),
         ),
       ),
     );
@@ -401,10 +657,14 @@ class HpBottomBar extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onSelect,
+    this.dragIndex,
   });
 
   final int selected;
   final ValueChanged<int> onSelect;
+
+  /// Optional continuous tab index (`0..4`) while the user swipes between tabs.
+  final ValueListenable<double?>? dragIndex;
 
   static const destinations = [
     (label: 'Today', icon: HpIconName.today),
@@ -460,37 +720,56 @@ class HpBottomBar extends StatelessWidget {
                   builder: (context, constraints) {
                     final count = destinations.length;
                     final slot = constraints.maxWidth / count;
-                    final indLeft = slot * (activeIndex + 0.5) - _pillWidth / 2;
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        // 52×30 sliding indicator pill behind the active icon only.
-                        AnimatedPositioned(
-                          duration: hpDuration(context, hpNavPillDuration),
-                          curve: HpCurves.navGlide,
-                          left: indLeft,
-                          top: 0,
-                          width: _pillWidth,
-                          height: _pillHeight,
-                          child: IgnorePointer(
-                            child: HpFrost(
-                              borderRadius: _pillRadius,
-                              topHighlight: tokens.raiseTopHighlight,
-                              child: DecoratedBox(
-                                key: const ValueKey('hp-nav-active-box'),
-                                decoration: BoxDecoration(
-                                  color: tokens.raise,
-                                  borderRadius: _pillRadius,
-                                  border: Border.all(
-                                    color: tokens.raiseBorder,
-                                    width: 1,
-                                  ),
-                                  boxShadow: tokens.raiseShadows,
+                    Widget pillFor(double pos, Duration dur) {
+                      final indLeft = slot * (pos + 0.5) - _pillWidth / 2;
+                      return AnimatedPositioned(
+                        duration: dur,
+                        curve: HpCurves.navGlide,
+                        left: indLeft,
+                        top: 0,
+                        width: _pillWidth,
+                        height: _pillHeight,
+                        child: IgnorePointer(
+                          child: HpFrost(
+                            borderRadius: _pillRadius,
+                            topHighlight: tokens.raiseTopHighlight,
+                            child: DecoratedBox(
+                              key: const ValueKey('hp-nav-active-box'),
+                              decoration: BoxDecoration(
+                                color: tokens.raise,
+                                borderRadius: _pillRadius,
+                                border: Border.all(
+                                  color: tokens.raiseBorder,
+                                  width: 1,
                                 ),
+                                boxShadow: tokens.raiseShadows,
                               ),
                             ),
                           ),
                         ),
+                      );
+                    }
+
+                    final pill = dragIndex == null
+                        ? pillFor(
+                            activeIndex.toDouble(),
+                            hpDuration(context, hpNavPillDuration),
+                          )
+                        : ValueListenableBuilder<double?>(
+                            valueListenable: dragIndex!,
+                            builder: (context, livePos, _) => pillFor(
+                              livePos ?? activeIndex.toDouble(),
+                              livePos != null
+                                  ? Duration.zero
+                                  : hpDuration(context, hpNavPillDuration),
+                            ),
+                          );
+
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        // 52×30 sliding indicator pill behind the active icon only.
+                        pill,
                         Row(
                           children: [
                             for (var i = 0; i < count; i++)

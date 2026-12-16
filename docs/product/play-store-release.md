@@ -64,12 +64,13 @@ Without a complete `key.properties`, a release build stops at its first step (`p
    - `frontends\mobile\pubspec.yaml` (e.g. `version: 4.0.2+21`)
    - `frontends\mobile\lib\core\version.dart` (`appVersion`)
    The first upload can use the current `4.0.0+19`.
-2. Run the checks, then build the signed bundle:
+2. Run the checks, then build the signed bundle (for Google Play internal/closed/production testing) and, if you also want a direct-install APK:
    ```powershell
    cd frontends\mobile
    flutter analyze
    flutter test
-   flutter build appbundle --release
+   flutter build appbundle --release   # -> build\app\outputs\bundle\release\app-release.aab (Google Play)
+   flutter build apk --release         # -> build\app\outputs\flutter-apk\app-release.apk (direct install)
    ```
 3. Upload `frontends\mobile\build\app\outputs\bundle\release\app-release.aab` in Play Console (**Test and release › Testing**, or **Production** once allowed).
 

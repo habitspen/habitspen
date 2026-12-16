@@ -99,8 +99,8 @@ class _AccountCardState extends State<_AccountCard> {
                 Container(
                   width: 52,
                   height: 52,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFEA580C),
+                  decoration: BoxDecoration(
+                    color: tokens.avatarBg,
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
@@ -303,143 +303,182 @@ class _AppearanceBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-          Text(
-            'Theme',
-            style: HpType.display(
-              20,
-              weight: FontWeight.w600,
-              color: tokens.ink,
-              letterSpacing: -0.2,
-            ),
+        Text(
+          'Theme',
+          style: HpType.display(
+            20,
+            weight: FontWeight.w600,
+            color: tokens.ink,
+            letterSpacing: -0.2,
           ),
-          const SizedBox(height: 12),
+        ),
+        const SizedBox(height: 12),
 
-          // 2×2 Theme picker grid
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _ThemeOptionCard(
-                    theme: HpThemeId.light,
-                    selected: app.activeTheme == HpThemeId.light,
-                    onTap: () => app.selectTheme(HpThemeId.light),
-                  ),
+        // 2×2 Theme picker grid
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _ThemeOptionCard(
+                  theme: HpThemeId.light,
+                  selected: tokens.id == HpThemeId.light,
+                  onTap: () => app.selectTheme(HpThemeId.light),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ThemeOptionCard(
-                    theme: HpThemeId.dark,
-                    selected: app.activeTheme == HpThemeId.dark,
-                    onTap: () => app.selectTheme(HpThemeId.dark),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _ThemeOptionCard(
-                    theme: HpThemeId.black,
-                    selected: app.activeTheme == HpThemeId.black,
-                    onTap: () => app.selectTheme(HpThemeId.black),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ThemeOptionCard(
-                    theme: HpThemeId.glass,
-                    selected: app.activeTheme == HpThemeId.glass,
-                    onTap: () => app.selectTheme(HpThemeId.glass),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 24),
-          Text(
-            'Motion and feel',
-            style: HpType.display(
-              20,
-              weight: FontWeight.w600,
-              color: tokens.ink,
-              letterSpacing: -0.2,
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          HpFrost(
-            borderRadius: cardRadius,
-            sigma: tokens.surfaceBlurSigma,
-            topHighlight: tokens.hairTopHighlight,
-            child: Container(
-              decoration: BoxDecoration(
-                color: tokens.card,
-                borderRadius: cardRadius,
-                border: Border.all(color: tokens.hairBorder, width: 1),
               ),
-              child: Column(
-                children: [
-                  // Celebrate perfect days
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Celebrate perfect days',
-                                style: HpType.body(
-                                  16,
-                                  weight: FontWeight.w700,
-                                  color: tokens.ink,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Rings and flame at 100%',
-                                style: HpType.body(
-                                  14,
-                                  weight: FontWeight.w500,
-                                  color: tokens.mute,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        HpSwitch(
-                          value: app.celebrationsEnabled,
-                          activeColor: tokens.acc,
-                          semanticLabel: 'Celebrate perfect days',
-                          onChanged: app.setCelebrationsEnabled,
-                        ),
-                      ],
-                    ),
-                  ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _ThemeOptionCard(
+                  theme: HpThemeId.dark,
+                  selected: tokens.id == HpThemeId.dark,
+                  onTap: () => app.selectTheme(HpThemeId.dark),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _ThemeOptionCard(
+                  theme: HpThemeId.black,
+                  selected: tokens.id == HpThemeId.black,
+                  onTap: () => app.selectTheme(HpThemeId.black),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _ThemeOptionCard(
+                  theme: HpThemeId.glass,
+                  selected: tokens.id == HpThemeId.glass,
+                  onTap: () => app.selectTheme(HpThemeId.glass),
+                ),
+              ),
+            ],
+          ),
+        ),
 
-                  Divider(
-                    height: 1,
-                    indent: 18,
-                    endIndent: 18,
-                    color: tokens.line,
-                  ),
+        const SizedBox(height: 24),
+        Text(
+          'Accent colour',
+          style: HpType.display(
+            20,
+            weight: FontWeight.w600,
+            color: tokens.ink,
+            letterSpacing: -0.2,
+          ),
+        ),
+        const SizedBox(height: 12),
 
-                  // Motion (Match device / Reduce)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
-                    child: stackMotion
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
+        _AccentPickerCard(
+          selected: tokens.accentId,
+          onSelect: (next) {
+            if (next == app.activeAccent) return;
+            DeviceFeedback.tick(enabled: hpHapticsOn(context));
+            app.selectAccent(next);
+          },
+        ),
+
+        const SizedBox(height: 24),
+        Text(
+          'Motion and feel',
+          style: HpType.display(
+            20,
+            weight: FontWeight.w600,
+            color: tokens.ink,
+            letterSpacing: -0.2,
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        HpFrost(
+          borderRadius: cardRadius,
+          sigma: tokens.surfaceBlurSigma,
+          topHighlight: tokens.hairTopHighlight,
+          child: Container(
+            decoration: BoxDecoration(
+              color: tokens.card,
+              borderRadius: cardRadius,
+              border: Border.all(color: tokens.hairBorder, width: 1),
+            ),
+            child: Column(
+              children: [
+                // Celebrate perfect days
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Celebrate perfect days',
+                              style: HpType.body(
+                                16,
+                                weight: FontWeight.w700,
+                                color: tokens.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Rings and flame at 100%',
+                              style: HpType.body(
+                                14,
+                                weight: FontWeight.w500,
+                                color: tokens.mute,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      HpSwitch(
+                        value: app.celebrationsEnabled,
+                        activeColor: tokens.acc,
+                        semanticLabel: 'Celebrate perfect days',
+                        onChanged: app.setCelebrationsEnabled,
+                      ),
+                    ],
+                  ),
+                ),
+
+                Divider(
+                  height: 1,
+                  indent: 18,
+                  endIndent: 18,
+                  color: tokens.line,
+                ),
+
+                // Motion (Match device / Reduce)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+                  child: stackMotion
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Motion',
+                              style: HpType.body(
+                                16,
+                                weight: FontWeight.w700,
+                                color: tokens.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            _MotionMiniSegmented(
+                              reduceMotion: app.reduceMotion,
+                              onChanged: app.setReduceMotion,
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(
+                              child: Text(
                                 'Motion',
                                 style: HpType.body(
                                   16,
@@ -447,152 +486,130 @@ class _AppearanceBody extends StatelessWidget {
                                   color: tokens.ink,
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              _MotionMiniSegmented(
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              width: 224,
+                              child: _MotionMiniSegmented(
                                 reduceMotion: app.reduceMotion,
                                 onChanged: app.setReduceMotion,
                               ),
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Motion',
-                                  style: HpType.body(
-                                    16,
-                                    weight: FontWeight.w700,
-                                    color: tokens.ink,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              SizedBox(
-                                width: 224,
-                                child: _MotionMiniSegmented(
-                                  reduceMotion: app.reduceMotion,
-                                  onChanged: app.setReduceMotion,
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
-
-                  Divider(
-                    height: 1,
-                    indent: 18,
-                    endIndent: 18,
-                    color: tokens.line,
-                  ),
-
-                  // Vibrate on ticks
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Vibrate on ticks',
-                                style: HpType.body(
-                                  16,
-                                  weight: FontWeight.w700,
-                                  color: tokens.ink,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Android',
-                                style: HpType.body(
-                                  14,
-                                  weight: FontWeight.w500,
-                                  color: tokens.mute,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        HpSwitch(
-                          value: app.hapticsEnabled,
-                          activeColor: tokens.acc,
-                          semanticLabel: 'Vibrate on ticks',
-                          onChanged: (on) {
-                            app.setHapticsEnabled(on);
-                            if (on) DeviceFeedback.tick(enabled: true);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
+                ),
 
-                  Divider(
-                    height: 1,
-                    indent: 18,
-                    endIndent: 18,
-                    color: tokens.line,
-                  ),
+                Divider(
+                  height: 1,
+                  indent: 18,
+                  endIndent: 18,
+                  color: tokens.line,
+                ),
 
-                  // High refresh rate
-                  Padding(
-                    key: const ValueKey('hp-high-refresh-row'),
-                    padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'High refresh rate',
-                                style: HpType.body(
-                                  16,
-                                  weight: FontWeight.w700,
-                                  color: tokens.ink,
-                                ),
+                // Vibrate on ticks
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Vibrate on ticks',
+                              style: HpType.body(
+                                16,
+                                weight: FontWeight.w700,
+                                color: tokens.ink,
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Smoother motion · uses a little more battery',
-                                style: HpType.body(
-                                  14,
-                                  weight: FontWeight.w500,
-                                  color: tokens.mute,
-                                ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Android',
+                              style: HpType.body(
+                                14,
+                                weight: FontWeight.w500,
+                                color: tokens.mute,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        HpSwitch(
-                          value: app.highRefreshRate,
-                          activeColor: tokens.acc,
-                          semanticLabel: 'High refresh rate',
-                          onChanged: app.setHighRefreshRate,
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      HpSwitch(
+                        value: app.hapticsEnabled,
+                        activeColor: tokens.acc,
+                        semanticLabel: 'Vibrate on ticks',
+                        onChanged: (on) {
+                          app.setHapticsEnabled(on);
+                          if (on) DeviceFeedback.tick(enabled: true);
+                        },
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+
+                Divider(
+                  height: 1,
+                  indent: 18,
+                  endIndent: 18,
+                  color: tokens.line,
+                ),
+
+                // High refresh rate
+                Padding(
+                  key: const ValueKey('hp-high-refresh-row'),
+                  padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'High refresh rate',
+                              style: HpType.body(
+                                16,
+                                weight: FontWeight.w700,
+                                color: tokens.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Smoother motion · uses a little more battery',
+                              style: HpType.body(
+                                14,
+                                weight: FontWeight.w500,
+                                color: tokens.mute,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      HpSwitch(
+                        value: app.highRefreshRate,
+                        activeColor: tokens.acc,
+                        semanticLabel: 'High refresh rate',
+                        onChanged: app.setHighRefreshRate,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
+        ),
 
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              'Appearance is remembered on this phone.',
-              style: HpType.body(
-                14,
-                weight: FontWeight.w500,
-                color: tokens.mute,
-              ),
-            ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            'Appearance is remembered on this phone.',
+            style: HpType.body(14, weight: FontWeight.w500, color: tokens.mute),
           ),
-        ],
+        ),
+      ],
     );
   }
 }
@@ -625,7 +642,7 @@ class _ThemeOptionCard extends StatelessWidget {
         topHighlight: tokens.hairTopHighlight,
         child: AnimatedContainer(
           duration: hpFadeDuration(context, const Duration(milliseconds: 200)),
-          padding: const EdgeInsets.all(10),
+          padding: EdgeInsets.all(selected ? 9 : 10),
           decoration: BoxDecoration(
             color: tokens.card,
             borderRadius: radius,
@@ -673,6 +690,119 @@ class _ThemeOptionCard extends StatelessWidget {
   }
 }
 
+class _AccentPickerCard extends StatelessWidget {
+  const _AccentPickerCard({required this.selected, required this.onSelect});
+
+  final HpAccentId selected;
+  final ValueChanged<HpAccentId> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final radius = BorderRadius.circular(24);
+    final twoRows = MediaQuery.textScalerOf(context).scale(14) >= 20;
+
+    Widget option(HpAccentId accent) {
+      final spec = hpAccentSpec(accent);
+      final swatch = spec.swatchColor(tokens.isDark);
+      final isSelected = accent == selected;
+      return HpPress(
+        key: ValueKey('hp-accent-option-${accent.name}'),
+        pressedScale: 0.94,
+        minTap: 48,
+        selected: isSelected,
+        semanticLabel: '${accent.label} accent colour',
+        onTap: () => onSelect(accent),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSelected ? swatch : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: swatch,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: isSelected
+                      ? HpIcon(
+                          HpIconName.check,
+                          size: 18,
+                          strokeWidth: 2.4,
+                          color: tokens.sxk,
+                        )
+                      : null,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                accent.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: HpType.body(
+                  14,
+                  weight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? tokens.ink : tokens.mute,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return HpFrost(
+      borderRadius: radius,
+      sigma: tokens.surfaceBlurSigma,
+      topHighlight: tokens.hairTopHighlight,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        decoration: BoxDecoration(
+          color: tokens.card,
+          borderRadius: radius,
+          border: Border.all(color: tokens.hairBorder, width: 1),
+        ),
+        child: twoRows
+            ? Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: option(HpAccentId.values[0])),
+                      Expanded(child: option(HpAccentId.values[1])),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(child: option(HpAccentId.values[2])),
+                      Expanded(child: option(HpAccentId.values[3])),
+                    ],
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  for (final accent in HpAccentId.values)
+                    Expanded(child: option(accent)),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
 /// Live `70 dp` preview box (`radius 14`) matching `settings-appearance-{light,dark}.png`.
 class _ThemePreviewArt extends StatelessWidget {
   const _ThemePreviewArt({required this.theme});
@@ -681,7 +811,8 @@ class _ThemePreviewArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final previewTokens = HpTokens.forTheme(theme);
+    final activeAccent = context.hp.accentId;
+    final previewTokens = HpTokens.forTheme(theme, accent: activeAccent);
     final radius = BorderRadius.circular(14);
     final borderColor = switch (theme) {
       HpThemeId.light => const Color(0x140A0A0A),
@@ -710,7 +841,9 @@ class _ThemePreviewArt extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             if (theme == HpThemeId.glass)
-              const CustomPaint(painter: _GlassMiniPreviewPainter())
+              CustomPaint(
+                painter: _GlassMiniPreviewPainter(accent: activeAccent),
+              )
             else
               ColoredBox(color: previewTokens.bg),
             // Mini floating bottom bar + active pill
@@ -754,24 +887,33 @@ class _ThemePreviewArt extends StatelessWidget {
 }
 
 class _GlassMiniPreviewPainter extends CustomPainter {
-  const _GlassMiniPreviewPainter();
+  const _GlassMiniPreviewPainter({required this.accent});
+
+  final HpAccentId accent;
+
+  static const _geometry = [
+    (cx: 0.22, cy: 0.15, r: 0.72),
+    (cx: 0.88, cy: 0.40, r: 0.65),
+    (cx: 0.35, cy: 0.90, r: 0.65),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0B0B10));
-    const glows = [
-      (cx: 0.22, cy: 0.15, r: 0.72, color: Color(0xA6EA580C)),
-      (cx: 0.88, cy: 0.40, r: 0.65, color: Color(0x883B82F6)),
-      (cx: 0.35, cy: 0.90, r: 0.65, color: Color(0x787C3AED)),
-    ];
-    for (final g in glows) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF0B0B10),
+    );
+    final colors = hpAccentSpec(accent).glassPreviewGlows;
+    for (var i = 0; i < _geometry.length; i++) {
+      final g = _geometry[i];
+      final color = colors[i % colors.length];
       final radius = size.width * g.r;
       final center = Offset(size.width * g.cx, size.height * g.cy);
       final paint = Paint()
         ..shader = ui.Gradient.radial(
           center,
           radius,
-          [g.color, g.color.withValues(alpha: 0)],
+          [color, color.withValues(alpha: 0)],
           const [0.0, 0.75],
         );
       canvas.drawCircle(center, radius, paint);
@@ -779,11 +921,15 @@ class _GlassMiniPreviewPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GlassMiniPreviewPainter old) => false;
+  bool shouldRepaint(_GlassMiniPreviewPainter old) => old.accent != accent;
 }
 
 /// Two-way mini segmented control (`Match device` / `Reduce`) matching
 /// `settings-appearance-{light,dark}.png`.
+///
+/// Intentional exception to in-app Reduce motion: toggling between
+/// `Match device` and `Reduce` always glides smoothly back and forth unless
+/// Android's system-wide "Remove animations" is enabled.
 class _MotionMiniSegmented extends StatelessWidget {
   const _MotionMiniSegmented({
     required this.reduceMotion,
@@ -796,7 +942,8 @@ class _MotionMiniSegmented extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final dur = hpDuration(context, const Duration(milliseconds: 380));
+    final osDisabled = MediaQuery.disableAnimationsOf(context);
+    final dur = osDisabled ? Duration.zero : const Duration(milliseconds: 300);
     final radius = BorderRadius.circular(999);
     final trackBg = tokens.isGlass ? tokens.srf : tokens.bg;
 
@@ -808,54 +955,60 @@ class _MotionMiniSegmented extends StatelessWidget {
         borderRadius: radius,
         border: Border.all(color: tokens.hairBorder, width: 1),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final half = constraints.maxWidth / 2;
-          return Stack(
-            children: [
-              AnimatedPositioned(
-                duration: dur,
-                curve: HpCurves.easeSlide,
-                left: reduceMotion ? half : 0,
-                top: 0,
-                bottom: 0,
-                width: half,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: tokens.rev,
-                      borderRadius: radius,
-                      border: tokens.isGlass
-                          ? Border.all(color: tokens.raiseBorder, width: 1)
-                          : null,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: 0.5,
+                  heightFactor: 1.0,
+                  child: RepaintBoundary(
+                    child: AnimatedSlide(
+                      key: const ValueKey('hp-motion-knob'),
+                      offset: Offset(reduceMotion ? 1.0 : 0.0, 0.0),
+                      duration: dur,
+                      curve: HpCurves.navGlide,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: tokens.rev,
+                          borderRadius: radius,
+                          border: tokens.isGlass
+                              ? Border.all(color: tokens.raiseBorder, width: 1)
+                              : null,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _MotionMiniTab(
-                        label: 'Match device',
-                        selected: !reduceMotion,
-                        onTap: () => onChanged(false),
-                      ),
-                    ),
-                    Expanded(
-                      child: _MotionMiniTab(
-                        label: 'Reduce',
-                        selected: reduceMotion,
-                        onTap: () => onChanged(true),
-                      ),
-                    ),
-                  ],
+            ),
+          ),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _MotionMiniTab(
+                    label: 'Match device',
+                    selected: !reduceMotion,
+                    osDisabled: osDisabled,
+                    onTap: () => onChanged(false),
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+                Expanded(
+                  child: _MotionMiniTab(
+                    label: 'Reduce',
+                    selected: reduceMotion,
+                    osDisabled: osDisabled,
+                    onTap: () => onChanged(true),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -865,11 +1018,13 @@ class _MotionMiniTab extends StatelessWidget {
   const _MotionMiniTab({
     required this.label,
     required this.selected,
+    required this.osDisabled,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+  final bool osDisabled;
   final VoidCallback onTap;
 
   @override
@@ -891,10 +1046,9 @@ class _MotionMiniTab extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: AnimatedDefaultTextStyle(
-              duration: hpFadeDuration(
-                context,
-                const Duration(milliseconds: 200),
-              ),
+              duration: osDisabled
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
               style: HpType.body(
                 14,
                 weight: FontWeight.w700,
@@ -1026,15 +1180,13 @@ class _PrivacyBodyState extends State<_PrivacyBody> {
       children: [
         const _SettingsSection(
           label: 'Fingerprint lock',
-          description:
-              'Protect the app with your phone’s biometrics every time it opens.',
+          description: 'Protect the app with your phone’s biometrics every time it opens.',
           child: _LockCard(),
         ),
         const SizedBox(height: 26),
         const _SettingsSection(
           label: 'New sign-in emails',
-          description:
-              'Get an email when a device that never signed in before signs in to your account.',
+          description: 'Get an email when a device that never signed in before signs in to your account.',
           child: _SignInEmailsCard(),
         ),
         const SizedBox(height: 26),
@@ -1055,8 +1207,7 @@ class _PrivacyBodyState extends State<_PrivacyBody> {
         const SizedBox(height: 26),
         _SettingsSection(
           label: 'Recent activity',
-          description:
-              'Account security events from the last 90 days, newest first: sign-ins, password and email changes, sign-outs, exports and deletion requests. Something you don’t recognise? Change your password, then sign out your other devices.',
+          description: 'Account security events from the last 90 days, newest first: sign-ins, password and email changes, sign-outs, exports and deletion requests. Something you don’t recognise? Change your password, then sign out your other devices.',
           child: ActivityCard(refresh: _activityRefresh),
         ),
       ],
@@ -1775,8 +1926,7 @@ class _RemindersCardState extends State<_RemindersCard> {
       iconFg = tokens.mute;
     } else if (!status.notificationsAllowed) {
       title = 'Notifications are off';
-      message =
-          'Android is blocking notifications for Habits Pen, so nothing will ring.';
+      message = 'Android is blocking notifications for Habits Pen, so nothing will ring.';
       icon = HpIconName.bellOff;
       reversed = true;
       iconFg = tokens.acc;
@@ -1848,7 +1998,9 @@ class _RemindersCardState extends State<_RemindersCard> {
                   decoration: BoxDecoration(
                     color: iconBg,
                     shape: BoxShape.circle,
-                    border: reversed ? null : Border.all(color: tokens.hairBorder),
+                    border: reversed
+                        ? null
+                        : Border.all(color: tokens.hairBorder),
                   ),
                   alignment: Alignment.center,
                   child: HpIcon(icon, size: 20, color: iconFg),
@@ -2185,8 +2337,7 @@ class _AboutBody extends StatelessWidget {
       _AboutRow(
         icon: HpIconName.shield,
         title: 'Privacy policy',
-        subtitle:
-            'What Habits Pen keeps about you, for how long, and how to reach us.',
+        subtitle: 'What Habits Pen keeps about you, for how long, and how to reach us.',
         trailing: HpIconName.external,
         onTap: () => openPageInBrowser(
           context,
@@ -2334,12 +2485,7 @@ class _AboutRow extends StatelessWidget {
               border: Border.all(color: tokens.hairBorder),
             ),
             alignment: Alignment.center,
-            child: HpIcon(
-              icon,
-              size: 20,
-              strokeWidth: 2.0,
-              color: tokens.acct,
-            ),
+            child: HpIcon(icon, size: 20, strokeWidth: 2.0, color: tokens.acct),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -2369,12 +2515,7 @@ class _AboutRow extends StatelessWidget {
           ),
           if (trailing != null) ...[
             const SizedBox(width: 8),
-            HpIcon(
-              trailing!,
-              size: 18,
-              strokeWidth: 2.1,
-              color: tokens.off,
-            ),
+            HpIcon(trailing!, size: 18, strokeWidth: 2.1, color: tokens.off),
           ],
         ],
       ),
