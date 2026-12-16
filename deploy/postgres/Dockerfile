@@ -26,7 +26,7 @@
 # (prompt-logs/2026-11-18-problems-and-fixes.md, P12). The rehearsal's
 # stand-in for B2 refuses such uploads too, so scripts/test_production_stack.py
 # fails (step 5) with a WAL-G that sends them.
-FROM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d AS walg
+FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS walg
 ARG WALG_VERSION=3.0.9
 ARG WALG_COMMIT=3e493188db28335fb93a45bd680c6ff8fc3028c1
 # The libraries 3.0.9 pins that have known flaws, at fixed releases (patch and
@@ -55,7 +55,7 @@ RUN set -eux; \
         -X github.com/wal-g/wal-g/cmd/pg.buildDate=go$(go env GOVERSION | cut -c3-)"; \
     /wal-g --version
 
-FROM postgres:18.7-trixie@sha256:2ea8630df176ad090ec92136dee850397c5af8781e4bcf2e4162593691c61bbc
+FROM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
 # Security fixes Debian has published since the base image was built (see
 # backend/Dockerfile: CI passes the date, so this is redone once a day).
 # PostgreSQL's own packages (from its "pgdg" repository) are held exactly as
