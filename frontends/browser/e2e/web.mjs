@@ -2938,6 +2938,12 @@ if (DESIGN_EMAIL) {
     p.on("pageerror", (e) =>
       problems.push("pageerror (22): " + String(e).slice(0, 300)),
     );
+    p.on("response", (r) => {
+      if (r.status() >= 500)
+        results.push(
+          `NOTE (22)  ${r.status()} for ${r.request().method()} ${r.url()} at ${new Date().toISOString()}`,
+        );
+    });
   };
   watch(tab);
   const todayHeading = () => tab.locator("h1.hp-thd__month");
@@ -4091,6 +4097,12 @@ console.log("\n24. AI & MCP Settings, /mcp live flow, and OAuth consent");
     if (/status of 401/.test(m.text())) return;
     problems.push("console (24): " + m.text().slice(0, 300));
   });
+  mcpTab.on("response", (r) => {
+    if (r.status() >= 500)
+      results.push(
+        `NOTE (24)  ${r.status()} for ${r.request().method()} ${r.url()} at ${new Date().toISOString()}`,
+      );
+  });
   try {
     await signInAs(mcpTab, BASE, DESIGN_EMAIL, PASSWORD);
     await mcpTab.goto(BASE + "/settings/ai");
@@ -4341,6 +4353,12 @@ if (DEFAULTS_EMAIL) {
     if (m.type() !== "error") return;
     if (/status of 401/.test(m.text())) return;
     problems.push(`25 console error: ${m.text()}`);
+  });
+  pTab.on("response", (r) => {
+    if (r.status() >= 500)
+      results.push(
+        `NOTE (25)  ${r.status()} for ${r.request().method()} ${r.url()} at ${new Date().toISOString()}`,
+      );
   });
   try {
     await pTab.goto(BASE + "/login");

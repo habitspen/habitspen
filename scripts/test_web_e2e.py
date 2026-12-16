@@ -139,7 +139,7 @@ def run(
         "HABITS_PUBLIC_URL": web_url,
         "HABITS_SIGNUP_OPEN": "true",
     }
-    api = web = None
+    api = web = web_stderr = None
     try:
         for email in (EMAIL, ROUTINE_EMAIL, DESIGN_EMAIL, DEFAULTS_EMAIL):
             subprocess.run(
@@ -150,7 +150,11 @@ def run(
             )
         api = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
-             "--port", api_url.rsplit(":", 1)[1], "--log-level", "warning"],
+             "--port", api_url.rsplit(":", 1)[1], "--log-level", "warning",
+             # Next.js rewrites() pools upstream sockets in a LIFO http.Agent
+             # with no idle eviction; keep Uvicorn's keep-alive longer than the
+             # E2E run so Uvicorn never closes a socket mid-reuse (ECONNRESET -> 500).
+             "--timeout-keep-alive", "1800"],
             cwd=BACKEND,
             env=backend_env,
         )
@@ -167,13 +171,16 @@ def run(
                 stdout=subprocess.DEVNULL,
                 check=True,
             )
+        if built:
+            web_stderr = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
         web = subprocess.Popen(
             [node, str(next_cli), "start" if built else "dev", "--port", str(web_port)],
             cwd=BROWSER,
             env=web_env,
             stdout=subprocess.DEVNULL,
-            # `next start` warns that the Docker image starts the app another way.
-            stderr=subprocess.DEVNULL if built else None,
+            # `next start` warns that the Docker image starts the app another way;
+            # capture stderr so real proxy/SSR errors are printed if the run fails.
+            stderr=web_stderr if built else None,
         )
         wait_until_up(f"{web_url}/login", web, "web app")
         if serve:
@@ -211,10 +218,21 @@ def run(
                 "E2E_MAIL_DIR": mail_folder,
             },
         )
+        if test.returncode != 0 and web_stderr is not None:
+            web_stderr.flush()
+            web_stderr.seek(0)
+            lines = [
+                line for line in web_stderr.read().splitlines()
+                if "output: standalone" not in line
+            ]
+            if lines:
+                print("\nWeb server stderr:\n" + "\n".join(lines), file=sys.stderr, flush=True)
         return test.returncode
     finally:
         stop(web)
         stop(api)
+        if web_stderr is not None:
+            web_stderr.close()
 
 
 if __name__ == "__main__":
