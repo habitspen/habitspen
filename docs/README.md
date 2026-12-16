@@ -53,7 +53,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [problems-resolved-frontend-qa.md](trackers/problems-resolved-frontend-qa.md) — Resolved web, design, mobile & QA problems (`P27`–`P34`, `P36`, `P38`, `P40`)
 
 ### 5. Plans & Work Logs (`docs/plans/`, `docs/logs/`)
-- [plans/README.md](plans/README.md) — Completed prompt waves (`journal-and-mcp/`, `bug-fixes/`, `frontend-redesign/`, `backend-hardening/`, `2026-11-17-backend-review.md`)
+- [plans/README.md](plans/README.md) — Open wave `mobile-smoothness/` (3 prompts, run one at a time); completed prompt waves (`journal-and-mcp/`, `bug-fixes/`, `frontend-redesign/`, `backend-hardening/`, `2026-11-17-backend-review.md`)
 - [logs/README.md](logs/README.md) — Log conventions and full categorized index of all prompt & standalone work logs
 
 ---
