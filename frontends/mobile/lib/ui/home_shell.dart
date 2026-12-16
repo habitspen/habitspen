@@ -56,10 +56,14 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
 
   int? _dragIncoming;
   int _dragDir = 0;
+  int? _swipeCommitTab;
+  int _swipeSeq = 0;
   bool _dragging = false;
   double _reducedDragDx = 0.0;
   double _viewportWidth = 1.0;
   bool _editingToday = false;
+
+  int get _activeTab => _swipeCommitTab ?? _tab;
 
   /// Opacity of the cover (the page canvas drawn over the new tab).
   late final _CoverOpacity _cover = _CoverOpacity(_switch);
@@ -160,23 +164,50 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
       return;
     }
     final maxIdx = (HpBottomBar.destinations.length - 1).toDouble();
-    _barDragIndex.value = (_tab + _drag.value).clamp(0.0, maxIdx);
+    final t = _drag.value.clamp(-1.0, 1.0);
+    _barDragIndex.value = (_tab + t).clamp(0.0, maxIdx);
   }
 
   void _cancelTabSwipe() {
-    if (!_dragging && !_drag.isAnimating && _dragIncoming == null) return;
+    if (!_dragging &&
+        !_drag.isAnimating &&
+        _dragIncoming == null &&
+        _swipeCommitTab == null) {
+      return;
+    }
+    _swipeSeq++;
     _dragging = false;
     _drag.stop();
-    _drag.value = 0.0;
     _dragIncoming = null;
     _dragDir = 0;
+    _swipeCommitTab = null;
+    _drag.value = 0.0;
     _barDragIndex.value = null;
   }
 
   void _onTabDragStart(DragStartDetails _) {
-    if (_tab == 0 && _editingToday) return;
+    if (_activeTab == 0 && _editingToday) return;
     _switch.value = 1.0;
+    _swipeSeq++;
     _drag.stop();
+    if (_swipeCommitTab != null) {
+      final prevTab = _tab;
+      final committed = _swipeCommitTab!;
+      final prevDir = _dragDir;
+      final newDrag = (_drag.value.clamp(-1.0, 1.0) - prevDir).clamp(-1.0, 1.0);
+      setState(() {
+        _tab = committed;
+        _swipeCommitTab = null;
+        if (newDrag.abs() > 0.0001 && prevDir != 0) {
+          _dragIncoming = prevTab;
+          _dragDir = -prevDir;
+        } else {
+          _dragIncoming = null;
+          _dragDir = 0;
+        }
+      });
+      _drag.value = newDrag;
+    }
     _dragging = true;
     _reducedDragDx = 0.0;
   }
@@ -247,12 +278,15 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     }
     final targetIdx = _tab + end;
     if (end != 0 && (targetIdx < 0 || targetIdx >= count)) end = 0;
-    if (end != 0 && _dragIncoming != targetIdx) {
+    if (end != 0) {
+      DeviceFeedback.tick(enabled: hpHapticsOn(context));
       setState(() {
         _dragIncoming = targetIdx;
         _dragDir = end;
+        _swipeCommitTab = targetIdx;
       });
     }
+    final seq = ++_swipeSeq;
     final sim = SpringSimulation(
       hpSlideSpring,
       _drag.value,
@@ -261,18 +295,16 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
       tolerance: const Tolerance(distance: 0.001, velocity: 0.01),
     );
     _drag.animateWith(sim).then((_) {
-      if (!mounted || _dragging) return;
+      if (!mounted || _dragging || _swipeSeq != seq) return;
       final arrived = end != 0 && _dragIncoming != null ? _dragIncoming! : _tab;
-      if (arrived != _tab) {
-        DeviceFeedback.tick(enabled: hpHapticsOn(context));
-      }
-      _drag.value = 0.0;
-      _barDragIndex.value = null;
       setState(() {
         _tab = arrived;
+        _swipeCommitTab = null;
         _dragIncoming = null;
         _dragDir = 0;
       });
+      _drag.value = 0.0;
+      _barDragIndex.value = null;
     });
   }
 
@@ -286,6 +318,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
 
   void _openFromNotification(ReminderTarget target) {
     Navigator.of(context).popUntil((route) => route.isFirst);
+    _cancelTabSwipe();
     _switch.value = 1.0; // opened from a notification: no tab animation
     setState(() {
       _tab = 0;
@@ -312,7 +345,9 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
 
   /// Shows [day] on the Today tab (or follows today if [day] is today).
   void _openDay(String day) {
-    _animateTabSwitch(_tab, 0);
+    final from = _activeTab;
+    _cancelTabSwipe();
+    _animateTabSwitch(from, 0);
     setState(() {
       _day = day == todayString() ? null : day;
       _tab = 0;
@@ -337,15 +372,16 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   }
 
   void _selectTab(int index) {
+    final from = _activeTab;
     _cancelTabSwipe();
-    final changed = index != _tab;
+    final changed = index != from;
     if (changed) {
       DeviceFeedback.tick(enabled: hpHapticsOn(context));
-      _animateTabSwitch(_tab, index);
+      _animateTabSwitch(from, index);
     }
     setState(() {
       // Tapping "Today" while on it returns to the current day.
-      if (index == 0 && _tab == 0) {
+      if (index == 0 && from == 0) {
         _day = null;
         _todayRefresh++;
       }
@@ -358,10 +394,10 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     final tokens = context.hp;
     final tabs = [_today(), _habitsTab, _journalTab, _statsTab, _settingsTab];
     return PopScope(
-      canPop: _tab == 0,
+      canPop: _activeTab == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_tab != 0) _selectTab(0);
+        if (_activeTab != 0) _selectTab(0);
       },
       child: Scaffold(
         backgroundColor: tokens.isGlass ? Colors.transparent : tokens.bg,
@@ -438,7 +474,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
               // only, not the page behind it.
               child: RepaintBoundary(
                 child: HpBottomBar(
-                  selected: _tab,
+                  selected: _activeTab,
                   dragIndex: _barDragIndex,
                   onSelect: _selectTab,
                 ),
@@ -523,7 +559,7 @@ class _TabSwipeSlot extends StatelessWidget {
       child: AnimatedBuilder(
         animation: drag,
         builder: (context, inner) {
-          final t = drag.value;
+          final t = drag.value.clamp(-1.0, 1.0);
           final dx = isActive
               ? -t * width
               : isIncoming

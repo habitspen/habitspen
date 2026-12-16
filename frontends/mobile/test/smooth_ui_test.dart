@@ -18,6 +18,7 @@ import 'package:habits/data/reminders.dart';
 import 'package:habits/data/repository.dart';
 import 'package:habits/main.dart';
 import 'package:habits/ui/habit_detail_screen.dart';
+import 'package:habits/ui/hp_icons.dart';
 import 'package:habits/ui/today_screen.dart'
     show hpCreateFabTurn, hpCreateScrimBlur;
 import 'package:habits/ui/today_week_header.dart';
@@ -563,6 +564,185 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Journal.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'swiping triggers all 5 bottom bar icon micro-animations immediately on release with no settle delay',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final prevLoops = hpForceAmbientLoopsForTest;
+        hpForceAmbientLoopsForTest = true;
+        addTearDown(() => hpForceAmbientLoopsForTest = prevLoops);
+
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        HpIcon navIcon(String tabKey) => tester.widget<HpIcon>(
+          find.descendant(
+            of: _key('hp-nav-$tabKey'),
+            matching: find.byType(HpIcon),
+          ),
+        );
+
+        Future<void> swipeAndVerify(
+          Finder dragTarget,
+          Offset offset,
+          String destKey, {
+          required void Function(HpIconMotionState state) checkMotion,
+          Duration probeDelay = const Duration(milliseconds: 200),
+        }) async {
+          await tester.fling(dragTarget, offset, 900, warnIfMissed: false);
+          // Very next frame after finger lift: destination icon must already be
+          // active and running its micro-animation (never waiting ~500 ms for
+          // the spring's sub-pixel tail).
+          await tester.pump(const Duration(milliseconds: 16));
+          final immediate = navIcon(destKey);
+          expect(
+            immediate.active,
+            isTrue,
+            reason: '$destKey active on release',
+          );
+          expect(
+            immediate.motionState,
+            isNotNull,
+            reason:
+                '$destKey micro-animation starts immediately on swipe release',
+          );
+
+          await tester.pump(probeDelay);
+          final mid = navIcon(destKey);
+          expect(mid.motionState, isNotNull, reason: '$destKey mid-animation');
+          checkMotion(mid.motionState!);
+
+          await tester.pumpAndSettle();
+          final settled = navIcon(destKey);
+          expect(settled.active, isTrue, reason: '$destKey stays active');
+          expect(
+            settled.motionState,
+            isNull,
+            reason: '$destKey finishes cleanly without re-triggering',
+          );
+        }
+
+        // Today -> Tiles
+        await swipeAndVerify(
+          find.text('Dec.'),
+          const Offset(-260, 0),
+          'tiles',
+          checkMotion: (m) => expect(m.dpScales, isNotNull),
+        );
+
+        // Inside Tiles: switch Habits -> Routines so next left swipe yields to Journal.
+        await tester.fling(
+          _key('hp-tiles-pane-habits'),
+          const Offset(-260, 0),
+          900,
+        );
+        await tester.pumpAndSettle();
+
+        // Tiles -> Journal
+        await swipeAndVerify(
+          _key('hp-tiles-pane-routines'),
+          const Offset(-260, 0),
+          'journal',
+          checkMotion: (m) => expect(m.ribbonClip, greaterThan(0.0)),
+          probeDelay: const Duration(milliseconds: 240),
+        );
+
+        // Journal -> Stats
+        await swipeAndVerify(
+          find.text('Journal.'),
+          const Offset(-260, 0),
+          'stats',
+          checkMotion: (m) => expect(m.barScales, isNotNull),
+        );
+
+        // Stats -> Settings
+        await swipeAndVerify(
+          find.text('Stats.'),
+          const Offset(-260, 0),
+          'settings',
+          checkMotion: (m) =>
+              expect(m.knob1Dx.abs() + m.knob2Dx.abs(), greaterThan(0)),
+          probeDelay: const Duration(milliseconds: 120),
+        );
+
+        // Jump to Tiles (Habits) then swipe right -> Today
+        await tester.tap(_key('hp-nav-tiles'));
+        await tester.pumpAndSettle();
+        await tester.fling(
+          _key('hp-tiles-pane-routines'),
+          const Offset(260, 0),
+          900,
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+        await swipeAndVerify(
+          _key('hp-tiles-pane-habits'),
+          const Offset(260, 0),
+          'today',
+          checkMotion: (m) => expect(m.koDraw, greaterThan(0.0)),
+          probeDelay: const Duration(milliseconds: 200),
+        );
+
+        // Cancelled small drag back to Today must not trigger Tiles or Today animation.
+        final g = await _holdDrag(
+          tester,
+          find.text('Dec.'),
+          const Offset(-60, 0),
+        );
+        await g.up();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(navIcon('today').active, isTrue);
+        expect(navIcon('today').motionState, isNull);
+        expect(navIcon('tiles').active, isFalse);
+        expect(navIcon('tiles').motionState, isNull);
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'rapid chained swipes mid-settle advance cleanly and animate each icon immediately',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final prevLoops = hpForceAmbientLoopsForTest;
+        hpForceAmbientLoopsForTest = true;
+        addTearDown(() => hpForceAmbientLoopsForTest = prevLoops);
+
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        HpIcon navIcon(String tabKey) => tester.widget<HpIcon>(
+          find.descendant(
+            of: _key('hp-nav-$tabKey'),
+            matching: find.byType(HpIcon),
+          ),
+        );
+
+        // Start on Journal so we can chain Journal -> Stats -> Settings.
+        await tester.tap(_key('hp-nav-journal'));
+        await tester.pumpAndSettle();
+
+        // First swipe: Journal -> Stats, wait only 120 ms (mid-spring!).
+        await tester.fling(find.text('Journal.'), const Offset(-260, 0), 900);
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(navIcon('stats').active, isTrue);
+        expect(navIcon('stats').motionState, isNotNull);
+
+        // Second swipe right away before Stats' spring finishes: Stats -> Settings.
+        await tester.fling(find.text('Stats.'), const Offset(-260, 0), 900);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(navIcon('settings').active, isTrue);
+        expect(navIcon('settings').motionState, isNotNull);
+        expect(navIcon('stats').active, isFalse);
+
+        await tester.pumpAndSettle();
+        expect(find.text('Settings.'), findsOneWidget);
+        expect(navIcon('settings').active, isTrue);
+        expect(navIcon('settings').motionState, isNull);
       },
     );
   });
