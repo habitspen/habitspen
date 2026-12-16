@@ -696,7 +696,7 @@ class _HabitRow extends StatelessWidget {
                 alignment: Alignment.center,
                 child: HpIcon(
                   hpHabitIcon(habit),
-                  size: 22,
+                  size: 24,
                   color: col.color,
                   active: true,
                   fillColor: col.color.withValues(alpha: 0.24),
@@ -829,7 +829,7 @@ class _ArchivedHabitRow extends StatelessWidget {
                       alignment: Alignment.center,
                       child: HpIcon(
                         hpHabitIcon(habit),
-                        size: 20,
+                        size: 22,
                         color: tokens.off,
                       ),
                     ),
@@ -1252,7 +1252,7 @@ class HabitReorderList extends StatelessWidget {
                   alignment: Alignment.center,
                   child: HpIcon(
                     hpHabitIcon(habit),
-                    size: 19,
+                    size: 21,
                     color: col.color,
                     active: true,
                     fillColor: col.color.withValues(alpha: 0.24),

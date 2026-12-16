@@ -401,7 +401,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                         alignment: Alignment.center,
                         child: HpIcon(
                           hpHabitIcon(habit),
-                          size: 26,
+                          size: 28,
                           color: palette.color,
                           active: true,
                           fillColor: palette.color.withValues(alpha: 0.24),

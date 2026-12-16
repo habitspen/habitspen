@@ -53,8 +53,9 @@ TILE_COMPACT = "compact"
 TILE_WIDE = "wide"
 TILE_SIZES = (TILE_COMPACT, TILE_WIDE)
 
-# The 24 icons offered in the Habits Pen habit editor (migration 0014). An
-# empty string means "pick one automatically" (the web's Today/Habits default).
+# The 81 icons offered in the habit editor (migration 0023, listed with their
+# groups in shared/habit-icons.json). An empty string means "pick one
+# automatically" (the web's Today/Habits default).
 HABIT_ICONS = (
     "run",
     "water",
@@ -80,12 +81,91 @@ HABIT_ICONS = (
     "walk",
     "graduation",
     "flame",
+    "alarm",
+    "tooth",
+    "eye",
+    "scale",
+    "bath",
+    "bike",
+    "swim",
+    "stretch",
+    "ball",
+    "hike",
+    "timer",
+    "smile",
+    "journal",
+    "target",
+    "hourglass",
+    "star",
+    "fruit",
+    "veggies",
+    "salad",
+    "drink",
+    "cooking",
+    "briefcase",
+    "lightbulb",
+    "code",
+    "checklist",
+    "calendar",
+    "mail",
+    "house",
+    "laundry",
+    "dishes",
+    "plant",
+    "trash",
+    "groceries",
+    "savings",
+    "card",
+    "budget",
+    "investing",
+    "shopping",
+    "friends",
+    "chat",
+    "gift",
+    "pet",
+    "headphones",
+    "mic",
+    "camera",
+    "art",
+    "games",
+    "movies",
+    "sunrise",
+    "tree",
+    "globe",
+    "car",
+    "ban",
+    "smoking",
+    "alcohol",
+    "sweets",
+    "tv",
 )
 
 # Routine reminder sounds and vibration patterns (migrations 0013, 0014).
 ROUTINE_SOUNDS = ("sunrise", "chime", "soft_bell", "marimba", "silent")
 ROUTINE_VIBRATIONS = ("none", "heartbeat", "pulse", "long_wave", "rapid")
-ROUTINE_ICONS = ("sunrise", "sun", "moon", "clock")
+# Routine icons (migration 0023, shared/habit-icons.json).
+ROUTINE_ICONS = (
+    "sunrise",
+    "sun",
+    "moon",
+    "clock",
+    "coffee",
+    "utensils",
+    "briefcase",
+    "book",
+    "dumbbell",
+    "run",
+    "calm",
+    "prayer",
+    "house",
+    "broom",
+    "friends",
+    "car",
+    "pill",
+    "bed",
+    "leaf",
+    "heart",
+)
 DEFAULT_ROUTINE_WEEKDAYS = 127
 DEFAULT_ROUTINE_SOUND = "chime"
 DEFAULT_ROUTINE_VIBRATION = "pulse"

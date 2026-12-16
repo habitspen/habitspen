@@ -149,7 +149,8 @@ export function makeHabitDraft(habit: Habit | null): HabitDraft {
       days: [...ALL_DAYS],
       reminder: false,
       mins: 8 * 60, // 8:00 AM
-      tileSize: "compact",
+      // New habits get a full-width tile on Today (owner, 16 Dec 2026).
+      tileSize: "wide",
       routineIds: [],
     };
   }

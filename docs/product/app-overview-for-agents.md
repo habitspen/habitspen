@@ -26,7 +26,7 @@ This repo is a public export of a private repo (`scripts/export_public_repo.py`)
 
 | Idea | What it means |
 |---|---|
-| **Habit** | Something to do or avoid on chosen days. It has a name (≤ 60), an optional description (≤ 100), one of 24 icons, one of 9 colours, an importance, a schedule, optional routines and an optional reminder of its own. |
+| **Habit** | Something to do or avoid on chosen days. It has a name (≤ 60), an optional description (≤ 100), one of 81 icons (in 11 groups), one of 9 colours, an importance, a schedule, optional routines and an optional reminder of its own. |
 | **How you log it** (chosen once, locked afterwards) | **Check-off:** done or not. **Percentage:** 0–100% on a bar. **Avoid:** each day you confirm **Clean** or mark a **Slip**; an unconfirmed avoid day doesn't count as clean. |
 | **Importance** | Low, Medium or High. High counts three times as much as Low in the daily score. |
 | **Schedule** | Every day, weekdays, weekends, or chosen days. Days it isn't due never break its streak. |
@@ -105,7 +105,7 @@ From the top:
 
 ### 5.3 Habit and routine editors (`07`–`09`, `10`–`11`)
 
-Bottom sheets with **Cancel**, a title and **Add/Save**. **Habit editor:** a live preview tile, then Name, Description, Icon (24), Colour (9), **How you log it** (Check-off / Percentage / Avoid, locked after creation: *"To log it differently, make a new habit."*), Importance (Low / Medium / High, *"Counts twice in your daily score"*), **Due on** (Every day / Weekdays / Weekends + day circles), **Part of routines** (chips; *"No routines yet…"* when empty), **Reminder** (*"Its own reminder"* switch), **Tile on Today** (half or full width), and, when editing, **Archive habit** and **Delete habit**. **Routine editor:** a live preview card, Name, Start time (switch, ± 15-minute stepper, *"Tap time for exact minute"*), End time (optional, *"shows a time window"*), Icon (Auto, Morning, Day, Evening, Any time), Card colour, ringing days, habits in the routine, Sound and Vibration (with previews). Leaving with unsaved changes asks first.
+Bottom sheets with **Cancel**, a title and **Add/Save**. **Habit editor (Android 4.0.8):** a live preview tile, then Name, Type (Tick off / Percentage / Avoid, locked after creation), Icon (81 in 11 groups: group chips over a 6-across grid, the picked icon's name on the right, any icon's name on long-press), Colour (9) and Days. **More options** (folded, with a one-line summary) holds Description, Importance (*"Counts 2× in your daily score."*), Routines and its own Reminder. New habits get a full-width tile on Today without being asked (resize it with Edit layout). When editing: **View history & stats**, **Archive habit** and **Delete habit**. **Routine editor:** a live preview card, Name, Start time, Habits, Icon (Auto + 20 routine icons) and Colour; **More options** holds End time, ringing days, Sound and Vibration (with previews). The web editor still shows every field at once (follow-up). Leaving with unsaved changes asks first.
 
 ### 5.4 Tiles (`07`–`09`, `10-tiles-empty`, `28`)
 
@@ -175,7 +175,7 @@ Flutter, offline-first. Every change goes to local SQLite first (`lib/data/local
 
 ## 9. Backend (`backend/`)
 
-Python 3.14, FastAPI, synchronous SQLAlchemy on PostgreSQL 18 (psycopg 3), Alembic migrations `0001`–`0022`, uv.
+Python 3.14, FastAPI, synchronous SQLAlchemy on PostgreSQL 18 (psycopg 3), Alembic migrations `0001`–`0023`, uv.
 - **Routers:** `auth` (login, logout, me, password, sessions, activity), `account` (signup, email verify, reset codes, change email, delete, *not me*), `habits` (categories = routines, habits, reorder, entries, days, day notes), `journal` (journals, prompts, entries), `stats` (scores, per-habit, mood, JSON/CSV exports), `imports`, `sync` (`POST /api/sync`), `oauth` (OAuth 2.1 for AI apps), `mcp_settings` (connections and personal keys).
 - **MCP server** (`app/mcp/`, at `/mcp`): 15 tools (`get_today`, `list_habits`, `list_routines`, `get_stats`, `log_habit_entries`, `create_habits`, `update_habits`, `create_routines`, `update_routines`, `archive_habits`, `list_journals`, `list_journal_entries`, `get_mood_stats`, `list_journal_prompts`, `add_journal_entries`). Per-connection permissions, batch caps, append-only journal, no delete tools.
 - **Rules:** `services/store.py` is the only code that writes user data (the same rules for REST and sync). `services/scoring.py` is the scoring source of truth. The API connects as a least-privilege role with forced row-level security. It is a two-process server, so shared state lives in PostgreSQL. Older apps stay supported down to `min_android_version` `4.0.0` / `min_web_version` `2.0.0`. Deleted data is kept for 90 days for offline sync, then purged.

@@ -4,7 +4,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 
 ## Architecture Deep-Dives
 
-- **Data, concurrency, `store.py`, sync protocol & migrations (`0001`–`0022`):** [../docs/architecture/backend-data-and-sync.md](../docs/architecture/backend-data-and-sync.md)
+- **Data, concurrency, `store.py`, sync protocol & migrations (`0001`–`0023`):** [../docs/architecture/backend-data-and-sync.md](../docs/architecture/backend-data-and-sync.md)
 - **Database roles/RLS, accounts/email guard, limits, housekeeping, monitoring & test guide:** [../docs/architecture/backend-security-and-ops.md](../docs/architecture/backend-security-and-ops.md)
 - **Server environment settings table:** [../docs/product/accounts-and-limits.md#server-settings-backendenv](../docs/product/accounts-and-limits.md#server-settings-backendenv)
 

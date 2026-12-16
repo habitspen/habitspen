@@ -8,6 +8,7 @@ import '../data/repository.dart';
 import '../data/routine.dart';
 import 'habit_detail_screen.dart';
 import 'hp_controls.dart';
+import 'hp_form_parts.dart';
 import 'hp_icons.dart';
 import 'hp_theme.dart';
 
@@ -23,6 +24,7 @@ Future<String?> editHabitSheet(
     context: context,
     tall: true,
     guardedDrag: true,
+    freezeBackground: true,
     builder: (sheetContext) => HabitEditorSheetBody(
       habit: habit,
       showHistoryLink: showHistoryLink,
@@ -98,6 +100,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
   late List<String> _origRoutineIds;
 
   bool _confirmDelete = false;
+
+  /// "More options" (description, importance, routines, reminder) unfolded.
+  bool _moreOpen = false;
   bool _askDiscard = false;
   bool _seededRoutines = false;
   String? _error;
@@ -120,7 +125,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
       _weekdays = _origWeekdays = 127;
       _reminder = _origReminder = false;
       _mins = _origMins = 8 * 60;
-      _tileSize = _origTileSize = 'compact';
+      // New habits get a full-width tile on Today (owner, 16 Dec 2026); the
+      // size can still be changed there with Edit layout.
+      _tileSize = _origTileSize = 'wide';
       _routineIds = [];
       _origRoutineIds = const [];
     } else {
@@ -368,6 +375,171 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
     return mins != null ? '${r.name} at ${hpTimeText(mins)}' : r.name;
   }
 
+  /// Description, importance, routines and reminder, under "More options".
+  Widget _moreOptions(
+    HpTokens tokens,
+    List<HabitCategory> orderedRoutines,
+    List<HabitCategory> selectedRoutines,
+    List<HabitCategory> ringingSelected,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HpFormSection(
+          label: 'Description',
+          trailing: HpFieldValue(
+            '${hpTextLength(_description.text)}/$hpHabitDescriptionSoftMax',
+            muted: true,
+          ),
+          child: HpNameInput(
+            key: const ValueKey('hp-habit-description'),
+            controller: _description,
+            hint: 'A short cue or goal (optional)',
+            softMax: hpHabitDescriptionSoftMax,
+            hardMax: hpHabitDescriptionHardMax,
+            small: true,
+            onChanged: () => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: HpSpace.xl),
+
+        HpFormSection(
+          label: 'Importance',
+          hint: hpWeightHint(_weight),
+          child: HpSegmented<int>(
+            value: _weight,
+            onChanged: (w) => setState(() => _weight = w),
+            options: [
+              for (final w in const [1, 2, 3])
+                HpSegmentOption(
+                  value: w,
+                  semanticLabel: '${hpWeightLabel(w)} importance',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      HpWeightBars(
+                        weight: w,
+                        barWidth: 3.5,
+                        onColor: w == _weight ? tokens.on2 : tokens.off,
+                        offColor: w == _weight ? tokens.line2 : tokens.line,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(hpWeightLabel(w)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: HpSpace.xl),
+
+        HpFormSection(
+          label: 'Routines',
+          hint: orderedRoutines.isEmpty
+              ? 'No routines yet.'
+              : ringingSelected.isNotEmpty
+              ? 'Reminded with ${ringingSelected.map(_routineHintPart).join(' and ')}.'
+              : null,
+          child: orderedRoutines.isEmpty
+              ? const SizedBox.shrink()
+              : Wrap(
+                  spacing: HpSpace.s,
+                  runSpacing: HpSpace.s,
+                  children: [
+                    for (final r in orderedRoutines)
+                      _RoutineChip(
+                        routine: r,
+                        on: _routineIds.contains(r.id),
+                        onTap: () => setState(() {
+                          if (!_routineIds.remove(r.id)) _routineIds.add(r.id);
+                        }),
+                      ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: HpSpace.xl),
+
+        HpFormSection(
+          label: 'Reminder',
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(
+              HpSpace.l,
+              HpSpace.s,
+              HpSpace.s,
+              HpSpace.s,
+            ),
+            decoration: BoxDecoration(
+              color: tokens.card,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: tokens.hairBorder),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    HpIcon(HpIconName.bell, size: 20, color: tokens.ink),
+                    const SizedBox(width: HpSpace.m),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Its own reminder',
+                            style: HpType.body(
+                              16,
+                              weight: FontWeight.w700,
+                              color: tokens.ink,
+                            ),
+                          ),
+                          Text(
+                            _reminder
+                                ? 'At ${hpTimeText(_mins)} on its days'
+                                : ringingSelected.isNotEmpty
+                                ? 'Off · its routine reminds you'
+                                : 'Off',
+                            style: HpType.body(
+                              14,
+                              weight: FontWeight.w500,
+                              color: tokens.mute,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    HpSwitch(
+                      value: _reminder,
+                      semanticLabel: 'Its own reminder',
+                      onChanged: (v) => setState(() => _reminder = v),
+                    ),
+                  ],
+                ),
+                if (_reminder) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: HpSpace.s),
+                    child: Divider(height: HpSpace.l, color: tokens.line),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      0,
+                      HpSpace.xs,
+                      HpSpace.s,
+                      HpSpace.s,
+                    ),
+                    child: HpTimeStepper(
+                      mins: _mins,
+                      large: false,
+                      onChanged: (m) => setState(() => _mins = m),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
@@ -390,6 +562,16 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
     final previewBg = tokens.isDark
         ? hpColorMix(palette.color, 16, tokens.card)
         : palette.tint;
+
+    final moreSummary = [
+      '${hpWeightLabel(_weight)} importance',
+      if (selectedRoutines.isEmpty)
+        'no routine'
+      else
+        selectedRoutines.map((r) => r.name).join(', '),
+      _reminder ? 'reminder ${hpTimeText(_mins)}' : 'no reminder',
+      if (_description.text.trim().isNotEmpty) 'note',
+    ].join(' · ');
 
     return PopScope(
       // Back with a confirmation card showing closes only that card.
@@ -420,152 +602,23 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
               Expanded(
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(
-                    20,
-                    18,
-                    20,
-                    28 + MediaQuery.paddingOf(context).bottom,
+                    HpSpace.page,
+                    HpSpace.l,
+                    HpSpace.page,
+                    HpSpace.xxl + MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
-                    // Live preview tile
-                    AnimatedContainer(
-                      duration: hpDuration(
-                        context,
-                        const Duration(milliseconds: 240),
-                      ),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: previewBg,
-                        borderRadius: BorderRadius.circular(26),
-                        border: Border.all(color: tokens.hairBorder),
-                      ),
-                      child: Row(
-                        children: [
-                          AnimatedContainer(
-                            duration: hpDuration(
-                              context,
-                              const Duration(milliseconds: 240),
-                            ),
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: palette.color,
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            alignment: Alignment.center,
-                            child: HpIcon(
-                              previewIcon,
-                              size: 24,
-                              color: tokens.sxk,
-                              active: true,
-                              fillColor: tokens.sxk.withValues(alpha: 0.22),
-                              accentColor: tokens.sxk,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _name.text.trim().isEmpty
-                                      ? 'New habit'
-                                      : _name.text.trim(),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: HpType.body(
-                                    18,
-                                    weight: FontWeight.w700,
-                                    height: 1.2,
-                                    color: _name.text.trim().isEmpty
-                                        ? tokens.mute
-                                        : tokens.ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  '${hpDaysText(_weekdays)} · ${hpWeightLabel(_weight)} importance',
-                                  style: HpType.body(
-                                    14,
-                                    weight: FontWeight.w600,
-                                    color: tokens.mute,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          if (_kind == HabitKind.check)
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: tokens.raise,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: palette.color,
-                                  width: 2,
-                                ),
-                              ),
-                            )
-                          else if (_kind == HabitKind.percent)
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  '60%',
-                                  style: HpType.display(
-                                    20,
-                                    weight: FontWeight.w600,
-                                    color: tokens.ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Container(
-                                  width: 64,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: tokens.tint,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  alignment: Alignment.centerLeft,
-                                  child: FractionallySizedBox(
-                                    widthFactor: 0.6,
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: palette.color,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            )
-                          else
-                            Container(
-                              height: 32,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: palette.color,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Clean',
-                                style: HpType.body(
-                                  14,
-                                  weight: FontWeight.w700,
-                                  color: tokens.sxk,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                    _HabitPreview(
+                      name: _name.text.trim(),
+                      subtitle:
+                          '${hpDaysText(_weekdays)} · ${hpWeightLabel(_weight)} importance',
+                      icon: previewIcon,
+                      kind: _kind,
+                      color: palette.color,
+                      background: previewBg,
                     ),
-
                     if (_error != null) ...[
-                      const SizedBox(height: 14),
+                      const SizedBox(height: HpSpace.m),
                       Text(
                         _error!,
                         style: HpType.body(
@@ -575,236 +628,76 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: HpSpace.xl),
 
-                    const SizedBox(height: 22),
-
-                    // Name
-                    HpFieldHeader(
+                    HpFormSection(
                       label: 'Name',
-                      trailing: Text(
+                      trailing: HpFieldValue(
                         '$nameLength/$hpHabitNameSoftMax',
-                        key: const ValueKey('hp-name-count'),
-                        style: HpType.body(
-                          14,
-                          weight: FontWeight.w600,
-                          color: tokens.mute,
-                          tabular: true,
-                        ),
+                        valueKey: const ValueKey('hp-name-count'),
+                        muted: true,
+                      ),
+                      hint: longCaption,
+                      hintKey: const ValueKey('hp-long-name'),
+                      child: HpNameInput(
+                        key: const ValueKey('hp-habit-name'),
+                        controller: _name,
+                        hint: 'e.g. Stretch for 10 minutes',
+                        softMax: hpHabitNameSoftMax,
+                        hardMax: hpHabitNameHardMax,
+                        onChanged: () => setState(() => _error = null),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    HpNameInput(
-                      key: const ValueKey('hp-habit-name'),
-                      controller: _name,
-                      hint: 'e.g. Stretch for 10 minutes',
-                      softMax: hpHabitNameSoftMax,
-                      hardMax: hpHabitNameHardMax,
-                      onChanged: () => setState(() => _error = null),
-                    ),
-                    if (longCaption != null) ...[
-                      const SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(
-                          longCaption,
-                          key: const ValueKey('hp-long-name'),
-                          style: HpType.body(
-                            14,
-                            weight: FontWeight.w500,
-                            color: tokens.mute,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                    ],
+                    const SizedBox(height: HpSpace.xl),
 
-                    const SizedBox(height: 18),
-
-                    // Description: an optional one-line cue or goal.
-                    HpFieldHeader(
-                      label: 'Description',
-                      trailing: Text(
-                        '${hpTextLength(_description.text)}/$hpHabitDescriptionSoftMax',
-                        style: HpType.body(
-                          14,
-                          weight: FontWeight.w600,
-                          color: tokens.mute,
-                          tabular: true,
-                        ),
+                    // How it's logged: locked once the habit exists.
+                    HpFormSection(
+                      label: 'Type',
+                      hint: _isNew
+                          ? hpLogHint(_kind)
+                          : 'Can’t be changed. Make a new habit instead.',
+                      child: HpSegmented<HabitKind>(
+                        value: _kind,
+                        disabled: !_isNew,
+                        onChanged: (k) => setState(() => _kind = k),
+                        options: [
+                          for (final k in HabitKind.values)
+                            HpSegmentOption(
+                              value: k,
+                              semanticLabel: hpLogLabel(k),
+                              child: Text(hpLogLabel(k)),
+                            ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    HpNameInput(
-                      key: const ValueKey('hp-habit-description'),
-                      controller: _description,
-                      hint: 'Short cue or goal (optional)',
-                      softMax: hpHabitDescriptionSoftMax,
-                      hardMax: hpHabitDescriptionHardMax,
-                      small: true,
-                      onChanged: () => setState(() {}),
+                    const SizedBox(height: HpSpace.xl),
+
+                    HpIconPicker(
+                      key: const ValueKey('hp-icon-picker'),
+                      groups: hpHabitIconGroups,
+                      // A habit's automatic icon shows as picked, so picking
+                      // it again is no change.
+                      value: _icon.isNotEmpty ? _icon : previewIcon.name,
+                      color: palette.color,
+                      onChanged: (key) => setState(() => _icon = key),
                     ),
+                    const SizedBox(height: HpSpace.xl),
 
-                    const SizedBox(height: 22),
-
-                    // Icon (24 choices, 6 per row: 4 full rows)
-                    const HpFieldHeader(label: 'Icon'),
-                    const SizedBox(height: 10),
-                    GridView.builder(
-                      key: const ValueKey('hp-icon-grid'),
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: hpHabitIconChoices.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 6,
-                            mainAxisSpacing: 10,
-                            // 6 dp apart keeps each icon at least 48 dp wide
-                            // on a 360 dp phone.
-                            crossAxisSpacing: 6,
-                          ),
-                      itemBuilder: (context, index) {
-                        final choice = hpHabitIconChoices[index];
-                        final on = choice.icon == previewIcon;
-                        return HpPress(
-                          key: ValueKey('hp-icon-${choice.key}'),
-                          pressedScale: 0.93,
-                          semanticLabel: choice.label,
-                          selected: on,
-                          // The icon already shown (also a habit's automatic
-                          // one) is no change: no false "unsaved changes".
-                          onTap: () {
-                            if (on) return;
-                            setState(() => _icon = choice.key);
-                          },
-                          child: AnimatedContainer(
-                            duration: hpDuration(
-                              context,
-                              const Duration(milliseconds: 180),
-                            ),
-                            decoration: BoxDecoration(
-                              color: on ? palette.color : tokens.card,
-                              borderRadius: BorderRadius.circular(15),
-                              border: on
-                                  ? null
-                                  : Border.all(color: tokens.hairBorder),
-                            ),
-                            alignment: Alignment.center,
-                            child: HpIcon(
-                              choice.icon,
-                              size: 20,
-                              color: on ? tokens.sxk : tokens.ink,
-                              active: on,
-                              fillColor: on
-                                  ? tokens.sxk.withValues(alpha: 0.22)
-                                  : null,
-                              accentColor: on ? tokens.sxk : null,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-
-                    const SizedBox(height: 22),
-
-                    // Colour
                     HpColorSwatches(
                       label: 'Colour',
                       value: _color,
                       onChanged: (c) => setState(() => _color = c),
                     ),
+                    const SizedBox(height: HpSpace.xl),
 
-                    const SizedBox(height: 22),
-
-                    // How you log it (locked when editing)
-                    const HpFieldHeader(label: 'How you log it'),
-                    const SizedBox(height: 10),
-                    HpSegmented<HabitKind>(
-                      value: _kind,
-                      disabled: !_isNew,
-                      onChanged: (k) => setState(() => _kind = k),
-                      options: [
-                        for (final k in HabitKind.values)
-                          HpSegmentOption(
-                            value: k,
-                            semanticLabel: hpLogLabel(k),
-                            child: Text(hpLogLabel(k)),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        _isNew
-                            ? hpLogHint(_kind)
-                            : 'To log it differently, make a new habit.',
-                        style: HpType.body(
-                          14,
-                          weight: FontWeight.w500,
-                          color: tokens.mute,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 22),
-
-                    // Importance
-                    const HpFieldHeader(label: 'Importance'),
-                    const SizedBox(height: 10),
-                    HpSegmented<int>(
-                      value: _weight,
-                      onChanged: (w) => setState(() => _weight = w),
-                      options: [
-                        for (final w in const [1, 2, 3])
-                          HpSegmentOption(
-                            value: w,
-                            semanticLabel: '${hpWeightLabel(w)} importance',
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                HpWeightBars(
-                                  weight: w,
-                                  barWidth: 3.5,
-                                  onColor: w == _weight
-                                      ? tokens.on2
-                                      : tokens.off,
-                                  offColor: w == _weight
-                                      ? tokens.line2
-                                      : tokens.line,
-                                ),
-                                const SizedBox(width: 7),
-                                Text(hpWeightLabel(w)),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        hpWeightHint(_weight),
-                        style: HpType.body(
-                          14,
-                          weight: FontWeight.w500,
-                          color: tokens.mute,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 22),
-
-                    // Due on
                     HpDaysPicker(
-                      label: 'Due on',
+                      label: 'Days',
                       mask: _weekdays,
                       onChanged: (m) => setState(() => _weekdays = m),
                       color: palette.color,
                     ),
                     if (!anyDay) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: HpSpace.s),
                       Text(
                         'Pick at least one day.',
                         style: HpType.body(
@@ -814,366 +707,51 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: HpSpace.xl),
 
-                    const SizedBox(height: 22),
-
-                    // Part of routines (multi-select)
-                    const HpFieldHeader(label: 'Part of routines'),
-                    if (orderedRoutines.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final r in orderedRoutines)
-                            () {
-                              final on = _routineIds.contains(r.id);
-                              final rc = hpRoutineColor(
-                                r.color,
-                                tokens.isDark,
-                              );
-                              final rMins = hpClockToMins(r.startTime);
-                              final timeLabel = rMins != null
-                                  ? hpTimeText(rMins)
-                                  : 'Any';
-                              return HpPress(
-                                pressedScale: 0.96,
-                                minTap: 48,
-                                semanticLabel: '${r.name}, $timeLabel',
-                                toggled: on,
-                                onTap: () {
-                                  setState(() {
-                                    if (on) {
-                                      _routineIds.remove(r.id);
-                                    } else {
-                                      _routineIds.add(r.id);
-                                    }
-                                  });
-                                },
-                                child: AnimatedContainer(
-                                  duration: hpDuration(
-                                    context,
-                                    const Duration(milliseconds: 180),
-                                  ),
-                                  constraints: const BoxConstraints(
-                                    minHeight: 44,
-                                  ),
-                                  padding: const EdgeInsets.fromLTRB(
-                                    10,
-                                    4,
-                                    14,
-                                    4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: on ? rc.color : tokens.card,
-                                    borderRadius: BorderRadius.circular(22),
-                                    border: on
-                                        ? null
-                                        : Border.all(color: tokens.hairBorder),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 24,
-                                        height: 24,
-                                        decoration: BoxDecoration(
-                                          color: on
-                                              ? tokens.sxk.withValues(
-                                                  alpha: 0.22,
-                                                )
-                                              : rc.tint,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: HpIcon(
-                                          on
-                                              ? HpIconName.check
-                                              : HpIconName.plus,
-                                          size: 12,
-                                          strokeWidth: 3.4,
-                                          color: on ? tokens.sxk : rc.color,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          r.name,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: HpType.body(
-                                            15,
-                                            weight: FontWeight.w700,
-                                            color: on ? tokens.sxk : tokens.ink,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        timeLabel,
-                                        style: HpType.body(
-                                          14,
-                                          weight: FontWeight.w600,
-                                          color: on ? tokens.sxk : tokens.mute,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            }(),
-                        ],
+                    HpMoreOptions(
+                      open: _moreOpen,
+                      summary: moreSummary,
+                      onToggle: () => setState(() => _moreOpen = !_moreOpen),
+                      child: _moreOptions(
+                        tokens,
+                        orderedRoutines,
+                        selectedRoutines,
+                        ringingSelected,
                       ),
-                    ],
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        orderedRoutines.isEmpty
-                            ? 'No routines yet. Create a routine to group habits on Today.'
-                            : ringingSelected.isNotEmpty
-                            ? 'Reminded with ${ringingSelected.map(_routineHintPart).join(' and ')}.'
-                            : selectedRoutines.isNotEmpty
-                            ? 'Shown in ${selectedRoutines.map(_routineHintPart).join(' and ')} on Today.'
-                            : 'Not in a routine. Add it to one to be reminded with it, or give it its own reminder.',
-                        style: HpType.body(
-                          14,
-                          weight: FontWeight.w500,
-                          color: tokens.mute,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 22),
-
-                    // Reminder
-                    const HpFieldHeader(label: 'Reminder'),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-                      decoration: BoxDecoration(
-                        color: tokens.card,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: tokens.hairBorder),
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              HpIcon(
-                                HpIconName.bell,
-                                size: 20,
-                                color: tokens.ink,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Its own reminder',
-                                      style: HpType.body(
-                                        16,
-                                        weight: FontWeight.w700,
-                                        color: tokens.ink,
-                                      ),
-                                    ),
-                                    Text(
-                                      _reminder
-                                          ? 'Rings at ${hpTimeText(_mins)}'
-                                          : ringingSelected.isNotEmpty
-                                          ? 'Off · the routine reminds you'
-                                          : 'Off',
-                                      style: HpType.body(
-                                        14,
-                                        weight: FontWeight.w500,
-                                        color: tokens.mute,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              HpSwitch(
-                                value: _reminder,
-                                semanticLabel: 'Its own reminder',
-                                onChanged: (v) => setState(() => _reminder = v),
-                              ),
-                            ],
-                          ),
-                          if (_reminder) ...[
-                            Padding(
-                              padding: const EdgeInsets.only(right: 10),
-                              child: Divider(height: 12, color: tokens.line),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(0, 4, 10, 8),
-                              child: HpTimeStepper(
-                                mins: _mins,
-                                large: false,
-                                onChanged: (m) => setState(() => _mins = m),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        'Reminders ring on this phone on the days the habit is due.',
-                        style: HpType.body(
-                          14,
-                          weight: FontWeight.w500,
-                          color: tokens.mute,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 22),
-
-                    // Tile on Today (Half / Full)
-                    const HpFieldHeader(label: 'Tile on Today'),
-                    const SizedBox(height: 10),
-                    HpSegmented<String>(
-                      value: _tileSize,
-                      height: 48,
-                      onChanged: (z) => setState(() => _tileSize = z),
-                      options: [
-                        for (final z in const ['compact', 'wide'])
-                          HpSegmentOption(
-                            value: z,
-                            semanticLabel: z == 'wide' ? 'Full' : 'Half',
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (z == 'wide')
-                                  Container(
-                                    width: 30,
-                                    height: 16,
-                                    decoration: BoxDecoration(
-                                      color: _tileSize == z
-                                          ? palette.color
-                                          : tokens.off,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                  )
-                                else
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 13,
-                                        height: 16,
-                                        decoration: BoxDecoration(
-                                          color: _tileSize == z
-                                              ? palette.color
-                                              : tokens.off,
-                                          borderRadius: BorderRadius.circular(
-                                            4,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 3),
-                                      Container(
-                                        width: 13,
-                                        height: 16,
-                                        decoration: BoxDecoration(
-                                          color: _tileSize == z
-                                              ? palette.tint
-                                              : tokens.line2,
-                                          borderRadius: BorderRadius.circular(
-                                            4,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                const SizedBox(width: 10),
-                                Text(z == 'wide' ? 'Full' : 'Half'),
-                              ],
-                            ),
-                          ),
-                      ],
                     ),
 
                     if (!_isNew) ...[
-                      const SizedBox(height: 24),
+                      const SizedBox(height: HpSpace.xl),
                       Divider(height: 1, color: tokens.line),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: HpSpace.l),
                       if (widget.showHistoryLink) ...[
-                        HpPress(
-                          pressedScale: 0.97,
-                          semanticLabel: 'View history & stats',
-                          onTap: _openHistory,
-                          child: Container(
-                            height: 48,
-                            decoration: tokens.surfaceDecoration(
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                HpIcon(
-                                  HpIconName.stats,
-                                  size: 18,
-                                  color: tokens.on2,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'View history & stats',
-                                  style: HpType.body(
-                                    16,
-                                    weight: FontWeight.w700,
-                                    color: tokens.on2,
-                                  ),
-                                ),
-                              ],
-                            ),
+                        _WideButton(
+                          label: 'View history & stats',
+                          icon: HpIconName.stats,
+                          color: tokens.on2,
+                          decoration: tokens.surfaceDecoration(
+                            borderRadius: BorderRadius.circular(24),
                           ),
+                          onTap: _openHistory,
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: HpSpace.m),
                       ],
                       if (!widget.habit!.archived) ...[
-                        HpPress(
-                          pressedScale: 0.97,
-                          semanticLabel: 'Archive habit',
-                          onTap: _archive,
-                          child: Container(
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: tokens.card,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: tokens.line,
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                HpIcon(
-                                  HpIconName.archive,
-                                  size: 18,
-                                  color: tokens.ink,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Archive habit',
-                                  style: HpType.body(
-                                    16,
-                                    weight: FontWeight.w700,
-                                    color: tokens.ink,
-                                  ),
-                                ),
-                              ],
-                            ),
+                        _WideButton(
+                          label: 'Archive habit',
+                          icon: HpIconName.archive,
+                          color: tokens.ink,
+                          decoration: BoxDecoration(
+                            color: tokens.card,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: tokens.line, width: 1.5),
                           ),
+                          onTap: _archive,
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: HpSpace.s),
                         Text(
-                          'Hides it from Today. Its history and streaks are kept.',
+                          'Hides it from Today. History is kept.',
                           textAlign: TextAlign.center,
                           style: HpType.body(
                             14,
@@ -1181,7 +759,7 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                             color: tokens.mute,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: HpSpace.m),
                       ],
                       HpPress(
                         pressedScale: 0.97,
@@ -1224,6 +802,267 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
               onDiscard: () => Navigator.of(context).pop(),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The live preview at the top: the tile as Today will show it.
+class _HabitPreview extends StatelessWidget {
+  const _HabitPreview({
+    required this.name,
+    required this.subtitle,
+    required this.icon,
+    required this.kind,
+    required this.color,
+    required this.background,
+  });
+
+  final String name;
+  final String subtitle;
+  final HpIconName icon;
+  final HabitKind kind;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    return Container(
+      padding: const EdgeInsets.all(HpSpace.l),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: tokens.hairBorder),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            alignment: Alignment.center,
+            child: HpIcon(
+              icon,
+              size: 26,
+              color: tokens.sxk,
+              active: true,
+              fillColor: tokens.sxk.withValues(alpha: 0.22),
+              accentColor: tokens.sxk,
+            ),
+          ),
+          const SizedBox(width: HpSpace.m + 2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? 'New habit' : name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: HpType.body(
+                    18,
+                    weight: FontWeight.w700,
+                    height: 1.2,
+                    color: name.isEmpty ? tokens.mute : tokens.ink,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: HpType.body(
+                    14,
+                    weight: FontWeight.w600,
+                    color: tokens.mute,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: HpSpace.s + 2),
+          switch (kind) {
+            HabitKind.check => Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: tokens.raise,
+                shape: BoxShape.circle,
+                border: Border.all(color: color, width: 2),
+              ),
+            ),
+            HabitKind.percent => Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '60%',
+                  style: HpType.display(
+                    20,
+                    weight: FontWeight.w600,
+                    color: tokens.ink,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  width: 64,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: tokens.tint,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: 0.6,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            HabitKind.avoid => Container(
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: HpSpace.m),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                'Clean',
+                style: HpType.body(
+                  14,
+                  weight: FontWeight.w700,
+                  color: tokens.sxk,
+                ),
+              ),
+            ),
+          },
+        ],
+      ),
+    );
+  }
+}
+
+/// One routine to join or leave, with its time.
+class _RoutineChip extends StatelessWidget {
+  const _RoutineChip({
+    required this.routine,
+    required this.on,
+    required this.onTap,
+  });
+
+  final HabitCategory routine;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final rc = hpRoutineColor(routine.color, tokens.isDark);
+    final mins = hpClockToMins(routine.startTime);
+    final timeLabel = mins != null ? hpTimeText(mins) : 'Any';
+    return HpPress(
+      pressedScale: 0.96,
+      minTap: 48,
+      semanticLabel: '${routine.name}, $timeLabel',
+      toggled: on,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.fromLTRB(10, 4, 14, 4),
+        decoration: BoxDecoration(
+          color: on ? rc.color : tokens.card,
+          borderRadius: BorderRadius.circular(22),
+          border: on ? null : Border.all(color: tokens.hairBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: on ? tokens.sxk.withValues(alpha: 0.22) : rc.tint,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: HpIcon(
+                on ? HpIconName.check : HpIconName.plus,
+                size: 12,
+                strokeWidth: 3.4,
+                color: on ? tokens.sxk : rc.color,
+              ),
+            ),
+            const SizedBox(width: HpSpace.s),
+            Flexible(
+              child: Text(
+                routine.name,
+                overflow: TextOverflow.ellipsis,
+                style: HpType.body(
+                  15,
+                  weight: FontWeight.w700,
+                  color: on ? tokens.sxk : tokens.ink,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              timeLabel,
+              style: HpType.body(
+                14,
+                weight: FontWeight.w600,
+                color: on ? tokens.sxk : tokens.mute,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A full-width 48 dp button with an icon and a label.
+class _WideButton extends StatelessWidget {
+  const _WideButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.decoration,
+    required this.onTap,
+  });
+
+  final String label;
+  final HpIconName icon;
+  final Color color;
+  final Decoration decoration;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return HpPress(
+      pressedScale: 0.97,
+      semanticLabel: label,
+      onTap: onTap,
+      child: Container(
+        height: 48,
+        decoration: decoration,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            HpIcon(icon, size: 18, color: color),
+            const SizedBox(width: HpSpace.s),
+            Text(
+              label,
+              style: HpType.body(16, weight: FontWeight.w700, color: color),
+            ),
+          ],
+        ),
       ),
     );
   }

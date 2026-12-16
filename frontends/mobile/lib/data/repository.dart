@@ -173,6 +173,12 @@ class Repository extends ChangeNotifier {
   final _habitStatsCache = <String, Map<String, HabitStats>>{};
   final _earliestDayCache = <String, String>{};
   final _moodStatsCache = <(int, String), MoodStats>{};
+  final _dayViewCache = <String, DayView>{};
+
+  /// Per habit, its streak after every day of its history (see
+  /// [streakStats]), and the days those tables count along.
+  final _streakTables = <String, _StreakTable>{};
+  _DayList? _streakDays;
 
   /// In-memory copies of the habit and routine lists and of every logged
   /// value (habit id -> day -> value), so taps and rebuilds don't re-read
@@ -193,6 +199,9 @@ class Repository extends ChangeNotifier {
     _habitStatsCache.clear();
     _earliestDayCache.clear();
     _moodStatsCache.clear();
+    _dayViewCache.clear();
+    _streakTables.clear();
+    _streakDays = null;
     _seenWrites = db.writeCount;
   }
 
@@ -270,6 +279,8 @@ class Repository extends ChangeNotifier {
           range.$1.compareTo(day) <= 0 && day.compareTo(range.$2) <= 0,
     );
     _perfectRunCache.removeWhere((today, _) => day.compareTo(today) < 0);
+    _dayViewCache.remove(day);
+    _streakTables.remove(habit.id);
     _earliestDayCache.removeWhere(
       (today, earliest) =>
           day.compareTo(today) <= 0 && day.compareTo(earliest) <= 0,
@@ -292,6 +303,8 @@ class Repository extends ChangeNotifier {
     if (_seenWrites != writesBefore) return _changed();
     _revision++;
     _seenWrites = db.writeCount;
+    // A day's note is part of its view.
+    _dayViewCache.clear();
     if (journal) _moodStatsCache.clear();
     notifyListeners();
     onLocalChange?.call();
@@ -362,7 +375,20 @@ class Repository extends ChangeNotifier {
   /// Changes made here that have not reached the server yet.
   int get pendingChanges => db.dirtyCount();
 
+  /// What is due and logged on [day]. Memoized per repository revision
+  /// (Today asks for the picked day and the 7 days of its week on every
+  /// rebuild).
   DayView dayView(String day) {
+    _checkFresh();
+    final cached = _dayViewCache[day];
+    if (cached != null) return cached;
+    final view = _readDayView(day);
+    if (_dayViewCache.length >= 64) _dayViewCache.clear();
+    _dayViewCache[day] = view;
+    return view;
+  }
+
+  DayView _readDayView(String day) {
     final entries = db.entriesOn(day);
     final items = <DayItem>[];
     for (final habit in habits) {
@@ -517,6 +543,64 @@ class Repository extends ChangeNotifier {
     if (_habitStatsCache.length >= 4) _habitStatsCache.clear();
     _habitStatsCache[today] = frozen;
     return frozen;
+  }
+
+  /// Every habit's current and best streak as of [day], for a day other
+  /// than today on the Today screen: only [HabitStats.currentStreak] and
+  /// [HabitStats.bestStreak] are filled in (rates are null, totals 0).
+  ///
+  /// The same numbers as [habitStats] (scoring.dart `streaks`), read from a
+  /// table of each habit's streak after every day of its history, so picking
+  /// another day costs a lookup per habit instead of a walk through all of
+  /// its history (65 ms a day change on a Galaxy A15 with 50 habits and 540
+  /// days). The tables are built once per revision; a tick rebuilds only the
+  /// ticked habit's.
+  Map<String, HabitStats> streakStats(String day) {
+    final values = _values();
+    final result = <String, HabitStats>{};
+    for (final habit in habits) {
+      final streak =
+          _streakTable(habit, values)?.on(day) ??
+          streaks(
+            Plan(habit),
+            _upTo(values[habit.id] ?? const <String, int>{}, day),
+            day,
+          );
+      result[habit.id] = HabitStats(
+        currentStreak: streak.current,
+        bestStreak: streak.best,
+        rate7: null,
+        rate30: null,
+        rate90: null,
+      );
+    }
+    return result;
+  }
+
+  /// Builds the streak table of the habit with [habitId] if it isn't built
+  /// yet (for warming them up a habit at a time while the phone is idle).
+  void warmStreakTable(String habitId) {
+    final values = _values();
+    for (final habit in habits) {
+      if (habit.id == habitId) _streakTable(habit, values);
+    }
+  }
+
+  _StreakTable? _streakTable(Habit habit, Map<String, Map<String, int>> v) {
+    final cached = _streakTables[habit.id];
+    if (cached != null) return cached;
+    final byDay = v[habit.id] ?? const <String, int>{};
+    final plan = Plan(habit);
+    var first = plan.start;
+    for (final day in byDay.keys) {
+      if (day.compareTo(first) < 0) first = day;
+    }
+    final end = todayString();
+    if (first.isEmpty || first.compareTo(end) > 0) return null;
+    final days = _streakDays = _DayList.covering(_streakDays, first, end);
+    final table = _StreakTable.build(plan, byDay, days, first);
+    _streakTables[habit.id] = table;
+    return table;
   }
 
   /// One habit's figures from its values logged up to [today].
@@ -1280,5 +1364,116 @@ class Repository extends ChangeNotifier {
     if (_moodStatsCache.length >= 8) _moodStatsCache.clear();
     _moodStatsCache[(days, effectiveToday)] = stats;
     return stats;
+  }
+}
+
+/// Consecutive days, as `yyyy-MM-dd` strings, from [first] to [last]: shared
+/// by every habit's [_StreakTable], so building one doesn't redo the date
+/// arithmetic.
+class _DayList {
+  _DayList(this.first, this.days)
+    : index = {for (var i = 0; i < days.length; i++) days[i]: i};
+
+  /// A list reaching from [from] to [to], reusing [old] when it already does.
+  factory _DayList.covering(_DayList? old, String from, String to) {
+    if (old != null &&
+        old.first.compareTo(from) <= 0 &&
+        old.days.isNotEmpty &&
+        old.days.last == to) {
+      return old;
+    }
+    final start = old != null && old.first.compareTo(from) < 0
+        ? old.first
+        : from;
+    final days = <String>[];
+    for (var d = start; d.compareTo(to) <= 0; d = addDays(d, 1)) {
+      days.add(d);
+    }
+    return _DayList(start, days);
+  }
+
+  final String first;
+  final List<String> days;
+
+  /// Where each day is in [days].
+  final Map<String, int> index;
+}
+
+/// One habit's streak after each day from [first] up to the day the table
+/// was built (today), counted exactly as scoring.dart `streaks` counts (a
+/// success adds one, a missed due day resets), plus the best so far.
+class _StreakTable {
+  _StreakTable(
+    this.plan,
+    this.byDay,
+    this.list,
+    this.offset,
+    this.runs,
+    this.bests,
+  );
+
+  factory _StreakTable.build(
+    Plan plan,
+    Map<String, int> byDay,
+    _DayList list,
+    String first,
+  ) {
+    final offset = list.index[first]!;
+    final count = list.days.length - offset;
+    final runs = List<int>.filled(count, 0);
+    final bests = List<int>.filled(count, 0);
+    var run = 0;
+    var best = 0;
+    for (var i = 0; i < count; i++) {
+      final day = list.days[offset + i];
+      final value = byDay[day];
+      if (isSuccess(plan.kind, value)) {
+        run++;
+      } else if (plan.scheduled(day)) {
+        run = 0;
+      }
+      if (run > best) best = run;
+      runs[i] = run;
+      bests[i] = best;
+    }
+    return _StreakTable(plan, byDay, list, offset, runs, bests);
+  }
+
+  final Plan plan;
+  final Map<String, int> byDay;
+  final _DayList list;
+  final int offset;
+  final List<int> runs;
+  final List<int> bests;
+
+  String get first => list.days[offset];
+
+  /// The streaks as of [day], as `streaks(plan, values up to day, day)`
+  /// returns them, or null when [day] is outside the table or so far back
+  /// that `streaks` would cut its history short (then the caller asks it).
+  ({int current, int best})? on(String day) {
+    if (day.compareTo(first) < 0) return (current: 0, best: 0);
+    if (first.compareTo(addDays(day, -maxHistoryDays)) < 0) return null;
+    final at = list.index[day];
+    if (at == null) return null;
+    final i = at - offset;
+    if (i < 0 || i >= runs.length) return null;
+    final runBefore = i > 0 ? runs[i - 1] : 0;
+    final bestBefore = i > 0 ? bests[i - 1] : 0;
+    // The day asked about is the walk's last day: there, an unlogged due
+    // day is still pending and doesn't reset the run.
+    final value = byDay[day];
+    final int current;
+    if (isSuccess(plan.kind, value)) {
+      current = runBefore + 1;
+    } else if (plan.scheduled(day) && value != null) {
+      current = 0;
+    } else {
+      current = runBefore;
+    }
+    return (
+      current: current,
+      best: current > bestBefore ? current : bestBefore,
+    );
   }
 }

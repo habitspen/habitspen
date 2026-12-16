@@ -15,6 +15,7 @@ import {
   daysText,
   daysToMask,
   HABIT_ICON_CHOICES,
+  HABIT_ICON_GROUPS,
   HP_PALETTE,
   isHabitIcon,
   isRoutineIcon,
@@ -30,6 +31,7 @@ import {
   routineAlertText,
   timeText,
 } from "./hp-days";
+import { readFileSync } from "node:fs";
 import { initialsOf } from "./initials";
 import { LANDING_COLORS } from "./site-colors";
 import { SHADES, shadeTextColor } from "./stats-view";
@@ -42,6 +44,17 @@ import {
   themeVar,
 } from "./testing/css";
 import { breakpointOf } from "./use-breakpoint";
+
+/** The icon names every app offers (shared/habit-icons.json). */
+const SHARED_ICONS = JSON.parse(
+  readFileSync(
+    new URL("../../../../shared/habit-icons.json", import.meta.url),
+    "utf8",
+  ),
+) as {
+  habit_groups: { name: string; icons: { name: string; label: string }[] }[];
+  routine_icons: { name: string; label: string }[];
+};
 
 describe("the Habits Pen design's shared words", () => {
   it("reads a set of days (Monday first)", () => {
@@ -77,13 +90,10 @@ describe("the Habits Pen design's shared words", () => {
     });
   });
 
-  it("provides the 4 routine icon choices and auto-picks icons from start_time", () => {
-    expect(ROUTINE_ICON_CHOICES.map((c) => c.name)).toEqual([
-      "sunrise",
-      "sun",
-      "moon",
-      "clock",
-    ]);
+  it("provides the 20 routine icon choices and auto-picks icons from start_time", () => {
+    expect(ROUTINE_ICON_CHOICES.map((c) => c)).toEqual(
+      SHARED_ICONS.routine_icons,
+    );
     expect(isRoutineIcon("sunrise")).toBe(true);
     expect(isRoutineIcon("water")).toBe(false);
     expect(autoRoutineIcon("07:00")).toBe("sunrise");
@@ -125,11 +135,11 @@ describe("the Habits Pen design's shared words", () => {
     expect(clockToMins("05:20")).toBe(320);
     expect(clockToMins("24:00")).toBeNull();
     expect(clockToMins(null)).toBeNull();
-    // Prompt 08 (D5): 24 icons, the server's HABIT_ICONS after migration 0014.
-    expect(HABIT_ICON_CHOICES).toHaveLength(24);
+    // 81 icons, the server's HABIT_ICONS after migration 0023.
+    expect(HABIT_ICON_CHOICES).toHaveLength(81);
     expect(isHabitIcon("water")).toBe(true);
     expect(isHabitIcon("")).toBe(false);
-    expect(isHabitIcon("star")).toBe(false);
+    expect(isHabitIcon("sparkle")).toBe(false);
   });
 
   it("names the breakpoints as app.css does", () => {
@@ -148,34 +158,12 @@ describe("the Habits Pen design's shared words", () => {
     expect(initialsOf(null, null)).toBe("");
   });
 
-  it("offers the server's 24 habit icons, each once, with words for screen readers (D5)", () => {
-    expect(HABIT_ICON_CHOICES.map((c) => c.name)).toEqual([
-      "run",
-      "water",
-      "calm",
-      "book",
-      "shield",
-      "phone",
-      "moon",
-      "pencil",
-      "heart",
-      "sun",
-      "coffee",
-      "music",
-      "leaf",
-      "bed",
-      "dumbbell",
-      "utensils",
-      "prayer",
-      "laptop",
-      "wallet",
-      "pill",
-      "broom",
-      "walk",
-      "graduation",
-      "flame",
-    ]);
-    expect(new Set(HABIT_ICON_CHOICES.map((c) => c.label)).size).toBe(24);
+  it("offers the server's 81 habit icons in groups, each once, with words for screen readers", () => {
+    expect(HABIT_ICON_GROUPS).toEqual(SHARED_ICONS.habit_groups);
+    expect(HABIT_ICON_CHOICES).toEqual(
+      SHARED_ICONS.habit_groups.flatMap((g) => g.icons),
+    );
+    expect(new Set(HABIT_ICON_CHOICES.map((c) => c.label)).size).toBe(81);
     for (const choice of HABIT_ICON_CHOICES) {
       expect(isHabitIcon(choice.name)).toBe(true);
     }
@@ -184,7 +172,7 @@ describe("the Habits Pen design's shared words", () => {
 
   it("tells the truth about Avoid habits (D1)", () => {
     expect(LOG_TYPES.find((t) => t.id === "avoid")?.hint).toBe(
-      "Confirm each day that you stayed clean, or mark a slip.",
+      "Mark each day clean or slipped.",
     );
   });
 

@@ -1,6 +1,8 @@
 /// A busy guest's phone for the walk-through: 24 habits of every kind in 6
 /// routines, a year of ticks, ~250 journal entries with moods, tags and
-/// markdown, and a few day notes. Written straight into [LocalDb] in one
+/// markdown, and a few day notes. `--dart-define=HP_SAMPLE=heavy` fills it
+/// like the `heavy` test account instead (40 active + 10 archived habits in
+/// 12 routines, 540 days, ~420 entries). Written straight into [LocalDb] in one
 /// transaction (a second or two on a phone), the way
 /// `test/perf_budget_test.dart` builds its account.
 library;
@@ -11,9 +13,14 @@ import 'package:habits/core/dates.dart';
 import 'package:habits/core/models.dart';
 import 'package:habits/data/local_db.dart';
 
-const sampleHabitCount = 24;
-const sampleRoutineCount = 6;
-const sampleHistoryDays = 365;
+const _size = String.fromEnvironment('HP_SAMPLE', defaultValue: 'year');
+const _heavy = _size == 'heavy';
+
+const sampleHabitCount = _heavy ? 40 : 24;
+const sampleArchivedCount = _heavy ? 10 : 0;
+const sampleRoutineCount = _heavy ? 12 : 6;
+const sampleHistoryDays = _heavy ? 540 : 365;
+const sampleJournalEntries = _heavy ? 420 : 250;
 
 /// Names of check habits that are still open today, so the walk-through can
 /// tick them (the last one makes today a perfect day).
@@ -32,9 +39,15 @@ void fillSampleGuest(LocalDb db, {int seed = 7}) {
     ('Workout', 'green', '17:30', '18:30', 'sun'),
     ('Evening', 'violet', '20:00', '21:00', 'moon'),
     ('Wind down', 'magenta', '22:00', '23:00', 'moon'),
+    ('Lunch', 'yellow', '12:00', '12:45', 'sun'),
+    ('Study', 'blue', '15:00', '16:00', 'book'),
+    ('Commute', 'gray', '08:15', '08:45', 'sun'),
+    ('Weekend', 'green', null, null, 'sun'),
+    ('Family time', 'red', '19:00', '19:45', 'moon'),
+    ('Before bed', 'violet', '23:00', '23:30', 'moon'),
   ];
   final routines = [
-    for (var i = 0; i < routineSpecs.length; i++)
+    for (var i = 0; i < sampleRoutineCount; i++)
       HabitCategory(
         id: newId(),
         name: routineSpecs[i].$1,
@@ -73,15 +86,30 @@ void fillSampleGuest(LocalDb db, {int seed = 7}) {
     ('Gratitude', HabitKind.check, 'yellow', 'pen', 'compact'),
     ('Sleep by 11', HabitKind.check, 'violet', 'moon', 'wide'),
   ];
+  // The heavy size reuses the list with a number after the name.
+  (String, HabitKind, String, String, String) spec(int i) {
+    final base = habitSpecs[i % habitSpecs.length];
+    if (i < habitSpecs.length) return base;
+    return (
+      '${base.$1} ${i ~/ habitSpecs.length + 1}',
+      base.$2,
+      base.$3,
+      base.$4,
+      base.$5,
+    );
+  }
+
+  final total = sampleHabitCount + sampleArchivedCount;
   final habits = [
-    for (var i = 0; i < habitSpecs.length; i++)
+    for (var i = 0; i < total; i++)
       Habit(
         id: newId(),
-        name: habitSpecs[i].$1,
-        kind: habitSpecs[i].$2,
-        color: habitSpecs[i].$3,
-        icon: habitSpecs[i].$4,
-        tileSize: habitSpecs[i].$5,
+        name: spec(i).$1,
+        kind: spec(i).$2,
+        color: spec(i).$3,
+        icon: spec(i).$4,
+        tileSize: spec(i).$5,
+        archivedOn: i >= sampleHabitCount ? addDays(today, -30) : null,
         weight: 1 + i % 3,
         // A few habits rest at the weekend.
         schedule: [Segment(first, i % 7 == 3 ? 0x1F : everyDay)],
@@ -125,6 +153,7 @@ void fillSampleGuest(LocalDb db, {int seed = 7}) {
       final d = addDays(today, -ago);
       final steadiness = 0.55 + 0.4 * (1 - ago / sampleHistoryDays);
       for (final h in habits) {
+        if (h.archivedOn != null && d.compareTo(h.archivedOn!) > 0) continue;
         if (rng.nextDouble() > steadiness) {
           if (h.kind == HabitKind.avoid && rng.nextBool()) {
             db.putEntry(Entry(habitId: h.id, day: d, value: 0), dirty: true);
@@ -140,13 +169,17 @@ void fillSampleGuest(LocalDb db, {int seed = 7}) {
     // Today: everything done but two check habits, so ticking both in the
     // walk-through reaches a perfect day.
     for (final h in habits) {
-      if (sampleOpenToday.contains(h.name)) continue;
+      if (h.archived || sampleOpenToday.contains(h.name)) continue;
       db.putEntry(Entry(habitId: h.id, day: today, value: 100), dirty: true);
     }
 
     db.putJournal(mainJournal, dirty: true);
     var entries = 0;
-    for (var ago = 0; ago < sampleHistoryDays && entries < 250; ago++) {
+    for (
+      var ago = 0;
+      ago < sampleHistoryDays && entries < sampleJournalEntries;
+      ago++
+    ) {
       if (ago > 0 && rng.nextDouble() < 0.32) continue;
       final day = addDays(today, -ago);
       final count = rng.nextDouble() < 0.15 ? 2 : 1;

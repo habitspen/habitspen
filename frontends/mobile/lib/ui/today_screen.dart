@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui show Image;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../app_controller.dart';
 import '../core/dates.dart';
@@ -75,6 +77,16 @@ class _TodayScreenState extends State<TodayScreen>
     value: 0.0,
   );
 
+  /// The screen as it was when the menu opened, sharp and blurred: drawn
+  /// instead of blurring the live screen on every frame.
+  ({ui.Image sharp, ui.Image blurred})? _menuBackdrop;
+
+  void _disposeMenuBackdrop() {
+    _menuBackdrop?.sharp.dispose();
+    _menuBackdrop?.blurred.dispose();
+    _menuBackdrop = null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -108,7 +120,26 @@ class _TodayScreenState extends State<TodayScreen>
     _lifecycle.dispose();
     _scrollController.dispose();
     _menuAnim.dispose();
+    _disposeMenuBackdrop();
     super.dispose();
+  }
+
+  int _warmedRevision = -1;
+
+  /// Builds each habit's streak table (Repository.streakStats) a habit at a
+  /// time whenever nothing is animating, so the first swipe to another day
+  /// doesn't pay for all of them at once.
+  void _warmStreakTables(Repository repo) {
+    if (_warmedRevision == repo.revision) return;
+    _warmedRevision = repo.revision;
+    final revision = repo.revision;
+    for (final habit in repo.habits) {
+      SchedulerBinding.instance.scheduleTask<void>(() {
+        if (mounted && repo.revision == revision) {
+          repo.warmStreakTable(habit.id);
+        }
+      }, Priority.idle);
+    }
   }
 
   void _scheduleMinuteTick() {
@@ -415,6 +446,22 @@ class _TodayScreenState extends State<TodayScreen>
   void _openCreateMenu() {
     if (_menuOpen) return;
     DeviceFeedback.tick(enabled: hpHapticsOn(context));
+    _disposeMenuBackdrop();
+    final sharp = HpScreenSnapshot.capture(
+      scale: MediaQuery.devicePixelRatioOf(context),
+    );
+    // A quarter of the pixels is plenty for a blur, and cheap to make.
+    final small = sharp == null ? null : HpScreenSnapshot.capture(scale: 0.5);
+    if (sharp != null && small != null) {
+      _menuBackdrop = (
+        sharp: sharp,
+        blurred: HpScreenSnapshot.blurred(small, hpCreateScrimBlur * 0.5),
+      );
+      small.dispose();
+    } else {
+      sharp?.dispose();
+      small?.dispose();
+    }
     setState(() => _menuOpen = true);
     _menuOverlay.show();
     if (hpNoMotion(context)) {
@@ -430,11 +477,13 @@ class _TodayScreenState extends State<TodayScreen>
     if (immediate || hpNoMotion(context)) {
       _menuAnim.value = 0.0;
       if (_menuOverlay.isShowing) _menuOverlay.hide();
+      _disposeMenuBackdrop();
       return;
     }
     _menuAnim.reverse().then((_) {
       if (mounted && !_menuOpen && _menuOverlay.isShowing) {
         _menuOverlay.hide();
+        setState(_disposeMenuBackdrop);
       }
     });
   }
@@ -460,246 +509,271 @@ class _TodayScreenState extends State<TodayScreen>
             controller: _menuOverlay,
             overlayChildBuilder: (overlayCtx) => _CreateMenuOverlay(
               animation: _menuAnim,
+              backdrop: _menuBackdrop,
               bottomInset: bottomPad,
               onClose: _closeCreateMenu,
+              // The editor opens a frame later, once Today is drawn again
+              // without the menu: its sheet keeps a picture of the screen.
               onNewRoutine: () {
                 _closeCreateMenu(immediate: true);
-                editCollection(outerContext);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) editCollection(outerContext);
+                });
               },
               onNewHabit: () {
                 _closeCreateMenu(immediate: true);
-                editHabitSheet(outerContext);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) editHabitSheet(outerContext);
+                });
               },
             ),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                SafeArea(
-                  bottom: false,
-                  child: HpActiveListenableBuilder(
-                    listenable: repo,
-                    builder: (context, _) {
-                      final today = todayString();
-                      _reconcileToday(today);
-                      final allHabits = repo.habits;
-                      final categories = repo.categories;
+                // Under the open menu's picture of it, Today isn't drawn.
+                Visibility(
+                  visible: _menuBackdrop == null,
+                  maintainState: true,
+                  maintainAnimation: true,
+                  maintainSize: true,
+                  child: SafeArea(
+                    bottom: false,
+                    child: HpActiveListenableBuilder(
+                      listenable: repo,
+                      builder: (context, _) {
+                        final today = todayString();
+                        _reconcileToday(today);
+                        final allHabits = repo.habits;
+                        final categories = repo.categories;
 
-                      final selectedDay = _followingToday
-                          ? today
-                          : _selectedDay;
-                      final weekOffset = weekOffsetFor(today, selectedDay);
-                      final minOffset = minWeekOffsetFor(
-                        today,
-                        allHabits,
-                        selectedDay: selectedDay,
-                      );
-                      final earliestMonth = earliestCalendarMonthFor(
-                        today,
-                        allHabits,
-                        selectedDay: selectedDay,
-                        earliestDataDay: repo.earliestDataDay(today),
-                      );
-                      final days = weekDates(today, weekOffset);
-                      final selIdx = weekdayIndex(selectedDay);
-                      final isToday = selectedDay == today;
-                      final isFuture = selectedDay.compareTo(today) > 0;
+                        final selectedDay = _followingToday
+                            ? today
+                            : _selectedDay;
+                        final weekOffset = weekOffsetFor(today, selectedDay);
+                        final minOffset = minWeekOffsetFor(
+                          today,
+                          allHabits,
+                          selectedDay: selectedDay,
+                        );
+                        final earliestMonth = earliestCalendarMonthFor(
+                          today,
+                          allHabits,
+                          selectedDay: selectedDay,
+                          earliestDataDay: repo.earliestDataDay(today),
+                        );
+                        final days = weekDates(today, weekOffset);
+                        final selIdx = weekdayIndex(selectedDay);
+                        final isToday = selectedDay == today;
+                        final isFuture = selectedDay.compareTo(today) > 0;
 
-                      final view = isFuture
-                          ? buildFutureDayView(selectedDay, allHabits)
-                          : repo.dayView(selectedDay);
-                      final statsByHabit = repo.habitStats(
-                        isFuture ? today : selectedDay,
-                      );
+                        final view = isFuture
+                            ? buildFutureDayView(selectedDay, allHabits)
+                            : repo.dayView(selectedDay);
+                        // Another day than today needs only its streaks,
+                        // read from tables kept warm while the phone idles.
+                        final statsByHabit = isFuture || isToday
+                            ? repo.habitStats(today)
+                            : repo.streakStats(selectedDay);
+                        _warmStreakTables(repo);
 
-                      final weekScores = repo.scores(days.first, days.last);
-                      final scoresByDay = {
-                        for (final s in weekScores) s.day: s,
-                      };
+                        final weekScores = repo.scores(days.first, days.last);
+                        final scoresByDay = {
+                          for (final s in weekScores) s.day: s,
+                        };
 
-                      final weekViews = [
-                        for (final d in days)
-                          d.compareTo(today) > 0 ? null : repo.dayView(d),
-                      ];
+                        final weekViews = [
+                          for (final d in days)
+                            d.compareTo(today) > 0 ? null : repo.dayView(d),
+                        ];
 
-                      final bars = buildWeekBars(
-                        days,
-                        today,
-                        scoresByDay,
-                        isFuture ? null : view,
-                        allHabits,
-                      );
+                        final bars = buildWeekBars(
+                          days,
+                          today,
+                          scoresByDay,
+                          isFuture ? null : view,
+                          allHabits,
+                        );
 
-                      final now = clock();
-                      final minute = isToday
-                          ? now.hour * 60 + now.minute
-                          : null;
-                      final routines = buildTodayRoutines(
-                        view.items,
-                        categories,
-                        allHabits,
-                        minute,
-                        isFuture: isFuture,
-                        use24Hour: MediaQuery.alwaysUse24HourFormatOf(
-                          outerContext,
-                        ),
-                        isDark: tokens.isDark,
-                      );
-                      final currentRoutine = minute == null
-                          ? null
-                          : todayCurrentRoutine(routines, minute);
-
-                      final tiles = buildTodayHabitTiles(
-                        view,
-                        statsByHabit,
-                        weekViews,
-                        today: today,
-                        isDark: tokens.isDark,
-                        isFuture: isFuture,
-                      );
-                      final exactScore = isFuture ? null : view.score;
-                      final scoreEmpty = isFuture || exactScore == null;
-                      final displayScore = exactScore ?? 0.0;
-                      final perfect = !isFuture && view.isPerfect;
-
-                      final streak = isToday && perfect
-                          ? perfectStreakForDay(
-                              view,
-                              repo.perfectRunBefore(today),
-                            )
-                          : 0;
-
-                      final hasAnyActiveHabits = allHabits.any(
-                        (h) => !h.archived,
-                      );
-
-                      return ListView(
-                        controller: _scrollController,
-                        padding: EdgeInsets.only(
-                          top: hpTabTopPadding,
-                          bottom: 164 + bottomPad,
-                        ),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const HpUpdateRequiredCard(),
-                                TodayWeekHeader(
-                                  today: today,
-                                  selectedDay: selectedDay,
-                                  weekOffset: weekOffset,
-                                  minOffset: minOffset,
-                                  bars: bars,
-                                  barsForWeek: (offset) {
-                                    final wd = weekDates(today, offset);
-                                    return buildWeekBars(
-                                      wd,
-                                      today,
-                                      {
-                                        for (final s in repo.scores(
-                                          wd.first,
-                                          wd.last,
-                                        ))
-                                          s.day: s,
-                                      },
-                                      null,
-                                      allHabits,
-                                    );
-                                  },
-                                  selectedIndex: selIdx,
-                                  earliestMonth: earliestMonth,
-                                  score: displayScore,
-                                  scoreEmpty: scoreEmpty,
-                                  perfect: perfect,
-                                  isToday: isToday,
-                                  isFuture: isFuture,
-                                  celebrations: _celebrations,
-                                  celebrateLive: _celebrateLive,
-                                  celebrationsEnabled: celebrations,
-                                  streak: streak,
-                                  onSelectDay: (i) =>
-                                      _selectDay(days, today, i),
-                                  onPickDate: (d) => _selectDate(d, today),
-                                  onChangeWeek: (next) =>
-                                      _changeWeek(today, minOffset, next),
-                                  onJumpToday: () => _selectDate(today, today),
-                                ),
-                              ],
-                            ),
+                        final now = clock();
+                        final minute = isToday
+                            ? now.hour * 60 + now.minute
+                            : null;
+                        final routines = buildTodayRoutines(
+                          view.items,
+                          categories,
+                          allHabits,
+                          minute,
+                          isFuture: isFuture,
+                          use24Hour: MediaQuery.alwaysUse24HourFormatOf(
+                            outerContext,
                           ),
+                          isDark: tokens.isDark,
+                        );
+                        final currentRoutine = minute == null
+                            ? null
+                            : todayCurrentRoutine(routines, minute);
 
-                          if (routines.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            TodayRoutineCarousel(
-                              routines: routines,
-                              day: selectedDay,
-                              isFuture: isFuture,
-                              currentIndex: currentRoutine,
-                              onTickHabit: (habit) => _tickRoutineHabit(
-                                context,
-                                habit,
+                        final tiles = buildTodayHabitTiles(
+                          view,
+                          statsByHabit,
+                          weekViews,
+                          today: today,
+                          isDark: tokens.isDark,
+                          isFuture: isFuture,
+                        );
+                        final exactScore = isFuture ? null : view.score;
+                        final scoreEmpty = isFuture || exactScore == null;
+                        final displayScore = exactScore ?? 0.0;
+                        final perfect = !isFuture && view.isPerfect;
+
+                        final streak = isToday && perfect
+                            ? perfectStreakForDay(
                                 view,
-                                selectedDay,
-                                isToday,
-                              ),
-                            ),
-                          ],
+                                repo.perfectRunBefore(today),
+                              )
+                            : 0;
 
-                          SizedBox(height: routines.isNotEmpty ? 20 : 22),
+                        final hasAnyActiveHabits = allHabits.any(
+                          (h) => !h.archived,
+                        );
 
-                          TodayHabitGrid(
-                            habits: tiles,
-                            hasAnyHabits: hasAnyActiveHabits,
-                            selectedDay: selectedDay,
-                            isFuture: isFuture,
-                            scrollController: _scrollController,
-                            onEditingChanged: widget.onEditingChanged,
-                            onTick: (tile) =>
-                                _tickHabit(context, tile, selectedDay, isToday),
-                            onSetValue: (tile, value) => _setHabitValue(
-                              context,
-                              tile,
-                              value,
-                              selectedDay,
-                              isToday,
-                            ),
-                            onSetTileSize: (tile, size) =>
-                                repo.setTileSize(tile.habit, size),
-                            onOpenHabit: (tile) =>
-                                _openHabitDetail(context, tile),
-                            onAddHabit: () => _openAddHabit(context),
-                            onReorder: isFuture
-                                ? null
-                                : (ordered) =>
-                                      _reorderVisibleHabits(context, ordered),
-                            onMove: isFuture
-                                ? null
-                                : (tile, delta) =>
-                                      _moveHabit(context, tiles, tile, delta),
+                        return ListView(
+                          controller: _scrollController,
+                          padding: EdgeInsets.only(
+                            top: hpTabTopPadding,
+                            bottom: 164 + bottomPad,
                           ),
-
-                          if (!isFuture) ...[
-                            const SizedBox(height: 18),
+                          children: [
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 18,
                               ),
-                              child: _WriteAboutTodayRow(
-                                day: selectedDay,
-                                entryCount: repo
-                                    .journalEntriesOn(selectedDay)
-                                    .length,
-                                onTap: () => openJournalComposer(
-                                  context,
-                                  initialDay: selectedDay,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const HpUpdateRequiredCard(),
+                                  TodayWeekHeader(
+                                    today: today,
+                                    selectedDay: selectedDay,
+                                    weekOffset: weekOffset,
+                                    minOffset: minOffset,
+                                    bars: bars,
+                                    barsForWeek: (offset) {
+                                      final wd = weekDates(today, offset);
+                                      return buildWeekBars(
+                                        wd,
+                                        today,
+                                        {
+                                          for (final s in repo.scores(
+                                            wd.first,
+                                            wd.last,
+                                          ))
+                                            s.day: s,
+                                        },
+                                        null,
+                                        allHabits,
+                                      );
+                                    },
+                                    selectedIndex: selIdx,
+                                    earliestMonth: earliestMonth,
+                                    score: displayScore,
+                                    scoreEmpty: scoreEmpty,
+                                    perfect: perfect,
+                                    isToday: isToday,
+                                    isFuture: isFuture,
+                                    celebrations: _celebrations,
+                                    celebrateLive: _celebrateLive,
+                                    celebrationsEnabled: celebrations,
+                                    streak: streak,
+                                    onSelectDay: (i) =>
+                                        _selectDay(days, today, i),
+                                    onPickDate: (d) => _selectDate(d, today),
+                                    onChangeWeek: (next) =>
+                                        _changeWeek(today, minOffset, next),
+                                    onJumpToday: () =>
+                                        _selectDate(today, today),
+                                  ),
+                                ],
                               ),
                             ),
+
+                            // One gap between every section of the page.
+                            if (routines.isNotEmpty) ...[
+                              const SizedBox(height: HpSpace.xl),
+                              TodayRoutineCarousel(
+                                routines: routines,
+                                day: selectedDay,
+                                isFuture: isFuture,
+                                currentIndex: currentRoutine,
+                                onTickHabit: (habit) => _tickRoutineHabit(
+                                  context,
+                                  habit,
+                                  view,
+                                  selectedDay,
+                                  isToday,
+                                ),
+                              ),
+                            ],
+
+                            const SizedBox(height: HpSpace.xl),
+
+                            TodayHabitGrid(
+                              habits: tiles,
+                              hasAnyHabits: hasAnyActiveHabits,
+                              selectedDay: selectedDay,
+                              isFuture: isFuture,
+                              scrollController: _scrollController,
+                              onEditingChanged: widget.onEditingChanged,
+                              onTick: (tile) => _tickHabit(
+                                context,
+                                tile,
+                                selectedDay,
+                                isToday,
+                              ),
+                              onSetValue: (tile, value) => _setHabitValue(
+                                context,
+                                tile,
+                                value,
+                                selectedDay,
+                                isToday,
+                              ),
+                              onSetTileSize: (tile, size) =>
+                                  repo.setTileSize(tile.habit, size),
+                              onOpenHabit: (tile) =>
+                                  _openHabitDetail(context, tile),
+                              onAddHabit: () => _openAddHabit(context),
+                              onReorder: isFuture
+                                  ? null
+                                  : (ordered) =>
+                                        _reorderVisibleHabits(context, ordered),
+                              onMove: isFuture
+                                  ? null
+                                  : (tile, delta) =>
+                                        _moveHabit(context, tiles, tile, delta),
+                            ),
+
+                            if (!isFuture) ...[
+                              const SizedBox(height: HpSpace.xl),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
+                                child: _WriteAboutTodayRow(
+                                  day: selectedDay,
+                                  entryCount: repo
+                                      .journalEntriesOn(selectedDay)
+                                      .length,
+                                  onTap: () => openJournalComposer(
+                                    context,
+                                    initialDay: selectedDay,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
 
@@ -980,6 +1054,7 @@ class _CreateFab extends StatelessWidget {
 class _CreateMenuOverlay extends StatelessWidget {
   const _CreateMenuOverlay({
     required this.animation,
+    required this.backdrop,
     required this.bottomInset,
     required this.onClose,
     required this.onNewRoutine,
@@ -987,6 +1062,7 @@ class _CreateMenuOverlay extends StatelessWidget {
   });
 
   final Animation<double> animation;
+  final ({ui.Image sharp, ui.Image blurred})? backdrop;
   final double bottomInset;
   final VoidCallback onClose;
   final VoidCallback onNewRoutine;
@@ -1049,6 +1125,11 @@ class _CreateMenuOverlay extends StatelessWidget {
 
         final habitRowT = rowProgress(40);
         final routineRowT = rowProgress(80);
+        final tint = ColoredBox(
+          color: tokens.menuScrim.withValues(
+            alpha: tokens.menuScrim.a * scrimT.clamp(0.0, 1.0),
+          ),
+        );
 
         return Material(
           type: MaterialType.transparency,
@@ -1064,17 +1145,36 @@ class _CreateMenuOverlay extends StatelessWidget {
                   key: const ValueKey('hp-create-scrim'),
                   behavior: HitTestBehavior.opaque,
                   onTap: onClose,
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(
-                      sigmaX: hpCreateScrimBlur * scrimT,
-                      sigmaY: hpCreateScrimBlur * scrimT,
-                    ),
-                    child: ColoredBox(
-                      color: tokens.menuScrim.withValues(
-                        alpha: tokens.menuScrim.a * scrimT.clamp(0.0, 1.0),
-                      ),
-                    ),
-                  ),
+                  child: backdrop == null
+                      ? BackdropFilter(
+                          filter: ImageFilter.blur(
+                            sigmaX: hpCreateScrimBlur * scrimT,
+                            sigmaY: hpCreateScrimBlur * scrimT,
+                          ),
+                          child: tint,
+                        )
+                      // A picture of the screen, blurred once when the menu
+                      // opened, fades in over a sharp one: no live blur.
+                      : Stack(
+                          key: const ValueKey('hp-create-backdrop'),
+                          fit: StackFit.expand,
+                          children: [
+                            RawImage(
+                              image: backdrop!.sharp,
+                              fit: BoxFit.fill,
+                              filterQuality: FilterQuality.low,
+                            ),
+                            RawImage(
+                              image: backdrop!.blurred,
+                              fit: BoxFit.fill,
+                              filterQuality: FilterQuality.medium,
+                              opacity: AlwaysStoppedAnimation(
+                                scrimT.clamp(0.0, 1.0),
+                              ),
+                            ),
+                            tint,
+                          ],
+                        ),
                 ),
               ),
 

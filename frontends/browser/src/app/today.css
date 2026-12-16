@@ -359,9 +359,9 @@ html[data-theme="glass"] .hp-sn-c {
   transform: scale(0.97);
 }
 .hp-sn-ic {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
   flex: none;
@@ -526,8 +526,8 @@ html[data-theme="light"] .hp-hcard.is-on .hp-num small {
 }
 /* The habit's own icon at the row's start (30 px tinted circle). */
 .hp-sn-hi {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -762,9 +762,9 @@ html[data-theme="glass"] .hp-hcard {
   backdrop-filter: blur(18px) saturate(1.6);
 }
 .hp-ic {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
   flex: none;

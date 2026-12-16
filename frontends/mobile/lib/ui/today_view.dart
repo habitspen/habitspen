@@ -158,10 +158,8 @@ String monthYearLabel(int year, int month) =>
     '${hpMonthNames[month - 1]} $year';
 
 /// Compares two `(year, month)` pairs (`< 0`, `0`, `> 0`).
-int compareYearMonth(
-  ({int year, int month}) a,
-  ({int year, int month}) b,
-) => a.year != b.year ? a.year.compareTo(b.year) : a.month.compareTo(b.month);
+int compareYearMonth(({int year, int month}) a, ({int year, int month}) b) =>
+    a.year != b.year ? a.year.compareTo(b.year) : a.month.compareTo(b.month);
 
 /// Shifts `(year, month)` by [deltaMonths].
 ({int year, int month}) shiftYearMonth(int year, int month, int deltaMonths) {
@@ -182,12 +180,22 @@ int compareYearMonth(
   final t = parseDay(today);
   var earliest = shiftYearMonth(t.year, t.month, -11);
 
+  String key((int year, int month) ym) =>
+      '${ym.$1.toString().padLeft(4, '0')}-${ym.$2.toString().padLeft(2, '0')}';
+  var earliestKey = key((earliest.year, earliest.month));
+
   void consider(String? day) {
     if (day == null || day.length < 10) return;
     if (day.compareTo(earliestAllowedDay) < 0) return;
+    // Days are yyyy-MM-dd: a month that isn't earlier needs no parsing
+    // (this runs for every habit on every Today rebuild).
+    if (day.substring(0, 7).compareTo(earliestKey) >= 0) return;
     final d = parseDay(day);
     final ym = (year: d.year, month: d.month);
-    if (compareYearMonth(ym, earliest) < 0) earliest = ym;
+    if (compareYearMonth(ym, earliest) < 0) {
+      earliest = ym;
+      earliestKey = key((ym.year, ym.month));
+    }
   }
 
   for (final h in allHabits) {
@@ -665,6 +673,7 @@ List<TodayHabitTile> buildTodayHabitTiles(
   DayView view,
   Map<String, HabitStats> statsByHabit,
   List<DayView?> weekViews, {
+
   /// The real today: an unlogged today is not yet a day of the week's tally.
   String? today,
   bool isDark = false,
@@ -690,12 +699,7 @@ List<TodayHabitTile> buildTodayHabitTiles(
             : streakBeforeFromStats(habit.kind, rawStreak, entry);
         final live = isFuture
             ? (count: rawStreak, lit: false)
-            : liveHabitStreak(
-                habit.kind,
-                before,
-                value: value,
-                logged: logged,
-              );
+            : liveHabitStreak(habit.kind, before, value: value, logged: logged);
 
         List<bool>? week;
         var cleanThisWeek = 0;

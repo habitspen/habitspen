@@ -19,7 +19,7 @@ Habits Pen is a personal habit tracker with a daily journal. People list the hab
 
 | Idea | What it means for the user |
 |---|---|
-| **Habit** | Something to do (or avoid) on certain days. Has a name, optional one-line description, one of 24 icons, one of 9 colours, an importance, a schedule, and optionally a reminder. |
+| **Habit** | Something to do (or avoid) on certain days. Has a name, optional one-line description, one of 81 icons (in 11 groups), one of 9 colours, an importance, a schedule, and optionally a reminder. |
 | **Three ways to log a habit** (chosen once, locked afterwards) | **Check-off:** done or not. **Percentage:** 0–100% with a slider (5% steps). **Avoid:** each day you confirm **Clean** (stayed away) or mark a **Slip**. An avoid habit that isn't confirmed doesn't count as clean. |
 | **Importance** | Low, Medium or High. High habits weigh three times as much as Low ones in the daily score. |
 | **Schedule** | Every day or chosen weekdays. A habit isn't "due" on other days, and those days never break its streak. |
@@ -95,7 +95,7 @@ Manages habits and routines.
 - **Habit rows:** icon, name, a line describing schedule, type and reminder, routine chips, and importance (Low / Med / High). The header shows *"N active habits"*.
 - **Reorder** mode adds drag handles and move up/down buttons.
 - **Archived · N** section at the bottom with an inline **Restore**.
-- **Habit editor:** live preview of the tile at the top, then Name, Description, Icon (24), Colour (9), **How you log it** (locked after creation: *"To log it differently, make a new habit."*), Importance, **Due on** weekdays, **Part of routines**, own **Reminder** time, **Tile on Today** (compact or wide), a link to **View history & stats**, **Archive** (instant, with Undo) and **Delete** (asks first).
+- **Habit editor:** simple first. A live preview of the tile, then Name, Type (locked after creation), Icon (81, grouped; long-press shows a name), Colour (9) and Days. Description, Importance, Routines and Reminder sit under **More options**. Hints are one short line. New habits get a full tile on Today (no question asked). Then **View history & stats**, **Archive** (instant, with Undo) and **Delete** (asks first).
 - **Routine editor:** live preview card in the routine's colour, Name, **Start time** switch with a 15-minute stepper (tap the time to type an exact minute), Card colour, **Rings on** weekdays, **Habits in this routine**, **Sound** (Sunrise, Chime, Soft bell, Marimba, Silent; plays a preview) and **Vibration** (None, Heartbeat, Pulse, Long wave, Rapid; vibrates a preview on Android), and Delete. Deleting a routine keeps its habits. A timed routine with no habits warns *"Won't ring without habits"*.
 - **Leaving with unsaved changes** (Cancel, tapping outside, Escape, Android Back, swipe down, switching item on desktop) asks *"Discard unsaved changes?"* with **Keep editing** / **Discard**.
 

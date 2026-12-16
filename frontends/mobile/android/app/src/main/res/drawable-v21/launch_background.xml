@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shown while the app starts. White, to match the Habits Pen design. -->
+<!-- Shown while the app starts on Android 11 and older: the Habits Pen logo on
+     white, drawn at the size Android 12+ uses for its splash icon (288 dp), so
+     the Flutter launch intro (lib/ui/launch_intro.dart) starts from the same
+     picture on every version. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@android:color/white" />
+    <item
+        android:width="288dp"
+        android:height="288dp"
+        android:gravity="center"
+        android:drawable="@drawable/ic_launcher_foreground" />
 </layer-list>

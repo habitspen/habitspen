@@ -505,7 +505,7 @@ void main() {
         await tester.tap(find.text('Edit layout'));
         await tester.pumpAndSettle();
         expect(
-          find.text('Hold a tile, then drag to reorder. Tap Done when finished.'),
+          find.text('Hold a tile and drag to move it.'),
           findsOneWidget,
         );
 

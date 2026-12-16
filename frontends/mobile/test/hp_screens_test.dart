@@ -273,7 +273,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Done'), findsOneWidget);
       expect(
-        find.text('Hold a tile, then drag to reorder. Tap Done when finished.'),
+        find.text('Hold a tile and drag to move it.'),
         findsOneWidget,
       );
 
@@ -2404,7 +2404,7 @@ void main() {
       await tester.tap(find.text('Avoid'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Confirm each day that you stayed clean, or mark a slip.'),
+        find.text('Mark each day clean or slipped.'),
         findsOneWidget,
       );
       expect(find.text('Counts as clean unless you log a slip.'), findsNothing);

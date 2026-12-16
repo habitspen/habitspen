@@ -49,6 +49,7 @@ import {
   daysText,
   daysToMask,
   HABIT_ICON_CHOICES,
+  HABIT_ICON_GROUPS,
   HP_PALETTE,
   type HpColorKey,
   LOG_TYPES,
@@ -543,44 +544,55 @@ export function HabitEditor({
           }
           onKeyDown={radioKeyHandler()}
         >
-          {HABIT_ICON_CHOICES.map((ic, i) => {
-            const on = ic.name === previewIcon;
-            const stop =
-              on ||
-              (i === 0 &&
-                !HABIT_ICON_CHOICES.some((x) => x.name === previewIcon));
-            return (
-              <button
-                key={ic.name}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-label={ic.label}
-                tabIndex={stop ? 0 : -1}
-                data-icon={ic.name}
-                onClick={() => {
-                  const change = iconPick(d, ic.name, previewIcon);
-                  if (change) set(change);
-                }}
-                className="hp-round hp-press"
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 15,
-                  background: on ? "var(--c)" : "var(--card)",
-                  boxShadow: on ? "none" : "var(--hair)",
-                  transition: "background 0.2s ease",
-                }}
-              >
-                <Icon
-                  name={ic.name}
-                  size={20}
-                  active={on}
-                  color={on ? "var(--sxk)" : "var(--ink)"}
-                />
-              </button>
-            );
-          })}
+          {HABIT_ICON_GROUPS.flatMap((group, g) => [
+            <div
+              key={`group-${group.name}`}
+              aria-hidden="true"
+              className="hp-icongrid__group"
+            >
+              {group.name}
+            </div>,
+            ...group.icons.map((ic, i) => {
+              const on = ic.name === previewIcon;
+              const stop =
+                on ||
+                (g === 0 &&
+                  i === 0 &&
+                  !HABIT_ICON_CHOICES.some((x) => x.name === previewIcon));
+              return (
+                <button
+                  key={ic.name}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={ic.label}
+                  title={ic.label}
+                  tabIndex={stop ? 0 : -1}
+                  data-icon={ic.name}
+                  onClick={() => {
+                    const change = iconPick(d, ic.name, previewIcon);
+                    if (change) set(change);
+                  }}
+                  className="hp-round hp-press"
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 15,
+                    background: on ? "var(--c)" : "var(--card)",
+                    boxShadow: on ? "none" : "var(--hair)",
+                    transition: "background 0.2s ease",
+                  }}
+                >
+                  <Icon
+                    name={ic.name}
+                    size={22}
+                    active={on}
+                    color={on ? "var(--sxk)" : "var(--ink)"}
+                  />
+                </button>
+              );
+            }),
+          ])}
         </div>
       </div>
 
@@ -807,74 +819,6 @@ export function HabitEditor({
         </p>
       </div>
 
-      <div
-        className="hp-afield hp-tinted"
-        style={
-          {
-            "--hcl": col.light,
-            "--hcd": col.dark,
-          } as React.CSSProperties
-        }
-      >
-        <FieldLabel>Tile on Today</FieldLabel>
-        <Segmented
-          label="Tile on Today"
-          value={d.tileSize}
-          onChange={(tileSize) => set({ tileSize })}
-          height={48}
-          options={(["compact", "wide"] as const).map((z) => {
-            const on = d.tileSize === z;
-            const g = on ? "var(--c)" : "var(--mute)";
-            return {
-              value: z,
-              label: (
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 10,
-                  }}
-                >
-                  <span aria-hidden="true" style={{ display: "flex", gap: 3 }}>
-                    {z === "wide" ? (
-                      <span
-                        style={{
-                          width: 30,
-                          height: 16,
-                          borderRadius: 4,
-                          background: g,
-                        }}
-                      />
-                    ) : (
-                      <>
-                        <span
-                          style={{
-                            width: 13,
-                            height: 16,
-                            borderRadius: 4,
-                            background: g,
-                          }}
-                        />
-                        <span
-                          style={{
-                            width: 13,
-                            height: 16,
-                            borderRadius: 4,
-                            background: on
-                              ? "color-mix(in srgb, var(--c) 24%, transparent)"
-                              : "var(--line2)",
-                          }}
-                        />
-                      </>
-                    )}
-                  </span>
-                  {z === "wide" ? "Full" : "Half"}
-                </span>
-              ),
-            };
-          })}
-        />
-      </div>
     </>
   );
 }

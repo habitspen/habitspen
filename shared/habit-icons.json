@@ -1,0 +1,163 @@
+{
+  "_comment": "Habit and routine icons every Habits Pen app offers, in picker order and grouped. The server accepts exactly these names (backend/app/models.py HABIT_ICONS and ROUTINE_ICONS, migration 0023); the Android app (lib/ui/hp_controls.dart hpHabitIconGroups) and the web (src/lib/hp-days.ts HABIT_ICON_GROUPS) check their copies against this file. Hand-written: add names only at the end of a group or in a new group, never rename or remove one (older apps and stored habits use them).",
+  "habit_groups": [
+    {
+      "name": "Health",
+      "icons": [
+        { "name": "heart", "label": "Heart" },
+        { "name": "water", "label": "Water" },
+        { "name": "pill", "label": "Medicine" },
+        { "name": "bed", "label": "Sleep" },
+        { "name": "alarm", "label": "Wake up" },
+        { "name": "tooth", "label": "Teeth" },
+        { "name": "eye", "label": "Eyes" },
+        { "name": "scale", "label": "Weight" },
+        { "name": "bath", "label": "Bath" }
+      ]
+    },
+    {
+      "name": "Fitness",
+      "icons": [
+        { "name": "run", "label": "Running" },
+        { "name": "walk", "label": "Walking" },
+        { "name": "dumbbell", "label": "Workout" },
+        { "name": "bike", "label": "Cycling" },
+        { "name": "swim", "label": "Swimming" },
+        { "name": "stretch", "label": "Stretching" },
+        { "name": "ball", "label": "Sports" },
+        { "name": "hike", "label": "Hiking" },
+        { "name": "timer", "label": "Timer" },
+        { "name": "flame", "label": "Flame" }
+      ]
+    },
+    {
+      "name": "Mind",
+      "icons": [
+        { "name": "calm", "label": "Breathing" },
+        { "name": "prayer", "label": "Prayer" },
+        { "name": "smile", "label": "Mood" },
+        { "name": "journal", "label": "Journal" },
+        { "name": "target", "label": "Goal" },
+        { "name": "hourglass", "label": "Patience" },
+        { "name": "star", "label": "Star" }
+      ]
+    },
+    {
+      "name": "Food & drink",
+      "icons": [
+        { "name": "utensils", "label": "Meal" },
+        { "name": "coffee", "label": "Cup" },
+        { "name": "fruit", "label": "Fruit" },
+        { "name": "veggies", "label": "Veggies" },
+        { "name": "salad", "label": "Salad" },
+        { "name": "drink", "label": "Drink" },
+        { "name": "cooking", "label": "Cooking" }
+      ]
+    },
+    {
+      "name": "Learning & work",
+      "icons": [
+        { "name": "book", "label": "Book" },
+        { "name": "graduation", "label": "Study" },
+        { "name": "pencil", "label": "Pen" },
+        { "name": "laptop", "label": "Laptop" },
+        { "name": "briefcase", "label": "Work" },
+        { "name": "lightbulb", "label": "Idea" },
+        { "name": "code", "label": "Code" },
+        { "name": "checklist", "label": "To-do" },
+        { "name": "calendar", "label": "Plan" },
+        { "name": "mail", "label": "Email" }
+      ]
+    },
+    {
+      "name": "Home",
+      "icons": [
+        { "name": "house", "label": "Home" },
+        { "name": "broom", "label": "Cleaning" },
+        { "name": "laundry", "label": "Laundry" },
+        { "name": "dishes", "label": "Dishes" },
+        { "name": "plant", "label": "Plants" },
+        { "name": "trash", "label": "Bins" },
+        { "name": "groceries", "label": "Groceries" }
+      ]
+    },
+    {
+      "name": "Money",
+      "icons": [
+        { "name": "wallet", "label": "Money" },
+        { "name": "savings", "label": "Savings" },
+        { "name": "card", "label": "Spending" },
+        { "name": "budget", "label": "Budget" },
+        { "name": "investing", "label": "Investing" },
+        { "name": "shopping", "label": "Shopping" }
+      ]
+    },
+    {
+      "name": "People",
+      "icons": [
+        { "name": "phone", "label": "Phone" },
+        { "name": "friends", "label": "Friends" },
+        { "name": "chat", "label": "Message" },
+        { "name": "gift", "label": "Gift" },
+        { "name": "pet", "label": "Pet" }
+      ]
+    },
+    {
+      "name": "Hobbies",
+      "icons": [
+        { "name": "music", "label": "Music" },
+        { "name": "headphones", "label": "Listening" },
+        { "name": "mic", "label": "Singing" },
+        { "name": "camera", "label": "Photos" },
+        { "name": "art", "label": "Art" },
+        { "name": "games", "label": "Games" },
+        { "name": "movies", "label": "Movies" }
+      ]
+    },
+    {
+      "name": "Outdoors",
+      "icons": [
+        { "name": "sun", "label": "Sun" },
+        { "name": "sunrise", "label": "Sunrise" },
+        { "name": "moon", "label": "Moon" },
+        { "name": "leaf", "label": "Leaf" },
+        { "name": "tree", "label": "Nature" },
+        { "name": "globe", "label": "Travel" },
+        { "name": "car", "label": "Driving" }
+      ]
+    },
+    {
+      "name": "Cut back",
+      "icons": [
+        { "name": "shield", "label": "Shield" },
+        { "name": "ban", "label": "Stop" },
+        { "name": "smoking", "label": "Smoking" },
+        { "name": "alcohol", "label": "Alcohol" },
+        { "name": "sweets", "label": "Sweets" },
+        { "name": "tv", "label": "TV" }
+      ]
+    }
+  ],
+  "routine_icons": [
+    { "name": "sunrise", "label": "Morning" },
+    { "name": "sun", "label": "Day" },
+    { "name": "moon", "label": "Evening" },
+    { "name": "clock", "label": "Any time" },
+    { "name": "coffee", "label": "Break" },
+    { "name": "utensils", "label": "Meal" },
+    { "name": "briefcase", "label": "Work" },
+    { "name": "book", "label": "Study" },
+    { "name": "dumbbell", "label": "Workout" },
+    { "name": "run", "label": "Running" },
+    { "name": "calm", "label": "Mindful" },
+    { "name": "prayer", "label": "Prayer" },
+    { "name": "house", "label": "Home" },
+    { "name": "broom", "label": "Chores" },
+    { "name": "friends", "label": "Family" },
+    { "name": "car", "label": "Commute" },
+    { "name": "pill", "label": "Medicine" },
+    { "name": "bed", "label": "Bedtime" },
+    { "name": "leaf", "label": "Outdoors" },
+    { "name": "heart", "label": "Self-care" }
+  ]
+}

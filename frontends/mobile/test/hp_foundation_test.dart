@@ -394,9 +394,9 @@ void main() {
 
   group('Role-based HpIcon (SPEC-tokens-and-icons §4, U5)', () {
     testWidgets(
-      'renders all 5 bar icons, 4 routine icons, UI icons, and all 24 habit icons with role parts & motion states',
+      'renders all 5 bar icons, 20 routine icons, UI icons, and all 81 habit icons with role parts & motion states',
       (tester) async {
-        // All 5 bar icons, 4 routine icons, role UI icons, and all 24 habit icons have role parts.
+        // All 5 bar icons, 20 routine icons, role UI icons, and all 81 habit icons have role parts.
         for (final icon in const [
           HpIconName.today,
           HpIconName.tiles,

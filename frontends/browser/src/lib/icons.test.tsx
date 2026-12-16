@@ -12,7 +12,7 @@ function drawnInner(name: IconName, active = false): string {
 }
 
 describe("role-based HpIcon system (SPEC-tokens-and-icons.md §4)", () => {
-  it("draws all 24 habit icons uniquely with active role classes (.f/.o/.os/.ko)", () => {
+  it("draws all 81 habit icons uniquely with active role classes (.f/.o/.os/.ko)", () => {
     const seen = new Map<string, string>();
     for (const { name } of HABIT_ICON_CHOICES) {
       const inner = drawnInner(name);
@@ -27,7 +27,7 @@ describe("role-based HpIcon system (SPEC-tokens-and-icons.md §4)", () => {
       ).toBeUndefined();
       seen.set(inner, name);
     }
-    expect(seen.size).toBe(24);
+    expect(seen.size).toBe(81);
   });
 
   it("draws all 5 bottom-bar icons with motion and active role classes", () => {
@@ -81,11 +81,13 @@ describe("role-based HpIcon system (SPEC-tokens-and-icons.md §4)", () => {
         new RegExp(`hpHabitIconNames = <String>\\{[^}]*'${name}'`),
       );
       expect(roleSection, `hp_icons.dart _roleIcons has ${name}`).toMatch(
-        new RegExp(`HpIconName\\.${name}:\\s*\\[`),
+        new RegExp(`HpIconName\\.${name}:\\s*(?:\\[|_\\w+Parts,)`),
       );
       const match = new RegExp(`HpIconName\\.${name}:\\s*'([^']+)'`).exec(dart);
       if (match) {
-        expect(match[1], `phone _svgPaths for ${name}`).toBe(ICONS[name]);
+        expect(match[1], `phone _svgPaths for ${name}`).toBe(
+          ICONS[name as keyof typeof ICONS],
+        );
       }
     }
     for (const { name } of ROUTINE_ICON_CHOICES) {

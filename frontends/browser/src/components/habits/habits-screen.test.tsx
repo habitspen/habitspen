@@ -2,6 +2,7 @@
 
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HABIT_ICON_GROUPS } from "@/lib/hp-days";
 import { dismissHpToast } from "@/lib/hp-toast";
 import {
   all,
@@ -149,7 +150,7 @@ describe("Habits screen and editors (Prompt 08)", () => {
     page.unmount();
   });
 
-  it("offers 24 icons in full rows and 9 colours as 5 + 4, and a legacy automatic icon never reads as an edit", async () => {
+  it("offers 81 icons in groups and 9 colours as 5 + 4, and a legacy automatic icon never reads as an edit", async () => {
     const server = newServer({
       habits: [makeHabit({ icon: "", color: "aqua", kind: "check" })],
     });
@@ -161,7 +162,16 @@ describe("Habits screen and editors (Prompt 08)", () => {
     const icons = one('[role="radiogroup"][aria-label="Icon"]');
     expect(icons.classList.contains("hp-icongrid")).toBe(true);
     const radios = Array.from(icons.querySelectorAll('[role="radio"]'));
-    expect(radios).toHaveLength(24);
+    expect(radios).toHaveLength(81);
+    // Each group has its name above it, and every icon its name on hover.
+    expect(
+      Array.from(icons.querySelectorAll(".hp-icongrid__group")).map(
+        (g) => g.textContent,
+      ),
+    ).toEqual(HABIT_ICON_GROUPS.map((g) => g.name));
+    for (const r of radios) {
+      expect(r.getAttribute("title")).toBe(r.getAttribute("aria-label"));
+    }
     // Every icon draws real role-based SVG shapes (path, rect, or circle).
     for (const r of radios) {
       const shapes = r.querySelectorAll("svg path, svg rect, svg circle");
@@ -192,9 +202,7 @@ describe("Habits screen and editors (Prompt 08)", () => {
       (b) => b.textContent === "Avoid",
     )!;
     await click(avoid);
-    expect(text()).toContain(
-      "Confirm each day that you stayed clean, or mark a slip.",
-    );
+    expect(text()).toContain("Mark each day clean or slipped.");
     expect(text()).not.toContain("Counts as clean unless you log a slip.");
     page.unmount();
   });

@@ -426,6 +426,22 @@ class _Walk {
       await tapKey('hp-today-fab', wait: 900);
       await tapKey('hp-create-scrim', wait: 900);
     });
+    // Create › New habit and Create › New routine: open each form from the
+    // + button, scroll it to the end and back, and close it.
+    for (final (name, key) in const [
+      ('today_new_habit_form', 'hp-create-habit'),
+      ('today_new_routine_form', 'hp-create-routine'),
+    ]) {
+      await measure(name, () async {
+        await tapKey('hp-today-fab', wait: 900);
+        await tapKey(key, wait: 1100);
+        for (final dy in const [500.0, 500.0, -500.0, -500.0]) {
+          await flick(dy, wait: 900);
+        }
+        await back(wait: 1000);
+      });
+      await home();
+    }
     // Scroll the open habits into view, then tick them: the last one makes
     // a perfect day (celebration).
     await measure('today_tick_to_perfect_day', () async {

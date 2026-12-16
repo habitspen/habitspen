@@ -405,8 +405,8 @@ class _TimelineHabitChip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
                 color: hc.color.withValues(alpha: done ? 0.24 : 0.14),
                 shape: BoxShape.circle,
@@ -414,7 +414,7 @@ class _TimelineHabitChip extends StatelessWidget {
               alignment: Alignment.center,
               child: HpIcon(
                 hpHabitIcon(habit),
-                size: 16,
+                size: 18,
                 color: hc.color,
                 active: done,
                 fillColor: hc.color.withValues(alpha: 0.25),

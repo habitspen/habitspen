@@ -169,7 +169,402 @@ export const ICONS = {
   copy: "M9 9h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1",
 } as const;
 
-export type IconName = keyof typeof ICONS;
+export type IconName = keyof typeof ICONS | keyof typeof NEW_ICON_PARTS;
+/**
+ * Habit and routine icons added with server migration 0023 (listed with their
+ * groups in shared/habit-icons.json), drawn like the Android app's
+ * (lib/ui/hp_icons.dart) on the same 24-grid.
+ */
+const NEW_ICON_PARTS = {
+  star: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z",
+    },
+  ],
+  code: [{ tag: "path", cls: "os", d: "M16 18l6-6-6-6M8 6l-6 6 6 6" }],
+  mail: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z",
+    },
+    { tag: "path", cls: "os", d: "M22 6l-10 7L2 6" },
+  ],
+  globe: [
+    { tag: "path", cls: "f", d: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z" },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z",
+    },
+  ],
+  tooth: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M7.5 3.5C5 3.5 3.5 5.5 3.5 8c0 2.5 1 4 1.5 6.5.45 2.2.9 6 2.75 6 1.75 0 1.75-4.5 3.25-4.5h2c1.5 0 1.5 4.5 3.25 4.5 1.85 0 2.3-3.8 2.75-6 .5-2.5 1.5-4 1.5-6.5 0-2.5-1.5-4.5-4-4.5-1.8 0-2.7 1-4.5 1s-2.7-1-4.5-1z",
+    },
+    { tag: "path", cls: "os", d: "M9 8c.9.4 1.9.6 3 .6" },
+  ],
+  eye: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z",
+    },
+    { tag: "circle", cls: "o", cx: 12, cy: 12, r: 2.75 },
+  ],
+  scale: [
+    { tag: "rect", cls: "f", x: 3.5, y: 3.5, width: 17, height: 17, rx: 4.5 },
+    { tag: "path", d: "M8 10.5a5 5 0 0 1 8 0" },
+    { tag: "path", cls: "os", d: "M12 12l1.6-2.6" },
+  ],
+  bath: [
+    { tag: "path", cls: "f", d: "M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z" },
+    { tag: "path", d: "M6 12V6.5a2.5 2.5 0 0 1 4.6-1.4" },
+    { tag: "path", cls: "os", d: "M7 19l-1 2M17 19l1 2" },
+  ],
+  alarm: [
+    { tag: "circle", cls: "f", cx: 12, cy: 13, r: 7.5 },
+    { tag: "path", cls: "os", d: "M12 9.5V13l2.5 1.75" },
+    { tag: "path", d: "M3.5 5.5L6.5 3M20.5 5.5L17.5 3" },
+  ],
+  bike: [
+    { tag: "circle", cls: "f", cx: 5.5, cy: 16.5, r: 3.5 },
+    { tag: "circle", cls: "f", cx: 18.5, cy: 16.5, r: 3.5 },
+    { tag: "path", cls: "os", d: "M5.5 16.5L9 9h6.5l3 7.5M9 9l3.5 7.5 3-7.5" },
+    { tag: "path", d: "M7.5 6h3" },
+  ],
+  swim: [
+    { tag: "circle", cls: "o", cx: 16.5, cy: 6, r: 2 },
+    { tag: "path", cls: "os", d: "M4.5 13l4.5-4 3 2.5 3-2" },
+    {
+      tag: "path",
+      d: "M2.5 17.5c1.5 0 2.25-1 3.5-1s2 1 3.5 1 2.25-1 3.5-1 2 1 3.5 1 2.25-1 3.5-1",
+    },
+    {
+      tag: "path",
+      d: "M2.5 21c1.5 0 2.25-1 3.5-1s2 1 3.5 1 2.25-1 3.5-1 2 1 3.5 1 2.25-1 3.5-1",
+    },
+  ],
+  stretch: [
+    { tag: "circle", cls: "o", cx: 12, cy: 4.5, r: 2.25 },
+    { tag: "path", cls: "os", d: "M3.5 10l8.5 1.75L20.5 10" },
+    { tag: "path", d: "M12 11.75v4.25M8 21l4-5 4 5" },
+  ],
+  ball: [
+    { tag: "circle", cls: "f", cx: 12, cy: 12, r: 9 },
+    { tag: "path", d: "M3 12h18M12 3v18" },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8",
+    },
+  ],
+  hike: [
+    { tag: "path", cls: "f", d: "M2.5 20.5L9 9l4 6 2.5-3.5 6 9z" },
+    { tag: "path", cls: "os", d: "M7.1 12.4l1.2.9 1.4-1.1" },
+    { tag: "path", cls: "os", d: "M15 3.5v4.5l2.5-1.25L15 5.5" },
+  ],
+  timer: [
+    { tag: "circle", cls: "f", cx: 12, cy: 13.5, r: 7.5 },
+    { tag: "path", d: "M10 2.5h4M12 2.5V6M18.5 7l1.5-1.5" },
+    { tag: "path", cls: "os", d: "M12 13.5l3-3" },
+  ],
+  target: [
+    { tag: "circle", cls: "f", cx: 12, cy: 12, r: 9 },
+    { tag: "circle", cx: 12, cy: 12, r: 5 },
+    { tag: "circle", cls: "o", cx: 12, cy: 12, r: 1.5 },
+  ],
+  hourglass: [
+    { tag: "path", d: "M6 2.5h12M6 21.5h12" },
+    {
+      tag: "path",
+      cls: "f",
+      d: "M7.5 2.5v3.25c0 2.25 4.5 4 4.5 6.25 0-2.25 4.5-4 4.5-6.25V2.5M7.5 21.5v-3.25c0-2.25 4.5-4 4.5-6.25 0 2.25 4.5 4 4.5 6.25v3.25",
+    },
+    { tag: "path", cls: "os", d: "M9.5 19.5h5" },
+  ],
+  lightbulb: [
+    { tag: "path", cls: "os", d: "M9 18h6M10 21.5h4" },
+    {
+      tag: "path",
+      cls: "f",
+      d: "M9 14.5c0-1-.6-1.9-1.4-2.6A6 6 0 1 1 16.4 11.9c-.8.7-1.4 1.6-1.4 2.6v.5H9v-.5z",
+    },
+  ],
+  fruit: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M12 7.5c-1-1.5-2.75-2-4.25-2C5 5.5 3.5 8 3.5 11c0 4.5 3 9.5 6 9.5 1 0 1.5-.5 2.5-.5s1.5.5 2.5.5c3 0 6-5 6-9.5 0-3-1.5-5.5-4.25-5.5-1.5 0-3.25.5-4.25 2z",
+    },
+    { tag: "path", cls: "os", d: "M12 7.5c0-2 1-3.5 2.5-4.5" },
+  ],
+  veggies: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M15.5 8.5c-2-2-5-1.5-6.5 0L3 21l12.5-6c1.5-1.5 2-4.5 0-6.5z",
+    },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M15.5 8.5L20.5 3.5M15.5 8.5c0-2 1-4 3-5M15.5 8.5c2 0 4-1 5-3",
+    },
+    { tag: "path", d: "M8 13.5l1.5 1.5M10.5 11l1 1" },
+  ],
+  salad: [
+    { tag: "path", cls: "f", d: "M2.5 11h19a9.5 9.5 0 0 1-19 0z" },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M7 11c0-2.75 1.75-4.5 4.5-5M11.5 11c0-3.25 2.25-6 5.75-6.5",
+    },
+    { tag: "path", d: "M8.5 20.5h7" },
+  ],
+  drink: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M5.5 3.5h13l-1.6 16.15a2 2 0 0 1-2 1.85H9.1a2 2 0 0 1-2-1.85z",
+    },
+    { tag: "path", cls: "os", d: "M6.3 10h11.4" },
+  ],
+  cooking: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M4 10.5h16v5.5a4.5 4.5 0 0 1-4.5 4.5h-7A4.5 4.5 0 0 1 4 16z",
+    },
+    { tag: "path", d: "M2 10.5h20" },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M9 7.5c0-1.25 1.25-1.25 1.25-2.5S9 3.75 9 2.5M14.25 7.5c0-1.25 1.25-1.25 1.25-2.5s-1.25-1.25-1.25-2.5",
+    },
+  ],
+  sweets: [
+    { tag: "circle", cls: "f", cx: 12, cy: 12, r: 4.75 },
+    { tag: "path", cls: "os", d: "M7.25 12L3 8v8zM16.75 12L21 8v8z" },
+    { tag: "path", d: "M10 9.5l3.5 5" },
+  ],
+  alcohol: [
+    { tag: "path", cls: "f", d: "M7.5 2.5h9v4.5a4.5 4.5 0 0 1-9 0z" },
+    { tag: "path", d: "M12 11.5v9.5M8.5 21h7" },
+    { tag: "path", cls: "os", d: "M7.75 5.5h8.5" },
+  ],
+  briefcase: [
+    { tag: "rect", cls: "f", x: 2.5, y: 7, width: 19, height: 13.5, rx: 2.5 },
+    {
+      tag: "path",
+      d: "M8.5 7V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 5v2",
+    },
+    { tag: "path", cls: "os", d: "M2.5 13h19M12 12v2" },
+  ],
+  checklist: [
+    { tag: "rect", cls: "f", x: 4, y: 3, width: 16, height: 18, rx: 3 },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M7.75 8.75l1.5 1.5 2.5-2.5M7.75 14.75l1.5 1.5 2.5-2.5",
+    },
+    { tag: "path", d: "M14 9.25h2.5M14 15.25h2.5" },
+  ],
+  house: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M3.5 10.5L12 3.5l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z",
+    },
+    { tag: "path", cls: "os", d: "M9.5 20.5v-5.5h5v5.5" },
+  ],
+  plant: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M6.5 13.5h11l-1.4 6.6a1.5 1.5 0 0 1-1.5 1.4H9.4a1.5 1.5 0 0 1-1.5-1.4z",
+    },
+    { tag: "path", d: "M12 13.5V8" },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M12 10c0-3-2-5-5.5-5 0 3 2 5 5.5 5zM12 8.5c0-2.5 2-4.5 5-4.5 0 2.5-2 4.5-5 4.5z",
+    },
+  ],
+  laundry: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M8.5 3.5L3 6.5 5 11l2-1v10.5h10V10l2 1 2-4.5-5.5-3a3.5 3.5 0 0 1-7 0z",
+    },
+    { tag: "path", cls: "os", d: "M10 14.5h4" },
+  ],
+  dishes: [
+    { tag: "circle", cls: "f", cx: 12, cy: 12, r: 9 },
+    { tag: "circle", cls: "o", cx: 12, cy: 12, r: 5 },
+  ],
+  groceries: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M2.5 3.5h3l2.3 11a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.5-1.2L21 7.5H6.3",
+    },
+    { tag: "circle", cls: "o", cx: 9.5, cy: 20, r: 1.4 },
+    { tag: "circle", cls: "o", cx: 17.5, cy: 20, r: 1.4 },
+  ],
+  savings: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M12 7.5c4.15 0 7.5-1.1 7.5-2.5S16.15 2.5 12 2.5 4.5 3.6 4.5 5s3.35 2.5 7.5 2.5z",
+    },
+    { tag: "path", d: "M4.5 5v14c0 1.4 3.35 2.5 7.5 2.5s7.5-1.1 7.5-2.5V5" },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M4.5 12c0 1.4 3.35 2.5 7.5 2.5s7.5-1.1 7.5-2.5",
+    },
+  ],
+  card: [
+    { tag: "rect", cls: "f", x: 2.5, y: 5, width: 19, height: 14, rx: 2.5 },
+    { tag: "path", d: "M2.5 10h19" },
+    { tag: "path", cls: "os", d: "M6 15h4" },
+  ],
+  investing: [
+    { tag: "path", d: "M3.5 20.5h17" },
+    { tag: "path", cls: "os", d: "M3.5 16.5l5.5-5.5 4 4 7.5-8" },
+    { tag: "path", d: "M15.5 7h5v5" },
+  ],
+  budget: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M5 2.5h14v19l-2.5-1.5-2.25 1.5-2.25-1.5-2.25 1.5-2.25-1.5L5 21.5z",
+    },
+    { tag: "path", cls: "os", d: "M8.5 7.5h7M8.5 11.5h7" },
+    { tag: "path", d: "M8.5 15.5h4" },
+  ],
+  shopping: [
+    { tag: "path", cls: "f", d: "M5 8h14l-1 12.5H6z" },
+    { tag: "path", cls: "os", d: "M9 8V6.5a3 3 0 0 1 6 0V8" },
+  ],
+  friends: [
+    { tag: "circle", cls: "f", cx: 9, cy: 7.5, r: 3.5 },
+    { tag: "path", d: "M2.5 20.5v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1" },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M16 4.25a3.5 3.5 0 0 1 0 6.5M21.5 20.5v-1a5 5 0 0 0-3.5-4.75",
+    },
+  ],
+  chat: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M4 4.5h16A1.5 1.5 0 0 1 21.5 6v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4v-4A1.5 1.5 0 0 1 2.5 16V6A1.5 1.5 0 0 1 4 4.5z",
+    },
+    { tag: "path", cls: "os", d: "M7.5 9.5h9M7.5 13h5.5" },
+  ],
+  gift: [
+    { tag: "rect", cls: "f", x: 5, y: 12, width: 14, height: 8.5, rx: 1.5 },
+    { tag: "rect", x: 3.5, y: 8, width: 17, height: 4, rx: 1 },
+    { tag: "path", d: "M12 8v12.5" },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M12 8C10.5 4 6.5 4 7.5 6.5 8 8 12 8 12 8zM12 8c1.5-4 5.5-4 4.5-1.5C16 8 12 8 12 8z",
+    },
+  ],
+  pet: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M12 12c-3 0-5.5 3.5-5.5 6a2.5 2.5 0 0 0 2.5 2.5c1.2 0 1.8-.75 3-.75s1.8.75 3 .75a2.5 2.5 0 0 0 2.5-2.5c0-2.5-2.5-6-5.5-6z",
+    },
+    { tag: "circle", cls: "o", cx: 5.5, cy: 10, r: 1.75 },
+    { tag: "circle", cls: "o", cx: 9.5, cy: 5.5, r: 1.75 },
+    { tag: "circle", cls: "o", cx: 14.5, cy: 5.5, r: 1.75 },
+    { tag: "circle", cls: "o", cx: 18.5, cy: 10, r: 1.75 },
+  ],
+  headphones: [
+    { tag: "path", d: "M3.5 18v-6a8.5 8.5 0 0 1 17 0v6" },
+    {
+      tag: "path",
+      cls: "f",
+      d: "M3.5 14h3a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1h-1a2 2 0 0 1-2-2zM20.5 14h-3a1 1 0 0 0-1 1v4.5a1 1 0 0 0 1 1h1a2 2 0 0 0 2-2z",
+    },
+  ],
+  mic: [
+    { tag: "rect", cls: "f", x: 9, y: 2.5, width: 6, height: 11.5, rx: 3 },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M9 21.5h6",
+    },
+  ],
+  camera: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M4 7h3l1.5-2.5h7L17 7h3a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 7z",
+    },
+    { tag: "circle", cls: "o", cx: 12, cy: 13.25, r: 3.5 },
+  ],
+  art: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.8 1.8-1.8 0-1.3-1-1.5-1-2.6 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z",
+    },
+    { tag: "circle", cls: "o", cx: 7.5, cy: 11, r: 1.25 },
+    { tag: "circle", cls: "o", cx: 10, cy: 7, r: 1.25 },
+    { tag: "circle", cls: "o", cx: 14.75, cy: 7, r: 1.25 },
+  ],
+  games: [
+    {
+      tag: "path",
+      cls: "f",
+      d: "M7 7h10a5 5 0 0 1 5 5v1.5a3.5 3.5 0 0 1-6.25 2.15L14.5 14h-5l-1.25 1.65A3.5 3.5 0 0 1 2 13.5V12a5 5 0 0 1 5-5z",
+    },
+    { tag: "path", d: "M7 9.75v4M5 11.75h4" },
+    { tag: "path", cls: "os", d: "M15.5 10.5h.01M17.5 12.75h.01" },
+  ],
+  movies: [
+    { tag: "rect", cls: "f", x: 3, y: 4, width: 18, height: 16, rx: 2.5 },
+    { tag: "path", d: "M7.5 4v16M16.5 4v16" },
+    { tag: "path", cls: "os", d: "M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21" },
+  ],
+  tree: [
+    { tag: "path", cls: "f", d: "M12 2.5l6 8h-2.5l4 5.5h-15l4-5.5H6z" },
+    { tag: "path", cls: "os", d: "M12 16v5.5" },
+  ],
+  car: [
+    {
+      tag: "path",
+      d: "M5 11l1.6-4.5A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.5L19 11",
+    },
+    { tag: "rect", cls: "f", x: 3, y: 11, width: 18, height: 6.5, rx: 2 },
+    { tag: "path", d: "M6 17.5v2M18 17.5v2M3 11h18" },
+    { tag: "path", cls: "os", d: "M7 14.25h1.5M15.5 14.25H17" },
+  ],
+  ban: [
+    { tag: "circle", cls: "f", cx: 12, cy: 12, r: 9 },
+    { tag: "path", cls: "os", d: "M5.65 5.65l12.7 12.7" },
+  ],
+  smoking: [
+    { tag: "rect", cls: "f", x: 2.5, y: 14.5, width: 15, height: 4, rx: 1 },
+    { tag: "path", d: "M20 14.5v4" },
+    { tag: "path", cls: "os", d: "M17 11.5c0-2 2-2 2-4s-2-2-2-4" },
+  ],
+  tv: [
+    { tag: "rect", cls: "f", x: 2.5, y: 6, width: 19, height: 13, rx: 2.5 },
+    { tag: "path", d: "M8 21.5h8" },
+    { tag: "path", cls: "os", d: "M8.5 2.5L12 6l3.5-3.5" },
+  ],
+} satisfies Record<string, readonly IconPart[]>;
 
 const CALENDAR_MONTH_PARTS: readonly IconPart[] = [
   { tag: "rect", cls: "f", x: 3.5, y: 5, width: 17, height: 15.5, rx: 3.5 },
@@ -193,6 +588,7 @@ const CLOCK_PARTS: readonly IconPart[] = [
  * all 5 bottom-bar icons, all UI/header/routine icons, and all 24 habit icons.
  */
 export const ICON_PARTS: Partial<Record<IconName, readonly IconPart[]>> = {
+  ...NEW_ICON_PARTS,
   // ---- Bottom Bar (NI + TILES_TAB) ----
   today: [
     { tag: "rect", cls: "f", x: 3, y: 5, width: 18, height: 15.5, rx: 3.5 },
@@ -279,7 +675,13 @@ export const ICON_PARTS: Partial<Record<IconName, readonly IconPart[]>> = {
   trash: [
     {
       tag: "path",
-      d: "M4 6.5h16M9.5 6.5V4.75c0-.7.55-1.25 1.25-1.25h2.5c.7 0 1.25.55 1.25 1.25V6.5M6 6.5l.9 12.1a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 6.5",
+      cls: "f",
+      d: "M6 6.5l.9 12.1a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 6.5",
+    },
+    {
+      tag: "path",
+      cls: "os",
+      d: "M4 6.5h16M9.5 6.5V4.75c0-.7.55-1.25 1.25-1.25h2.5c.7 0 1.25.55 1.25 1.25V6.5",
     },
   ],
   check: [
@@ -621,7 +1023,7 @@ export function HpIcon({
       {parts ? (
         parts.map((part, index) => renderPart(part, index))
       ) : (
-        <path d={ICONS[name]} />
+        <path d={ICONS[name as keyof typeof ICONS]} />
       )}
     </svg>
   );

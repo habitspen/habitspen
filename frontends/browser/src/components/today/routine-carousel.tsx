@@ -205,7 +205,7 @@ export function RoutineCarousel({
                 onClick={() => toggleOpen(r.id, idx)}
               >
                 <span className="hp-sn-ic" aria-hidden="true">
-                  <Icon name={r.icon} size={22} active={r.allDone} />
+                  <Icon name={r.icon} size={24} active={r.allDone} />
                 </span>
                 <b className="hp-sn-name">{r.name}</b>
                 <span className={`hp-sn-st hp-sn-st--${r.pillKind}`}>
@@ -294,7 +294,7 @@ export function RoutineCarousel({
                         }}
                       >
                         <span className="hp-sn-hi" aria-hidden="true">
-                          <Icon name={item.icon} size={16} active={item.done} />
+                          <Icon name={item.icon} size={18} active={item.done} />
                         </span>
                         <span className="hp-sn-hm__name">{item.name}</span>
                         <span className="hp-sn-mk" aria-hidden="true">

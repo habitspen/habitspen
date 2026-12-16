@@ -1001,7 +1001,7 @@ function HabitCard({
 
   const iconEl = (
     <span className="hp-ic" aria-hidden="true">
-      <Icon name={h.icon} size={22} active={isOn} />
+      <Icon name={h.icon} size={24} active={isOn} />
     </span>
   );
 

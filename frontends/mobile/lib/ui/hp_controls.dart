@@ -6,6 +6,7 @@
 library;
 
 import 'dart:math' as math;
+import 'dart:ui' as ui show Image;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -210,10 +211,9 @@ String hpLogLabel(HabitKind kind) => switch (kind) {
 };
 
 String hpLogHint(HabitKind kind) => switch (kind) {
-  HabitKind.check => 'Tap once when it’s done.',
-  HabitKind.percent =>
-    'Log how much you did, from 0 to 100%. Partial days count partly.',
-  HabitKind.avoid => 'Confirm each day that you stayed clean, or mark a slip.',
+  HabitKind.check => 'Tap when done.',
+  HabitKind.percent => 'Log 0–100%. Partial days count.',
+  HabitKind.avoid => 'Mark each day clean or slipped.',
 };
 
 String hpWeightLabel(int weight) => switch (weight) {
@@ -223,39 +223,185 @@ String hpWeightLabel(int weight) => switch (weight) {
 };
 
 String hpWeightHint(int weight) => switch (weight) {
-  1 => 'Counts once in your daily score.',
-  3 => 'Counts three times in your daily score.',
-  _ => 'Counts twice in your daily score.',
+  1 => 'Counts 1× in your daily score.',
+  3 => 'Counts 3× in your daily score.',
+  _ => 'Counts 2× in your daily score.',
 };
 
-/// The 24 habit icons offered in the editor (matching `backend/app/models.py`
-/// HABIT_ICONS and the web's `HABIT_ICON_CHOICES`, in the same order): a 6×4
-/// grid, never a half-empty row.
-const hpHabitIconChoices = <({String key, HpIconName icon, String label})>[
-  (key: 'run', icon: HpIconName.run, label: 'Running'),
-  (key: 'water', icon: HpIconName.water, label: 'Water'),
-  (key: 'calm', icon: HpIconName.calm, label: 'Breathing'),
-  (key: 'book', icon: HpIconName.book, label: 'Book'),
-  (key: 'shield', icon: HpIconName.shield, label: 'Shield'),
-  (key: 'phone', icon: HpIconName.phone, label: 'Phone'),
-  (key: 'moon', icon: HpIconName.moon, label: 'Moon'),
-  (key: 'pencil', icon: HpIconName.pencil, label: 'Pen'),
-  (key: 'heart', icon: HpIconName.heart, label: 'Heart'),
-  (key: 'sun', icon: HpIconName.sun, label: 'Sun'),
-  (key: 'coffee', icon: HpIconName.coffee, label: 'Cup'),
-  (key: 'music', icon: HpIconName.music, label: 'Music'),
-  (key: 'leaf', icon: HpIconName.leaf, label: 'Leaf'),
-  (key: 'bed', icon: HpIconName.bed, label: 'Bed'),
-  (key: 'dumbbell', icon: HpIconName.dumbbell, label: 'Workout'),
+/// One icon choice: its server name, drawing and words (shown on long-press
+/// and read by screen readers).
+typedef HpIconChoice = ({String key, HpIconName icon, String label});
+
+/// The 81 habit icons offered in the editor, in their groups, matching
+/// `shared/habit-icons.json`, `backend/app/models.py` HABIT_ICONS and the
+/// web's `HABIT_ICON_GROUPS`.
+const hpHabitIconGroups = <({String name, List<HpIconChoice> icons})>[
+  (
+    name: 'Health',
+    icons: [
+      (key: 'heart', icon: HpIconName.heart, label: 'Heart'),
+      (key: 'water', icon: HpIconName.water, label: 'Water'),
+      (key: 'pill', icon: HpIconName.pill, label: 'Medicine'),
+      (key: 'bed', icon: HpIconName.bed, label: 'Sleep'),
+      (key: 'alarm', icon: HpIconName.alarm, label: 'Wake up'),
+      (key: 'tooth', icon: HpIconName.tooth, label: 'Teeth'),
+      (key: 'eye', icon: HpIconName.eye, label: 'Eyes'),
+      (key: 'scale', icon: HpIconName.scale, label: 'Weight'),
+      (key: 'bath', icon: HpIconName.bath, label: 'Bath'),
+    ],
+  ),
+  (
+    name: 'Fitness',
+    icons: [
+      (key: 'run', icon: HpIconName.run, label: 'Running'),
+      (key: 'walk', icon: HpIconName.walk, label: 'Walking'),
+      (key: 'dumbbell', icon: HpIconName.dumbbell, label: 'Workout'),
+      (key: 'bike', icon: HpIconName.bike, label: 'Cycling'),
+      (key: 'swim', icon: HpIconName.swim, label: 'Swimming'),
+      (key: 'stretch', icon: HpIconName.stretch, label: 'Stretching'),
+      (key: 'ball', icon: HpIconName.ball, label: 'Sports'),
+      (key: 'hike', icon: HpIconName.hike, label: 'Hiking'),
+      (key: 'timer', icon: HpIconName.timer, label: 'Timer'),
+      (key: 'flame', icon: HpIconName.flame, label: 'Flame'),
+    ],
+  ),
+  (
+    name: 'Mind',
+    icons: [
+      (key: 'calm', icon: HpIconName.calm, label: 'Breathing'),
+      (key: 'prayer', icon: HpIconName.prayer, label: 'Prayer'),
+      (key: 'smile', icon: HpIconName.smile, label: 'Mood'),
+      (key: 'journal', icon: HpIconName.journal, label: 'Journal'),
+      (key: 'target', icon: HpIconName.target, label: 'Goal'),
+      (key: 'hourglass', icon: HpIconName.hourglass, label: 'Patience'),
+      (key: 'star', icon: HpIconName.star, label: 'Star'),
+    ],
+  ),
+  (
+    name: 'Food & drink',
+    icons: [
+      (key: 'utensils', icon: HpIconName.utensils, label: 'Meal'),
+      (key: 'coffee', icon: HpIconName.coffee, label: 'Cup'),
+      (key: 'fruit', icon: HpIconName.fruit, label: 'Fruit'),
+      (key: 'veggies', icon: HpIconName.veggies, label: 'Veggies'),
+      (key: 'salad', icon: HpIconName.salad, label: 'Salad'),
+      (key: 'drink', icon: HpIconName.drink, label: 'Drink'),
+      (key: 'cooking', icon: HpIconName.cooking, label: 'Cooking'),
+    ],
+  ),
+  (
+    name: 'Learning & work',
+    icons: [
+      (key: 'book', icon: HpIconName.book, label: 'Book'),
+      (key: 'graduation', icon: HpIconName.graduation, label: 'Study'),
+      (key: 'pencil', icon: HpIconName.pencil, label: 'Pen'),
+      (key: 'laptop', icon: HpIconName.laptop, label: 'Laptop'),
+      (key: 'briefcase', icon: HpIconName.briefcase, label: 'Work'),
+      (key: 'lightbulb', icon: HpIconName.lightbulb, label: 'Idea'),
+      (key: 'code', icon: HpIconName.code, label: 'Code'),
+      (key: 'checklist', icon: HpIconName.checklist, label: 'To-do'),
+      (key: 'calendar', icon: HpIconName.calendar, label: 'Plan'),
+      (key: 'mail', icon: HpIconName.mail, label: 'Email'),
+    ],
+  ),
+  (
+    name: 'Home',
+    icons: [
+      (key: 'house', icon: HpIconName.house, label: 'Home'),
+      (key: 'broom', icon: HpIconName.broom, label: 'Cleaning'),
+      (key: 'laundry', icon: HpIconName.laundry, label: 'Laundry'),
+      (key: 'dishes', icon: HpIconName.dishes, label: 'Dishes'),
+      (key: 'plant', icon: HpIconName.plant, label: 'Plants'),
+      (key: 'trash', icon: HpIconName.trash, label: 'Bins'),
+      (key: 'groceries', icon: HpIconName.groceries, label: 'Groceries'),
+    ],
+  ),
+  (
+    name: 'Money',
+    icons: [
+      (key: 'wallet', icon: HpIconName.wallet, label: 'Money'),
+      (key: 'savings', icon: HpIconName.savings, label: 'Savings'),
+      (key: 'card', icon: HpIconName.card, label: 'Spending'),
+      (key: 'budget', icon: HpIconName.budget, label: 'Budget'),
+      (key: 'investing', icon: HpIconName.investing, label: 'Investing'),
+      (key: 'shopping', icon: HpIconName.shopping, label: 'Shopping'),
+    ],
+  ),
+  (
+    name: 'People',
+    icons: [
+      (key: 'phone', icon: HpIconName.phone, label: 'Phone'),
+      (key: 'friends', icon: HpIconName.friends, label: 'Friends'),
+      (key: 'chat', icon: HpIconName.chat, label: 'Message'),
+      (key: 'gift', icon: HpIconName.gift, label: 'Gift'),
+      (key: 'pet', icon: HpIconName.pet, label: 'Pet'),
+    ],
+  ),
+  (
+    name: 'Hobbies',
+    icons: [
+      (key: 'music', icon: HpIconName.music, label: 'Music'),
+      (key: 'headphones', icon: HpIconName.headphones, label: 'Listening'),
+      (key: 'mic', icon: HpIconName.mic, label: 'Singing'),
+      (key: 'camera', icon: HpIconName.camera, label: 'Photos'),
+      (key: 'art', icon: HpIconName.art, label: 'Art'),
+      (key: 'games', icon: HpIconName.games, label: 'Games'),
+      (key: 'movies', icon: HpIconName.movies, label: 'Movies'),
+    ],
+  ),
+  (
+    name: 'Outdoors',
+    icons: [
+      (key: 'sun', icon: HpIconName.sun, label: 'Sun'),
+      (key: 'sunrise', icon: HpIconName.sunrise, label: 'Sunrise'),
+      (key: 'moon', icon: HpIconName.moon, label: 'Moon'),
+      (key: 'leaf', icon: HpIconName.leaf, label: 'Leaf'),
+      (key: 'tree', icon: HpIconName.tree, label: 'Nature'),
+      (key: 'globe', icon: HpIconName.globe, label: 'Travel'),
+      (key: 'car', icon: HpIconName.car, label: 'Driving'),
+    ],
+  ),
+  (
+    name: 'Cut back',
+    icons: [
+      (key: 'shield', icon: HpIconName.shield, label: 'Shield'),
+      (key: 'ban', icon: HpIconName.ban, label: 'Stop'),
+      (key: 'smoking', icon: HpIconName.smoking, label: 'Smoking'),
+      (key: 'alcohol', icon: HpIconName.alcohol, label: 'Alcohol'),
+      (key: 'sweets', icon: HpIconName.sweets, label: 'Sweets'),
+      (key: 'tv', icon: HpIconName.tv, label: 'TV'),
+    ],
+  ),
+];
+
+/// Every habit icon, group by group.
+final List<HpIconChoice> hpHabitIconChoices = [
+  for (final g in hpHabitIconGroups) ...g.icons,
+];
+
+/// The 20 routine icons, matching `shared/habit-icons.json` and the web's
+/// `ROUTINE_ICON_CHOICES` (an empty choice, Auto, picks one from the time).
+const hpRoutineIconChoices = <HpIconChoice>[
+  (key: 'sunrise', icon: HpIconName.sunrise, label: 'Morning'),
+  (key: 'sun', icon: HpIconName.sun, label: 'Day'),
+  (key: 'moon', icon: HpIconName.moon, label: 'Evening'),
+  (key: 'clock', icon: HpIconName.clock, label: 'Any time'),
+  (key: 'coffee', icon: HpIconName.coffee, label: 'Break'),
   (key: 'utensils', icon: HpIconName.utensils, label: 'Meal'),
+  (key: 'briefcase', icon: HpIconName.briefcase, label: 'Work'),
+  (key: 'book', icon: HpIconName.book, label: 'Study'),
+  (key: 'dumbbell', icon: HpIconName.dumbbell, label: 'Workout'),
+  (key: 'run', icon: HpIconName.run, label: 'Running'),
+  (key: 'calm', icon: HpIconName.calm, label: 'Mindful'),
   (key: 'prayer', icon: HpIconName.prayer, label: 'Prayer'),
-  (key: 'laptop', icon: HpIconName.laptop, label: 'Laptop'),
-  (key: 'wallet', icon: HpIconName.wallet, label: 'Money'),
+  (key: 'house', icon: HpIconName.house, label: 'Home'),
+  (key: 'broom', icon: HpIconName.broom, label: 'Chores'),
+  (key: 'friends', icon: HpIconName.friends, label: 'Family'),
+  (key: 'car', icon: HpIconName.car, label: 'Commute'),
   (key: 'pill', icon: HpIconName.pill, label: 'Medicine'),
-  (key: 'broom', icon: HpIconName.broom, label: 'Cleaning'),
-  (key: 'walk', icon: HpIconName.walk, label: 'Walking'),
-  (key: 'graduation', icon: HpIconName.graduation, label: 'Study'),
-  (key: 'flame', icon: HpIconName.flame, label: 'Flame'),
+  (key: 'bed', icon: HpIconName.bed, label: 'Bedtime'),
+  (key: 'leaf', icon: HpIconName.leaf, label: 'Outdoors'),
+  (key: 'heart', icon: HpIconName.heart, label: 'Self-care'),
 ];
 
 @immutable
@@ -2609,77 +2755,162 @@ Future<T?> showHpBottomSheet<T>({
   bool guardedDrag = false,
   double? maxHeightFactor,
   bool showHandle = true,
+  bool freezeBackground = false,
 }) {
   final tokens = context.hp;
   const radius = BorderRadius.vertical(top: Radius.circular(28));
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    enableDrag: !guardedDrag,
-    backgroundColor: Colors.transparent,
-    barrierColor: tokens.scrim,
-    builder: (sheetContext) {
-      final t = sheetContext.hp;
-      final h = MediaQuery.sizeOf(sheetContext).height;
-      final factor = maxHeightFactor ?? (tall ? 0.92 : 0.85);
-      Widget sheet = HpFrost(
-        borderRadius: radius,
-        sigma: t.sheetBlurSigma,
-        topHighlight: t.isGlass ? t.hairTopHighlight : null,
-        shadows: const [
-          BoxShadow(
-            color: Color(0x400A0A0A),
-            blurRadius: 40,
-            spreadRadius: -12,
-            offset: Offset(0, -14),
-          ),
-        ],
-        child: Container(
-          key: const ValueKey('hp-bottom-sheet'),
-          constraints: BoxConstraints(maxHeight: h * factor),
-          decoration: BoxDecoration(
-            color: t.sheetBg,
-            borderRadius: radius,
-            border: t.isDark
-                ? Border(
-                    top: BorderSide(color: t.hairBorder, width: 1),
-                    left: BorderSide(color: t.hairBorder, width: 1),
-                    right: BorderSide(color: t.hairBorder, width: 1),
-                  )
-                : null,
-          ),
-          child: Column(
-            mainAxisSize: tall ? MainAxisSize.max : MainAxisSize.min,
-            children: [
-              if (showHandle) ...[
-                const SizedBox(height: 10),
-                Container(
-                  width: 40,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: t.line2,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
+  Widget buildSheet(BuildContext sheetContext) {
+    final t = sheetContext.hp;
+    final h = MediaQuery.sizeOf(sheetContext).height;
+    final factor = maxHeightFactor ?? (tall ? 0.92 : 0.85);
+    Widget sheet = HpFrost(
+      borderRadius: radius,
+      sigma: t.sheetBlurSigma,
+      topHighlight: t.isGlass ? t.hairTopHighlight : null,
+      shadows: const [
+        BoxShadow(
+          color: Color(0x400A0A0A),
+          blurRadius: 40,
+          spreadRadius: -12,
+          offset: Offset(0, -14),
+        ),
+      ],
+      child: Container(
+        key: const ValueKey('hp-bottom-sheet'),
+        constraints: BoxConstraints(maxHeight: h * factor),
+        decoration: BoxDecoration(
+          color: t.sheetBg,
+          borderRadius: radius,
+          border: t.isDark
+              ? Border(
+                  top: BorderSide(color: t.hairBorder, width: 1),
+                  left: BorderSide(color: t.hairBorder, width: 1),
+                  right: BorderSide(color: t.hairBorder, width: 1),
+                )
+              : null,
+        ),
+        child: Column(
+          mainAxisSize: tall ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            if (showHandle) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: 40,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: t.line2,
+                  borderRadius: BorderRadius.circular(3),
                 ),
-              ],
-              if (tall)
-                Expanded(child: builder(sheetContext))
-              else
-                Flexible(child: builder(sheetContext)),
+              ),
             ],
+            if (tall)
+              Expanded(child: builder(sheetContext))
+            else
+              Flexible(child: builder(sheetContext)),
+          ],
+        ),
+      ),
+    );
+    if (guardedDrag) sheet = _HpGuardedSheetDrag(child: sheet);
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+      ),
+      child: sheet,
+    );
+  }
+
+  // Once a frozen sheet is open, the screens under it stop being drawn and a
+  // picture of them shows instead (HpScreenSnapshot).
+  final backdrop = freezeBackground
+      ? HpScreenSnapshot.capture(scale: MediaQuery.devicePixelRatioOf(context))
+      : null;
+  if (backdrop == null) {
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: !guardedDrag,
+      backgroundColor: Colors.transparent,
+      barrierColor: tokens.scrim,
+      builder: buildSheet,
+    );
+  }
+  final navigator = Navigator.of(context);
+  final localizations = MaterialLocalizations.of(context);
+  return navigator.push(
+    _HpFrozenSheetRoute<T>(
+      backdrop: backdrop,
+      builder: buildSheet,
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: !guardedDrag,
+      backgroundColor: Colors.transparent,
+      modalBarrierColor: tokens.scrim,
+      barrierLabel: localizations.scrimLabel,
+      barrierOnTapHint: localizations.scrimOnTapHint(
+        localizations.bottomSheetLabel,
+      ),
+    ),
+  );
+}
+
+/// A bottom sheet route that, once fully open, counts as covering the whole
+/// screen (so the screens under it are no longer drawn every frame) and shows
+/// [backdrop], the picture taken of them as it opened, under its scrim. While
+/// it opens or closes, the live screens show as usual.
+class _HpFrozenSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _HpFrozenSheetRoute({
+    required this.backdrop,
+    required super.builder,
+    required super.isScrollControlled,
+    super.capturedThemes,
+    super.useSafeArea,
+    super.enableDrag,
+    super.backgroundColor,
+    super.modalBarrierColor,
+    super.barrierLabel,
+    super.barrierOnTapHint,
+  });
+
+  final ui.Image backdrop;
+
+  @override
+  bool get opaque => true;
+
+  @override
+  Widget buildModalBarrier() {
+    final barrier = super.buildModalBarrier();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        IgnorePointer(
+          child: AnimatedBuilder(
+            animation: animation!,
+            builder: (context, _) => animation!.isCompleted
+                ? RawImage(
+                    key: const ValueKey('hp-frozen-backdrop'),
+                    image: backdrop,
+                    fit: BoxFit.fill,
+                    filterQuality: FilterQuality.low,
+                  )
+                : const SizedBox.shrink(),
           ),
         ),
-      );
-      if (guardedDrag) sheet = _HpGuardedSheetDrag(child: sheet);
-      return Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-        ),
-        child: sheet,
-      );
-    },
-  );
+        barrier,
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    backdrop.dispose();
+    super.dispose();
+  }
 }
 
 /// The swipe-down of a [showHpBottomSheet] with `guardedDrag`: the sheet

@@ -365,6 +365,27 @@ def test_habit_tile_size(web, phone):
     assert marker["deleted"] is True and marker["tile_size"] == "compact"
 
 
+def test_icon_lists_match_shared_file():
+    """The server accepts exactly the icons in shared/habit-icons.json, which
+    the Android app and the web check their own copies against."""
+    import json
+    from pathlib import Path
+    from typing import get_args
+
+    from app.models import HABIT_ICONS, ROUTINE_ICONS
+    from app.schemas import HabitIcon, RoutineIcon
+
+    spec = json.loads((Path(__file__).resolve().parents[2] / "shared" / "habit-icons.json").read_text("utf-8"))
+    habit = [i["name"] for g in spec["habit_groups"] for i in g["icons"]]
+    routine = [i["name"] for i in spec["routine_icons"]]
+    assert len(habit) == len(set(habit)) == 81
+    assert len(routine) == len(set(routine)) == 20
+    assert sorted(HABIT_ICONS) == sorted(habit)
+    assert sorted(ROUTINE_ICONS) == sorted(routine)
+    assert sorted(get_args(HabitIcon)) == sorted(["", *habit])
+    assert sorted(get_args(RoutineIcon)) == sorted(["", *routine])
+
+
 def test_habit_icons(web, phone):
     from app.models import HABIT_ICONS
 
@@ -377,7 +398,7 @@ def test_habit_icons(web, phone):
         assert res.status_code == 200 and res.json()["icon"] == icon, icon
 
     # Unknown icons and null are refused.
-    for bad in ("star", "RUN", "check", None):
+    for bad in ("sparkle", "RUN", "check", None):
         assert web.patch(f"/api/habits/{habit['id']}", json={"icon": bad}).status_code == 422, bad
         assert web.post(
             "/api/habits", json={"name": "X", "kind": "check", "start_date": MON, "icon": bad}

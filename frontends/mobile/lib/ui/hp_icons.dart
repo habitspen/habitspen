@@ -106,40 +106,167 @@ enum HpIconName {
   link,
   lightbulb,
   hash,
+  // Habit and routine icons added with server migration 0023
+  // (shared/habit-icons.json).
+  tooth,
+  eye,
+  scale,
+  bath,
+  alarm,
+  bike,
+  swim,
+  stretch,
+  ball,
+  hike,
+  timer,
+  target,
+  hourglass,
+  fruit,
+  veggies,
+  salad,
+  drink,
+  cooking,
+  sweets,
+  alcohol,
+  briefcase,
+  checklist,
+  house,
+  plant,
+  laundry,
+  dishes,
+  groceries,
+  savings,
+  card,
+  investing,
+  budget,
+  shopping,
+  friends,
+  chat,
+  gift,
+  pet,
+  headphones,
+  mic,
+  camera,
+  art,
+  games,
+  movies,
+  tree,
+  car,
+  ban,
+  smoking,
+  tv,
 }
 
-/// The 24 habit icon names accepted by the server (`backend/app/models.py`
-/// HABIT_ICONS, migration 0014), matching the web's `HABIT_ICON_CHOICES`.
+/// The 81 habit icon names accepted by the server (`backend/app/models.py`
+/// HABIT_ICONS, migration 0023), as listed in `shared/habit-icons.json`.
 const hpHabitIconNames = <String>{
-  'run',
-  'water',
-  'calm',
-  'book',
-  'shield',
-  'phone',
-  'moon',
-  'pencil',
   'heart',
-  'sun',
-  'coffee',
-  'music',
-  'leaf',
-  'bed',
-  'dumbbell',
-  'utensils',
-  'prayer',
-  'laptop',
-  'wallet',
+  'water',
   'pill',
-  'broom',
+  'bed',
+  'alarm',
+  'tooth',
+  'eye',
+  'scale',
+  'bath',
+  'run',
   'walk',
-  'graduation',
+  'dumbbell',
+  'bike',
+  'swim',
+  'stretch',
+  'ball',
+  'hike',
+  'timer',
   'flame',
+  'calm',
+  'prayer',
+  'smile',
+  'journal',
+  'target',
+  'hourglass',
+  'star',
+  'utensils',
+  'coffee',
+  'fruit',
+  'veggies',
+  'salad',
+  'drink',
+  'cooking',
+  'book',
+  'graduation',
+  'pencil',
+  'laptop',
+  'briefcase',
+  'lightbulb',
+  'code',
+  'checklist',
+  'calendar',
+  'mail',
+  'house',
+  'broom',
+  'laundry',
+  'dishes',
+  'plant',
+  'trash',
+  'groceries',
+  'wallet',
+  'savings',
+  'card',
+  'budget',
+  'investing',
+  'shopping',
+  'phone',
+  'friends',
+  'chat',
+  'gift',
+  'pet',
+  'music',
+  'headphones',
+  'mic',
+  'camera',
+  'art',
+  'games',
+  'movies',
+  'sun',
+  'sunrise',
+  'moon',
+  'leaf',
+  'tree',
+  'globe',
+  'car',
+  'shield',
+  'ban',
+  'smoking',
+  'alcohol',
+  'sweets',
+  'tv',
 };
 
-/// The 4 routine icon names accepted by the server (`backend/app/models.py`
-/// ROUTINE_ICONS, migration 0020).
-const hpRoutineIconNames = <String>{'sunrise', 'sun', 'moon', 'clock'};
+/// The 20 routine icon names accepted by the server (`backend/app/models.py`
+/// ROUTINE_ICONS, migration 0023).
+const hpRoutineIconNames = <String>{
+  'sunrise',
+  'sun',
+  'moon',
+  'clock',
+  'coffee',
+  'utensils',
+  'briefcase',
+  'book',
+  'dumbbell',
+  'run',
+  'calm',
+  'prayer',
+  'house',
+  'broom',
+  'friends',
+  'car',
+  'pill',
+  'bed',
+  'leaf',
+  'heart',
+};
 
 HpIconName? hpIconByName(String? name) {
   if (name == null || name.isEmpty) return null;
@@ -521,7 +648,12 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
   ],
   HpIconName.trash: [
     _PartSpec.path(
-      'M4 6.5h16M9.5 6.5V4.75c0-.7.55-1.25 1.25-1.25h2.5c.7 0 1.25.55 1.25 1.25V6.5M6 6.5l.9 12.1a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 6.5',
+      'M6 6.5l.9 12.1a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 6.5',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path(
+      'M4 6.5h16M9.5 6.5V4.75c0-.7.55-1.25 1.25-1.25h2.5c.7 0 1.25.55 1.25 1.25V6.5',
+      role: HpIconRole.os,
     ),
   ],
   HpIconName.check: [
@@ -572,11 +704,13 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     _PartSpec.path('m12 12 3 2', role: HpIconRole.os),
   ],
   HpIconName.filter: [_PartSpec.path('M4 6h16M7 12h10M10 18h4')],
+  // Also a habit icon since 0023: face fills and the smile takes the accent
+  // when done (web's ICON_PARTS.smile).
   HpIconName.smile: [
-    _PartSpec.circle(12, 12, 9),
+    _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
     _PartSpec.circle(9, 10, 0.8),
     _PartSpec.circle(15, 10, 0.8),
-    _PartSpec.path('M8.5 14.5a4.2 4.2 0 0 0 7 0'),
+    _PartSpec.path('M8.5 14.5a4.2 4.2 0 0 0 7 0', role: HpIconRole.os),
   ],
   HpIconName.link: [
     _PartSpec.path(
@@ -587,9 +721,10 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     ),
   ],
   HpIconName.lightbulb: [
-    _PartSpec.path('M9 18h6M10 21.5h4'),
+    _PartSpec.path('M9 18h6M10 21.5h4', role: HpIconRole.os),
     _PartSpec.path(
       'M9 14.5c0-1-.6-1.9-1.4-2.6A6 6 0 1 1 16.4 11.9c-.8.7-1.4 1.6-1.4 2.6v.5H9v-.5z',
+      role: HpIconRole.f,
     ),
   ],
   HpIconName.hash: [_PartSpec.path('M4 9h16M4 15h16M10 3L8 21M16 3l-2 18')],
@@ -757,6 +892,362 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
       'M12 2.3c2.1 4.2 6.3 7 6.3 12.88A6.3 6.3 0 0 1 12 21.48a6.3 6.3 0 0 1-6.3-6.3c0-2.8 1.4-4.62 2.8-6.16.28 2.24 1.4 3.36 2.8 3.64-.56-3.22-.42-6.44.7-10.36z',
       role: HpIconRole.f,
     ),
+  ],
+
+  // ---- Habit & routine icons added with migration 0023 (shared/habit-icons.json)
+  HpIconName.star: [
+    _PartSpec.path(
+      'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
+      role: HpIconRole.f,
+    ),
+  ],
+  HpIconName.code: [
+    _PartSpec.path('M16 18l6-6-6-6M8 6l-6 6 6 6', role: HpIconRole.os),
+  ],
+  HpIconName.mail: [
+    _PartSpec.path(
+      'M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M22 6l-10 7L2 6', role: HpIconRole.os),
+  ],
+  HpIconName.globe: [
+    _PartSpec.path(
+      'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path(
+      'M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.tooth: [
+    _PartSpec.path(
+      'M7.5 3.5C5 3.5 3.5 5.5 3.5 8c0 2.5 1 4 1.5 6.5.45 2.2.9 6 2.75 6 1.75 0 1.75-4.5 3.25-4.5h2c1.5 0 1.5 4.5 3.25 4.5 1.85 0 2.3-3.8 2.75-6 .5-2.5 1.5-4 1.5-6.5 0-2.5-1.5-4.5-4-4.5-1.8 0-2.7 1-4.5 1s-2.7-1-4.5-1z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M9 8c.9.4 1.9.6 3 .6', role: HpIconRole.os),
+  ],
+  HpIconName.eye: [
+    _PartSpec.path(
+      'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.circle(12, 12, 2.75, role: HpIconRole.o),
+  ],
+  HpIconName.scale: [
+    _PartSpec.rect(3.5, 3.5, 17, 17, 4.5, role: HpIconRole.f),
+    _PartSpec.path('M8 10.5a5 5 0 0 1 8 0'),
+    _PartSpec.path('M12 12l1.6-2.6', role: HpIconRole.os),
+  ],
+  HpIconName.bath: [
+    _PartSpec.path(
+      'M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M6 12V6.5a2.5 2.5 0 0 1 4.6-1.4'),
+    _PartSpec.path('M7 19l-1 2M17 19l1 2', role: HpIconRole.os),
+  ],
+  HpIconName.alarm: [
+    _PartSpec.circle(12, 13, 7.5, role: HpIconRole.f),
+    _PartSpec.path('M12 9.5V13l2.5 1.75', role: HpIconRole.os),
+    _PartSpec.path('M3.5 5.5L6.5 3M20.5 5.5L17.5 3'),
+  ],
+  HpIconName.bike: [
+    _PartSpec.circle(5.5, 16.5, 3.5, role: HpIconRole.f),
+    _PartSpec.circle(18.5, 16.5, 3.5, role: HpIconRole.f),
+    _PartSpec.path(
+      'M5.5 16.5L9 9h6.5l3 7.5M9 9l3.5 7.5 3-7.5',
+      role: HpIconRole.os,
+    ),
+    _PartSpec.path('M7.5 6h3'),
+  ],
+  HpIconName.swim: [
+    _PartSpec.circle(16.5, 6, 2, role: HpIconRole.o),
+    _PartSpec.path('M4.5 13l4.5-4 3 2.5 3-2', role: HpIconRole.os),
+    _PartSpec.path(
+      'M2.5 17.5c1.5 0 2.25-1 3.5-1s2 1 3.5 1 2.25-1 3.5-1 2 1 3.5 1 2.25-1 3.5-1',
+    ),
+    _PartSpec.path(
+      'M2.5 21c1.5 0 2.25-1 3.5-1s2 1 3.5 1 2.25-1 3.5-1 2 1 3.5 1 2.25-1 3.5-1',
+    ),
+  ],
+  HpIconName.stretch: [
+    _PartSpec.circle(12, 4.5, 2.25, role: HpIconRole.o),
+    _PartSpec.path('M3.5 10l8.5 1.75L20.5 10', role: HpIconRole.os),
+    _PartSpec.path('M12 11.75v4.25M8 21l4-5 4 5'),
+  ],
+  HpIconName.ball: [
+    _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
+    _PartSpec.path('M3 12h18M12 3v18'),
+    _PartSpec.path(
+      'M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.hike: [
+    _PartSpec.path('M2.5 20.5L9 9l4 6 2.5-3.5 6 9z', role: HpIconRole.f),
+    _PartSpec.path('M7.1 12.4l1.2.9 1.4-1.1', role: HpIconRole.os),
+    _PartSpec.path('M15 3.5v4.5l2.5-1.25L15 5.5', role: HpIconRole.os),
+  ],
+  HpIconName.timer: [
+    _PartSpec.circle(12, 13.5, 7.5, role: HpIconRole.f),
+    _PartSpec.path('M10 2.5h4M12 2.5V6M18.5 7l1.5-1.5'),
+    _PartSpec.path('M12 13.5l3-3', role: HpIconRole.os),
+  ],
+  HpIconName.target: [
+    _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
+    _PartSpec.circle(12, 12, 5),
+    _PartSpec.circle(12, 12, 1.5, role: HpIconRole.o),
+  ],
+  HpIconName.hourglass: [
+    _PartSpec.path('M6 2.5h12M6 21.5h12'),
+    _PartSpec.path(
+      'M7.5 2.5v3.25c0 2.25 4.5 4 4.5 6.25 0-2.25 4.5-4 4.5-6.25V2.5M7.5 21.5v-3.25c0-2.25 4.5-4 4.5-6.25 0 2.25 4.5 4 4.5 6.25v3.25',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M9.5 19.5h5', role: HpIconRole.os),
+  ],
+  HpIconName.fruit: [
+    _PartSpec.path(
+      'M12 7.5c-1-1.5-2.75-2-4.25-2C5 5.5 3.5 8 3.5 11c0 4.5 3 9.5 6 9.5 1 0 1.5-.5 2.5-.5s1.5.5 2.5.5c3 0 6-5 6-9.5 0-3-1.5-5.5-4.25-5.5-1.5 0-3.25.5-4.25 2z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M12 7.5c0-2 1-3.5 2.5-4.5', role: HpIconRole.os),
+  ],
+  HpIconName.veggies: [
+    _PartSpec.path(
+      'M15.5 8.5c-2-2-5-1.5-6.5 0L3 21l12.5-6c1.5-1.5 2-4.5 0-6.5z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path(
+      'M15.5 8.5L20.5 3.5M15.5 8.5c0-2 1-4 3-5M15.5 8.5c2 0 4-1 5-3',
+      role: HpIconRole.os,
+    ),
+    _PartSpec.path('M8 13.5l1.5 1.5M10.5 11l1 1'),
+  ],
+  HpIconName.salad: [
+    _PartSpec.path('M2.5 11h19a9.5 9.5 0 0 1-19 0z', role: HpIconRole.f),
+    _PartSpec.path(
+      'M7 11c0-2.75 1.75-4.5 4.5-5M11.5 11c0-3.25 2.25-6 5.75-6.5',
+      role: HpIconRole.os,
+    ),
+    _PartSpec.path('M8.5 20.5h7'),
+  ],
+  HpIconName.drink: [
+    _PartSpec.path(
+      'M5.5 3.5h13l-1.6 16.15a2 2 0 0 1-2 1.85H9.1a2 2 0 0 1-2-1.85z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M6.3 10h11.4', role: HpIconRole.os),
+  ],
+  HpIconName.cooking: [
+    _PartSpec.path(
+      'M4 10.5h16v5.5a4.5 4.5 0 0 1-4.5 4.5h-7A4.5 4.5 0 0 1 4 16z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M2 10.5h20'),
+    _PartSpec.path(
+      'M9 7.5c0-1.25 1.25-1.25 1.25-2.5S9 3.75 9 2.5M14.25 7.5c0-1.25 1.25-1.25 1.25-2.5s-1.25-1.25-1.25-2.5',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.sweets: [
+    _PartSpec.circle(12, 12, 4.75, role: HpIconRole.f),
+    _PartSpec.path('M7.25 12L3 8v8zM16.75 12L21 8v8z', role: HpIconRole.os),
+    _PartSpec.path('M10 9.5l3.5 5'),
+  ],
+  HpIconName.alcohol: [
+    _PartSpec.path('M7.5 2.5h9v4.5a4.5 4.5 0 0 1-9 0z', role: HpIconRole.f),
+    _PartSpec.path('M12 11.5v9.5M8.5 21h7'),
+    _PartSpec.path('M7.75 5.5h8.5', role: HpIconRole.os),
+  ],
+  HpIconName.briefcase: [
+    _PartSpec.rect(2.5, 7, 19, 13.5, 2.5, role: HpIconRole.f),
+    _PartSpec.path('M8.5 7V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 5v2'),
+    _PartSpec.path('M2.5 13h19M12 12v2', role: HpIconRole.os),
+  ],
+  HpIconName.checklist: [
+    _PartSpec.rect(4, 3, 16, 18, 3, role: HpIconRole.f),
+    _PartSpec.path(
+      'M7.75 8.75l1.5 1.5 2.5-2.5M7.75 14.75l1.5 1.5 2.5-2.5',
+      role: HpIconRole.os,
+    ),
+    _PartSpec.path('M14 9.25h2.5M14 15.25h2.5'),
+  ],
+  HpIconName.house: [
+    _PartSpec.path(
+      'M3.5 10.5L12 3.5l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M9.5 20.5v-5.5h5v5.5', role: HpIconRole.os),
+  ],
+  HpIconName.plant: [
+    _PartSpec.path(
+      'M6.5 13.5h11l-1.4 6.6a1.5 1.5 0 0 1-1.5 1.4H9.4a1.5 1.5 0 0 1-1.5-1.4z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M12 13.5V8'),
+    _PartSpec.path(
+      'M12 10c0-3-2-5-5.5-5 0 3 2 5 5.5 5zM12 8.5c0-2.5 2-4.5 5-4.5 0 2.5-2 4.5-5 4.5z',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.laundry: [
+    _PartSpec.path(
+      'M8.5 3.5L3 6.5 5 11l2-1v10.5h10V10l2 1 2-4.5-5.5-3a3.5 3.5 0 0 1-7 0z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M10 14.5h4', role: HpIconRole.os),
+  ],
+  HpIconName.dishes: [
+    _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
+    _PartSpec.circle(12, 12, 5, role: HpIconRole.o),
+  ],
+  HpIconName.groceries: [
+    _PartSpec.path(
+      'M2.5 3.5h3l2.3 11a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.5-1.2L21 7.5H6.3',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.circle(9.5, 20, 1.4, role: HpIconRole.o),
+    _PartSpec.circle(17.5, 20, 1.4, role: HpIconRole.o),
+  ],
+  HpIconName.savings: [
+    _PartSpec.path(
+      'M12 7.5c4.15 0 7.5-1.1 7.5-2.5S16.15 2.5 12 2.5 4.5 3.6 4.5 5s3.35 2.5 7.5 2.5z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M4.5 5v14c0 1.4 3.35 2.5 7.5 2.5s7.5-1.1 7.5-2.5V5'),
+    _PartSpec.path(
+      'M4.5 12c0 1.4 3.35 2.5 7.5 2.5s7.5-1.1 7.5-2.5',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.card: [
+    _PartSpec.rect(2.5, 5, 19, 14, 2.5, role: HpIconRole.f),
+    _PartSpec.path('M2.5 10h19'),
+    _PartSpec.path('M6 15h4', role: HpIconRole.os),
+  ],
+  HpIconName.investing: [
+    _PartSpec.path('M3.5 20.5h17'),
+    _PartSpec.path('M3.5 16.5l5.5-5.5 4 4 7.5-8', role: HpIconRole.os),
+    _PartSpec.path('M15.5 7h5v5'),
+  ],
+  HpIconName.budget: [
+    _PartSpec.path(
+      'M5 2.5h14v19l-2.5-1.5-2.25 1.5-2.25-1.5-2.25 1.5-2.25-1.5L5 21.5z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M8.5 7.5h7M8.5 11.5h7', role: HpIconRole.os),
+    _PartSpec.path('M8.5 15.5h4'),
+  ],
+  HpIconName.shopping: [
+    _PartSpec.path('M5 8h14l-1 12.5H6z', role: HpIconRole.f),
+    _PartSpec.path('M9 8V6.5a3 3 0 0 1 6 0V8', role: HpIconRole.os),
+  ],
+  HpIconName.friends: [
+    _PartSpec.circle(9, 7.5, 3.5, role: HpIconRole.f),
+    _PartSpec.path('M2.5 20.5v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1'),
+    _PartSpec.path(
+      'M16 4.25a3.5 3.5 0 0 1 0 6.5M21.5 20.5v-1a5 5 0 0 0-3.5-4.75',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.chat: [
+    _PartSpec.path(
+      'M4 4.5h16A1.5 1.5 0 0 1 21.5 6v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4v-4A1.5 1.5 0 0 1 2.5 16V6A1.5 1.5 0 0 1 4 4.5z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M7.5 9.5h9M7.5 13h5.5', role: HpIconRole.os),
+  ],
+  HpIconName.gift: [
+    _PartSpec.rect(5, 12, 14, 8.5, 1.5, role: HpIconRole.f),
+    _PartSpec.rect(3.5, 8, 17, 4, 1),
+    _PartSpec.path('M12 8v12.5'),
+    _PartSpec.path(
+      'M12 8C10.5 4 6.5 4 7.5 6.5 8 8 12 8 12 8zM12 8c1.5-4 5.5-4 4.5-1.5C16 8 12 8 12 8z',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.pet: [
+    _PartSpec.path(
+      'M12 12c-3 0-5.5 3.5-5.5 6a2.5 2.5 0 0 0 2.5 2.5c1.2 0 1.8-.75 3-.75s1.8.75 3 .75a2.5 2.5 0 0 0 2.5-2.5c0-2.5-2.5-6-5.5-6z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.circle(5.5, 10, 1.75, role: HpIconRole.o),
+    _PartSpec.circle(9.5, 5.5, 1.75, role: HpIconRole.o),
+    _PartSpec.circle(14.5, 5.5, 1.75, role: HpIconRole.o),
+    _PartSpec.circle(18.5, 10, 1.75, role: HpIconRole.o),
+  ],
+  HpIconName.headphones: [
+    _PartSpec.path('M3.5 18v-6a8.5 8.5 0 0 1 17 0v6'),
+    _PartSpec.path(
+      'M3.5 14h3a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1h-1a2 2 0 0 1-2-2zM20.5 14h-3a1 1 0 0 0-1 1v4.5a1 1 0 0 0 1 1h1a2 2 0 0 0 2-2z',
+      role: HpIconRole.f,
+    ),
+  ],
+  HpIconName.mic: [
+    _PartSpec.rect(9, 2.5, 6, 11.5, 3, role: HpIconRole.f),
+    _PartSpec.path(
+      'M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4M9 21.5h6',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.camera: [
+    _PartSpec.path(
+      'M4 7h3l1.5-2.5h7L17 7h3a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 7z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.circle(12, 13.25, 3.5, role: HpIconRole.o),
+  ],
+  HpIconName.art: [
+    _PartSpec.path(
+      'M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.8 1.8-1.8 0-1.3-1-1.5-1-2.6 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.circle(7.5, 11, 1.25, role: HpIconRole.o),
+    _PartSpec.circle(10, 7, 1.25, role: HpIconRole.o),
+    _PartSpec.circle(14.75, 7, 1.25, role: HpIconRole.o),
+  ],
+  HpIconName.games: [
+    _PartSpec.path(
+      'M7 7h10a5 5 0 0 1 5 5v1.5a3.5 3.5 0 0 1-6.25 2.15L14.5 14h-5l-1.25 1.65A3.5 3.5 0 0 1 2 13.5V12a5 5 0 0 1 5-5z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M7 9.75v4M5 11.75h4'),
+    _PartSpec.path('M15.5 10.5h.01M17.5 12.75h.01', role: HpIconRole.os),
+  ],
+  HpIconName.movies: [
+    _PartSpec.rect(3, 4, 18, 16, 2.5, role: HpIconRole.f),
+    _PartSpec.path('M7.5 4v16M16.5 4v16'),
+    _PartSpec.path(
+      'M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.tree: [
+    _PartSpec.path('M12 2.5l6 8h-2.5l4 5.5h-15l4-5.5H6z', role: HpIconRole.f),
+    _PartSpec.path('M12 16v5.5', role: HpIconRole.os),
+  ],
+  HpIconName.car: [
+    _PartSpec.path('M5 11l1.6-4.5A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.5L19 11'),
+    _PartSpec.rect(3, 11, 18, 6.5, 2, role: HpIconRole.f),
+    _PartSpec.path('M6 17.5v2M18 17.5v2M3 11h18'),
+    _PartSpec.path('M7 14.25h1.5M15.5 14.25H17', role: HpIconRole.os),
+  ],
+  HpIconName.ban: [
+    _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
+    _PartSpec.path('M5.65 5.65l12.7 12.7', role: HpIconRole.os),
+  ],
+  HpIconName.smoking: [
+    _PartSpec.rect(2.5, 14.5, 15, 4, 1, role: HpIconRole.f),
+    _PartSpec.path('M20 14.5v4'),
+    _PartSpec.path('M17 11.5c0-2 2-2 2-4s-2-2-2-4', role: HpIconRole.os),
+  ],
+  HpIconName.tv: [
+    _PartSpec.rect(2.5, 6, 19, 13, 2.5, role: HpIconRole.f),
+    _PartSpec.path('M8 21.5h8'),
+    _PartSpec.path('M8.5 2.5L12 6l3.5-3.5', role: HpIconRole.os),
   ],
 };
 
@@ -1221,9 +1712,19 @@ class _HpIconPainter extends CustomPainter {
 
 /// The Habits Pen spiral notebook mark (exact coordinates from `AuthSignup.dc.html`).
 class HpBrandMark extends StatelessWidget {
-  const HpBrandMark({super.key, this.size = 60});
+  const HpBrandMark({
+    super.key,
+    this.size = 60,
+    this.tileColor,
+    this.accentColor,
+  });
 
   final double size;
+
+  /// Fixed colours instead of the theme's (the launch intro matches
+  /// Android's white splash and the launcher icon's orange).
+  final Color? tileColor;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1235,8 +1736,9 @@ class HpBrandMark extends StatelessWidget {
         dimension: size,
         child: CustomPaint(
           painter: _HpBrandMarkPainter(
-            tileColor: tokens.isDark ? tokens.raise : HpColors.surface,
-            accentColor: tokens.acc,
+            tileColor:
+                tileColor ?? (tokens.isDark ? tokens.raise : HpColors.surface),
+            accentColor: accentColor ?? tokens.acc,
           ),
         ),
       ),

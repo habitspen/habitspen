@@ -2529,3 +2529,71 @@ class _HpActiveListenableBuilderState extends State<HpActiveListenableBuilder> {
     return _built!;
   }
 }
+
+// ---------------------------------------------------------------- Screen snapshot
+
+/// A still picture of the whole app, taken from the root boundary that the
+/// theme cross-dissolve also uses (`main.dart`).
+///
+/// A blur or a half-covered screen behind a sheet or menu otherwise costs a
+/// full redraw of everything underneath on every frame (Impeller keeps no
+/// cache of unchanged layers): on a Galaxy A15 that alone was 9 ms of the
+/// 11 ms a 90 Hz frame has. Drawing one picture instead is close to free.
+abstract final class HpScreenSnapshot {
+  /// Set by the app while it is showing; null in widget tests that pump a
+  /// single screen, where callers keep their live fallback.
+  static GlobalKey? boundary;
+
+  /// The screen as last painted, [scale] times its logical size in pixels,
+  /// or null when there is nothing to take it from.
+  static ui.Image? capture({required double scale}) {
+    final object = boundary?.currentContext?.findRenderObject();
+    if (object is! RenderRepaintBoundary || !object.hasSize) return null;
+    try {
+      return object.toImageSync(pixelRatio: scale);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// [source] blurred by [sigma] of its own pixels, as a new picture.
+  static ui.Image blurred(ui.Image source, double sigma) {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawImage(
+      source,
+      Offset.zero,
+      Paint()
+        ..filterQuality = FilterQuality.low
+        ..imageFilter = ui.ImageFilter.blur(
+          sigmaX: sigma,
+          sigmaY: sigma,
+          tileMode: TileMode.clamp,
+        ),
+    );
+    final picture = recorder.endRecording();
+    try {
+      return picture.toImageSync(source.width, source.height);
+    } finally {
+      picture.dispose();
+    }
+  }
+}
+
+/// One spacing scale for every screen, on a 4 dp grid: gaps inside a control
+/// ([xs], [s]), between a label and its control ([m]), between cards ([l]),
+/// between sections of a form or page ([xl]) and before a page's end ([xxl]).
+abstract final class HpSpace {
+  static const xs = 4.0;
+  static const s = 8.0;
+  static const m = 12.0;
+  static const l = 16.0;
+  static const xl = 24.0;
+  static const xxl = 32.0;
+
+  /// Left and right of a sheet's content (editors).
+  static const page = 20.0;
+
+  /// Left and right of a tab's content (Today, Tiles, Stats, Settings).
+  static const tab = 18.0;
+}

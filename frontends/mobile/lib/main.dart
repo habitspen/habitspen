@@ -14,6 +14,7 @@ import 'data/system_channel.dart';
 import 'ui/frame_stats.dart';
 import 'ui/home_shell.dart';
 import 'ui/hp_theme.dart';
+import 'ui/launch_intro.dart';
 import 'ui/lock_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/welcome_back_screen.dart';
@@ -49,7 +50,7 @@ Future<void> main() async {
     hpSystemOverlayFor(controller.activeTheme),
   );
 
-  runApp(HabitsApp(controller: controller));
+  runApp(HabitsApp(controller: controller, launchIntro: true));
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     try {
       await Reminders.preloadTimeZones();
@@ -61,9 +62,17 @@ Future<void> main() async {
 }
 
 class HabitsApp extends StatefulWidget {
-  const HabitsApp({super.key, required this.controller});
+  const HabitsApp({
+    super.key,
+    required this.controller,
+    this.launchIntro = false,
+  });
 
   final AppController controller;
+
+  /// Play the short logo animation after Android's splash screen (a real
+  /// cold start; tests build the app without it).
+  final bool launchIntro;
 
   @override
   State<HabitsApp> createState() => _HabitsAppState();
@@ -84,6 +93,7 @@ class _HabitsAppState extends State<HabitsApp>
   ui.Image? _themeSnapshot;
   double _snapshotRatio = 1.0;
   bool _capturePending = false;
+  late bool _showIntro = widget.launchIntro;
 
   @override
   void initState() {
@@ -94,11 +104,15 @@ class _HabitsAppState extends State<HabitsApp>
     _shownAccent = widget.controller.activeAccent;
     _themeFade.addStatusListener(_onThemeFadeStatus);
     widget.controller.addListener(_onControllerChanged);
+    HpScreenSnapshot.boundary = _themeBoundary;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (HpScreenSnapshot.boundary == _themeBoundary) {
+      HpScreenSnapshot.boundary = null;
+    }
     widget.controller.removeListener(_onControllerChanged);
     _themeFade.removeStatusListener(_onThemeFadeStatus);
     _themeFade.dispose();
@@ -269,6 +283,13 @@ class _HabitsAppState extends State<HabitsApp>
                           pixelRatio: _snapshotRatio,
                           animation: _themeFade,
                         ),
+                      ),
+                    ),
+                  if (_showIntro)
+                    Positioned.fill(
+                      child: HpLaunchIntro(
+                        reduceMotion: controller.reduceMotion,
+                        onDone: () => setState(() => _showIntro = false),
                       ),
                     ),
                 ],

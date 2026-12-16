@@ -938,13 +938,24 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
   justify-content: space-between;
   row-gap: 10px;
 }
-/* The 24 habit icons: 6 x 4 below 1024px, 8 x 3 from 1024px (the desktop
-   editor panel and the centred editor), never a half-empty last row. */
+/* The 81 habit icons in their groups (shared/habit-icons.json): 6 a row
+   below 1024px, 8 from 1024px, each group under its name. */
 .hp-icongrid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   justify-items: center;
   row-gap: 10px;
+}
+.hp-icongrid__group {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mute);
+}
+.hp-icongrid__group:first-child {
+  margin-top: 0;
 }
 @media (min-width: 1024px) {
   .hp-icongrid {

@@ -63,7 +63,7 @@ class TodayHabitGrid extends StatefulWidget {
 
 class _TodayHabitGridState extends State<TodayHabitGrid>
     with TickerProviderStateMixin {
-  static const _gridGap = 10.0;
+  static const _gridGap = 12.0;
   static const _horizPad = 18.0;
   static const _topPad = 14.0;
 
@@ -421,7 +421,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                 border: Border.all(color: tokens.hairBorder),
               ),
               child: Text(
-                'Hold a tile, then drag to reorder. Tap Done when finished.',
+                'Hold a tile and drag to move it.',
                 style: HpType.body(
                   14,
                   weight: FontWeight.w500,
@@ -950,18 +950,18 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
     }
 
     final iconTile = Container(
-      width: 40,
-      height: 40,
+      width: 44,
+      height: 44,
       decoration: BoxDecoration(
         color: slipOn
             ? tokens.tint
             : habitColor.withValues(alpha: tokens.isDark ? 0.22 : 0.16),
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(14),
       ),
       alignment: Alignment.center,
       child: HpIcon(
         h.icon,
-        size: 22,
+        size: 24,
         strokeWidth: 1.8,
         color: slipOn ? tokens.mute : habitColor,
         active: iconActive && !slipOn,

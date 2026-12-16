@@ -228,39 +228,156 @@ export function paletteEntry(
 }
 
 /**
- * The 24 icons the habit editor offers (matched by backend/app/models.py
- * HABIT_ICONS and the phone's hpHabitIconChoices, in the same order): a 6×4
- * grid on phones, 8×3 from 1024px, never a half-empty row.
+ * The 81 icons the habit editor offers, in its groups (shared/habit-icons.json,
+ * backend/app/models.py HABIT_ICONS and the phone's hpHabitIconGroups).
  */
+export const HABIT_ICON_GROUPS: readonly {
+  name: string;
+  icons: readonly { name: Exclude<HabitIcon, "">; label: string }[];
+}[] = [
+  {
+    name: "Health",
+    icons: [
+      { name: "heart", label: "Heart" },
+      { name: "water", label: "Water" },
+      { name: "pill", label: "Medicine" },
+      { name: "bed", label: "Sleep" },
+      { name: "alarm", label: "Wake up" },
+      { name: "tooth", label: "Teeth" },
+      { name: "eye", label: "Eyes" },
+      { name: "scale", label: "Weight" },
+      { name: "bath", label: "Bath" },
+    ],
+  },
+  {
+    name: "Fitness",
+    icons: [
+      { name: "run", label: "Running" },
+      { name: "walk", label: "Walking" },
+      { name: "dumbbell", label: "Workout" },
+      { name: "bike", label: "Cycling" },
+      { name: "swim", label: "Swimming" },
+      { name: "stretch", label: "Stretching" },
+      { name: "ball", label: "Sports" },
+      { name: "hike", label: "Hiking" },
+      { name: "timer", label: "Timer" },
+      { name: "flame", label: "Flame" },
+    ],
+  },
+  {
+    name: "Mind",
+    icons: [
+      { name: "calm", label: "Breathing" },
+      { name: "prayer", label: "Prayer" },
+      { name: "smile", label: "Mood" },
+      { name: "journal", label: "Journal" },
+      { name: "target", label: "Goal" },
+      { name: "hourglass", label: "Patience" },
+      { name: "star", label: "Star" },
+    ],
+  },
+  {
+    name: "Food & drink",
+    icons: [
+      { name: "utensils", label: "Meal" },
+      { name: "coffee", label: "Cup" },
+      { name: "fruit", label: "Fruit" },
+      { name: "veggies", label: "Veggies" },
+      { name: "salad", label: "Salad" },
+      { name: "drink", label: "Drink" },
+      { name: "cooking", label: "Cooking" },
+    ],
+  },
+  {
+    name: "Learning & work",
+    icons: [
+      { name: "book", label: "Book" },
+      { name: "graduation", label: "Study" },
+      { name: "pencil", label: "Pen" },
+      { name: "laptop", label: "Laptop" },
+      { name: "briefcase", label: "Work" },
+      { name: "lightbulb", label: "Idea" },
+      { name: "code", label: "Code" },
+      { name: "checklist", label: "To-do" },
+      { name: "calendar", label: "Plan" },
+      { name: "mail", label: "Email" },
+    ],
+  },
+  {
+    name: "Home",
+    icons: [
+      { name: "house", label: "Home" },
+      { name: "broom", label: "Cleaning" },
+      { name: "laundry", label: "Laundry" },
+      { name: "dishes", label: "Dishes" },
+      { name: "plant", label: "Plants" },
+      { name: "trash", label: "Bins" },
+      { name: "groceries", label: "Groceries" },
+    ],
+  },
+  {
+    name: "Money",
+    icons: [
+      { name: "wallet", label: "Money" },
+      { name: "savings", label: "Savings" },
+      { name: "card", label: "Spending" },
+      { name: "budget", label: "Budget" },
+      { name: "investing", label: "Investing" },
+      { name: "shopping", label: "Shopping" },
+    ],
+  },
+  {
+    name: "People",
+    icons: [
+      { name: "phone", label: "Phone" },
+      { name: "friends", label: "Friends" },
+      { name: "chat", label: "Message" },
+      { name: "gift", label: "Gift" },
+      { name: "pet", label: "Pet" },
+    ],
+  },
+  {
+    name: "Hobbies",
+    icons: [
+      { name: "music", label: "Music" },
+      { name: "headphones", label: "Listening" },
+      { name: "mic", label: "Singing" },
+      { name: "camera", label: "Photos" },
+      { name: "art", label: "Art" },
+      { name: "games", label: "Games" },
+      { name: "movies", label: "Movies" },
+    ],
+  },
+  {
+    name: "Outdoors",
+    icons: [
+      { name: "sun", label: "Sun" },
+      { name: "sunrise", label: "Sunrise" },
+      { name: "moon", label: "Moon" },
+      { name: "leaf", label: "Leaf" },
+      { name: "tree", label: "Nature" },
+      { name: "globe", label: "Travel" },
+      { name: "car", label: "Driving" },
+    ],
+  },
+  {
+    name: "Cut back",
+    icons: [
+      { name: "shield", label: "Shield" },
+      { name: "ban", label: "Stop" },
+      { name: "smoking", label: "Smoking" },
+      { name: "alcohol", label: "Alcohol" },
+      { name: "sweets", label: "Sweets" },
+      { name: "tv", label: "TV" },
+    ],
+  },
+];
+
+/** Every habit icon, group by group. */
 export const HABIT_ICON_CHOICES: readonly {
   name: Exclude<HabitIcon, "">;
   label: string;
-}[] = [
-  { name: "run", label: "Running" },
-  { name: "water", label: "Water" },
-  { name: "calm", label: "Breathing" },
-  { name: "book", label: "Book" },
-  { name: "shield", label: "Shield" },
-  { name: "phone", label: "Phone" },
-  { name: "moon", label: "Moon" },
-  { name: "pencil", label: "Pen" },
-  { name: "heart", label: "Heart" },
-  { name: "sun", label: "Sun" },
-  { name: "coffee", label: "Cup" },
-  { name: "music", label: "Music" },
-  { name: "leaf", label: "Leaf" },
-  { name: "bed", label: "Bed" },
-  { name: "dumbbell", label: "Workout" },
-  { name: "utensils", label: "Meal" },
-  { name: "prayer", label: "Prayer" },
-  { name: "laptop", label: "Laptop" },
-  { name: "wallet", label: "Money" },
-  { name: "pill", label: "Medicine" },
-  { name: "broom", label: "Cleaning" },
-  { name: "walk", label: "Walking" },
-  { name: "graduation", label: "Study" },
-  { name: "flame", label: "Flame" },
-];
+}[] = HABIT_ICON_GROUPS.flatMap((g) => g.icons);
 
 const HABIT_ICON_SET = new Set<string>(HABIT_ICON_CHOICES.map((c) => c.name));
 
@@ -271,8 +388,8 @@ export function isHabitIcon(
 }
 
 /**
- * The four routine icons matching backend/app/models.py ROUTINE_ICONS
- * (migration 0020) and SPEC-tokens-and-icons.md §4.
+ * The 20 routine icons matching backend/app/models.py ROUTINE_ICONS
+ * (migration 0023, shared/habit-icons.json).
  */
 export const ROUTINE_ICON_CHOICES: readonly {
   name: Exclude<RoutineIcon, "">;
@@ -282,6 +399,22 @@ export const ROUTINE_ICON_CHOICES: readonly {
   { name: "sun", label: "Day" },
   { name: "moon", label: "Evening" },
   { name: "clock", label: "Any time" },
+  { name: "coffee", label: "Break" },
+  { name: "utensils", label: "Meal" },
+  { name: "briefcase", label: "Work" },
+  { name: "book", label: "Study" },
+  { name: "dumbbell", label: "Workout" },
+  { name: "run", label: "Running" },
+  { name: "calm", label: "Mindful" },
+  { name: "prayer", label: "Prayer" },
+  { name: "house", label: "Home" },
+  { name: "broom", label: "Chores" },
+  { name: "friends", label: "Family" },
+  { name: "car", label: "Commute" },
+  { name: "pill", label: "Medicine" },
+  { name: "bed", label: "Bedtime" },
+  { name: "leaf", label: "Outdoors" },
+  { name: "heart", label: "Self-care" },
 ];
 
 const ROUTINE_ICON_SET = new Set<string>(
@@ -318,16 +451,16 @@ export function resolveRoutineIcon(
 }
 
 export const LOG_TYPES: readonly { id: Kind; label: string; hint: string }[] = [
-  { id: "check", label: "Tick off", hint: "Tap once when it’s done." },
+  { id: "check", label: "Tick off", hint: "Tap when done." },
   {
     id: "percent",
     label: "Percentage",
-    hint: "Log how much you did, from 0 to 100%. Partial days count partly.",
+    hint: "Log 0–100%. Partial days count.",
   },
   {
     id: "avoid",
     label: "Avoid",
-    hint: "Confirm each day that you stayed clean, or mark a slip.",
+    hint: "Mark each day clean or slipped.",
   },
 ];
 
@@ -340,9 +473,9 @@ export const WEIGHT_LABEL = ["", "Low", "Medium", "High"] as const;
 export const WEIGHT_SHORT = ["", "Low", "Med", "High"] as const;
 export const WEIGHT_HINT = [
   "",
-  "Counts once in your daily score.",
-  "Counts twice in your daily score.",
-  "Counts three times in your daily score.",
+  "Counts 1× in your daily score.",
+  "Counts 2× in your daily score.",
+  "Counts 3× in your daily score.",
 ] as const;
 
 export const DEFAULT_ROUTINE_WEEKDAYS = 127;

@@ -38,8 +38,30 @@ const defaultRoutineVibration = 'pulse';
 const defaultRoutineIcon = '';
 
 /// Routine icons accepted by the server (`backend/app/models.py` ROUTINE_ICONS,
-/// migration 0020). Empty string `''` auto-picks from `start_time`.
-const routineIconIds = <String>['sunrise', 'sun', 'moon', 'clock'];
+/// migration 0023, `shared/habit-icons.json`). Empty string `''` auto-picks
+/// from `start_time`.
+const routineIconIds = <String>[
+  'sunrise',
+  'sun',
+  'moon',
+  'clock',
+  'coffee',
+  'utensils',
+  'briefcase',
+  'book',
+  'dumbbell',
+  'run',
+  'calm',
+  'prayer',
+  'house',
+  'broom',
+  'friends',
+  'car',
+  'pill',
+  'bed',
+  'leaf',
+  'heart',
+];
 
 const routineSoundIds = <String>[
   'sunrise',

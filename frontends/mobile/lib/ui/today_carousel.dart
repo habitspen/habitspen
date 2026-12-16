@@ -490,8 +490,8 @@ class _RoutineSnapCardState extends State<_RoutineSnapCard>
     );
 
     final iconTile = Container(
-      width: 40,
-      height: 40,
+      width: 44,
+      height: 44,
       decoration: BoxDecoration(
         color: routineColor.withValues(alpha: tokens.isDark ? 0.22 : 0.16),
         borderRadius: BorderRadius.circular(13),
@@ -500,7 +500,7 @@ class _RoutineSnapCardState extends State<_RoutineSnapCard>
       child: HpIcon(
         r.icon,
         key: ValueKey('hp-routine-tile-icon-${r.id}'),
-        size: 22,
+        size: 24,
         strokeWidth: 1.8,
         color: routineColor,
         active: r.allDone,
@@ -978,7 +978,7 @@ class _FoldClipper extends CustomClipper<Rect> {
 }
 
 /// A habit's own icon at the start of its row in an open routine card
-/// (30 dp tinted circle, 16 dp icon; filled style once done), like the
+/// (32 dp tinted circle, 18 dp icon; filled style once done), like the
 /// Tiles timeline's chips.
 class _RowHabitIcon extends StatelessWidget {
   const _RowHabitIcon({
@@ -996,8 +996,8 @@ class _RowHabitIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedContainer(
       duration: hpFadeDuration(context, const Duration(milliseconds: 200)),
-      width: 30,
-      height: 30,
+      width: 32,
+      height: 32,
       decoration: BoxDecoration(
         color: color.withValues(alpha: done ? 0.24 : 0.14),
         shape: BoxShape.circle,
@@ -1005,7 +1005,7 @@ class _RowHabitIcon extends StatelessWidget {
       alignment: Alignment.center,
       child: HpIcon(
         icon,
-        size: 16,
+        size: 18,
         color: color,
         active: done,
         fillColor: color.withValues(alpha: 0.25),

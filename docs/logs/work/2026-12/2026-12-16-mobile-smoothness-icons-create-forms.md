@@ -1,0 +1,110 @@
+# Smoother Android app, 81 grouped icons, simpler editors, splash (handed over)
+
+## 1. Branch, date and status
+16 December 2026, branch `perf/mobile-smoothness-and-create-screens` (from `main` at `7ef8fa6`). Not committed. **Unfinished:** the code is written, but much of it is not verified yet. The rest is split into three prompts in [docs/plans/mobile-smoothness/](../../../plans/mobile-smoothness/README.md), to run one after another. Release version: **`4.0.8+27`** (already bumped in `pubspec.yaml` and `lib/core/version.dart`).
+
+## 2. Owner decisions (16 Dec 2026)
+- Fix frame drops on Android, especially the Today month calendar opened in full, day changes, the + (create) menu and the habit and routine editors. Use caching so busy accounts stay fast.
+- Add a splash screen with a small animation.
+- Spacing should be consistent and breathable across the app, with Today as the starting point.
+- Shorter helper texts.
+- **Don't ask for the tile size when creating a habit: new habits get a Full tile** (both apps).
+- Simpler habit and routine editors that keep every feature.
+- At least 3× more icons, in groups, with each icon's name shown on long-press or hover, in the same drawing style and about 10% bigger. More routine icons too.
+- **Keep the PC light (owner, 16 Dec 2026):** the PC has 16 GB of RAM. Run tests in small batches with one worker, and never run two heavy jobs at once. Running Flutter tests with parallel workers alongside vitest filled the RAM and crashed the PC.
+
+## 3. What the app does now (code written; verification status in §4)
+- **Icons (server, web, Android):**
+  - `shared/habit-icons.json` holds 81 habit icons in 11 groups (the original 24 are kept) and 20 routine icons.
+  - Migration `0023_more_icons` widens `ck_habits_icon` and `ck_categories_icon`; it is expand-only.
+  - `models.py` and `schemas.py` list the same names, checked by `test_icon_lists_match_shared_file`.
+  - Web `icons.tsx`/`hp-days.ts` and Android `hp_icons.dart`/`hp_controls.dart` have every drawing with role parts.
+  - `tool/icon_sheet_test.dart` renders all icons to `build/screenshots/icon-sheet.png` (checked by eye).
+  - Older apps show their automatic icon for names they don't know.
+- **Icon picker (Android `hp_form_parts.dart` `HpIconPicker`):** group chips over a 6-column grid. The picked icon's name shows on the right. Long-press shows a name bubble with a haptic tick.
+  - Keys: `hp-icon-<name>` (the habit's automatic choice is `hp-icon-auto`) and `hp-routine-icon-<name|auto>`.
+  - On the web, the icon grid shows group headings, and each icon has a `title` tooltip.
+- **Habit editor (Android):** preview, Name, Type, Icon, Colour and Days up front.
+  - **More options** (`HpMoreOptions`, key `hp-more-options`) holds Description, Importance, Routines and Reminder.
+  - The "Tile on Today" field is gone: new habits are `wide`, and existing habits keep their size.
+- **Routine editor (Android):** preview, Name, Start time, Habits, Icon and Colour up front.
+  - More options holds End time, Rings on, Sound and Vibration, and only shows while a start time is set.
+  - The preview card no longer uses a blur.
+  - The habit grid uses fixed-height rows (no `IntrinsicHeight`).
+  - The preview shows at most 8 habit icons, then "+N".
+- **Shorter hints (both apps):**
+  - Type: "Tap when done." / "Log 0–100%. Partial days count." / "Mark each day clean or slipped."
+  - Importance: "Counts 1×/2×/3× in your daily score."
+  - Edit layout: "Hold a tile and drag to move it."
+- **Web:** the tile field is removed and new habits default to `wide`. Today tile and routine icons are 10% bigger. **The web editors are not simplified yet** (no More options fold).
+- **Smoothness (Android):**
+  - `Repository.dayView(day)` is memoized per day.
+  - Past-day streaks come from the per-habit prefix tables `streakStats(day)` and `_StreakTable`, warmed at idle priority by Today.
+  - The + menu draws a frozen picture of the screen, blurred once, instead of a live `BackdropFilter`.
+  - Both editors open with `showHpBottomSheet(freezeBackground: true)` (`_HpFrozenSheetRoute`, opaque once open).
+  - Details are in [mobile-gotchas.md](../../../architecture/mobile-gotchas.md#performance-rules-311).
+- **Splash:**
+  - Android's own splash shows the logo on white on every version: `launch_background.xml` (both copies) and `values-night-v31/styles.xml` are new or changed.
+  - `lib/ui/launch_intro.dart` then animates for about 0.8 s on a cold start: the logo shrinks, "Habits Pen" slides in, then the intro fades into the app. With Reduce motion on, it is a 0.2 s fade.
+  - It is only shown when `HabitsApp(launchIntro: true)` (from `main()`), so tests don't see it.
+- **Sizes and spacing:**
+  - Habit and routine icons are about 10% bigger on Today tiles (22→24 in a 44 box), on routine rows and the timeline (16→18), and in the Tiles list and habit page.
+  - Today uses one 24 dp gap between sections and a 12 dp gap between tiles.
+  - The `HpSpace` scale lives in `hp_theme.dart`.
+  - **The other tabs (Tiles, Journal, Stats, Settings) are not spaced yet.**
+- **Walk-through:** `HP_SAMPLE=heavy` sample data (40+10 habits, 12 routines, 18 months). New measured actions `today_new_habit_form` and `today_new_routine_form`.
+
+## 4. What was checked
+- `flutter analyze`: no issues (after every change above).
+- `test/streak_table_test.dart` (new) passed: the fast streaks equal `scoring.dart` `streaks()` on every day of 18 mixed habits, before and after ticks.
+- Backend:
+  - `pytest tests/test_habits.py tests/test_validation.py tests/test_mcp_protocol.py`: 45 passed.
+  - `devdb.py check-migrations`: no new operations.
+  - **Not done: the full backend suite.**
+- Web:
+  - `pnpm lint` and `tsc --noEmit` are clean.
+  - vitest: 470/473. The 3 failures are in `journal-screen.test.tsx`, which this work doesn't touch. They were likely timeouts while the PC was overloaded; **rerun them alone.**
+  - **Not done:** `pnpm build` and the web E2E.
+- Android tests:
+  - One overloaded run got about 300 passed and 1 failed (the smile icon's roles, since fixed). The run then crashed when the PC ran out of memory.
+  - **Not done:** a clean pass of the whole suite.
+  - Tests expected to fail because the editors changed, and need updating:
+    - `hp_screens_test.dart`: `hasLength(24)` at lines 2301–2302, icon-grid row positions near line 2358, "How you log it"/"Tile on Today" texts, and `hp-ring-needs-habit`.
+    - `tiles_editors_detail_test.dart`: `hp-routine-end-switch` and the routine icons now sit under More options.
+    - `smooth_ui_test.dart`: the create-menu scrim.
+  - Watch memory: `app_test.dart` alone took the free memory from 18.5 to 11.5 GB. **Find out whether a test leaks or only uses a lot of memory.**
+- **Not done:** screenshots of the new editors, splash and spacing; the A15 after-run; installing the release build.
+- **A15 baseline before this work** (heavy sample, 90 Hz, late frames / all frames):
+  - New-habit editor: Light 211/671, Dark 448/579, Black 272/676 (raster p50 10.4–14.3 ms).
+  - New-routine editor: Light 236/688, Dark 440/584, Black 278/679.
+  - + menu: about 37% late in every theme, raster p90 about 18 ms.
+  - Day changes (week swipe, week strip, month pick): build max 63–78 ms. Month swipes: 5–6% late, build max 27 ms.
+  - The raw baseline log is `C:\Users\sharjeel\dev\walk-before.log`, outside the repo. Delete it once the comparison is done.
+
+## 5. Owner actions
+- Run the three prompts in [docs/plans/mobile-smoothness/](../../../plans/mobile-smoothness/README.md) **one at a time**, in order.
+- On release, migration `0023` deploys with the push and needs nothing extra. No root-owned deploy scripts changed.
+
+## 6. Scope
+Android app, web app (icons, hints, tile default, icon sizes), backend (icon lists, migration `0023`), shared icon list, and docs. Scoring is unchanged. No sync protocol change: new icon names are only new allowed values.
+
+## 7. Follow-up
+- Prompt 1: verify and finish the Android part (tests, screenshots, spacing on the other tabs).
+- Prompt 2: verify the web and backend, and simplify the web editors for parity.
+- Prompt 3: on-phone timings against the baseline, release build, final review, and the release hand-off (notes, build commands, commit message).
+
+## 8. Files changed
+- **Backend:** `backend/app/models.py`, `backend/app/schemas.py`, `backend/tests/test_habits.py`, `backend/alembic/versions/0023_more_icons.py` (new).
+- **Shared:** `shared/habit-icons.json` (new).
+- **Web:**
+  - styles: `src/app/app.css`, `src/app/today.css`
+  - components: `src/components/habits/editors.tsx`, `src/components/today/habit-grid.tsx`, `src/components/today/routine-carousel.tsx`
+  - lib: `src/lib/api.ts`, `src/lib/habits-editor.ts`, `src/lib/hp-days.ts`, `src/lib/icons.tsx`
+  - tests: `src/components/habits/habits-screen.test.tsx`, `src/lib/hp-days.test.ts`, `src/lib/icons.test.tsx`
+- **Android:**
+  - `lib/core/models.dart`, `lib/core/version.dart`, `lib/data/repository.dart`, `lib/main.dart`
+  - `lib/ui/`: `collection_sheet.dart`, `habit_detail_screen.dart`, `habit_form_screen.dart`, `habits_screen.dart`, `hp_controls.dart`, `hp_icons.dart`, `hp_theme.dart`, `today_carousel.dart`, `today_habit_grid.dart`, `today_screen.dart`, `today_timeline.dart`, `today_view.dart`; new: `hp_form_parts.dart`, `launch_intro.dart`
+  - Android resources: `res/drawable/launch_background.xml`, `res/drawable-v21/launch_background.xml`, `res/values-night-v31/styles.xml` (new)
+  - `integration_test/sample_data.dart`, `integration_test/walkthrough_test.dart`, `pubspec.yaml`
+  - tests and tools: `test/hp_foundation_test.dart`, `test/hp_screens_test.dart`, `test/today_view_test.dart`; new: `test/streak_table_test.dart`, `tool/icon_sheet_test.dart`
+- **Docs:** `AGENTS.md`, `backend/AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/README.md`, `docs/architecture/backend-data-and-sync.md`, `docs/architecture/mobile-architecture.md`, `docs/architecture/mobile-gotchas.md`, `docs/architecture/web-architecture.md`, `docs/product/app-overview-for-agents.md`, `docs/product/behaviour.md`, `docs/product/ui-ux-brief.md`, this log, `docs/plans/README.md`, `docs/plans/mobile-smoothness/` (new).
