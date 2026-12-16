@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../data/repository.dart';
 import 'habit_detail_screen.dart';
 import 'hp_controls.dart';
+import 'hp_slide_pager.dart';
 import 'hp_theme.dart';
 import 'stats_charts.dart';
 import 'stats_view.dart';
@@ -109,27 +110,28 @@ class _StatsScreenState extends State<StatsScreen> {
               final allHabits = repo.habits;
               final activeHabits = allHabits.where((h) => !h.archived).toList();
 
-              final header = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const HpPageTitle('Stats.', fontSize: 40),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Through ${throughDate(today)} · averages use completed days',
-                    style: HpType.body(
-                      15,
-                      weight: FontWeight.w500,
-                      color: tokens.mute,
-                      height: 1.35,
-                    ),
+              final header = HpTabHeader(
+                title: const HpPageTitle('Stats.', fontSize: 40),
+                subtitle: Text(
+                  'Through ${throughDate(today)} · averages use completed days',
+                  style: HpType.body(
+                    15,
+                    weight: FontWeight.w500,
+                    color: tokens.mute,
+                    height: 1.35,
                   ),
-                ],
+                ),
               );
 
               if (allHabits.isEmpty) {
                 final radius = BorderRadius.circular(24);
                 return ListView(
-                  padding: EdgeInsets.fromLTRB(18, 16, 18, 120 + bottomPad),
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    hpTabTopPadding,
+                    18,
+                    120 + bottomPad,
+                  ),
                   children: [
                     header,
                     const SizedBox(height: 20),
@@ -207,26 +209,6 @@ class _StatsScreenState extends State<StatsScreen> {
               } else {
                 shownMonth = activeMonth;
               }
-              final canPrevMonth =
-                  monthsBetween(
-                    earliestParts.year,
-                    earliestParts.month,
-                    shownMonth.year,
-                    shownMonth.month,
-                  ) >
-                  0;
-              final canNextMonth =
-                  monthsBetween(
-                    shownMonth.year,
-                    shownMonth.month,
-                    todayParts.year,
-                    todayParts.month,
-                  ) >
-                  0;
-              final isCurrentMonth =
-                  shownMonth.year == todayParts.year &&
-                  shownMonth.month == todayParts.month;
-
               // Fetch scores covering the last 97 days (90d + 7d rolling window)
               // plus the currently shown calendar month (all fast local SQLite reads).
               final trendStart = addDays(today, -97);
@@ -267,38 +249,89 @@ class _StatsScreenState extends State<StatsScreen> {
                   ? scoresByDay[effectivePickedDay]
                   : null;
 
-              final calendarCells = [
-                for (final cell in monthGrid.cells)
-                  HpCalendarCellData(
-                    day: cell.day,
-                    dayOfMonth: cell.dayOfMonth,
-                    interactive:
-                        cell.kind != StatsDayKind.before &&
-                        cell.kind != StatsDayKind.future,
-                    isToday: cell.isToday,
-                    shade: cell.shade,
-                    score: cell.kind == StatsDayKind.scored ? cell.score : null,
-                    isFuture: cell.kind == StatsDayKind.future,
-                    outlined: cell.kind == StatsDayKind.nothingDue,
-                    semanticLabel:
-                        '${longDateLabel(cell.day, today)}'
-                        '${cell.isToday ? ' (today, in progress)' : ''}: '
-                        '${cell.kind == StatsDayKind.before
-                            ? 'before you started'
-                            : cell.kind == StatsDayKind.future
-                            ? 'still to come'
-                            : cell.score == null
-                            ? 'nothing due'
-                            : '${cell.score}%, ${cell.complete} of ${cell.due} done'}',
-                  ),
-              ];
+              HpCalendarMonth calendarMonth(
+                HpYearMonth m,
+                StatsMonthGrid grid,
+              ) {
+                final isCurrent =
+                    m.year == todayParts.year && m.month == todayParts.month;
+                return HpCalendarMonth(
+                  name: grid.name,
+                  subtitle: isCurrent || grid.average == null
+                      ? 'Tap a day to open it'
+                      : 'avg ${grid.average}%',
+                  lead: grid.lead,
+                  cells: [
+                    for (final cell in grid.cells)
+                      HpCalendarCellData(
+                        day: cell.day,
+                        dayOfMonth: cell.dayOfMonth,
+                        interactive:
+                            cell.kind != StatsDayKind.before &&
+                            cell.kind != StatsDayKind.future,
+                        isToday: cell.isToday,
+                        shade: cell.shade,
+                        score: cell.kind == StatsDayKind.scored
+                            ? cell.score
+                            : null,
+                        isFuture: cell.kind == StatsDayKind.future,
+                        outlined: cell.kind == StatsDayKind.nothingDue,
+                        semanticLabel:
+                            '${longDateLabel(cell.day, today)}'
+                            '${cell.isToday ? ' (today, in progress)' : ''}: '
+                            '${cell.kind == StatsDayKind.before
+                                ? 'before you started'
+                                : cell.kind == StatsDayKind.future
+                                ? 'still to come'
+                                : cell.score == null
+                                ? 'nothing due'
+                                : '${cell.score}%, ${cell.complete} of ${cell.due} done'}',
+                      ),
+                  ],
+                );
+              }
 
-              final monthSub = isCurrentMonth || monthGrid.average == null
-                  ? 'Tap a day to open it'
-                  : 'avg ${monthGrid.average}%';
+              // Any month the calendar can slide to: the shown one from the
+              // scores above, a neighbour from its own (cached) range.
+              HpCalendarMonth monthData(HpYearMonth m) {
+                if (m == shownMonth) return calendarMonth(m, monthGrid);
+                final start = makeDay(m.year, m.month, 1);
+                final after = shiftMonth(m.year, m.month, 1);
+                final lastDay = addDays(
+                  makeDay(after.year, after.month, 1),
+                  -1,
+                );
+                final end = lastDay.compareTo(today) < 0 ? lastDay : today;
+                final monthScores = start.compareTo(end) > 0
+                    ? const <String, ScorePoint>{}
+                    : {for (final p in repo.scores(start, end)) p.day: p};
+                return calendarMonth(
+                  m,
+                  buildStatsMonthGrid(
+                    m.year,
+                    m.month,
+                    today,
+                    earliestDay,
+                    monthScores,
+                  ),
+                );
+              }
+
+              void showMonth(HpYearMonth next) => setState(() {
+                _viewedMonth = next;
+                _followingCurrentMonth =
+                    next.year == todayParts.year &&
+                    next.month == todayParts.month;
+                _pickedDay = null;
+              });
 
               return ListView(
-                padding: EdgeInsets.fromLTRB(18, 16, 18, 120 + bottomPad),
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  hpTabTopPadding,
+                  18,
+                  120 + bottomPad,
+                ),
                 children: [
                   header,
                   const SizedBox(height: 16),
@@ -383,40 +416,14 @@ class _StatsScreenState extends State<StatsScreen> {
 
                   // Swipeable month calendar
                   HpMonthCalendarCard(
-                    monthName: monthGrid.name,
-                    subtitle: monthSub,
-                    lead: monthGrid.lead,
-                    cells: calendarCells,
-                    canPrev: canPrevMonth,
-                    canNext: canNextMonth,
-                    onPrev: () {
-                      final next = shiftMonth(
-                        shownMonth.year,
-                        shownMonth.month,
-                        -1,
-                      );
-                      setState(() {
-                        _viewedMonth = next;
-                        _followingCurrentMonth =
-                            next.year == todayParts.year &&
-                            next.month == todayParts.month;
-                        _pickedDay = null;
-                      });
-                    },
-                    onNext: () {
-                      final next = shiftMonth(
-                        shownMonth.year,
-                        shownMonth.month,
-                        1,
-                      );
-                      setState(() {
-                        _viewedMonth = next;
-                        _followingCurrentMonth =
-                            next.year == todayParts.year &&
-                            next.month == todayParts.month;
-                        _pickedDay = null;
-                      });
-                    },
+                    month: shownMonth,
+                    first: (
+                      year: earliestParts.year,
+                      month: earliestParts.month,
+                    ),
+                    last: (year: todayParts.year, month: todayParts.month),
+                    monthData: monthData,
+                    onMonthChanged: showMonth,
                     pickedDay: effectivePickedDay,
                     onPick: (day) => setState(
                       () => _pickedDay = _pickedDay == day ? null : day,

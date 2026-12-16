@@ -1264,7 +1264,7 @@ function DeleteAccount({
       >
         <p className="hp-set__desc" style={{ margin: "-6px 0 0" }}>
           Your account, habits, logs and notes are removed now. Copies in the
-          server’s encrypted backups disappear within 30 days.
+          server’s encrypted backups disappear within 32 days.
         </p>
         <Field
           id="settings-delete-password"
@@ -2139,7 +2139,7 @@ function Data() {
             and note, and your account history. The CSV files give your daily
             log or your journal entries (with journal and title columns), ready
             for a spreadsheet. Separately, the server keeps encrypted off-site
-            backups for 30 days.
+            backups for up to 32 days.
           </p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button

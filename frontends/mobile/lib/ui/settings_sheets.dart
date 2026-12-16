@@ -699,7 +699,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
             const SizedBox(height: 8),
             Text(
               "$_deletionEffect Copies in the server's encrypted backups "
-              'disappear within 30 days.',
+              'disappear within 32 days.',
               style: HpType.body(
                 15,
                 weight: FontWeight.w500,

@@ -241,10 +241,11 @@ void main() {
         // Future day Dec 15 in calendar is disabled (not tappable).
         expect(find.byKey(const ValueKey('hp-cal-day-2026-12-15')), findsNothing);
 
-        // Pick past day Dec 5 -> closes calendar, jumps to Dec 5, shows Today pill.
+        // Pick past day Dec 5 -> the calendar stays open (owner, 16 Dec
+        // 2026), Dec 5 is shown, and the Today pill appears.
         await tester.tap(find.byKey(const ValueKey('hp-cal-day-2026-12-05')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('hp-month-calendar')), findsNothing);
+        expect(find.byKey(const ValueKey('hp-month-calendar')), findsOneWidget);
         expect(
           tester
               .widget<TodayWeekHeader>(find.byType(TodayWeekHeader))
@@ -259,8 +260,13 @@ void main() {
         expect(repo.db.entry(run.id, '2026-12-05')?.value, 100);
         expect(repo.db.entry(run.id, '2026-12-08'), isNull);
 
-        // Jump back to Today, then select future Thu Dec 10 on week strip.
+        // Jump back to Today (the calendar stays open on this month), close
+        // it, then select future Thu Dec 10 on the week strip.
         await tester.tap(find.byKey(const ValueKey('hp-today-jump-pill')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('hp-month-calendar')), findsOneWidget);
+        expect(find.text('December 2026'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('hp-today-cal-toggle')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('hp-week-day-2026-12-10')));
         await tester.pumpAndSettle();

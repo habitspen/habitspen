@@ -267,7 +267,7 @@ def delete_link(to: str, name: str, token: str) -> Email:
                 P,
                 "Deleting removes your habits, your log, your habit notes and the account itself, and signs out "
                 "every device. It can't be undone. Copies in the server's encrypted backups disappear "
-                "within 30 days.",
+                "within 32 days.",
             ),
             (
                 P,
@@ -300,7 +300,7 @@ def deleted(to: str, name: str, when_ms: int) -> Email:
                 f"Your Habits Pen account and everything in it were deleted on {stamp_}. Every device was "
                 "signed out, and phones remove their copy the next time they connect.",
             ),
-            (P, "Copies in the server's encrypted backups disappear within 30 days."),
+            (P, "Copies in the server's encrypted backups disappear within 32 days."),
             (SMALL, f"Thanks for using Habits Pen. You're welcome back any time: {_url('/signup')}"),
         ],
         "deleted",

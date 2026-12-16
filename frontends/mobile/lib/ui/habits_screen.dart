@@ -205,29 +205,25 @@ class _HabitsScreenState extends State<HabitsScreen> {
                   '${active.length} active ${active.length == 1 ? 'habit' : 'habits'}';
 
               return ListView(
-                padding: EdgeInsets.fromLTRB(18, 22, 18, 124 + bottomPad),
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  hpTabTopPadding,
+                  18,
+                  124 + bottomPad,
+                ),
                 children: [
-                  // Header: "Tiles." + active habit count + raised "+" button
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const HpPageTitle('Tiles.'),
-                            const SizedBox(height: 6),
-                            Text(
-                              subLine,
-                              style: HpType.body(
-                                14,
-                                weight: FontWeight.w500,
-                                color: tokens.mute,
-                              ),
-                            ),
-                          ],
-                        ),
+                  // Header: "Tiles." + raised "+" button, active habit count
+                  HpTabHeader(
+                    title: const HpPageTitle('Tiles.'),
+                    subtitle: Text(
+                      subLine,
+                      style: HpType.body(
+                        14,
+                        weight: FontWeight.w500,
+                        color: tokens.mute,
                       ),
+                    ),
+                    trailing: [
                       const SizedBox(width: 12),
                       HpCircleButton(
                         key: const ValueKey('hp-tiles-add'),

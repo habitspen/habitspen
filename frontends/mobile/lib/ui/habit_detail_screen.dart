@@ -8,10 +8,12 @@ import '../data/routine.dart';
 import 'habit_form_screen.dart';
 import 'hp_controls.dart';
 import 'hp_icons.dart';
+import 'hp_slide_pager.dart';
 import 'hp_theme.dart';
 import 'journal_composer_sheet.dart';
 import 'journal_markdown.dart';
 import 'stats_view.dart';
+import 'today_view.dart' show compareYearMonth, shiftYearMonth;
 
 const _weightLabels = {1: 'Low', 2: 'Medium', 3: 'High'};
 
@@ -39,6 +41,22 @@ class _DetailCalendarCellData {
   final int shade;
   final bool outlined;
   final String semanticLabel;
+}
+
+/// One month of the habit-page calendar: its name, sub-line, blank days
+/// before the 1st (Monday-first) and its days.
+class _DetailCalendarMonth {
+  const _DetailCalendarMonth({
+    required this.name,
+    required this.subtitle,
+    required this.lead,
+    required this.cells,
+  });
+
+  final String name;
+  final String subtitle;
+  final int lead;
+  final List<_DetailCalendarCellData> cells;
 }
 
 /// A habit's own page in the 4-theme Habits Pen design:
@@ -263,22 +281,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               } else {
                 shownMonth = activeMonth;
               }
-              final canPrevMonth =
-                  monthsBetween(
-                    earliestParts.year,
-                    earliestParts.month,
-                    shownMonth.year,
-                    shownMonth.month,
-                  ) >
-                  0;
-              final canNextMonth =
-                  monthsBetween(
-                    shownMonth.year,
-                    shownMonth.month,
-                    todayParts.year,
-                    todayParts.month,
-                  ) >
-                  0;
               final monthGrid = buildHabitMonthGrid(
                 habit,
                 entries,
@@ -301,26 +303,50 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               }
               final effectivePickedDay = pickedCell?.day;
 
-              final calendarCells = [
-                for (final cell in monthGrid.cells)
-                  _DetailCalendarCellData(
-                    day: cell.day,
-                    dayOfMonth: cell.dayOfMonth,
-                    interactive:
-                        cell.status != HabitDayStatus.before &&
-                        cell.status != HabitDayStatus.future,
-                    isToday: cell.isToday,
-                    shade: cell.shade,
-                    outlined: cell.shade < 0,
-                    semanticLabel:
-                        '${longDateLabel(cell.day, today)}'
-                        '${cell.isToday ? ' (today)' : ''}: '
-                        '${habitDayStatusText(cell).toLowerCase()}'
-                        '${cell.note.isNotEmpty ? ', note: ${cell.note}' : ''}',
-                  ),
-              ];
-
               final isPercent = habit.kind == HabitKind.percent;
+              _DetailCalendarMonth calendarMonth(
+                HabitMonthGrid grid,
+              ) => _DetailCalendarMonth(
+                name: grid.name,
+                subtitle: grid.dueDays == 0
+                    ? 'No due days yet'
+                    : '${grid.doneDays} of ${grid.dueDays} due day${grid.dueDays == 1 ? '' : 's'} ${isPercent ? 'with progress' : 'done'}',
+                lead: grid.lead,
+                cells: [
+                  for (final cell in grid.cells)
+                    _DetailCalendarCellData(
+                      day: cell.day,
+                      dayOfMonth: cell.dayOfMonth,
+                      interactive:
+                          cell.status != HabitDayStatus.before &&
+                          cell.status != HabitDayStatus.future,
+                      isToday: cell.isToday,
+                      shade: cell.shade,
+                      outlined: cell.shade < 0,
+                      semanticLabel:
+                          '${longDateLabel(cell.day, today)}'
+                          '${cell.isToday ? ' (today)' : ''}: '
+                          '${habitDayStatusText(cell).toLowerCase()}'
+                          '${cell.note.isNotEmpty ? ', note: ${cell.note}' : ''}',
+                    ),
+                ],
+              );
+
+              // Any month the calendar can slide to (a neighbour is drawn
+              // while it slides in).
+              _DetailCalendarMonth monthData(HpYearMonth m) => m == shownMonth
+                  ? calendarMonth(monthGrid)
+                  : calendarMonth(
+                      buildHabitMonthGrid(
+                        habit,
+                        entries,
+                        m.year,
+                        m.month,
+                        today,
+                        earliestDay,
+                      ),
+                    );
+
               final currentStreak = stats?.currentStreak ?? 0;
               final bestStreak = stats?.bestStreak ?? 0;
               final metric30 = (isPercent ? stats?.average30 : stats?.rate30)
@@ -610,42 +636,20 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                   // Month calendar
                   _DetailMonthCalendarCard(
                     key: _calendarKey,
-                    monthName: monthGrid.name,
-                    subtitle: monthGrid.dueDays == 0
-                        ? 'No due days yet'
-                        : '${monthGrid.doneDays} of ${monthGrid.dueDays} due day${monthGrid.dueDays == 1 ? '' : 's'} ${isPercent ? 'with progress' : 'done'}',
-                    lead: monthGrid.lead,
-                    cells: calendarCells,
-                    canPrev: canPrevMonth,
-                    canNext: canNextMonth,
-                    onPrev: () {
-                      final next = shiftMonth(
-                        shownMonth.year,
-                        shownMonth.month,
-                        -1,
-                      );
-                      setState(() {
-                        _viewedMonth = next;
-                        _followingCurrentMonth =
-                            next.year == todayParts.year &&
-                            next.month == todayParts.month;
-                        _pickedDay = null;
-                      });
-                    },
-                    onNext: () {
-                      final next = shiftMonth(
-                        shownMonth.year,
-                        shownMonth.month,
-                        1,
-                      );
-                      setState(() {
-                        _viewedMonth = next;
-                        _followingCurrentMonth =
-                            next.year == todayParts.year &&
-                            next.month == todayParts.month;
-                        _pickedDay = null;
-                      });
-                    },
+                    month: shownMonth,
+                    first: (
+                      year: earliestParts.year,
+                      month: earliestParts.month,
+                    ),
+                    last: (year: todayParts.year, month: todayParts.month),
+                    monthData: monthData,
+                    onMonthChanged: (next) => setState(() {
+                      _viewedMonth = next;
+                      _followingCurrentMonth =
+                          next.year == todayParts.year &&
+                          next.month == todayParts.month;
+                      _pickedDay = null;
+                    }),
                     pickedDay: effectivePickedDay,
                     onPick: (day) => setState(
                       () => _pickedDay = _pickedDay == day ? null : day,
@@ -870,28 +874,25 @@ class _DetailStatTile extends StatelessWidget {
 class _DetailMonthCalendarCard extends StatefulWidget {
   const _DetailMonthCalendarCard({
     super.key,
-    required this.monthName,
-    required this.subtitle,
-    required this.lead,
-    required this.cells,
-    required this.canPrev,
-    required this.canNext,
-    required this.onPrev,
-    required this.onNext,
+    required this.month,
+    required this.first,
+    required this.last,
+    required this.monthData,
+    required this.onMonthChanged,
     required this.pickedDay,
     required this.onPick,
     required this.binaryLegend,
     this.pickedFooter,
   });
 
-  final String monthName;
-  final String subtitle;
-  final int lead;
-  final List<_DetailCalendarCellData> cells;
-  final bool canPrev;
-  final bool canNext;
-  final VoidCallback onPrev;
-  final VoidCallback onNext;
+  /// The month shown, and the first and last months it can reach.
+  final HpYearMonth month;
+  final HpYearMonth first;
+  final HpYearMonth last;
+  final _DetailCalendarMonth Function(HpYearMonth month) monthData;
+
+  /// An arrow was tapped, or a swipe came to rest on another month.
+  final ValueChanged<HpYearMonth> onMonthChanged;
   final String? pickedDay;
   final ValueChanged<String> onPick;
   final bool binaryLegend;
@@ -903,18 +904,44 @@ class _DetailMonthCalendarCard extends StatefulWidget {
 }
 
 class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
-  double _dragDx = 0;
+  final _slide = HpSlideController<HpYearMonth>();
+
+  /// Months worked out for this build (the label and the days share them).
+  final Map<HpYearMonth, _DetailCalendarMonth> _months = {};
 
   @override
-  Widget build(BuildContext context) {
+  void didUpdateWidget(covariant _DetailMonthCalendarCard old) {
+    super.didUpdateWidget(old);
+    _months.clear();
+  }
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
+  }
+
+  _DetailCalendarMonth _data(HpYearMonth m) =>
+      _months.putIfAbsent(m, () => widget.monthData(m));
+
+  HpYearMonth? _prev(HpYearMonth m) {
+    final p = shiftYearMonth(m.year, m.month, -1);
+    return compareYearMonth(p, widget.first) < 0 ? null : p;
+  }
+
+  HpYearMonth? _next(HpYearMonth m) {
+    final n = shiftYearMonth(m.year, m.month, 1);
+    return compareYearMonth(n, widget.last) > 0 ? null : n;
+  }
+
+  // Each day also takes taps in half the 6 dp gap around it, so a tap
+  // between two days opens the nearer one (owner, 15 Dec 2026).
+  Widget _buildGrid(BuildContext context, _DetailCalendarMonth data) {
     final tokens = context.hp;
-    final radius = BorderRadius.circular(28);
     final slots = <Widget>[
-      for (var i = 0; i < widget.lead; i++) const SizedBox.shrink(),
-      for (final cell in widget.cells) _buildCell(context, tokens, cell),
+      for (var i = 0; i < data.lead; i++) const SizedBox.shrink(),
+      for (final cell in data.cells) _buildCell(context, tokens, cell),
     ];
-    // Each day also takes taps in half the 6 dp gap around it, so a tap
-    // between two days opens the nearer one (owner, 15 Dec 2026).
     final rows = <Widget>[];
     for (var i = 0; i < slots.length; i += 7) {
       if (i > 0) rows.add(const SizedBox(height: 6));
@@ -942,6 +969,15 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
         ),
       );
     }
+    return Column(mainAxisSize: MainAxisSize.min, children: rows);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final radius = BorderRadius.circular(28);
+    final prev = _prev(widget.month);
+    final next = _next(widget.month);
 
     return HpFrost(
       borderRadius: radius,
@@ -960,28 +996,41 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
             Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.monthName,
-                        style: HpType.display(
-                          20,
-                          weight: FontWeight.w600,
-                          color: tokens.ink,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.subtitle,
-                        style: HpType.body(
-                          14,
-                          weight: FontWeight.w500,
-                          color: tokens.mute,
-                        ),
-                      ),
-                    ],
+                  child: HpSlideLabel<HpYearMonth>(
+                    controller: _slide,
+                    fallback: widget.month,
+                    alignment: Alignment.centerLeft,
+                    builder: (context, m) {
+                      final data = _data(m);
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            data.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: HpType.display(
+                              20,
+                              weight: FontWeight.w600,
+                              color: tokens.ink,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            data.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: HpType.body(
+                              14,
+                              weight: FontWeight.w500,
+                              color: tokens.mute,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -990,9 +1039,11 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
                   size: 40,
                   raised: true,
                   nudge: HpCircleNudge.left,
-                  enabled: widget.canPrev,
+                  enabled: prev != null,
                   semanticLabel: 'Previous month',
-                  onTap: widget.canPrev ? widget.onPrev : null,
+                  onTap: prev == null
+                      ? null
+                      : () => widget.onMonthChanged(prev),
                 ),
                 const SizedBox(width: 6),
                 HpCircleButton(
@@ -1000,9 +1051,11 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
                   size: 40,
                   raised: true,
                   nudge: HpCircleNudge.right,
-                  enabled: widget.canNext,
+                  enabled: next != null,
                   semanticLabel: 'Next month',
-                  onTap: widget.canNext ? widget.onNext : null,
+                  onTap: next == null
+                      ? null
+                      : () => widget.onMonthChanged(next),
                 ),
               ],
             ),
@@ -1025,20 +1078,16 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
               ],
             ),
             const SizedBox(height: 8),
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragStart: (_) => _dragDx = 0,
-              onHorizontalDragUpdate: (d) => _dragDx += d.delta.dx,
-              onHorizontalDragEnd: (d) {
-                final vx = d.primaryVelocity ?? 0;
-                if ((_dragDx > 48 || vx > 320) && widget.canPrev) {
-                  widget.onPrev();
-                } else if ((_dragDx < -48 || vx < -320) && widget.canNext) {
-                  widget.onNext();
-                }
-                _dragDx = 0;
-              },
-              child: Column(children: rows),
+            // The days, sliding with the finger.
+            HpSlidePager<HpYearMonth>(
+              controller: _slide,
+              current: widget.month,
+              prev: _prev,
+              next: _next,
+              compare: compareYearMonth,
+              onSettled: widget.onMonthChanged,
+              pageGap: hpMonthPageGap,
+              pageBuilder: (context, m) => _buildGrid(context, _data(m)),
             ),
             const SizedBox(height: 14),
             _buildLegend(tokens),

@@ -383,6 +383,15 @@ const hpStripBlurHeight = 54.0;
 /// The strip's blur, in Light, Dark and Liquid Glass (Black has none).
 const hpStripBlurSigma = 4.5;
 
+/// How long the bar's pill takes to slide to a newly chosen tab: 360 ms, a
+/// fifth quicker than the 440 ms before (owner, 16 Dec 2026: it felt slow).
+/// The web keeps 380 ms.
+const hpNavPillDuration = Duration(milliseconds: 360);
+
+/// How long the tab labels and icons take to change colour (in step with
+/// the pill).
+const hpNavColourDuration = Duration(milliseconds: 250);
+
 /// Floating frosted bottom navigation bar across all 4 themes
 /// (`SPEC-components-and-motion.md` §2 & `nav-lab.html`):
 /// Today · Tiles · Journal · Stats · Settings, with a 52×30 sliding indicator
@@ -457,10 +466,7 @@ class HpBottomBar extends StatelessWidget {
                       children: [
                         // 52×30 sliding indicator pill behind the active icon only.
                         AnimatedPositioned(
-                          duration: hpDuration(
-                            context,
-                            const Duration(milliseconds: 440),
-                          ),
+                          duration: hpDuration(context, hpNavPillDuration),
                           curve: HpCurves.navGlide,
                           left: indLeft,
                           top: 0,
@@ -633,7 +639,7 @@ class _NavButtonState extends State<_NavButton>
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final noMotion = hpNoMotion(context);
-    final fade = hpFadeDuration(context, const Duration(milliseconds: 300));
+    final fade = hpFadeDuration(context, hpNavColourDuration);
     final targetColor = widget.active ? tokens.on2 : tokens.off;
 
     return Semantics(

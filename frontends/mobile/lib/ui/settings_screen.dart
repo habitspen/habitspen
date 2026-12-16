@@ -183,10 +183,18 @@ class SettingsScreen extends StatelessWidget {
               );
 
               return ListView(
-                padding: EdgeInsets.fromLTRB(18, 16, 18, 120 + bottomPad),
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  hpTabTopPadding,
+                  18,
+                  120 + bottomPad,
+                ),
                 children: [
-                  const HpPageTitle('Settings.', fontSize: 40),
-                  const SizedBox(height: 18),
+                  const HpTabHeader(
+                    title: HpPageTitle('Settings.', fontSize: 40),
+                  ),
+                  // The title row leaves ~7 dp under the title: 18 dp in all.
+                  const SizedBox(height: 11),
 
                   // Profile card (--card, radius 24, padding 18, 52 dp orange
                   // avatar). A guest's also holds Log in | Create account,

@@ -1179,6 +1179,54 @@ class HpPageTitle extends StatelessWidget {
   }
 }
 
+/// Space between the status bar and the title row on each of the five tabs.
+const hpTabTopPadding = 30.0;
+
+/// Each tab's title row is at least this tall (Today's score ring), with the
+/// title and any buttons centred in it.
+const hpTabTitleRowHeight = 56.0;
+
+/// The top of a tab (Today, Tiles, Journal, Stats, Settings): the big title
+/// centred in a [hpTabTitleRowHeight] row with [trailing] buttons centred on
+/// it, and an optional [subtitle] under it. Placed [hpTabTopPadding] below the
+/// status bar, every tab's title sits exactly where Today's month name does,
+/// at any text size (owner, 16 Dec 2026: the other titles sat 12–21 dp
+/// higher).
+class HpTabHeader extends StatelessWidget {
+  const HpTabHeader({
+    super.key,
+    required this.title,
+    this.trailing = const [],
+    this.subtitle,
+  });
+
+  final Widget title;
+  final List<Widget> trailing;
+  final Widget? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: hpTabTitleRowHeight),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Align(alignment: Alignment.centerLeft, child: title),
+          ),
+          ...trailing,
+        ],
+      ),
+    );
+    if (subtitle == null) return row;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [row, subtitle!],
+    );
+  }
+}
+
 // ---------------------------------------------------------------- ThemeData & Backdrop
 
 /// Status and navigation bar icon style for [theme].

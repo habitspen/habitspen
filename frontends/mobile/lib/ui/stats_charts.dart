@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 
 import 'hp_controls.dart';
 import 'hp_icons.dart';
+import 'hp_slide_pager.dart';
 import 'hp_theme.dart';
 import 'stats_view.dart';
 import 'today_view.dart';
@@ -261,53 +262,96 @@ class HpCalendarCellData {
   final bool isFuture;
 }
 
-/// Swipeable Monday-first month calendar in the 4-theme Habits Pen design.
-class HpMonthCalendarCard extends StatefulWidget {
-  const HpMonthCalendarCard({
-    super.key,
-    required this.monthName,
+/// One month of an [HpMonthCalendarCard].
+class HpCalendarMonth {
+  const HpCalendarMonth({
+    required this.name,
     required this.subtitle,
     required this.lead,
     required this.cells,
-    required this.canPrev,
-    required this.canNext,
-    required this.onPrev,
-    required this.onNext,
+  });
+
+  /// "December 2026"
+  final String name;
+  final String subtitle;
+
+  /// Blank slots before the 1st (Monday-first).
+  final int lead;
+  final List<HpCalendarCellData> cells;
+}
+
+/// Swipeable Monday-first month calendar in the 4-theme Habits Pen design.
+/// The days follow the finger and the next month slides in beside them; the
+/// name and sub-line move with them ([HpSlidePager], owner, 16 Dec 2026).
+class HpMonthCalendarCard extends StatefulWidget {
+  const HpMonthCalendarCard({
+    super.key,
+    required this.month,
+    required this.first,
+    required this.last,
+    required this.monthData,
+    required this.onMonthChanged,
     required this.pickedDay,
     required this.onPick,
     required this.pickedFooter,
-    this.emptyLegendLabel = 'Nothing due',
-    this.binaryLegend = false,
   });
 
-  final String monthName;
-  final String subtitle;
-  final int lead;
-  final List<HpCalendarCellData> cells;
-  final bool canPrev;
-  final bool canNext;
-  final VoidCallback onPrev;
-  final VoidCallback onNext;
+  /// The month shown, and the first and last months it can reach.
+  final HpYearMonth month;
+  final HpYearMonth first;
+  final HpYearMonth last;
+
+  /// Any reachable month's name, sub-line and days (a neighbouring month is
+  /// drawn while it slides in).
+  final HpCalendarMonth Function(HpYearMonth month) monthData;
+
+  /// An arrow was tapped, or a swipe came to rest on another month.
+  final ValueChanged<HpYearMonth> onMonthChanged;
   final String? pickedDay;
   final ValueChanged<String> onPick;
   final Widget? pickedFooter;
-  final String emptyLegendLabel;
-  final bool binaryLegend;
 
   @override
   State<HpMonthCalendarCard> createState() => _HpMonthCalendarCardState();
 }
 
 class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
-  double _dragStartX = 0;
-  bool _swipedThisGesture = false;
+  final _slide = HpSlideController<HpYearMonth>();
+
+  /// Months worked out for this build (the label and the days share them).
+  final Map<HpYearMonth, HpCalendarMonth> _months = {};
+
+  @override
+  void didUpdateWidget(covariant HpMonthCalendarCard old) {
+    super.didUpdateWidget(old);
+    _months.clear();
+  }
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
+  }
+
+  HpCalendarMonth _data(HpYearMonth m) =>
+      _months.putIfAbsent(m, () => widget.monthData(m));
+
+  HpYearMonth? _prev(HpYearMonth m) {
+    final p = shiftYearMonth(m.year, m.month, -1);
+    return compareYearMonth(p, widget.first) < 0 ? null : p;
+  }
+
+  HpYearMonth? _next(HpYearMonth m) {
+    final n = shiftYearMonth(m.year, m.month, 1);
+    return compareYearMonth(n, widget.last) > 0 ? null : n;
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final totalSlots = widget.lead + widget.cells.length;
-    final rowCount = (totalSlots / 7).ceil();
     final radius = BorderRadius.circular(24);
+    final prev = _prev(widget.month);
+    final next = _next(widget.month);
 
     return HpFrost(
       borderRadius: radius,
@@ -332,39 +376,49 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
                   iconSize: 20,
                   raised: true,
                   nudge: HpCircleNudge.left,
-                  enabled: widget.canPrev,
+                  enabled: prev != null,
                   semanticLabel: 'Previous month',
-                  onTap: widget.canPrev ? widget.onPrev : null,
+                  onTap: prev == null
+                      ? null
+                      : () => widget.onMonthChanged(prev),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Column(
-                    children: [
-                      Text(
-                        widget.monthName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: HpType.display(
-                          18,
-                          weight: FontWeight.w600,
-                          color: tokens.ink,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: HpType.body(
-                          14,
-                          weight: FontWeight.w500,
-                          color: tokens.mute,
-                        ),
-                      ),
-                    ],
+                  child: HpSlideLabel<HpYearMonth>(
+                    controller: _slide,
+                    fallback: widget.month,
+                    builder: (context, m) {
+                      final data = _data(m);
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            data.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: HpType.display(
+                              18,
+                              weight: FontWeight.w600,
+                              color: tokens.ink,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            data.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: HpType.body(
+                              14,
+                              weight: FontWeight.w500,
+                              color: tokens.mute,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -374,9 +428,11 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
                   iconSize: 20,
                   raised: true,
                   nudge: HpCircleNudge.right,
-                  enabled: widget.canNext,
+                  enabled: next != null,
                   semanticLabel: 'Next month',
-                  onTap: widget.canNext ? widget.onNext : null,
+                  onTap: next == null
+                      ? null
+                      : () => widget.onMonthChanged(next),
                 ),
               ],
             ),
@@ -404,72 +460,16 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
 
             const SizedBox(height: 8),
 
-            // Swipeable 7-column grid
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragStart: (d) {
-                _dragStartX = d.localPosition.dx;
-                _swipedThisGesture = false;
-              },
-              onHorizontalDragUpdate: (d) {
-                if (_swipedThisGesture) return;
-                final dx = d.localPosition.dx - _dragStartX;
-                if (dx > 55 && widget.canPrev) {
-                  _swipedThisGesture = true;
-                  widget.onPrev();
-                } else if (dx < -55 && widget.canNext) {
-                  _swipedThisGesture = true;
-                  widget.onNext();
-                }
-              },
-              onHorizontalDragEnd: (d) {
-                final swiped = _swipedThisGesture;
-                _swipedThisGesture = false;
-                if (swiped) return;
-                final vx = d.velocity.pixelsPerSecond.dx;
-                if (vx > 260 && widget.canPrev) {
-                  widget.onPrev();
-                } else if (vx < -260 && widget.canNext) {
-                  widget.onNext();
-                }
-              },
-              onHorizontalDragCancel: () {
-                _swipedThisGesture = false;
-              },
-              // Each day also takes taps in half the 6 dp gap around it, so
-              // a tap between two days opens the nearer one (owner, 15 Dec).
-              // A row is as tall as its tallest day (the today / picked ring
-              // adds 8 dp), so a day's own slop reaches the row's edges; the
-              // row's slop keeps taps inside its half of each gap.
-              child: Column(
-                children: [
-                  for (var r = 0; r < rowCount; r++) ...[
-                    if (r > 0) const SizedBox(height: 6),
-                    HpHitSlop(
-                      slop: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(
-                        children: [
-                          for (var c = 0; c < 7; c++) ...[
-                            if (c > 0) const SizedBox(width: 6),
-                            Expanded(
-                              child: HpHitSlop(
-                                slop: const EdgeInsets.symmetric(
-                                  horizontal: 3,
-                                  vertical: 12,
-                                ),
-                                child: _buildSlot(
-                                  context,
-                                  r * 7 + c - widget.lead,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+            // The days, sliding with the finger.
+            HpSlidePager<HpYearMonth>(
+              controller: _slide,
+              current: widget.month,
+              prev: _prev,
+              next: _next,
+              compare: compareYearMonth,
+              onSettled: widget.onMonthChanged,
+              pageGap: hpMonthPageGap,
+              pageBuilder: (context, m) => _buildGrid(context, _data(m)),
             ),
 
             if (widget.pickedFooter != null) ...[
@@ -484,12 +484,48 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
     );
   }
 
-  Widget _buildSlot(BuildContext context, int cellIndex) {
+  // Each day also takes taps in half the 6 dp gap around it, so a tap
+  // between two days opens the nearer one (owner, 15 Dec). A row is as tall
+  // as its tallest day (the today / picked ring adds 8 dp), so a day's own
+  // slop reaches the row's edges; the row's slop keeps taps inside its half
+  // of each gap.
+  Widget _buildGrid(BuildContext context, HpCalendarMonth data) {
+    final rowCount = ((data.lead + data.cells.length) / 7).ceil();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var r = 0; r < rowCount; r++) ...[
+          if (r > 0) const SizedBox(height: 6),
+          HpHitSlop(
+            slop: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                for (var c = 0; c < 7; c++) ...[
+                  if (c > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: HpHitSlop(
+                      slop: const EdgeInsets.symmetric(
+                        horizontal: 3,
+                        vertical: 12,
+                      ),
+                      child: _buildSlot(context, data, r * 7 + c - data.lead),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSlot(BuildContext context, HpCalendarMonth data, int cellIndex) {
     final tokens = context.hp;
-    if (cellIndex < 0 || cellIndex >= widget.cells.length) {
+    if (cellIndex < 0 || cellIndex >= data.cells.length) {
       return const SizedBox(height: 44);
     }
-    final cell = widget.cells[cellIndex];
+    final cell = data.cells[cellIndex];
     if (!cell.interactive) {
       return Semantics(
         label: cell.semanticLabel,

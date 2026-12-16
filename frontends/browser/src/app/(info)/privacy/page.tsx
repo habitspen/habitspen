@@ -215,7 +215,7 @@ export default function PrivacyPage() {
             </li>
             <li>
               Backups: a copy of everything, including what was deleted since,
-              for up to 30 days, then it&apos;s gone.
+              for up to 32 days, then it&apos;s gone.
             </li>
           </ul>
         </Part>
@@ -231,7 +231,7 @@ export default function PrivacyPage() {
               Delete your account in Settings in either app or, without logging
               in, on the <a href="/delete-account">account deletion page</a>. It
               happens at once and can&apos;t be undone; backups keep a copy for
-              up to 30 days.
+              up to 32 days.
             </li>
             <li>
               If a security email from Habits Pen describes something you

@@ -941,6 +941,95 @@ void main() {
     }
   });
 
+  testWidgets('sliding calendars, tab headers & Create (16 Dec) in 4 themes', (
+    tester,
+  ) async {
+    clock = () => DateTime(2026, 12, 16, 12, 30); // Wed Dec 16, 12:30
+    addTearDown(() => clock = DateTime.now);
+
+    Future<TestGesture> hold(Finder from, Offset by) async {
+      final g = await tester.startGesture(tester.getCenter(from));
+      for (var i = 0; i < 8; i++) {
+        await g.moveBy(by / 8);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      return g;
+    }
+
+    for (final theme in HpThemeId.values) {
+      final ctrl = await _controller();
+      ctrl.selectTheme(theme);
+      await _show(tester, ctrl);
+      final n = theme.name;
+
+      // The week strip half-way to last week.
+      var g = await hold(
+        find.byKey(const ValueKey('hp-week-strip')),
+        const Offset(170, 0),
+      );
+      await _shot(tester, '24-week-swipe-$n', settle: false);
+      await g.up();
+      await tester.pumpAndSettle();
+
+      // The Today pill sliding this week back in.
+      await tester.tap(find.byKey(const ValueKey('hp-today-jump-pill')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await _shot(tester, '24-week-today-glide-$n', settle: false);
+      await tester.pumpAndSettle();
+
+      // The month calendar mid-swipe, then after picking a day.
+      await tester.tap(find.byKey(const ValueKey('hp-today-cal-toggle')));
+      await tester.pumpAndSettle();
+      g = await hold(
+        find.byKey(const ValueKey('cal-grid-2026-12')),
+        const Offset(150, 0),
+      );
+      await _shot(tester, '24-month-swipe-$n', settle: false);
+      await g.up();
+      await tester.pumpAndSettle();
+      if (find.byKey(const ValueKey('cal-grid-2026-11')).evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('hp-cal-prev')));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const ValueKey('hp-cal-day-2026-11-18')));
+      await _shot(tester, '24-month-picked-$n');
+      await tester.tap(find.byKey(const ValueKey('hp-today-jump-pill')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-today-cal-toggle')));
+      await tester.pumpAndSettle();
+
+      // The Create menu part-way open and open.
+      await tester.tap(find.byKey(const ValueKey('hp-today-fab')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      await _shot(tester, '24-create-110ms-$n', settle: false);
+      await _shot(tester, '24-create-open-$n');
+      await tester.tap(
+        find.byKey(const ValueKey('hp-create-scrim')),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+
+      // Every tab's title, level with Today's month name.
+      await _shot(tester, '24-header-today-$n');
+      for (final tab in ['Tiles', 'Journal', 'Stats', 'Settings']) {
+        await _tab(tester, tab);
+        await _shot(tester, '24-header-${tab.toLowerCase()}-$n');
+      }
+
+      // The Stats calendar mid-swipe.
+      await _tab(tester, 'Stats');
+      final day = find.byKey(const ValueKey('hp-stats-day-2026-12-10'));
+      await tester.ensureVisible(day);
+      await tester.pumpAndSettle();
+      g = await hold(day, const Offset(150, 0));
+      await _shot(tester, '24-stats-swipe-$n', settle: false);
+      await g.up();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('100% celebration mid-flight and rest state', (tester) async {
     final now = DateTime.now();
     clock = () => DateTime(now.year, now.month, now.day, 11, 50);

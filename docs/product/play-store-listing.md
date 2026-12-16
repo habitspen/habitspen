@@ -129,7 +129,7 @@ Policy › App content in Play Console.
 | **Financial features** | None |
 | **Government app** | No |
 | **Data safety** | See below |
-| **Account deletion** | In the app (Settings › Account › Delete account) and on the web without logging in: `https://web.habitspen.com/delete-account`. Deletion is immediate; encrypted backups expire within about 30 days |
+| **Account deletion** | In the app (Settings › Account › Delete account) and on the web without logging in: `https://web.habitspen.com/delete-account`. Deletion is immediate; encrypted backups expire within 32 days |
 | **Exact alarm permission** (`SCHEDULE_EXACT_ALARM`) | Habits Pen is a habit tracker whose core feature is reminders the user sets for a routine or habit at an exact minute (Settings › Notifications). Each one rings at the time the user chose, also offline |
 | **Foreground services / other sensitive permissions** | None. Other permissions: internet, notifications, restart reminders after reboot, vibration, fingerprint |
 

@@ -64,7 +64,7 @@ class _TodayScreenState extends State<TodayScreen>
   bool _menuOpen = false;
   late final AnimationController _menuAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 300),
+    duration: _menuOpenDuration,
     reverseDuration: const Duration(milliseconds: 200),
     value: 0.0,
   );
@@ -569,7 +569,7 @@ class _TodayScreenState extends State<TodayScreen>
                       return ListView(
                         controller: _scrollController,
                         padding: EdgeInsets.only(
-                          top: 30,
+                          top: hpTabTopPadding,
                           bottom: 164 + bottomPad,
                         ),
                         children: [
@@ -585,6 +585,22 @@ class _TodayScreenState extends State<TodayScreen>
                                   weekOffset: weekOffset,
                                   minOffset: minOffset,
                                   bars: bars,
+                                  barsForWeek: (offset) {
+                                    final wd = weekDates(today, offset);
+                                    return buildWeekBars(
+                                      wd,
+                                      today,
+                                      {
+                                        for (final s in repo.scores(
+                                          wd.first,
+                                          wd.last,
+                                        ))
+                                          s.day: s,
+                                      },
+                                      null,
+                                      allHabits,
+                                    );
+                                  },
                                   selectedIndex: selIdx,
                                   earliestMonth: earliestMonth,
                                   score: displayScore,
@@ -825,6 +841,13 @@ class _DashedRRectBorderPainter extends CustomPainter {
 
 // ---------------------------------------------------------------- Create FAB & Menu
 
+/// How far the Create button's plus turns when the menu opens: 45°, plus
+/// into a cross.
+const hpCreateFabTurn = math.pi / 4;
+
+/// The Create menu opens in 260 ms and closes in 200 ms.
+const _menuOpenDuration = Duration(milliseconds: 260);
+
 class _CreateFab extends StatelessWidget {
   const _CreateFab({
     required this.open,
@@ -841,11 +864,10 @@ class _CreateFab extends StatelessWidget {
     final tokens = context.hp;
     final radius = BorderRadius.circular(18);
     final noMotion = hpNoMotion(context);
-    final t = noMotion ? (open ? 1.0 : 0.0) : progress;
-    final rotT = noMotion
-        ? t
-        : HpCurves.springStrong.transform(t.clamp(0.0, 1.0));
-    final angle = rotT * (135.0 * math.pi / 180.0);
+    final t = (noMotion ? (open ? 1.0 : 0.0) : progress).clamp(0.0, 1.0);
+    // The plus turns a quarter of the way into a cross (owner, 16 Dec 2026:
+    // the 135° spring spun too much), never past it.
+    final angle = t * hpCreateFabTurn;
 
     final Color restBg;
     final Color restBorder;
@@ -980,27 +1002,42 @@ class _CreateMenuOverlay extends StatelessWidget {
       animation: animation,
       builder: (context, _) {
         final raw = noMotion ? 1.0 : animation.value;
+        final closing = animation.status == AnimationStatus.reverse;
+        // Eased out both ways: opening and closing each start quickly and
+        // land softly, with no overshoot.
+        final eased = noMotion
+            ? 1.0
+            : closing
+            ? HpCurves.easeSlide.flipped.transform(raw)
+            : HpCurves.easeSlide.transform(raw);
         final scrimT = noMotion
             ? 1.0
             : Curves.easeOut.transform((raw / 0.67).clamp(0.0, 1.0));
-        final menuScale = noMotion
+        final menuScale = noMotion ? 1.0 : 0.92 + 0.08 * eased;
+        final menuOpacity = noMotion
             ? 1.0
-            : 0.6 + 0.4 * HpCurves.springSoft.transform(raw);
-        final menuOpacity = raw.clamp(0.0, 1.0);
+            : Curves.easeOut.transform((raw / 0.6).clamp(0.0, 1.0));
+        // The button was pressed in to 0.92 when tapped: it grows back from
+        // there instead of jumping to full size.
+        final fabScale = noMotion || closing
+            ? 1.0
+            : 0.92 +
+                  0.08 * Curves.easeOut.transform((raw / 0.5).clamp(0.0, 1.0));
 
-        // Bottom-up row stagger: Habit at 50 ms, Routine at 90 ms inside 300 ms.
+        // Bottom-up row stagger: Habit at 40 ms, Routine at 80 ms.
+        final totalMs = _menuOpenDuration.inMilliseconds.toDouble();
         double rowProgress(int delayMs) {
           if (noMotion) return 1.0;
-          final elapsed = raw * 300.0;
-          final norm = ((elapsed - delayMs) / (300.0 - delayMs)).clamp(
+          final elapsed = raw * totalMs;
+          final norm = ((elapsed - delayMs) / (totalMs - delayMs)).clamp(
             0.0,
             1.0,
           );
-          return HpCurves.spring.transform(norm);
+          return HpCurves.easeSlide.transform(norm);
         }
 
-        final habitRowT = rowProgress(50);
-        final routineRowT = rowProgress(90);
+        final habitRowT = rowProgress(40);
+        final routineRowT = rowProgress(80);
 
         return Material(
           type: MaterialType.transparency,
@@ -1085,7 +1122,7 @@ class _CreateMenuOverlay extends StatelessWidget {
                             Opacity(
                               opacity: routineRowT.clamp(0.0, 1.0),
                               child: Transform.translate(
-                                offset: Offset(0, 10.0 * (1.0 - routineRowT)),
+                                offset: Offset(0, 8.0 * (1.0 - routineRowT)),
                                 child: _CreateMenuRow(
                                   key: const ValueKey('hp-create-routine'),
                                   icon: HpIconName.bell,
@@ -1099,7 +1136,7 @@ class _CreateMenuOverlay extends StatelessWidget {
                             Opacity(
                               opacity: habitRowT.clamp(0.0, 1.0),
                               child: Transform.translate(
-                                offset: Offset(0, 10.0 * (1.0 - habitRowT)),
+                                offset: Offset(0, 8.0 * (1.0 - habitRowT)),
                                 child: _CreateMenuRow(
                                   key: const ValueKey('hp-create-habit'),
                                   icon: HpIconName.plus,
@@ -1122,7 +1159,14 @@ class _CreateMenuOverlay extends StatelessWidget {
               Positioned(
                 right: 14,
                 bottom: 96 + bottomInset,
-                child: _CreateFab(open: true, progress: raw, onTap: onClose),
+                child: Transform.scale(
+                  scale: fabScale,
+                  child: _CreateFab(
+                    open: true,
+                    progress: eased,
+                    onTap: onClose,
+                  ),
+                ),
               ),
             ],
           ),

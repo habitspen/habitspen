@@ -105,7 +105,7 @@ function AskForLink() {
       </div>
       <AuthText>
         {WHAT_GOES} Copies in the server&apos;s encrypted backups disappear
-        within 30 days. Want a copy first? Log in and export your data from
+        within 32 days. Want a copy first? Log in and export your data from
         Settings, where you can also delete the account.
       </AuthText>
       <AuthBottom>
@@ -176,7 +176,7 @@ function ConfirmDeletion() {
     >
       <AuthText>
         {WHAT_GOES} Copies in the server&apos;s encrypted backups disappear
-        within 30 days.
+        within 32 days.
       </AuthText>
       <AuthMessage error={remove.error} />
       <AuthBottom>

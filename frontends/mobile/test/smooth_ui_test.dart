@@ -1,0 +1,386 @@
+// Smooth calendars, aligned tab titles, calmer Create button and a quicker
+// tab pill (owner, 16 Dec 2026).
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:habits/app_controller.dart';
+import 'package:habits/core/dates.dart';
+import 'package:habits/core/models.dart';
+import 'package:habits/data/api_client.dart';
+import 'package:habits/data/local_db.dart';
+import 'package:habits/data/reminders.dart';
+import 'package:habits/data/repository.dart';
+import 'package:habits/main.dart';
+import 'package:habits/ui/habit_detail_screen.dart';
+import 'package:habits/ui/today_screen.dart' show hpCreateFabTurn;
+import 'package:habits/ui/today_week_header.dart';
+import 'package:habits/ui/hp_theme.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+http.Client _mockClient() => MockClient((request) async {
+  return http.Response(
+    jsonEncode({
+      'cursor': 1,
+      'more': false,
+      'database': {
+        'id': '11111111-1111-4111-8111-111111111111',
+        'after_restore': 'resend',
+      },
+      'changes': {
+        'categories': [],
+        'habits': [],
+        'entries': [],
+        'day_notes': [],
+        'journal_prompts': [],
+        'journal_entries': [],
+      },
+      'rejected': [],
+    }),
+    200,
+    headers: {'content-type': 'application/json'},
+  );
+});
+
+AppController _makeApp({HpThemeId theme = HpThemeId.light}) {
+  final controller = AppController(
+    repository: Repository(LocalDb.inMemory()),
+    api: ApiClient(client: _mockClient())
+      ..baseUrl = 'https://web.habitspen.com',
+    reminders: Reminders(),
+  );
+  final db = controller.repository.db;
+  db.setMeta('server_url', 'https://web.habitspen.com');
+  db.setMeta('user_email', 'me@example.com');
+  db.setMeta('user_name', 'Sharjeel');
+  controller.api.token = 'tok';
+  controller.signedIn = true;
+  controller.repository.onLocalChange = null;
+  controller.selectTheme(theme);
+  return controller;
+}
+
+Future<void> _pumpPhone(
+  WidgetTester tester,
+  AppController app, {
+  Size size = const Size(360, 800),
+  double textScale = 1.0,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearAllTestValues);
+  addTearDown(app.sync.stop);
+  await tester.pumpWidget(HabitsApp(key: UniqueKey(), controller: app));
+  await tester.pumpAndSettle();
+}
+
+void _addHabit(AppController app, String name, {String start = '2026-10-01'}) {
+  app.repository.addHabit(
+    name: name,
+    kind: HabitKind.check,
+    weight: 2,
+    weekdays: 127,
+    startDate: start,
+  );
+}
+
+/// Pins the clock to [at] for this test.
+void _pinClock(DateTime at) {
+  final previous = clock;
+  clock = () => at;
+  addTearDown(() => clock = previous);
+}
+
+/// The big title of the tab on screen (Today: its month name).
+Rect _titleRect(WidgetTester tester) {
+  final rects = [
+    for (final e in find.byType(HpPageTitle).evaluate())
+      tester.getRect(find.byWidget(e.widget)),
+  ];
+  expect(rects, isNotEmpty);
+  rects.sort((a, b) => a.top.compareTo(b.top));
+  return rects.first;
+}
+
+/// The app's own fonts, so titles are as wide and tall as on a phone (the
+/// test font draws every letter as a square).
+Future<void> _loadFonts() async {
+  Future<ByteData> bytes(String path) async =>
+      ByteData.sublistView(File(path).readAsBytesSync());
+  final outfit = FontLoader(HpFonts.display);
+  for (final weight in ['Light', 'Regular', 'Medium', 'SemiBold']) {
+    outfit.addFont(bytes('assets/fonts/Outfit-$weight.ttf'));
+  }
+  await outfit.load();
+  final urbanist = FontLoader(HpFonts.body);
+  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    urbanist.addFont(bytes('assets/fonts/Urbanist-$weight.ttf'));
+  }
+  await urbanist.load();
+}
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+/// Drags [from] by [by] in slow steps and leaves the finger down.
+Future<TestGesture> _holdDrag(
+  WidgetTester tester,
+  Finder from,
+  Offset by, {
+  int steps = 8,
+}) async {
+  final g = await tester.startGesture(tester.getCenter(from));
+  for (var i = 0; i < steps; i++) {
+    await g.moveBy(by / steps.toDouble());
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  return g;
+}
+
+int _weekOffset(WidgetTester tester) =>
+    tester.widget<TodayWeekHeader>(find.byType(TodayWeekHeader)).weekOffset;
+
+void main() {
+  setUpAll(_loadFonts);
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  group('tab titles', () {
+    testWidgets(
+      'Tiles, Journal, Stats and Settings titles sit exactly where Today\'s month name does, in every theme and at 1.0x and 1.3x text',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        for (final scale in [1.0, 1.3]) {
+          for (final theme in HpThemeId.values) {
+            final app = _makeApp(theme: theme);
+            _addHabit(app, 'Read');
+            await _pumpPhone(tester, app, textScale: scale);
+            final today = _titleRect(tester);
+            for (final tab in ['tiles', 'journal', 'stats', 'settings']) {
+              await tester.tap(find.byKey(ValueKey('hp-nav-$tab')));
+              await tester.pumpAndSettle();
+              final title = _titleRect(tester);
+              final where = '$tab in ${theme.name} at ${scale}x';
+              // On the same line as Today's month name…
+              expect(
+                title.center.dy,
+                moreOrLessEquals(today.center.dy, epsilon: 0.5),
+                reason: where,
+              );
+              // …and, at normal text size, with the same top. (Larger text
+              // may shrink a long title to fit beside its buttons.)
+              if (scale == 1.0) {
+                expect(
+                  title.top,
+                  moreOrLessEquals(today.top, epsilon: 0.5),
+                  reason: where,
+                );
+              }
+            }
+          }
+        }
+      },
+    );
+  });
+
+  group('Today calendars', () {
+    testWidgets('tapping a day keeps the month calendar open', (tester) async {
+      _pinClock(DateTime(2026, 12, 16, 12));
+      final app = _makeApp();
+      _addHabit(app, 'Read');
+      await _pumpPhone(tester, app);
+      await tester.tap(_key('hp-today-cal-toggle'));
+      await tester.pumpAndSettle();
+      expect(_key('hp-month-calendar'), findsOneWidget);
+      await tester.tap(_key('hp-cal-day-2026-12-05'));
+      await tester.pumpAndSettle();
+      expect(_key('hp-month-calendar'), findsOneWidget);
+      expect(_key('month-2026-12'), findsOneWidget);
+    });
+
+    testWidgets(
+      'the week strip follows the finger, the incoming week already shows its day, and Today glides back',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        // Mid-drag: this week and last week side by side, and last week
+        // already marks Wednesday 9 Dec (same weekday as the 16th).
+        final g = await _holdDrag(
+          tester,
+          _key('hp-week-strip'),
+          const Offset(180, 0),
+        );
+        final now = tester.getRect(_key('hp-week-0'));
+        final last = tester.getRect(_key('hp-week--1'));
+        expect(last.right, moreOrLessEquals(now.left, epsilon: 0.01));
+        expect(now.left, greaterThan(40));
+        expect(
+          tester.widget<HpPress>(_key('hp-week-day-2026-12-09')).selected,
+          isTrue,
+        );
+        await g.up();
+        await tester.pumpAndSettle();
+        expect(_weekOffset(tester), -1);
+
+        // Two more weeks back, then the Today pill slides the strip home.
+        for (var i = 0; i < 2; i++) {
+          await tester.timedDrag(
+            _key('hp-week-strip'),
+            const Offset(200, 0),
+            const Duration(milliseconds: 600),
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(_weekOffset(tester), -3);
+        await tester.tap(_key('hp-today-jump-pill'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        // One smooth slide: the old week leaving, this week arriving.
+        expect(_key('hp-week--3'), findsOneWidget);
+        expect(_key('hp-week-0'), findsOneWidget);
+        expect(_key('hp-week--2'), findsNothing);
+        await tester.pumpAndSettle();
+        expect(_weekOffset(tester), 0);
+        expect(_key('hp-week--3'), findsNothing);
+        final home = tester.getRect(_key('hp-week-0'));
+        final strip = tester.getRect(_key('hp-week-strip'));
+        expect(home.left, moreOrLessEquals(strip.left, epsilon: 0.01));
+      },
+    );
+
+    testWidgets(
+      'the open calendar swipes months side by side and Today brings it back to this month, still open',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+        await tester.tap(_key('hp-today-cal-toggle'));
+        await tester.pumpAndSettle();
+
+        final g = await _holdDrag(
+          tester,
+          _key('cal-grid-2026-12'),
+          const Offset(150, 0),
+        );
+        final dec = tester.getRect(_key('cal-grid-2026-12'));
+        final nov = tester.getRect(_key('cal-grid-2026-11'));
+        expect(nov.right, lessThanOrEqualTo(dec.left + 0.01));
+        await g.up();
+        await tester.pumpAndSettle();
+        expect(_key('cal-grid-2026-11'), findsOneWidget);
+        expect(_key('cal-grid-2026-12'), findsNothing);
+        expect(find.text('November 2026'), findsOneWidget);
+
+        await tester.tap(_key('hp-cal-day-2026-11-04'));
+        await tester.pumpAndSettle();
+        expect(_key('hp-month-calendar'), findsOneWidget);
+        await tester.tap(_key('hp-today-jump-pill'));
+        await tester.pumpAndSettle();
+        expect(_key('hp-month-calendar'), findsOneWidget);
+        expect(_key('cal-grid-2026-12'), findsOneWidget);
+        expect(find.text('December 2026'), findsOneWidget);
+      },
+    );
+  });
+
+  group('Stats and habit calendars', () {
+    testWidgets('the Stats calendar slides to the month beside it', (
+      tester,
+    ) async {
+      _pinClock(DateTime(2026, 12, 16, 12));
+      final app = _makeApp();
+      _addHabit(app, 'Read');
+      await _pumpPhone(tester, app);
+      await tester.tap(_key('hp-nav-stats'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_key('hp-stats-day-2026-12-10'));
+      await tester.pumpAndSettle();
+      final g = await _holdDrag(
+        tester,
+        _key('hp-stats-day-2026-12-10'),
+        const Offset(170, 0),
+      );
+      final dec = tester.getRect(_key('hp-stats-day-2026-12-10'));
+      final nov = tester.getRect(_key('hp-stats-day-2026-11-10'));
+      expect(dec.left - nov.left, greaterThan(200), reason: 'a page apart');
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(_key('hp-stats-day-2026-12-10'), findsNothing);
+      expect(find.text('November 2026'), findsOneWidget);
+    });
+
+    testWidgets('the habit page calendar slides to the month beside it', (
+      tester,
+    ) async {
+      _pinClock(DateTime(2026, 12, 16, 12));
+      final app = _makeApp();
+      _addHabit(app, 'Read');
+      final id = app.repository.habits.first.id;
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        AppScope(
+          controller: app,
+          child: MaterialApp(
+            theme: hpThemeData(HpThemeId.light),
+            home: HabitDetailScreen(habitId: id, fromLabel: 'Tiles'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_key('hp-habit-day-2026-12-10'));
+      await tester.pumpAndSettle();
+      final g = await _holdDrag(
+        tester,
+        _key('hp-habit-day-2026-12-10'),
+        const Offset(170, 0),
+      );
+      final dec = tester.getRect(_key('hp-habit-day-2026-12-10'));
+      final nov = tester.getRect(_key('hp-habit-day-2026-11-10'));
+      expect(dec.left - nov.left, greaterThan(200), reason: 'a page apart');
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(_key('hp-habit-day-2026-12-10'), findsNothing);
+      expect(find.text('November 2026'), findsOneWidget);
+    });
+  });
+
+  testWidgets('the Create button turns at most 45 degrees, with no overshoot', (
+    tester,
+  ) async {
+    _pinClock(DateTime(2026, 12, 16, 12));
+    final app = _makeApp();
+    await _pumpPhone(tester, app);
+    double maxAngle() {
+      var most = 0.0;
+      for (final e in find.byType(Transform).evaluate()) {
+        final m = (e.widget as Transform).transform;
+        most = math.max(most, math.atan2(m.entry(1, 0), m.entry(0, 0)).abs());
+      }
+      return most;
+    }
+
+    expect(hpCreateFabTurn, moreOrLessEquals(math.pi / 4));
+    await tester.tap(_key('hp-today-fab'));
+    var most = 0.0;
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      most = math.max(most, maxAngle());
+    }
+    expect(_key('hp-create-menu'), findsOneWidget);
+    expect(most, lessThanOrEqualTo(math.pi / 4 + 1e-6));
+    expect(most, greaterThan(math.pi / 4 - 0.01), reason: 'it reaches ×');
+    await tester.tap(_key('hp-create-scrim'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+  });
+}

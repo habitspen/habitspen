@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habits/app_controller.dart';
+import 'package:habits/core/dates.dart';
 import 'package:habits/data/api_client.dart';
 import 'package:habits/data/app_lock.dart';
 import 'package:habits/data/backup.dart';
@@ -366,6 +367,54 @@ class _Walk {
       await tapKey('hp-today-cal-toggle', wait: 900);
       await tapKey('hp-today-cal-toggle', wait: 900);
     });
+    // Swipes the week strip back three weeks and forward one, then Today.
+    await measure('today_week_swipe', () async {
+      final strip = find.byKey(const ValueKey('hp-week-strip'));
+      await swipeSideways(strip, 220);
+      await swipeSideways(strip, 220);
+      await swipeSideways(strip, -220);
+      await swipeSideways(strip, 220);
+      await swipeSideways(strip, 220);
+      await tapKey('hp-today-jump-pill', wait: 1000);
+    });
+    // Opens the month calendar, swipes two months back and one forward,
+    // uses both arrows, and closes it.
+    await measure('today_month_swipe', () async {
+      await tapKey('hp-today-cal-toggle', wait: 900);
+      final rect = tester.getRect(
+        find.byKey(const ValueKey('hp-month-calendar')).first,
+      );
+      final from = Offset(rect.center.dx, rect.top + rect.height * 0.62);
+      Future<void> swipeAt(double dx) async {
+        await tester.timedDragFrom(
+          from,
+          Offset(dx, 0),
+          const Duration(milliseconds: 260),
+        );
+        await idle(900);
+      }
+
+      await swipeAt(220);
+      await swipeAt(220);
+      await swipeAt(-220);
+      await tapKey('hp-cal-prev', wait: 800);
+      await tapKey('hp-cal-next', wait: 800);
+      await tapKey('hp-today-cal-toggle', wait: 900);
+    });
+    // Opens the calendar, picks a day last week, goes back to today, and
+    // leaves the calendar closed (older builds closed it on the pick).
+    await measure('today_month_pick', () async {
+      await tapKey('hp-today-cal-toggle', wait: 900);
+      final lastWeek = addDays(todayString(), -7);
+      await tapKey('hp-cal-day-$lastWeek', wait: 1000);
+      await tapKey('hp-today-jump-pill', wait: 1000);
+      if (find
+          .byKey(const ValueKey('hp-month-calendar'))
+          .evaluate()
+          .isNotEmpty) {
+        await tapKey('hp-today-cal-toggle', wait: 900);
+      }
+    });
     await measure('today_carousel', () async {
       final carousel = find.byKey(const ValueKey('hp-routine-carousel'));
       await swipeSideways(carousel, -260);
@@ -542,6 +591,19 @@ class _Walk {
       await tap(prev, wait: 600);
       await tap(monthArrow('Next month'), wait: 600);
       await tap(monthArrow('Next month'), wait: 600);
+    });
+    // Swipes the calendar's days two months back and two forward.
+    await measure('stats_calendar_swipe', () async {
+      final arrow = tester.getCenter(monthArrow('Previous month').first);
+      final from = Offset(screen.width / 2, arrow.dy + 170);
+      for (final dx in [220.0, 220.0, -220.0, -220.0]) {
+        await tester.timedDragFrom(
+          from,
+          Offset(dx, 0),
+          const Duration(milliseconds: 260),
+        );
+        await idle(900);
+      }
     });
   }
 

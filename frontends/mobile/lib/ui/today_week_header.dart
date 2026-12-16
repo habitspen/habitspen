@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/dates.dart';
 import 'hp_controls.dart';
 import 'hp_icons.dart';
+import 'hp_slide_pager.dart';
 import 'hp_theme.dart';
 import 'today_celebration.dart';
 import 'today_view.dart';
@@ -20,11 +21,11 @@ bool hpRunAmbientLoops(BuildContext context) {
   return !Platform.environment.containsKey('FLUTTER_TEST');
 }
 
-/// Today header (`Dec.` with animated month slide, optional `Today` pill,
-/// raised `44 dp` Calendar toggle, `56 dp` animated
-/// `HpScoreRingCelebration`), 7-column swipeable week strip with gold crowns
-/// on exact 100% days, collapsible animated month calendar, and `U2` future
-/// preview notice.
+/// Today header (`Dec.` with a rolling month change, optional `Today` pill,
+/// raised `44 dp` Calendar toggle, `56 dp` animated `HpScoreRingCelebration`),
+/// the 7-day week strip that follows the finger like a carousel (gold crowns
+/// on exact 100% days), the month calendar it unfolds into (months slide with
+/// the finger; tapping a day keeps it open), and the `U2` future notice.
 class TodayWeekHeader extends StatefulWidget {
   const TodayWeekHeader({
     super.key,
@@ -33,6 +34,7 @@ class TodayWeekHeader extends StatefulWidget {
     required this.weekOffset,
     this.minOffset = minWeekOffset,
     required this.bars,
+    required this.barsForWeek,
     required this.selectedIndex,
     required this.earliestMonth,
     required this.score,
@@ -54,9 +56,14 @@ class TodayWeekHeader extends StatefulWidget {
   final String selectedDay;
   final int weekOffset;
   final int minOffset;
+
+  /// The shown week's bars (with the selected day's live score).
   final List<WeekBarData> bars;
+
+  /// Bars for another week, drawn while it slides in.
+  final List<WeekBarData> Function(int weekOffset) barsForWeek;
   final int selectedIndex;
-  final ({int year, int month}) earliestMonth;
+  final HpYearMonth earliestMonth;
   final double score;
   final bool scoreEmpty;
   final bool perfect;
@@ -68,6 +75,8 @@ class TodayWeekHeader extends StatefulWidget {
   final int streak;
   final ValueChanged<int> onSelectDay;
   final ValueChanged<String> onPickDate;
+
+  /// A swipe came to rest on another week.
   final ValueChanged<int> onChangeWeek;
   final VoidCallback onJumpToday;
 
@@ -78,17 +87,32 @@ class TodayWeekHeader extends StatefulWidget {
 class _TodayWeekHeaderState extends State<TodayWeekHeader>
     with TickerProviderStateMixin {
   bool _calendarOpen = false;
-  late ({int year, int month}) _viewMonth;
-  int _monthSlideDir = 1; // +1 forward, -1 backward
+  late HpYearMonth _viewMonth;
   int _titleSlideDir = 1; // +1 newer month, -1 older month
 
-  double _dragStartX = 0;
-  bool _swipedThisGesture = false;
+  /// Whether the week strip glides to a week chosen elsewhere: only on the
+  /// way back to today (the Today pill, or tapping the Today tab); other days
+  /// opened from elsewhere (Stats, a habit page, midnight) are just shown.
+  bool _weekGlide = false;
 
+  final _monthSlide = HpSlideController<HpYearMonth>();
+
+  /// The strip / calendar box, and the height it grows or shrinks from.
+  final _revealKey = GlobalKey();
+  double? _revealFrom;
+
+  /// Fades and lifts the opened month in (60 ms delay + 300 ms).
   late final AnimationController _calReveal = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 360),
     value: 0.0,
+  );
+
+  /// Unfolds / folds the height between the strip and the calendar.
+  late final AnimationController _calResize = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 400),
+    value: 1.0,
   );
 
   @override
@@ -102,15 +126,16 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
   void didUpdateWidget(covariant TodayWeekHeader old) {
     super.didUpdateWidget(old);
     if (widget.selectedDay != old.selectedDay) {
+      _weekGlide = widget.selectedDay == widget.today;
       final oldD = parseDay(old.selectedDay);
       final newD = parseDay(widget.selectedDay);
       if (oldD.year != newD.year || oldD.month != newD.month) {
         _titleSlideDir =
             compareYearMonth(
-              (year: newD.year, month: newD.month),
-              (year: oldD.year, month: oldD.month),
-            ) >=
-            0
+                  (year: newD.year, month: newD.month),
+                  (year: oldD.year, month: oldD.month),
+                ) >=
+                0
             ? 1
             : -1;
         if (!_calendarOpen) {
@@ -123,10 +148,12 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
   @override
   void dispose() {
     _calReveal.dispose();
+    _calResize.dispose();
+    _monthSlide.dispose();
     super.dispose();
   }
 
-  ({int year, int month}) get _latestMonth {
+  HpYearMonth get _latestMonth {
     final t = parseDay(widget.today);
     final s = parseDay(widget.selectedDay);
     final tm = (year: t.year, month: t.month);
@@ -134,42 +161,60 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
     return compareYearMonth(sm, tm) > 0 ? sm : tm;
   }
 
+  HpYearMonth? _prevMonth(HpYearMonth m) {
+    final p = shiftYearMonth(m.year, m.month, -1);
+    return compareYearMonth(p, widget.earliestMonth) < 0 ? null : p;
+  }
+
+  HpYearMonth? _nextMonth(HpYearMonth m) {
+    final n = shiftYearMonth(m.year, m.month, 1);
+    return compareYearMonth(n, _latestMonth) > 0 ? null : n;
+  }
+
   void _toggleCalendar() {
+    final box = _revealKey.currentContext?.findRenderObject() as RenderBox?;
     final opening = !_calendarOpen;
     setState(() {
       _calendarOpen = opening;
+      _revealFrom = box != null && box.hasSize ? box.size.height : null;
       if (opening) {
         final d = parseDay(widget.selectedDay);
         _viewMonth = (year: d.year, month: d.month);
       }
     });
+    if (hpNoMotion(context)) {
+      _calReveal.value = opening ? 1.0 : 0.0;
+      _calResize.value = 1.0;
+      return;
+    }
+    _calResize.forward(from: 0.0);
     if (opening) {
-      if (hpNoMotion(context)) {
-        _calReveal.value = 1.0;
-      } else {
-        _calReveal.forward(from: 0.0);
-      }
+      _calReveal.forward(from: 0.0);
     } else {
       _calReveal.value = 0.0;
     }
   }
 
   void _stepMonth(int delta) {
-    final next = shiftYearMonth(_viewMonth.year, _viewMonth.month, delta);
-    if (compareYearMonth(next, widget.earliestMonth) < 0) return;
-    if (compareYearMonth(next, _latestMonth) > 0) return;
-    setState(() {
-      _monthSlideDir = delta >= 0 ? 1 : -1;
-      _viewMonth = next;
-    });
+    final next = delta < 0 ? _prevMonth(_viewMonth) : _nextMonth(_viewMonth);
+    if (next == null) return;
+    setState(() => _viewMonth = next);
   }
 
-  void _pickCalendarDay(String day) {
-    setState(() {
-      _calendarOpen = false;
-    });
-    _calReveal.value = 0.0;
-    widget.onPickDate(day);
+  void _jumpToday() {
+    if (_calendarOpen) {
+      final t = parseDay(widget.today);
+      setState(() => _viewMonth = (year: t.year, month: t.month));
+    }
+    widget.onJumpToday();
+  }
+
+  /// The day a week shows picked while it slides in: the same weekday as the
+  /// day shown now, or today in this week (as Today picks once it lands).
+  int _selectedIndexFor(int offset) {
+    if (offset == widget.weekOffset) return widget.selectedIndex;
+    if (offset == 0) return weekdayIndex(widget.today);
+    return weekdayIndex(widget.selectedDay);
   }
 
   @override
@@ -182,6 +227,7 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
     final screenW = MediaQuery.sizeOf(context).width;
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14.0;
     final wrapTodayPill = showTodayPill && (screenW < 380 || textScale > 1.35);
+    final titleKey = ValueKey('month-${selDate.year}-${selDate.month}');
 
     final todayPill = HpPillButton(
       key: const ValueKey('hp-today-jump-pill'),
@@ -190,79 +236,73 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
       minHeight: 36,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       semanticLabel: 'Back to today',
-      onTap: () {
-        if (_calendarOpen) {
-          setState(() => _calendarOpen = false);
-          _calReveal.value = 0.0;
-        }
-        widget.onJumpToday();
-      },
+      onTap: _jumpToday,
     );
-
-    final canPrevWeek = widget.weekOffset > widget.minOffset;
-    final canNextWeek = widget.weekOffset < maxWeekOffset;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Top header: short month + orange "." | [Today] | Calendar | Pro | 56dp Score ring
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
+        // Top header: short month + orange "." | [Today] | Calendar | 56dp Score ring
+        HpTabHeader(
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: ClipRect(
+              child: AnimatedSwitcher(
+                duration: noMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 340),
+                layoutBuilder: (currentChild, previousChildren) => Stack(
                   alignment: Alignment.centerLeft,
-                  child: ClipRect(
-                    child: AnimatedSwitcher(
-                      duration: noMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 340),
-                      switchInCurve: HpCurves.easeSlide,
-                      switchOutCurve: HpCurves.easeSlide,
-                      layoutBuilder: (currentChild, previousChildren) => Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [...previousChildren, ?currentChild],
-                      ),
-                      transitionBuilder: (child, animation) {
-                        if (noMotion) return child;
-                        final isIncoming =
-                            child.key ==
-                            ValueKey(
-                              'month-${selDate.year}-${selDate.month}',
-                            );
-                        final dir = isIncoming
-                            ? _titleSlideDir
-                            : -_titleSlideDir;
-                        return AnimatedBuilder(
-                          animation: animation,
-                          child: child,
-                          builder: (context, c) {
-                            final dy = dir * 12.0 * (1.0 - animation.value);
-                            return FadeTransition(
-                              opacity: animation,
-                              child: Transform.translate(
-                                offset: Offset(0, dy),
-                                child: c,
-                              ),
-                            );
-                          },
+                  children: [...previousChildren, ?currentChild],
+                ),
+                // A month change rolls: the old name rises out and is gone by
+                // halfway, then the new one rises in (falls, going back), so
+                // the two never show on top of each other.
+                transitionBuilder: (child, animation) {
+                  if (noMotion) return child;
+                  final incoming = child.key == titleKey;
+                  return AnimatedBuilder(
+                    animation: animation,
+                    child: child,
+                    builder: (context, c) {
+                      final v = animation.value;
+                      final double opacity;
+                      final double dy;
+                      if (incoming) {
+                        final p = HpCurves.easeSlide.transform(
+                          ((v - 0.4) / 0.6).clamp(0.0, 1.0),
                         );
-                      },
-                      child: HpPageTitle(
-                        monthShortText,
-                        key: ValueKey('month-${selDate.year}-${selDate.month}'),
-                        fontSize: 40,
-                        letterSpacing: -0.8,
-                        maxLines: 1,
-                      ),
-                    ),
-                  ),
+                        opacity = p;
+                        dy = _titleSlideDir * 14.0 * (1 - p);
+                      } else {
+                        final p = Curves.easeIn.transform(
+                          ((1 - v) / 0.5).clamp(0.0, 1.0),
+                        );
+                        opacity = 1 - p;
+                        dy = -_titleSlideDir * 14.0 * p;
+                      }
+                      return Opacity(
+                        opacity: opacity,
+                        child: Transform.translate(
+                          offset: Offset(0, dy),
+                          child: c,
+                        ),
+                      );
+                    },
+                  );
+                },
+                child: HpPageTitle(
+                  monthShortText,
+                  key: titleKey,
+                  fontSize: 40,
+                  letterSpacing: -0.8,
+                  maxLines: 1,
                 ),
               ),
             ),
+          ),
+          trailing: [
             const SizedBox(width: 8),
             if (showTodayPill && !wrapTodayPill) ...[
               todayPill,
@@ -306,22 +346,17 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
 
         const SizedBox(height: 16),
 
-        // Smooth height-animated swap between 7-day week strip & month calendar.
-        // Skip AnimatedSize when noMotion is true (Duration.zero triggers a
-        // Flutter RenderAnimatedSize mutation assertion inside performLayout).
-        if (noMotion)
-          _calendarOpen
+        // The week strip unfolds into the month calendar (400 ms). Once open,
+        // the box is exactly as tall as the calendar, so it follows a month
+        // swipe's height at once.
+        HpHeightReveal(
+          key: _revealKey,
+          progress: _calResize,
+          from: noMotion ? null : _revealFrom,
+          child: _calendarOpen
               ? _buildMonthCalendar(context, tokens, noMotion)
-              : _buildWeekStrip(context, tokens, canPrevWeek, canNextWeek)
-        else
-          AnimatedSize(
-            duration: const Duration(milliseconds: 400),
-            curve: HpCurves.easeSlide,
-            alignment: Alignment.topCenter,
-            child: _calendarOpen
-                ? _buildMonthCalendar(context, tokens, noMotion)
-                : _buildWeekStrip(context, tokens, canPrevWeek, canNextWeek),
-          ),
+              : _buildWeekStrip(),
+        ),
 
         // U2: Future days show a calm preview banner and lock inputs; past days stay editable.
         if (widget.isFuture) ...[
@@ -348,55 +383,39 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
     );
   }
 
-  Widget _buildWeekStrip(
-    BuildContext context,
-    HpTokens tokens,
-    bool canPrev,
-    bool canNext,
-  ) {
-    return GestureDetector(
+  Widget _buildWeekStrip() {
+    return HpSlidePager<int>(
       key: const ValueKey('hp-week-strip'),
-      behavior: HitTestBehavior.translucent,
-      onHorizontalDragStart: (d) {
-        _dragStartX = d.localPosition.dx;
-        _swipedThisGesture = false;
-      },
-      onHorizontalDragUpdate: (d) {
-        if (_swipedThisGesture) return;
-        final dx = d.localPosition.dx - _dragStartX;
-        if (dx > 60 && canPrev) {
-          _swipedThisGesture = true;
-          widget.onChangeWeek(widget.weekOffset - 1);
-        } else if (dx < -60 && canNext) {
-          _swipedThisGesture = true;
-          widget.onChangeWeek(widget.weekOffset + 1);
-        }
-      },
-      onHorizontalDragEnd: (d) {
-        final swiped = _swipedThisGesture;
-        _swipedThisGesture = false;
-        if (swiped) return;
-        final vx = d.velocity.pixelsPerSecond.dx;
-        if (vx > 260 && canPrev) {
-          widget.onChangeWeek(widget.weekOffset - 1);
-        } else if (vx < -260 && canNext) {
-          widget.onChangeWeek(widget.weekOffset + 1);
-        }
-      },
-      onHorizontalDragCancel: () => _swipedThisGesture = false,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (var i = 0; i < widget.bars.length; i++)
-            Expanded(
-              child: _WeekDayCell(
-                bar: widget.bars[i],
-                selected: i == widget.selectedIndex,
-                onTap: () => widget.onSelectDay(i),
+      current: widget.weekOffset,
+      prev: (o) => o - 1 >= widget.minOffset ? o - 1 : null,
+      next: (o) => o + 1 <= maxWeekOffset ? o + 1 : null,
+      compare: (a, b) => a.compareTo(b),
+      glideChanges: _weekGlide,
+      prevActionLabel: 'Previous week',
+      nextActionLabel: 'Next week',
+      onSettled: widget.onChangeWeek,
+      pageBuilder: (context, offset) {
+        final bars = offset == widget.weekOffset
+            ? widget.bars
+            : widget.barsForWeek(offset);
+        final selected = _selectedIndexFor(offset);
+        return Row(
+          key: ValueKey('hp-week-$offset'),
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var i = 0; i < bars.length; i++)
+              Expanded(
+                child: _WeekDayCell(
+                  bar: bars[i],
+                  selected: i == selected,
+                  onTap: () => offset == widget.weekOffset
+                      ? widget.onSelectDay(i)
+                      : widget.onPickDate(bars[i].day),
+                ),
               ),
-            ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 
@@ -405,12 +424,8 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
     HpTokens tokens,
     bool noMotion,
   ) {
-    final canPrev =
-        compareYearMonth(_viewMonth, widget.earliestMonth) > 0;
-    final canNext = compareYearMonth(_viewMonth, _latestMonth) < 0;
-    final cells = monthCalendarCells(_viewMonth.year, _viewMonth.month);
-    final rows = cells.length ~/ 7;
-    final monthKey = ValueKey('cal-${_viewMonth.year}-${_viewMonth.month}');
+    final canPrev = _prevMonth(_viewMonth) != null;
+    final canNext = _nextMonth(_viewMonth) != null;
 
     return AnimatedBuilder(
       animation: _calReveal,
@@ -421,6 +436,8 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
             : HpCurves.easeSlide.transform(
                 ((_calReveal.value - (60 / 360)) / (300 / 360)).clamp(0.0, 1.0),
               );
+        // Always the same wrappers, so the calendar keeps its state once
+        // the fade ends (at full opacity they draw nothing extra).
         return Opacity(
           opacity: t,
           child: Transform.translate(
@@ -448,43 +465,19 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
                 onTap: canPrev ? () => _stepMonth(-1) : null,
               ),
               Expanded(
-                child: ClipRect(
-                  child: AnimatedSwitcher(
-                    duration: noMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 340),
-                    switchInCurve: HpCurves.easeSlide,
-                    switchOutCurve: HpCurves.easeSlide,
-                    transitionBuilder: (child, anim) {
-                      if (noMotion) return child;
-                      final incoming = child.key == monthKey;
-                      final dir = incoming ? _monthSlideDir : -_monthSlideDir;
-                      return AnimatedBuilder(
-                        animation: anim,
-                        child: child,
-                        builder: (context, c) {
-                          final dx = dir * 16.0 * (1.0 - anim.value);
-                          return FadeTransition(
-                            opacity: anim,
-                            child: Transform.translate(
-                              offset: Offset(dx, 0),
-                              child: c,
-                            ),
-                          );
-                        },
-                      );
-                    },
-                    child: Text(
-                      monthYearLabel(_viewMonth.year, _viewMonth.month),
-                      key: monthKey,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: HpType.display(
-                        18,
-                        weight: FontWeight.w600,
-                        color: tokens.ink,
-                      ),
+                child: HpSlideLabel<HpYearMonth>(
+                  controller: _monthSlide,
+                  fallback: _viewMonth,
+                  builder: (context, m) => Text(
+                    monthYearLabel(m.year, m.month),
+                    key: ValueKey('cal-${m.year}-${m.month}'),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: HpType.display(
+                      18,
+                      weight: FontWeight.w600,
+                      color: tokens.ink,
                     ),
                   ),
                 ),
@@ -524,83 +517,41 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
           ),
           const SizedBox(height: 6),
 
-          // Day grid (horizontal swipe + ±28 dp slide on month change)
-          GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: (d) {
-              _dragStartX = d.localPosition.dx;
-              _swipedThisGesture = false;
-            },
-            onHorizontalDragUpdate: (d) {
-              if (_swipedThisGesture) return;
-              final dx = d.localPosition.dx - _dragStartX;
-              if (dx > 60 && canPrev) {
-                _swipedThisGesture = true;
-                _stepMonth(-1);
-              } else if (dx < -60 && canNext) {
-                _swipedThisGesture = true;
-                _stepMonth(1);
-              }
-            },
-            onHorizontalDragEnd: (d) {
-              final swiped = _swipedThisGesture;
-              _swipedThisGesture = false;
-              if (swiped) return;
-              final vx = d.velocity.pixelsPerSecond.dx;
-              if (vx > 260 && canPrev) {
-                _stepMonth(-1);
-              } else if (vx < -260 && canNext) {
-                _stepMonth(1);
-              }
-            },
-            onHorizontalDragCancel: () => _swipedThisGesture = false,
-            child: ClipRect(
-              child: AnimatedSwitcher(
-                duration: noMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 380),
-                switchInCurve: HpCurves.easeSlide,
-                switchOutCurve: HpCurves.easeSlide,
-                transitionBuilder: (child, anim) {
-                  if (noMotion) return child;
-                  final incoming = child.key == monthKey;
-                  final dir = incoming ? _monthSlideDir : -_monthSlideDir;
-                  return AnimatedBuilder(
-                    animation: anim,
-                    child: child,
-                    builder: (context, c) {
-                      final dx = dir * 28.0 * (1.0 - anim.value);
-                      return FadeTransition(
-                        opacity: anim,
-                        child: Transform.translate(
-                          offset: Offset(dx, 0),
-                          child: c,
-                        ),
-                      );
-                    },
-                  );
-                },
-                child: Column(
-                  key: monthKey,
-                  children: [
-                    for (var r = 0; r < rows; r++)
-                      Row(
-                        children: [
-                          for (var c = 0; c < 7; c++)
-                            Expanded(
-                              child: _MonthDayCell(
-                                day: cells[r * 7 + c],
-                                today: widget.today,
-                                selectedDay: widget.selectedDay,
-                                onPick: _pickCalendarDay,
-                              ),
+          // The days: they follow the finger, and the next month slides in
+          // beside them.
+          HpSlidePager<HpYearMonth>(
+            key: const ValueKey('hp-month-pager'),
+            controller: _monthSlide,
+            current: _viewMonth,
+            prev: _prevMonth,
+            next: _nextMonth,
+            compare: compareYearMonth,
+            onSettled: (m) => setState(() => _viewMonth = m),
+            pageGap: hpMonthPageGap,
+            pageBuilder: (context, m) {
+              final cells = monthCalendarCells(m.year, m.month);
+              final rows = cells.length ~/ 7;
+              return Column(
+                key: ValueKey('cal-grid-${m.year}-${m.month}'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var r = 0; r < rows; r++)
+                    Row(
+                      children: [
+                        for (var c = 0; c < 7; c++)
+                          Expanded(
+                            child: _MonthDayCell(
+                              day: cells[r * 7 + c],
+                              today: widget.today,
+                              selectedDay: widget.selectedDay,
+                              onPick: widget.onPickDate,
                             ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            ),
+                          ),
+                      ],
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),

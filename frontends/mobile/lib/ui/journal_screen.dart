@@ -917,60 +917,50 @@ class _JournalScreenState extends State<JournalScreen> {
                   // they scroll into view (a year of days, each with its
                   // score, made the tab and every search keystroke slow).
                   final header = <Widget>[
-                    // Header: "Journal." + chevron / sub-line · Search & Filter circles
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              HpPress(
-                                key: const ValueKey('hp-journal-switcher-btn'),
-                                pressedScale: 0.97,
-                                minTap: 48,
-                                semanticLabel:
-                                    '$scopeName. Tap to switch journal',
-                                onTap: () => _openJournalsSheet(repo),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Flexible(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: HpPageTitle(
-                                          headerTitle,
-                                          fontSize: 40,
-                                          maxLines: 1,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: HpIcon(
-                                        HpIconName.down,
-                                        size: 22,
-                                        color: tokens.ink,
-                                      ),
-                                    ),
-                                  ],
+                    // Header: "Journal." + chevron · Search & Filter circles, sub-line
+                    HpTabHeader(
+                      title: HpPress(
+                        key: const ValueKey('hp-journal-switcher-btn'),
+                        pressedScale: 0.97,
+                        minTap: 48,
+                        semanticLabel: '$scopeName. Tap to switch journal',
+                        onTap: () => _openJournalsSheet(repo),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: HpPageTitle(
+                                  headerTitle,
+                                  fontSize: 40,
+                                  maxLines: 1,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '$scopeName · ${filtered.length} $entryCountWord',
-                                style: HpType.body(
-                                  14,
-                                  weight: FontWeight.w500,
-                                  color: tokens.mute,
-                                ),
+                            ),
+                            const SizedBox(width: 8),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: HpIcon(
+                                HpIconName.down,
+                                size: 22,
+                                color: tokens.ink,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
+                      ),
+                      subtitle: Text(
+                        '$scopeName · ${filtered.length} $entryCountWord',
+                        style: HpType.body(
+                          14,
+                          weight: FontWeight.w500,
+                          color: tokens.mute,
+                        ),
+                      ),
+                      trailing: [
                         const SizedBox(width: 10),
                         _HeaderActionCircle(
                           key: const ValueKey('hp-journal-search-toggle'),
@@ -1194,7 +1184,7 @@ class _JournalScreenState extends State<JournalScreen> {
                   return ListView.builder(
                     padding: EdgeInsets.fromLTRB(
                       18,
-                      22,
+                      hpTabTopPadding,
                       18,
                       hpBottomBarTop(bottomPad) + 84,
                     ),

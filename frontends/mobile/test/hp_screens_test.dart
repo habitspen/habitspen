@@ -457,7 +457,8 @@ void main() {
           matching: find.byType(AnimatedPositioned),
         ),
       );
-      expect(pill.duration, const Duration(milliseconds: 440));
+      // 360 ms (owner, 16 Dec 2026: a fifth quicker than 440 ms).
+      expect(pill.duration, const Duration(milliseconds: 360));
       expect(pill.curve, HpCurves.navGlide);
       // No bounce or stretch (owner, 17 Nov): the curve never passes 1.
       for (var t = 0.0; t <= 1.0; t += 0.01) {
