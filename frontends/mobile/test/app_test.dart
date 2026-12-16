@@ -1811,22 +1811,19 @@ void main() {
     }
 
     testWidgets(
-      'the welcome screen offers two equal choices and says where data stays',
+      'the welcome screen shows the live preview, entry buttons, and open-source footer',
       (tester) async {
         final controller = makeController(signedIn: false);
         await pumpApp(tester, controller, stayOnWelcome: true);
         final guest = find.byKey(const ValueKey('hp-welcome-guest'));
         final login = find.byKey(const ValueKey('hp-welcome-login'));
         expect(find.text('Start without an account'), findsOneWidget);
-        expect(find.text('Log in / Sign up'), findsOneWidget);
-        expect(tester.getSize(guest), tester.getSize(login));
-        expect(
-          find.text('Without an account, your habits stay on this phone only.'),
-          findsOneWidget,
-        );
+        expect(find.text('Log in or sign up'), findsOneWidget);
+        expect(tester.getSize(guest).width, tester.getSize(login).width);
+        expect(find.text('Free, no ads, open source.'), findsOneWidget);
         expect(server.requests, isEmpty);
 
-        // "Log in / Sign up" opens the usual screen, with a way back.
+        // "Log in or sign up" opens the usual screen, with a way back.
         await tester.tap(login);
         await tester.pumpAndSettle();
         expect(find.text('Welcome back.'), findsOneWidget);

@@ -557,7 +557,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                                 ),
                               ],
                             ),
-                            child: _HabitTileCard(
+                            child: TodayHabitTileCard(
                               tile: draggingTile,
                               editing: true,
                               lifted: true,
@@ -596,7 +596,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     }
 
     Widget card = _cards[tile.id] ??= RepaintBoundary(
-      child: _HabitTileCard(
+      child: TodayHabitTileCard(
         key: ValueKey('hp-tile-${tile.id}'),
         tile: tile,
         editing: _editing,
@@ -868,16 +868,24 @@ class _ResizeBadge extends StatelessWidget {
 
 // ---------------------------------------------------------------- Habit Tile
 
-class _HabitTileCard extends StatefulWidget {
-  const _HabitTileCard({
+/// Pure presentational habit tile shared by [TodayHabitGrid] and the welcome
+/// screen preview. Renders identical radii, padding, icon boxes, palette tints,
+/// [TodayHabitStreak], and [HpTickCircle].
+class TodayHabitTileCard extends StatefulWidget {
+  const TodayHabitTileCard({
     super.key,
     required this.tile,
-    required this.editing,
-    required this.isFuture,
+    this.editing = false,
+    this.isFuture = false,
     required this.onTick,
-    required this.onSetValue,
-    required this.onOpenHabit,
+    this.onSetValue,
+    this.onOpenHabit,
     this.lifted = false,
+    this.tickButtonKey,
+    this.tickSemanticLabel,
+    this.tickForcedPressed = false,
+    this.tickPressedScale = 0.92,
+    this.tickUnderlay,
   });
 
   final TodayHabitTile tile;
@@ -888,14 +896,29 @@ class _HabitTileCard extends StatefulWidget {
   final bool lifted;
   final bool isFuture;
   final VoidCallback onTick;
-  final ValueChanged<int> onSetValue;
-  final VoidCallback onOpenHabit;
+  final ValueChanged<int>? onSetValue;
+  final VoidCallback? onOpenHabit;
+
+  /// Optional key placed on the tick circle for measurement/testing.
+  final Key? tickButtonKey;
+
+  /// Optional override for the tick button's TalkBack label.
+  final String? tickSemanticLabel;
+
+  /// Holds the tick button in its pressed visual scale (for the welcome demo).
+  final bool tickForcedPressed;
+
+  /// Scale applied while the tick button is pressed.
+  final double tickPressedScale;
+
+  /// Decorative widget painted directly behind the tick circle (e.g. ripple).
+  final Widget? tickUnderlay;
 
   @override
-  State<_HabitTileCard> createState() => _HabitTileCardState();
+  State<TodayHabitTileCard> createState() => _TodayHabitTileCardState();
 }
 
-class _HabitTileCardState extends State<_HabitTileCard> {
+class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
   int? _draggingPct;
 
   @override
@@ -941,7 +964,7 @@ class _HabitTileCardState extends State<_HabitTileCard> {
       ),
     );
 
-    final streak = _HabitStreak(
+    final streak = TodayHabitStreak(
       key: ValueKey('hp-streak-${h.id}'),
       count: h.streak,
       lit: h.streakLit,
@@ -955,31 +978,46 @@ class _HabitTileCardState extends State<_HabitTileCard> {
       height: 1.25,
     );
 
-    Widget checkButton() => ExcludeSemantics(
-      excluding: widget.editing,
-      child: IgnorePointer(
-        ignoring: widget.editing,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.isFuture ? () {} : null,
-          child: HpPress(
-            key: ValueKey('hp-check-${h.id}'),
-            pressedScale: 0.92,
-            minTap: 48,
-            semanticLabel: '${h.name}, ${h.complete ? 'done' : 'not done'}',
-            toggled: h.complete,
-            enabled: !widget.isFuture,
-            onTap: widget.isFuture ? null : widget.onTick,
-            child: HpTickCircle(
-              checked: h.complete,
-              color: habitColor,
-              size: 40,
-              disabled: widget.isFuture,
+    Widget checkButton() {
+      Widget tickCircle = HpTickCircle(
+        key: widget.tickButtonKey,
+        checked: h.complete,
+        color: habitColor,
+        size: 40,
+        disabled: widget.isFuture,
+      );
+      if (widget.tickUnderlay != null) {
+        tickCircle = Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [widget.tickUnderlay!, tickCircle],
+        );
+      }
+      return ExcludeSemantics(
+        excluding: widget.editing,
+        child: IgnorePointer(
+          ignoring: widget.editing,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.isFuture ? () {} : null,
+            child: HpPress(
+              key: ValueKey('hp-check-${h.id}'),
+              pressedScale: widget.tickPressedScale,
+              pressDuration: const Duration(milliseconds: 120),
+              forcedPressed: widget.tickForcedPressed,
+              minTap: 48,
+              semanticLabel:
+                  widget.tickSemanticLabel ??
+                  '${h.name}, ${h.complete ? 'done' : 'not done'}',
+              toggled: h.complete,
+              enabled: !widget.isFuture,
+              onTap: widget.isFuture ? null : widget.onTick,
+              child: tickCircle,
             ),
           ),
         ),
-      ),
-    );
+      );
+    }
 
     Widget buildBody() {
       if (h.wide) {
@@ -1017,7 +1055,7 @@ class _HabitTileCardState extends State<_HabitTileCard> {
       sigma: widget.lifted ? tokens.liftedBlurSigma : tokens.surfaceBlurSigma,
       topHighlight: tokens.hairTopHighlight,
       child: AnimatedContainer(
-        duration: hpFadeDuration(context, const Duration(milliseconds: 240)),
+        duration: hpFadeDuration(context, const Duration(milliseconds: 280)),
         curve: HpCurves.easeSlide,
         constraints: BoxConstraints(minHeight: h.wide ? 64 : 114),
         decoration: BoxDecoration(
@@ -1038,7 +1076,7 @@ class _HabitTileCardState extends State<_HabitTileCard> {
       ),
     );
 
-    if (widget.editing) {
+    if (widget.editing || widget.onOpenHabit == null) {
       return surface;
     }
 
@@ -1111,7 +1149,7 @@ class _HabitTileCardState extends State<_HabitTileCard> {
                 onDragChanged: (v) => setState(() => _draggingPct = v),
                 onCommit: (v) {
                   setState(() => _draggingPct = null);
-                  widget.onSetValue(v);
+                  widget.onSetValue?.call(v);
                 },
               ),
             ),
@@ -1157,7 +1195,7 @@ class _HabitTileCardState extends State<_HabitTileCard> {
                   slipOn: slipOn,
                   locked: locked,
                   forceIconOnly: true,
-                  onPick: widget.onSetValue,
+                  onPick: (v) => widget.onSetValue?.call(v),
                 ),
               ),
             ),
@@ -1269,7 +1307,7 @@ class _HabitTileCardState extends State<_HabitTileCard> {
                 slipOn: slipOn,
                 locked: locked,
                 forceIconOnly: false,
-                onPick: widget.onSetValue,
+                onPick: (v) => widget.onSetValue?.call(v),
               ),
             ),
           ),
@@ -1323,7 +1361,7 @@ class _HabitTileCardState extends State<_HabitTileCard> {
               onDragChanged: (v) => setState(() => _draggingPct = v),
               onCommit: (v) {
                 setState(() => _draggingPct = null);
-                widget.onSetValue(v);
+                widget.onSetValue?.call(v);
               },
             ),
           ),
@@ -1350,8 +1388,8 @@ const _grayscaleMatrixValues = <double>[
 ///   grows up from its base, a soft warm glow blooms and fades, and one small
 ///   flicker settles it;
 /// - going out (450 ms): it sinks a little while the colour drains to grey.
-class _HabitStreak extends StatefulWidget {
-  const _HabitStreak({
+class TodayHabitStreak extends StatefulWidget {
+  const TodayHabitStreak({
     super.key,
     required this.count,
     required this.lit,
@@ -1366,24 +1404,24 @@ class _HabitStreak extends StatefulWidget {
   static const outDuration = Duration(milliseconds: 450);
 
   @override
-  State<_HabitStreak> createState() => _HabitStreakState();
+  State<TodayHabitStreak> createState() => _TodayHabitStreakState();
 }
 
-class _HabitStreakState extends State<_HabitStreak>
+class _TodayHabitStreakState extends State<TodayHabitStreak>
     with SingleTickerProviderStateMixin {
   late final AnimationController _flameCtrl = AnimationController(
     vsync: this,
-    duration: _HabitStreak.igniteDuration,
+    duration: TodayHabitStreak.igniteDuration,
     value: 1.0,
   );
 
   @override
-  void didUpdateWidget(covariant _HabitStreak old) {
+  void didUpdateWidget(covariant TodayHabitStreak old) {
     super.didUpdateWidget(old);
     if (widget.lit != old.lit) {
       _flameCtrl.duration = widget.lit
-          ? _HabitStreak.igniteDuration
-          : _HabitStreak.outDuration;
+          ? TodayHabitStreak.igniteDuration
+          : TodayHabitStreak.outDuration;
       if (hpNoMotion(context)) {
         _flameCtrl.value = 1.0;
       } else {

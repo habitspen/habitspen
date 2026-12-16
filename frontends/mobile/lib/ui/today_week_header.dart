@@ -399,21 +399,13 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
             ? widget.bars
             : widget.barsForWeek(offset);
         final selected = _selectedIndexFor(offset);
-        return Row(
+        return TodayWeekStripRow(
           key: ValueKey('hp-week-$offset'),
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (var i = 0; i < bars.length; i++)
-              Expanded(
-                child: _WeekDayCell(
-                  bar: bars[i],
-                  selected: i == selected,
-                  onTap: () => offset == widget.weekOffset
-                      ? widget.onSelectDay(i)
-                      : widget.onPickDate(bars[i].day),
-                ),
-              ),
-          ],
+          bars: bars,
+          selectedIndex: selected,
+          onSelectDay: (i) => offset == widget.weekOffset
+              ? widget.onSelectDay(i)
+              : widget.onPickDate(bars[i].day),
         );
       },
     );
@@ -559,21 +551,130 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
   }
 }
 
-class _WeekDayCell extends StatelessWidget {
-  const _WeekDayCell({
+/// Presentational 7-day week strip shared by [TodayWeekHeader] and the welcome
+/// preview. Pass [onSelectDay] as `null` for a non-interactive display strip.
+class TodayWeekStripRow extends StatelessWidget {
+  const TodayWeekStripRow({
+    super.key,
+    required this.bars,
+    required this.selectedIndex,
+    this.onSelectDay,
+  });
+
+  final List<WeekBarData> bars;
+  final int selectedIndex;
+  final ValueChanged<int>? onSelectDay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var i = 0; i < bars.length; i++)
+          Expanded(
+            child: TodayWeekDayCell(
+              bar: bars[i],
+              selected: i == selectedIndex,
+              onTap: onSelectDay == null ? null : () => onSelectDay!(i),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One day column in [TodayWeekStripRow]: gold crown slot (pops in on exact
+/// 100% days), weekday initial, and circular day number.
+class TodayWeekDayCell extends StatelessWidget {
+  const TodayWeekDayCell({
+    super.key,
     required this.bar,
     required this.selected,
-    required this.onTap,
+    this.onTap,
   });
 
   final WeekBarData bar;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final fade = hpFadeDuration(context, const Duration(milliseconds: 200));
+
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 14 dp gold crown on exact 100% days
+          SizedBox(
+            height: 16,
+            child: _AnimatedWeekCrown(
+              day: bar.day,
+              visible: bar.perfect,
+              color: tokens.gold,
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              bar.initial,
+              maxLines: 1,
+              style: HpType.body(
+                14,
+                weight: FontWeight.w500,
+                color: tokens.mute,
+                height: 1.15,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          AnimatedContainer(
+            duration: fade,
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: selected ? tokens.rev : Colors.transparent,
+              shape: BoxShape.circle,
+              border: !selected && bar.isToday
+                  ? Border.all(color: tokens.acc, width: 1.5)
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Text(
+                  '${bar.dateNum}',
+                  maxLines: 1,
+                  style: HpType.body(
+                    14,
+                    weight: FontWeight.w700,
+                    tabular: true,
+                    color: selected
+                        ? tokens.revi
+                        : bar.isFuture
+                        ? tokens.mute
+                        : tokens.ink,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (onTap == null) {
+      return KeyedSubtree(
+        key: ValueKey('hp-week-day-${bar.day}'),
+        child: ExcludeSemantics(child: body),
+      );
+    }
 
     return HpPress(
       key: ValueKey('hp-week-day-${bar.day}'),
@@ -582,75 +683,78 @@ class _WeekDayCell extends StatelessWidget {
       semanticLabel: bar.semanticLabel,
       selected: selected,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 14 dp gold crown on exact 100% days
-            SizedBox(
-              height: 16,
-              child: bar.perfect
-                  ? Center(
-                      child: HpCrownIcon(
-                        key: ValueKey('hp-week-crown-${bar.day}'),
-                        size: 14,
-                        color: tokens.gold,
-                      ),
-                    )
-                  : null,
-            ),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                bar.initial,
-                maxLines: 1,
-                style: HpType.body(
-                  14,
-                  weight: FontWeight.w500,
-                  color: tokens.mute,
-                  height: 1.15,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            AnimatedContainer(
-              duration: fade,
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: selected ? tokens.rev : Colors.transparent,
-                shape: BoxShape.circle,
-                border: !selected && bar.isToday
-                    ? Border.all(color: tokens.acc, width: 1.5)
-                    : null,
-              ),
-              alignment: Alignment.center,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Text(
-                    '${bar.dateNum}',
-                    maxLines: 1,
-                    style: HpType.body(
-                      14,
-                      weight: FontWeight.w700,
-                      tabular: true,
-                      color: selected
-                          ? tokens.revi
-                          : bar.isFuture
-                          ? tokens.mute
-                          : tokens.ink,
-                      height: 1.0,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+      child: body,
+    );
+  }
+}
+
+class _AnimatedWeekCrown extends StatefulWidget {
+  const _AnimatedWeekCrown({
+    required this.day,
+    required this.visible,
+    required this.color,
+  });
+
+  final String day;
+  final bool visible;
+  final Color color;
+
+  @override
+  State<_AnimatedWeekCrown> createState() => _AnimatedWeekCrownState();
+}
+
+class _AnimatedWeekCrownState extends State<_AnimatedWeekCrown>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 440),
+    reverseDuration: const Duration(milliseconds: 240),
+    value: widget.visible ? 1.0 : 0.0,
+  );
+
+  @override
+  void didUpdateWidget(covariant _AnimatedWeekCrown old) {
+    super.didUpdateWidget(old);
+    if (widget.visible == old.visible) return;
+    if (hpNoMotion(context)) {
+      _ctrl.value = widget.visible ? 1.0 : 0.0;
+    } else if (widget.visible) {
+      _ctrl.forward();
+    } else {
+      _ctrl.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, child) {
+        final v = _ctrl.value;
+        if (v <= 0.001 && !widget.visible) return const SizedBox.shrink();
+        final isForward = _ctrl.status != AnimationStatus.reverse;
+        final curved = isForward
+            ? HpCurves.springTick.transform(v)
+            : Curves.easeInCubic.transform(v);
+        final scale = (0.3 + 0.7 * curved).clamp(0.0, 1.35);
+        final opacity = (v * 1.4).clamp(0.0, 1.0);
+        return Center(
+          child: Opacity(
+            opacity: opacity,
+            child: Transform.scale(scale: scale, child: child),
+          ),
+        );
+      },
+      child: HpCrownIcon(
+        key: widget.visible ? ValueKey('hp-week-crown-${widget.day}') : null,
+        size: 14,
+        color: widget.color,
       ),
     );
   }

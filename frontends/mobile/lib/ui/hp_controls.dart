@@ -947,6 +947,7 @@ class HpScoreRing extends StatefulWidget {
     required this.score,
     this.size = 56,
     this.strokeWidth = 5,
+    this.duration = const Duration(milliseconds: 700),
     this.labelOverride,
     this.muted = false,
     this.semanticLabel,
@@ -955,6 +956,7 @@ class HpScoreRing extends StatefulWidget {
   final double score;
   final double size;
   final double strokeWidth;
+  final Duration duration;
 
   /// Optional text shown inside the ring instead of the animated number
   /// (e.g. `'–'` on future or rest days).
@@ -974,13 +976,16 @@ class _HpScoreRingState extends State<HpScoreRing>
   late double _to = _from;
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 700),
+    duration: widget.duration,
     value: 1.0,
   );
 
   @override
   void didUpdateWidget(HpScoreRing oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.duration != oldWidget.duration) {
+      _ctrl.duration = widget.duration;
+    }
     final next = widget.score.clamp(0.0, 100.0);
     if ((next - _to).abs() < 0.01) return;
     _from = _currentValue();
@@ -2292,73 +2297,73 @@ class HpConfirmOverlay extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                  Text(
-                    title,
-                    style: HpType.display(
-                      22,
-                      weight: FontWeight.w600,
-                      color: tokens.ink,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    body,
-                    style: HpType.body(
-                      15,
-                      weight: FontWeight.w500,
-                      color: tokens.mute,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  HpPress(
-                    pressedScale: 0.97,
-                    semanticLabel: ctaLabel,
-                    onTap: onConfirm,
-                    child: Container(
-                      height: 54,
-                      decoration: BoxDecoration(
-                        color: tokens.isDark
-                            ? const Color(0xFFDC2626)
-                            : tokens.del,
-                        borderRadius: BorderRadius.circular(27),
+                    Text(
+                      title,
+                      style: HpType.display(
+                        22,
+                        weight: FontWeight.w600,
+                        color: tokens.ink,
+                        letterSpacing: -0.4,
                       ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        ctaLabel,
-                        style: HpType.body(
-                          16,
-                          weight: FontWeight.w700,
-                          color: Colors.white,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      body,
+                      style: HpType.body(
+                        15,
+                        weight: FontWeight.w500,
+                        color: tokens.mute,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    HpPress(
+                      pressedScale: 0.97,
+                      semanticLabel: ctaLabel,
+                      onTap: onConfirm,
+                      child: Container(
+                        height: 54,
+                        decoration: BoxDecoration(
+                          color: tokens.isDark
+                              ? const Color(0xFFDC2626)
+                              : tokens.del,
+                          borderRadius: BorderRadius.circular(27),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          ctaLabel,
+                          style: HpType.body(
+                            16,
+                            weight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  HpPress(
-                    pressedScale: 0.97,
-                    semanticLabel: keepLabel,
-                    onTap: onCancel,
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: tokens.srf,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: tokens.hairBorder),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        keepLabel,
-                        style: HpType.body(
-                          16,
-                          weight: FontWeight.w700,
-                          color: tokens.on2,
+                    const SizedBox(height: 8),
+                    HpPress(
+                      pressedScale: 0.97,
+                      semanticLabel: keepLabel,
+                      onTap: onCancel,
+                      child: Container(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: tokens.srf,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: tokens.hairBorder),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          keepLabel,
+                          style: HpType.body(
+                            16,
+                            weight: FontWeight.w700,
+                            color: tokens.on2,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
                 ),
               ),
             ),

@@ -1699,6 +1699,8 @@ class HpPress extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.pressedScale = 0.96,
+    this.pressDuration = const Duration(milliseconds: 150),
+    this.forcedPressed = false,
     this.semanticLabel,
     this.selected,
     this.toggled,
@@ -1714,6 +1716,10 @@ class HpPress extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final double pressedScale;
+  final Duration pressDuration;
+
+  /// Visually holds the pressed state (used by the welcome preview's demo).
+  final bool forcedPressed;
   final String? semanticLabel;
   final bool? selected;
   final bool? toggled;
@@ -1736,6 +1742,7 @@ class _HpPressState extends State<HpPress> {
     final active =
         widget.enabled && (widget.onTap != null || widget.onLongPress != null);
     final noMotion = hpNoMotion(context);
+    final pressed = (_down || widget.forcedPressed) && active && !noMotion;
     final content = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: active ? (_) => _setDown(true) : null,
@@ -1744,8 +1751,8 @@ class _HpPressState extends State<HpPress> {
       onTap: active ? widget.onTap : null,
       onLongPress: active ? widget.onLongPress : null,
       child: AnimatedScale(
-        scale: _down && active && !noMotion ? widget.pressedScale : 1.0,
-        duration: noMotion ? Duration.zero : const Duration(milliseconds: 150),
+        scale: pressed ? widget.pressedScale : 1.0,
+        duration: noMotion ? Duration.zero : widget.pressDuration,
         curve: HpCurves.easeOut,
         child: widget.minTap > 0
             ? ConstrainedBox(

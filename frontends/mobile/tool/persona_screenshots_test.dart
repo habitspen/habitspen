@@ -1089,6 +1089,9 @@ void main() {
     pin(9, 5);
     const dir = '1-new-user';
     await _show(tester, await _controller());
+    // Capture the deterministic 100% "Perfect day" frame on the welcome preview.
+    await _key(tester, 'hp-check-welcome-demo-read');
+    await tester.pump(const Duration(milliseconds: 950));
     await _shot(tester, '$dir/01-welcome');
     await _key(tester, 'hp-welcome-login');
     await _shot(tester, '$dir/02-log-in');

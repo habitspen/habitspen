@@ -1372,9 +1372,16 @@ class _HpBrandMarkPainter extends CustomPainter {
 
 /// "Habits Pen" logo lockup (notebook mark + Outfit wordmark).
 class HpBrandLockup extends StatelessWidget {
-  const HpBrandLockup({super.key, this.markSize = 54});
+  const HpBrandLockup({
+    super.key,
+    this.markSize = 54,
+    this.fontSize = 23,
+    this.gap = 10,
+  });
 
   final double markSize;
+  final double fontSize;
+  final double gap;
 
   @override
   Widget build(BuildContext context) {
@@ -1383,13 +1390,13 @@ class HpBrandLockup extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         HpBrandMark(size: markSize),
-        const SizedBox(width: 10),
+        SizedBox(width: gap),
         Text.rich(
           TextSpan(
             text: 'Habits',
             style: TextStyle(
               fontFamily: HpFonts.display,
-              fontSize: 23,
+              fontSize: fontSize,
               fontWeight: FontWeight.w600,
               letterSpacing: -0.4,
               color: tokens.ink,
@@ -1399,7 +1406,7 @@ class HpBrandLockup extends StatelessWidget {
                 text: ' Pen',
                 style: TextStyle(
                   fontFamily: HpFonts.display,
-                  fontSize: 23,
+                  fontSize: fontSize,
                   fontWeight: FontWeight.w300,
                   color: tokens.acct,
                 ),
