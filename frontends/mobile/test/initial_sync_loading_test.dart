@@ -126,7 +126,7 @@ void main() {
                       'kind': 'check',
                       'weight': 2,
                       'schedule': [
-                        {'from': '2026-01-01', 'weekdays': 127},
+                        {'start': '2026-01-01', 'weekdays': 127},
                       ],
                       'color': 'orange',
                       'icon': 'brain',
@@ -351,6 +351,7 @@ void main() {
       expect(ok, isTrue);
       expect(app.sync.isInitialSync, isFalse);
       await tester.pumpAndSettle();
+      app.sync.stop();
     },
   );
 }

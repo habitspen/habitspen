@@ -1066,10 +1066,13 @@ class _CurrentButton extends StatelessWidget {
           children: [
             HpIcon(HpIconName.clock, size: 16, strokeWidth: 2.0, color: fg),
             const SizedBox(width: 5),
-            Text(
-              'Current',
-              maxLines: 1,
-              style: HpType.body(14, weight: FontWeight.w700, color: fg),
+            Flexible(
+              child: Text(
+                'Current',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: HpType.body(14, weight: FontWeight.w700, color: fg),
+              ),
             ),
           ],
         ),
@@ -1188,17 +1191,49 @@ class _RenderRoutineControlsBar extends RenderBox
     var currentHeight = 0.0;
     if (showCurrent) {
       current.layout(
-        BoxConstraints(maxWidth: math.max(0.0, width * 0.48)),
+        BoxConstraints(maxWidth: math.max(0.0, width - sidePad * 2)),
         parentUsesSize: true,
       );
       currentX = math.max(sidePad, width - sidePad - current.size.width);
       currentHeight = current.size.height;
     }
 
+    final singleRowDotsAvail = showCurrent
+        ? currentX - gap - sidePad
+        : math.max(0.0, width - sidePad * 2);
+    final stackRows = showCurrent && singleRowDotsAvail < 48.0;
+
+    if (stackRows) {
+      var dotsHeight = 0.0;
+      var dotsX = sidePad;
+      if (dots != null) {
+        dots.layout(
+          BoxConstraints(maxWidth: math.max(0.0, width - sidePad * 2)),
+          parentUsesSize: true,
+        );
+        dotsHeight = dots.size.height;
+        dotsX = math.max(sidePad, (width - dots.size.width) / 2);
+      }
+      const rowGap = 6.0;
+      final height = dotsHeight + rowGap + currentHeight;
+      size = constraints.constrain(Size(width, height));
+      if (dots != null) {
+        (dots.parentData as _RoutineControlsParentData).offset = Offset(
+          dotsX,
+          0,
+        );
+      }
+      (current.parentData as _RoutineControlsParentData).offset = Offset(
+        currentX,
+        dotsHeight + rowGap,
+      );
+      return;
+    }
+
     final dotsMaxRight = showCurrent
         ? math.max(sidePad, currentX - gap)
         : math.max(sidePad, width - sidePad);
-    final dotsAvail = math.max(0.0, dotsMaxRight - sidePad);
+    final dotsAvail = math.max(0.0, singleRowDotsAvail);
 
     var dotsHeight = 0.0;
     var dotsX = sidePad;
