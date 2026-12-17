@@ -76,6 +76,9 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
   Timer? _playTimer;
   String? _error;
 
+  Animation<double>? _routeAnim;
+  bool _bodyReady = false;
+
   bool get _isNew => widget.category == null;
 
   @override
@@ -118,6 +121,29 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    final anim = route?.animation;
+    if (anim != _routeAnim) {
+      _routeAnim?.removeStatusListener(_onRouteStatus);
+      _routeAnim = anim;
+      final immediate =
+          route == null || route.isFirst || anim == null || hpNoMotion(context);
+      if (immediate) {
+        _bodyReady = true;
+      } else {
+        _bodyReady = false;
+        anim.addStatusListener(_onRouteStatus);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _bodyReady) return;
+          final current = _routeAnim;
+          if (current == null || current.isCompleted) {
+            setState(() => _bodyReady = true);
+          }
+        });
+      }
+    } else if (!_bodyReady && hpNoMotion(context)) {
+      _bodyReady = true;
+    }
     if (!_seededHabits) {
       _seededHabits = true;
       final c = widget.category;
@@ -133,8 +159,15 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
     }
   }
 
+  void _onRouteStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && !_bodyReady && mounted) {
+      setState(() => _bodyReady = true);
+    }
+  }
+
   @override
   void dispose() {
+    _routeAnim?.removeStatusListener(_onRouteStatus);
     _playTimer?.cancel();
     DeviceFeedback.stopSoundPreview();
     _name.dispose();
@@ -705,115 +738,239 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                       ),
                     ),
                     (_) => const SizedBox(height: HpSpace.xl),
-                    (_) => HpFormSection(
-                      label: 'Time',
-                      child: _SwitchCard(
-                        icon: HpIconName.clock,
-                        title: 'Start time',
-                        subtitle: _hasTime
-                            ? hpTimeText(_mins, use24Hour: use24)
-                            : 'Off · no reminder',
-                        value: _hasTime,
-                        onChanged: (v) => setState(() {
-                          _hasTime = v;
-                          if (!v) {
-                            _hasEndTime = false;
-                            _stopPreview();
-                          }
-                        }),
-                        expanded: _hasTime
-                            ? HpTimeStepper(
-                                key: const ValueKey('hp-routine-time'),
-                                mins: _mins,
-                                large: false,
-                                onChanged: (m) => setState(() => _mins = m),
-                              )
-                            : null,
+                    if (!_bodyReady) ...[
+                      (_) => const HpDeferredFormPlaceholder(
+                        key: ValueKey('hp-routine-editor-deferred'),
+                        height: 120,
+                        radius: 24,
                       ),
-                    ),
-                    (_) => const SizedBox(height: HpSpace.xl),
-                    (_) => HpFormSection(
-                      label: 'Habits',
-                      trailing: HpFieldValue(
-                        '${selectedActive.length} picked',
-                        muted: selectedActive.isEmpty,
-                      ),
-                      hint: activeHabits.isEmpty
-                          ? 'No habits yet. Add some first.'
-                          : ringing && selectedActive.isEmpty
-                          ? 'Pick a habit for this routine to ring.'
-                          : null,
-                      hintKey: ringing && selectedActive.isEmpty
-                          ? const ValueKey('hp-ring-needs-habit')
-                          : null,
-                      child: activeHabits.isEmpty
-                          ? const SizedBox.shrink()
-                          : _TwoColumnHabitGrid(
-                              habits: activeHabits,
-                              selectedIds: _habitIds,
-                              onToggle: (id) => setState(() {
-                                if (!_habitIds.remove(id)) _habitIds.add(id);
-                              }),
-                            ),
-                    ),
-                    (_) => const SizedBox(height: HpSpace.xl),
-                    (_) => HpIconPicker(
-                      key: const ValueKey('hp-routine-icon-picker'),
-                      groups: [(name: 'Routine', icons: hpRoutineIconChoices)],
-                      lead: (key: '', icon: autoIcon, label: 'Auto'),
-                      value: _icon,
-                      color: palette.color,
-                      keyPrefix: 'hp-routine-icon',
-                      onChanged: (key) => setState(() => _icon = key),
-                    ),
-                    (_) => const SizedBox(height: HpSpace.xl),
-                    (_) => HpColorSwatches(
-                      label: 'Colour',
-                      value: _color,
-                      onChanged: (c) => setState(() => _color = c),
-                    ),
-                    if (_hasTime) ...[
                       (_) => const SizedBox(height: HpSpace.xl),
-                      (_) => HpMoreOptions(
-                        open: _moreOpen,
-                        summary: [
-                          if (_hasEndTime)
-                            'until ${hpTimeText(_endMins, use24Hour: use24)}',
-                          mask == 0 ? 'won’t ring' : hpDaysText(mask),
-                          if (ringing) hpRoutineAlertText(_sound, _vibe),
-                        ].join(' · '),
-                        onToggle: () => setState(() => _moreOpen = !_moreOpen),
-                        builder: (_) => _ringOptions(
-                          tokens,
-                          palette.color,
-                          use24,
-                          endSubtitle,
-                          mask,
-                          ringing,
+                      (_) => const HpDeferredFormPlaceholder(
+                        height: 150,
+                        radius: 22,
+                      ),
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => const HpDeferredFormPlaceholder(
+                        height: 128,
+                        radius: 22,
+                      ),
+                    ] else ...[
+                      (_) => HpFormSection(
+                        label: 'Time',
+                        child: _SwitchCard(
+                          icon: HpIconName.clock,
+                          title: 'Start time',
+                          subtitle: _hasTime
+                              ? hpTimeText(_mins, use24Hour: use24)
+                              : 'Off · no reminder',
+                          value: _hasTime,
+                          onChanged: (v) => setState(() {
+                            _hasTime = v;
+                            if (!v) {
+                              _hasEndTime = false;
+                              _stopPreview();
+                            }
+                          }),
+                          expanded: _hasTime
+                              ? HpTimeStepper(
+                                  key: const ValueKey('hp-routine-time'),
+                                  mins: _mins,
+                                  large: false,
+                                  onChanged: (m) => setState(() => _mins = m),
+                                )
+                              : null,
                         ),
                       ),
-                    ],
-                    if (!_isNew) ...[
                       (_) => const SizedBox(height: HpSpace.xl),
-                      (_) => Divider(height: 1, color: tokens.line),
-                      (_) => const SizedBox(height: HpSpace.s),
-                      (_) => HpPress(
-                        pressedScale: 0.97,
-                        semanticLabel: 'Delete routine',
-                        onTap: () => setState(() => _confirmDelete = true),
-                        child: Container(
-                          height: 48,
-                          alignment: Alignment.center,
+                      (_) => HpFieldHeader(
+                        label: 'Habits',
+                        trailing: HpFieldValue(
+                          '${selectedActive.length} picked',
+                          muted: selectedActive.isEmpty,
+                        ),
+                      ),
+                      if (activeHabits.isNotEmpty) ...[
+                        (_) => const SizedBox(height: HpSpace.m),
+                        ...() {
+                          final rowHeight = _HabitPickTile.heightFor(context);
+                          final singleCol =
+                              MediaQuery.textScalerOf(context).scale(15) > 22.5;
+                          final rowBuilders = <WidgetBuilder>[];
+                          if (singleCol) {
+                            for (var i = 0; i < activeHabits.length; i++) {
+                              final h = activeHabits[i];
+                              if (i > 0) {
+                                rowBuilders.add(
+                                  (_) => const SizedBox(height: HpSpace.s + 2),
+                                );
+                              }
+                              rowBuilders.add(
+                                (_) => SizedBox(
+                                  height: rowHeight,
+                                  child: _HabitPickTile(
+                                    habit: h,
+                                    selected: _habitIds.contains(h.id),
+                                    onTap: () => setState(() {
+                                      if (!_habitIds.remove(h.id)) {
+                                        _habitIds.add(h.id);
+                                      }
+                                    }),
+                                  ),
+                                ),
+                              );
+                            }
+                          } else {
+                            for (var i = 0; i < activeHabits.length; i += 2) {
+                              final left = activeHabits[i];
+                              final right = i + 1 < activeHabits.length
+                                  ? activeHabits[i + 1]
+                                  : null;
+                              if (i > 0) {
+                                rowBuilders.add(
+                                  (_) => const SizedBox(height: HpSpace.s + 2),
+                                );
+                              }
+                              rowBuilders.add(
+                                (_) => SizedBox(
+                                  height: rowHeight,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        child: _HabitPickTile(
+                                          habit: left,
+                                          selected: _habitIds.contains(left.id),
+                                          onTap: () => setState(() {
+                                            if (!_habitIds.remove(left.id)) {
+                                              _habitIds.add(left.id);
+                                            }
+                                          }),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: right == null
+                                            ? const SizedBox.shrink()
+                                            : _HabitPickTile(
+                                                habit: right,
+                                                selected: _habitIds.contains(
+                                                  right.id,
+                                                ),
+                                                onTap: () => setState(() {
+                                                  if (!_habitIds.remove(
+                                                    right.id,
+                                                  )) {
+                                                    _habitIds.add(right.id);
+                                                  }
+                                                }),
+                                              ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                          return rowBuilders;
+                        }(),
+                      ],
+                      if (activeHabits.isEmpty) ...[
+                        (_) => const SizedBox(height: HpSpace.s),
+                        (_) => Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: HpSpace.xs,
+                          ),
                           child: Text(
-                            'Delete routine',
+                            'No habits yet. Add some first.',
                             style: HpType.body(
-                              16,
-                              weight: FontWeight.w700,
-                              color: tokens.del,
+                              14,
+                              weight: FontWeight.w500,
+                              color: tokens.mute,
+                              height: 1.4,
                             ),
                           ),
                         ),
+                      ] else if (ringing && selectedActive.isEmpty) ...[
+                        (_) => const SizedBox(height: HpSpace.s),
+                        (_) => Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: HpSpace.xs,
+                          ),
+                          child: Text(
+                            'Pick a habit for this routine to ring.',
+                            key: const ValueKey('hp-ring-needs-habit'),
+                            style: HpType.body(
+                              14,
+                              weight: FontWeight.w500,
+                              color: tokens.mute,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => HpIconPicker(
+                        key: const ValueKey('hp-routine-icon-picker'),
+                        groups: [
+                          (name: 'Routine', icons: hpRoutineIconChoices),
+                        ],
+                        lead: (key: '', icon: autoIcon, label: 'Auto'),
+                        value: _icon,
+                        color: palette.color,
+                        keyPrefix: 'hp-routine-icon',
+                        onChanged: (key) => setState(() => _icon = key),
                       ),
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => HpColorSwatches(
+                        label: 'Colour',
+                        value: _color,
+                        onChanged: (c) => setState(() => _color = c),
+                      ),
+                      if (_hasTime) ...[
+                        (_) => const SizedBox(height: HpSpace.xl),
+                        (_) => HpMoreOptions(
+                          open: _moreOpen,
+                          summary: [
+                            if (_hasEndTime)
+                              'until ${hpTimeText(_endMins, use24Hour: use24)}',
+                            mask == 0 ? 'won’t ring' : hpDaysText(mask),
+                            if (ringing) hpRoutineAlertText(_sound, _vibe),
+                          ].join(' · '),
+                          onToggle: () =>
+                              setState(() => _moreOpen = !_moreOpen),
+                          builder: (_) => _ringOptions(
+                            tokens,
+                            palette.color,
+                            use24,
+                            endSubtitle,
+                            mask,
+                            ringing,
+                          ),
+                        ),
+                      ],
+                      if (!_isNew) ...[
+                        (_) => const SizedBox(height: HpSpace.xl),
+                        (_) => Divider(height: 1, color: tokens.line),
+                        (_) => const SizedBox(height: HpSpace.s),
+                        (_) => HpPress(
+                          pressedScale: 0.97,
+                          semanticLabel: 'Delete routine',
+                          onTap: () => setState(() => _confirmDelete = true),
+                          child: Container(
+                            height: 48,
+                            alignment: Alignment.center,
+                            child: Text(
+                              'Delete routine',
+                              style: HpType.body(
+                                16,
+                                weight: FontWeight.w700,
+                                color: tokens.del,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ];
                   return ListView.builder(
@@ -893,78 +1050,6 @@ class _PreviewTimeText extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-class _TwoColumnHabitGrid extends StatelessWidget {
-  const _TwoColumnHabitGrid({
-    required this.habits,
-    required this.selectedIds,
-    required this.onToggle,
-  });
-
-  final List<Habit> habits;
-  final List<String> selectedIds;
-  final ValueChanged<String> onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final rowHeight = _HabitPickTile.heightFor(context);
-    // With large text, one habit a row: two columns would cut names to a few
-    // letters.
-    if (MediaQuery.textScalerOf(context).scale(15) > 22.5) {
-      return Column(
-        children: [
-          for (final (i, h) in habits.indexed) ...[
-            if (i > 0) const SizedBox(height: HpSpace.s + 2),
-            SizedBox(
-              height: rowHeight,
-              child: _HabitPickTile(
-                habit: h,
-                selected: selectedIds.contains(h.id),
-                onTap: () => onToggle(h.id),
-              ),
-            ),
-          ],
-        ],
-      );
-    }
-    final rows = <Widget>[];
-    for (var i = 0; i < habits.length; i += 2) {
-      final left = habits[i];
-      final right = i + 1 < habits.length ? habits[i + 1] : null;
-      if (i > 0) rows.add(const SizedBox(height: HpSpace.s + 2));
-      rows.add(
-        // A fixed tile height instead of IntrinsicHeight: a routine with
-        // dozens of habits laid each row out twice per frame.
-        SizedBox(
-          height: rowHeight,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _HabitPickTile(
-                  habit: left,
-                  selected: selectedIds.contains(left.id),
-                  onTap: () => onToggle(left.id),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: right == null
-                    ? const SizedBox.shrink()
-                    : _HabitPickTile(
-                        habit: right,
-                        selected: selectedIds.contains(right.id),
-                        onTap: () => onToggle(right.id),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Column(children: rows);
   }
 }
 

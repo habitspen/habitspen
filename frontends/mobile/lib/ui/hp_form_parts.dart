@@ -499,6 +499,33 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
   bool shouldRelayout(_BubbleLayout old) => old.centerX != centerX;
 }
 
+/// Lightweight fixed-height surface placeholder shown below the fold inside
+/// tall editor sheets while their slide-in route animation runs, keeping
+/// Frame 1 free of heavy icon/habit picker layouts.
+class HpDeferredFormPlaceholder extends StatelessWidget {
+  const HpDeferredFormPlaceholder({
+    super.key,
+    required this.height,
+    this.radius = 20,
+  });
+
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: tokens.hairBorder),
+      ),
+    );
+  }
+}
+
 /// "More options": a row with a one-line summary of what's inside; tapping it
 /// unfolds [child] (or [builder] lazily) below.
 class HpMoreOptions extends StatelessWidget {

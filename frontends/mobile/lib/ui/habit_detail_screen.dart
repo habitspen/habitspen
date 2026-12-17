@@ -131,15 +131,30 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final anim = ModalRoute.of(context)?.animation;
+    final route = ModalRoute.of(context);
+    final anim = route?.animation;
     if (anim != _routeAnim) {
       _routeAnim?.removeStatusListener(_onRouteStatus);
       _routeAnim = anim;
-      if (anim == null || anim.isCompleted || hpNoMotion(context)) {
+      // On Flutter 3.47+, a newly pushed MaterialPageRoute's ProxyAnimation
+      // still wraps kAlwaysCompleteAnimation during buildPage until
+      // buildTransitions attaches the transition controller later in the same
+      // frame. Defer pushed routes unconditionally on Frame 0 and confirm via
+      // a post-frame check so zero-duration routes never stall.
+      final immediate =
+          route == null || route.isFirst || anim == null || hpNoMotion(context);
+      if (immediate) {
         _entered = true;
       } else {
         _entered = false;
         anim.addStatusListener(_onRouteStatus);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _entered) return;
+          final current = _routeAnim;
+          if (current == null || current.isCompleted) {
+            setState(() => _entered = true);
+          }
+        });
       }
     } else if (!_entered && hpNoMotion(context)) {
       _entered = true;
@@ -255,7 +270,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
           _monthWarmTimer = null;
           if (!mounted || repo.revision != key.$1) return;
           if (SchedulerBinding.instance.transientCallbackCount != 0) {
-            if (attempts < 12) warm(attempts + 1);
+            if (attempts < 16) warm(attempts + 1);
             return;
           }
           final prev = shiftYearMonth(shownMonth.year, shownMonth.month, -1);
@@ -390,24 +405,10 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               final today = todayString();
               final palette = hpHabitColor(habit.color, tokens.isDark);
               final stats = repo.habitStats(today)[habit.id];
-              final dataKey = (repo.revision, habit.id, today);
-              if (_dataKey != dataKey) {
-                _dataKey = dataKey;
-                _entries = repo.entriesFor(habit.id);
-                _notes =
-                    _entries.values
-                        .where((e) => e.note.trim().isNotEmpty)
-                        .toList()
-                      ..sort((a, b) => b.day.compareTo(a.day));
-                _linkedJournal = repo.journalEntriesForHabit(habit.id);
-                _earliestDay = earliestHabitDay(habit, _entries, today);
-                _monthGridCache.clear();
-                _calendarMonthCache.clear();
-                _warmedAdjacentMonth = null;
-              }
-              final entries = _entries;
-              final notes = _notes;
-              final linkedJournal = _linkedJournal;
+              final isPercent = habit.kind == HabitKind.percent;
+
+              _reconcileToday(today);
+              final todayParts = splitDay(today);
 
               final categories = inDayOrder(repo.categories);
               final routineIds = habit.effectiveCategoryIds;
@@ -427,87 +428,115 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                 'Since ${throughDate(habit.startDate)}',
               ];
 
-              _reconcileToday(today);
-              final todayParts = splitDay(today);
-              final earliestDay = _earliestDay;
-              final earliestParts = splitDay(earliestDay);
-              final activeMonth = _followingCurrentMonth
-                  ? (year: todayParts.year, month: todayParts.month)
-                  : _viewedMonth;
-              final ({int year, int month}) shownMonth;
-              if (monthsBetween(
-                    earliestParts.year,
-                    earliestParts.month,
-                    activeMonth.year,
-                    activeMonth.month,
-                  ) <
-                  0) {
-                shownMonth = (
+              // Defer heavy history scans, 6-row calendar grid builds, and
+              // below-the-fold cards until the route slide-in finishes so
+              // Frame 1 stays limited to the header + 2×2 stat tiles.
+              final showBelowFold = _entered;
+              Map<String, Entry> entries = const {};
+              List<Entry> notes = const [];
+              List<JournalEntry> linkedJournal = const [];
+              HpYearMonth? shownMonth;
+              HpYearMonth? firstMonth;
+              HpYearMonth? lastMonth;
+              HabitMonthCell? pickedCell;
+              String? effectivePickedDay;
+              _DetailCalendarMonth Function(HpYearMonth)? monthData;
+
+              if (showBelowFold) {
+                final dataKey = (repo.revision, habit.id, today);
+                if (_dataKey != dataKey) {
+                  _dataKey = dataKey;
+                  _entries = repo.entriesFor(habit.id);
+                  _notes =
+                      _entries.values
+                          .where((e) => e.note.trim().isNotEmpty)
+                          .toList()
+                        ..sort((a, b) => b.day.compareTo(a.day));
+                  _linkedJournal = repo.journalEntriesForHabit(habit.id);
+                  _earliestDay = earliestHabitDay(habit, _entries, today);
+                  _monthGridCache.clear();
+                  _calendarMonthCache.clear();
+                  _warmedAdjacentMonth = null;
+                }
+                entries = _entries;
+                notes = _notes;
+                linkedJournal = _linkedJournal;
+
+                final earliestDay = _earliestDay;
+                final earliestParts = splitDay(earliestDay);
+                final activeMonth = _followingCurrentMonth
+                    ? (year: todayParts.year, month: todayParts.month)
+                    : _viewedMonth;
+                if (monthsBetween(
+                      earliestParts.year,
+                      earliestParts.month,
+                      activeMonth.year,
+                      activeMonth.month,
+                    ) <
+                    0) {
+                  shownMonth = (
+                    year: earliestParts.year,
+                    month: earliestParts.month,
+                  );
+                } else if (monthsBetween(
+                      activeMonth.year,
+                      activeMonth.month,
+                      todayParts.year,
+                      todayParts.month,
+                    ) <
+                    0) {
+                  shownMonth = (year: todayParts.year, month: todayParts.month);
+                } else {
+                  shownMonth = activeMonth;
+                }
+                final monthGrid = _monthGridFor(
+                  habit,
+                  entries,
+                  today,
+                  earliestDay,
+                  shownMonth,
+                );
+                firstMonth = (
                   year: earliestParts.year,
                   month: earliestParts.month,
                 );
-              } else if (monthsBetween(
-                    activeMonth.year,
-                    activeMonth.month,
-                    todayParts.year,
-                    todayParts.month,
-                  ) <
-                  0) {
-                shownMonth = (year: todayParts.year, month: todayParts.month);
-              } else {
-                shownMonth = activeMonth;
-              }
-              final monthGrid = _monthGridFor(
-                habit,
-                entries,
-                today,
-                earliestDay,
-                shownMonth,
-              );
-              final firstMonth = (
-                year: earliestParts.year,
-                month: earliestParts.month,
-              );
-              final lastMonth = (
-                year: todayParts.year,
-                month: todayParts.month,
-              );
-              _warmAdjacentMonths(
-                repo,
-                habit,
-                entries,
-                today,
-                earliestDay,
-                shownMonth,
-                firstMonth,
-                lastMonth,
-              );
+                lastMonth = (year: todayParts.year, month: todayParts.month);
+                _warmAdjacentMonths(
+                  repo,
+                  habit,
+                  entries,
+                  today,
+                  earliestDay,
+                  shownMonth,
+                  firstMonth,
+                  lastMonth,
+                );
 
-              HabitMonthCell? pickedCell;
-              if (_pickedDay != null) {
-                for (final c in monthGrid.cells) {
-                  if (c.day == _pickedDay &&
-                      c.status != HabitDayStatus.before &&
-                      c.status != HabitDayStatus.future) {
-                    pickedCell = c;
-                    break;
+                if (_pickedDay != null) {
+                  for (final c in monthGrid.cells) {
+                    if (c.day == _pickedDay &&
+                        c.status != HabitDayStatus.before &&
+                        c.status != HabitDayStatus.future) {
+                      pickedCell = c;
+                      break;
+                    }
                   }
                 }
+                effectivePickedDay = pickedCell?.day;
+
+                // Any month the calendar can slide to (memoized per revision,
+                // habit, today, year, month; neighbours pre-warmed when idle).
+                monthData = (HpYearMonth m) =>
+                    _calendarMonthFor(habit, entries, today, earliestDay, m);
               }
-              final effectivePickedDay = pickedCell?.day;
-
-              final isPercent = habit.kind == HabitKind.percent;
-
-              // Any month the calendar can slide to (memoized per revision,
-              // habit, today, year, month; neighbours pre-warmed when idle).
-              _DetailCalendarMonth monthData(HpYearMonth m) =>
-                  _calendarMonthFor(habit, entries, today, earliestDay, m);
 
               final currentStreak = stats?.currentStreak ?? 0;
               final bestStreak = stats?.bestStreak ?? 0;
               final metric30 = (isPercent ? stats?.average30 : stats?.rate30)
                   ?.round();
               final totalDone = stats?.totalDone ?? 0;
+              final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final minStatTileHeight = (144.0 * textScale).ceilToDouble();
 
               final sections = <WidgetBuilder>[
                 // Top bar: Back pill + Edit pill
@@ -696,155 +725,169 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                   ),
                 ],
                 (_) => const SizedBox(height: HpSpace.xl),
-                // 2×2 Count-up summary tiles
-                (_) => IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _DetailStatTile(
-                          label: 'Current streak',
-                          value: currentStreak > 0 ? currentStreak : null,
-                          unit: currentStreak > 0
-                              ? (currentStreak == 1 ? ' day' : ' days')
-                              : '',
-                          subtitle: currentStreak > 0
-                              ? 'Running now'
-                              : 'No streak running',
-                          semanticLabel:
-                              'Current streak: ${currentStreak > 0 ? '$currentStreak days' : 'none'}',
-                          reversed: true,
-                          showFlame: true,
-                          flameLit: currentStreak > 0,
-                          animate: _entered,
-                        ),
+                // 2×2 Count-up summary tiles (single-pass equal minHeight rows,
+                // no two-pass IntrinsicHeight).
+                (_) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _DetailStatTile(
+                        label: 'Current streak',
+                        value: currentStreak > 0 ? currentStreak : null,
+                        unit: currentStreak > 0
+                            ? (currentStreak == 1 ? ' day' : ' days')
+                            : '',
+                        subtitle: currentStreak > 0
+                            ? 'Running now'
+                            : 'No streak running',
+                        semanticLabel:
+                            'Current streak: ${currentStreak > 0 ? '$currentStreak days' : 'none'}',
+                        reversed: true,
+                        showFlame: true,
+                        flameLit: currentStreak > 0,
+                        animate: _entered,
+                        minHeight: minStatTileHeight,
                       ),
-                      const SizedBox(width: HpSpace.m),
-                      Expanded(
-                        child: _DetailStatTile(
-                          label: 'Best streak',
-                          value: bestStreak > 0 ? bestStreak : null,
-                          unit: bestStreak > 0
-                              ? (bestStreak == 1 ? ' day' : ' days')
-                              : '',
-                          subtitle: 'All-time best',
-                          semanticLabel:
-                              'Best streak: ${bestStreak > 0 ? '$bestStreak days' : 'none'}',
-                          showFlame: true,
-                          flameLit: bestStreak > 0,
-                          animate: _entered,
-                        ),
+                    ),
+                    const SizedBox(width: HpSpace.m),
+                    Expanded(
+                      child: _DetailStatTile(
+                        label: 'Best streak',
+                        value: bestStreak > 0 ? bestStreak : null,
+                        unit: bestStreak > 0
+                            ? (bestStreak == 1 ? ' day' : ' days')
+                            : '',
+                        subtitle: 'All-time best',
+                        semanticLabel:
+                            'Best streak: ${bestStreak > 0 ? '$bestStreak days' : 'none'}',
+                        showFlame: true,
+                        flameLit: bestStreak > 0,
+                        animate: _entered,
+                        minHeight: minStatTileHeight,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
                 (_) => const SizedBox(height: HpSpace.m),
-                (_) => IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _DetailStatTile(
-                          label: isPercent
-                              ? '30-day average'
-                              : '30-day completion',
-                          value: metric30,
-                          unit: metric30 == null ? '' : '%',
-                          subtitle: metric30 == null
-                              ? 'Not due in 30 days'
-                              : isPercent
-                              ? 'Average on due days'
-                              : 'Share of due days',
-                          semanticLabel:
-                              '${isPercent ? '30-day average' : '30-day completion'}: ${metric30 == null ? 'not due' : '$metric30%'}',
-                          animate: _entered,
-                        ),
+                (_) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _DetailStatTile(
+                        label: isPercent
+                            ? '30-day average'
+                            : '30-day completion',
+                        value: metric30,
+                        unit: metric30 == null ? '' : '%',
+                        subtitle: metric30 == null
+                            ? 'Not due in 30 days'
+                            : isPercent
+                            ? 'Average on due days'
+                            : 'Share of due days',
+                        semanticLabel:
+                            '${isPercent ? '30-day average' : '30-day completion'}: ${metric30 == null ? 'not due' : '$metric30%'}',
+                        animate: _entered,
+                        minHeight: minStatTileHeight,
                       ),
-                      const SizedBox(width: HpSpace.m),
-                      Expanded(
-                        child: _DetailStatTile(
-                          label: isPercent
-                              ? 'Days with progress'
-                              : 'Days completed',
-                          value: totalDone,
-                          unit: totalDone == 1 ? ' day' : ' days',
-                          subtitle: 'Logged all time',
-                          semanticLabel:
-                              '${isPercent ? 'Days with progress' : 'Days completed'}: $totalDone',
-                          animate: _entered,
-                        ),
+                    ),
+                    const SizedBox(width: HpSpace.m),
+                    Expanded(
+                      child: _DetailStatTile(
+                        label: isPercent
+                            ? 'Days with progress'
+                            : 'Days completed',
+                        value: totalDone,
+                        unit: totalDone == 1 ? ' day' : ' days',
+                        subtitle: 'Logged all time',
+                        semanticLabel:
+                            '${isPercent ? 'Days with progress' : 'Days completed'}: $totalDone',
+                        animate: _entered,
+                        minHeight: minStatTileHeight,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
                 (_) => const SizedBox(height: HpSpace.xl),
-                // Month calendar
-                (_) => _DetailMonthCalendarCard(
-                  key: _calendarKey,
-                  month: shownMonth,
-                  first: (year: earliestParts.year, month: earliestParts.month),
-                  last: (year: todayParts.year, month: todayParts.month),
-                  monthData: monthData,
-                  onMonthChanged: (next) => setState(() {
-                    _viewedMonth = next;
-                    _followingCurrentMonth =
-                        next.year == todayParts.year &&
-                        next.month == todayParts.month;
-                    _pickedDay = null;
-                  }),
-                  pickedDay: effectivePickedDay,
-                  onPick: (day) => setState(
-                    () => _pickedDay = _pickedDay == day ? null : day,
+                if (!showBelowFold) ...[
+                  // Lightweight surface placeholders during the slide-in; the
+                  // real below-the-fold cards mount once the transition settles.
+                  (_) => const _DeferredDetailPlaceholder(
+                    key: ValueKey('hp-habit-detail-deferred'),
+                    height: 360,
+                    radius: 28,
                   ),
-                  binaryLegend: !isPercent,
-                  pickedFooter: pickedCell == null
-                      ? null
-                      : _HabitPickedFooter(
-                          cell: pickedCell,
-                          today: today,
-                          entry: entries[pickedCell.day],
-                          onOpenDay: () =>
-                              Navigator.of(context).pop(pickedCell!.day),
-                          onSaveNote: (note) {
-                            final entry = entries[pickedCell!.day];
-                            if (entry == null) return;
-                            repo.logEntry(
-                              habit,
-                              pickedCell.day,
-                              entry.value,
-                              note: note,
-                            );
-                            showHpToast(
-                              context,
-                              note.isEmpty ? 'Note removed' : 'Note saved',
-                            );
-                          },
-                        ),
-                ),
-                (_) => const SizedBox(height: HpSpace.l),
-                // Completion / average progress 7 / 30 / 90 bars
-                (_) => _HabitCompletionCard(
-                  isPercent: isPercent,
-                  stats: stats,
-                  color: palette.color,
-                ),
-                (_) => const SizedBox(height: HpSpace.l),
-                // Notes: a tap picks that day on the calendar above
-                (_) => _HabitNotesCard(
-                  notes: notes,
-                  today: today,
-                  accent: palette.color,
-                  pickedDay: effectivePickedDay,
-                  onPick: _showDay,
-                ),
-                (_) => const SizedBox(height: HpSpace.l),
-                // Dedicated Journal entries card (separate from check-in Notes)
-                (_) => _HabitJournalCard(
-                  habit: habit,
-                  entries: linkedJournal,
-                  today: today,
-                  accent: palette.color,
-                ),
+                  (_) => const SizedBox(height: HpSpace.l),
+                  (_) =>
+                      const _DeferredDetailPlaceholder(height: 170, radius: 24),
+                ] else ...[
+                  // Month calendar
+                  (_) => _DetailMonthCalendarCard(
+                    key: _calendarKey,
+                    month: shownMonth!,
+                    first: firstMonth!,
+                    last: lastMonth!,
+                    monthData: monthData!,
+                    onMonthChanged: (next) => setState(() {
+                      _viewedMonth = next;
+                      _followingCurrentMonth =
+                          next.year == todayParts.year &&
+                          next.month == todayParts.month;
+                      _pickedDay = null;
+                    }),
+                    pickedDay: effectivePickedDay,
+                    onPick: (day) => setState(
+                      () => _pickedDay = _pickedDay == day ? null : day,
+                    ),
+                    binaryLegend: !isPercent,
+                    pickedFooter: pickedCell == null
+                        ? null
+                        : _HabitPickedFooter(
+                            cell: pickedCell,
+                            today: today,
+                            entry: entries[pickedCell.day],
+                            onOpenDay: () =>
+                                Navigator.of(context).pop(pickedCell!.day),
+                            onSaveNote: (note) {
+                              final entry = entries[pickedCell!.day];
+                              if (entry == null) return;
+                              repo.logEntry(
+                                habit,
+                                pickedCell.day,
+                                entry.value,
+                                note: note,
+                              );
+                              showHpToast(
+                                context,
+                                note.isEmpty ? 'Note removed' : 'Note saved',
+                              );
+                            },
+                          ),
+                  ),
+                  (_) => const SizedBox(height: HpSpace.l),
+                  // Completion / average progress 7 / 30 / 90 bars
+                  (_) => _HabitCompletionCard(
+                    isPercent: isPercent,
+                    stats: stats,
+                    color: palette.color,
+                  ),
+                  (_) => const SizedBox(height: HpSpace.l),
+                  // Notes: a tap picks that day on the calendar above
+                  (_) => _HabitNotesCard(
+                    notes: notes,
+                    today: today,
+                    accent: palette.color,
+                    pickedDay: effectivePickedDay,
+                    onPick: _showDay,
+                  ),
+                  (_) => const SizedBox(height: HpSpace.l),
+                  // Dedicated Journal entries card (separate from check-in Notes)
+                  (_) => _HabitJournalCard(
+                    habit: habit,
+                    entries: linkedJournal,
+                    today: today,
+                    accent: palette.color,
+                  ),
+                ],
               ];
 
               return ListView.builder(
@@ -855,6 +898,30 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DeferredDetailPlaceholder extends StatelessWidget {
+  const _DeferredDetailPlaceholder({
+    super.key,
+    required this.height,
+    required this.radius,
+  });
+
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: tokens.hairBorder),
       ),
     );
   }
@@ -871,6 +938,7 @@ class _DetailStatTile extends StatelessWidget {
     this.showFlame = false,
     this.flameLit = false,
     this.animate = true,
+    this.minHeight,
   });
 
   final String label;
@@ -882,6 +950,7 @@ class _DetailStatTile extends StatelessWidget {
   final bool showFlame;
   final bool flameLit;
   final bool animate;
+  final double? minHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -905,111 +974,113 @@ class _DetailStatTile extends StatelessWidget {
         topHighlight: reversed
             ? (tokens.isGlass ? tokens.raiseTopHighlight : null)
             : tokens.hairTopHighlight,
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: radius,
-            border: border == Colors.transparent
-                ? null
-                : Border.all(color: border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: HpType.body(
-                        14,
-                        weight: FontWeight.w600,
-                        color: subColor,
-                        height: 1.25,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight ?? 0),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: radius,
+              border: border == Colors.transparent
+                  ? null
+                  : Border.all(color: border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: HpType.body(
+                          14,
+                          weight: FontWeight.w600,
+                          color: subColor,
+                          height: 1.25,
+                        ),
                       ),
                     ),
-                  ),
-                  if (showFlame) ...[
-                    const SizedBox(width: 6),
-                    Opacity(
-                      opacity: flameLit ? 1.0 : 0.4,
-                      child: HpIcon(
+                    if (showFlame) ...[
+                      const SizedBox(width: 6),
+                      HpIcon(
                         HpIconName.flame,
                         size: 18,
-                        color: flameLit ? tokens.acc : subColor,
+                        color: flameLit
+                            ? tokens.acc
+                            : subColor.withValues(alpha: subColor.a * 0.4),
                         active: flameLit,
                         fillColor: flameLit
                             ? tokens.acc.withValues(alpha: 0.28)
                             : null,
                         accentColor: flameLit ? tokens.acc : null,
                       ),
-                    ),
+                    ],
                   ],
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (value == null)
-                Text(
-                  '—',
-                  style: HpType.display(
-                    34,
-                    weight: FontWeight.w600,
-                    color: fg,
-                    letterSpacing: -0.8,
-                    height: 1.05,
-                  ),
-                )
-              else
-                TweenAnimationBuilder<double>(
-                  tween: Tween(
-                    begin: 0,
-                    end: animate ? value!.toDouble() : 0.0,
-                  ),
-                  duration: hpDuration(
-                    context,
-                    const Duration(milliseconds: 700),
-                  ),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, current, _) => Text.rich(
-                    TextSpan(
-                      text: '${current.round()}',
-                      style: HpType.display(
-                        34,
-                        weight: FontWeight.w600,
-                        color: fg,
-                        letterSpacing: -0.8,
-                        height: 1.05,
-                      ),
-                      children: [
-                        if (unit.isNotEmpty)
-                          TextSpan(
-                            text: unit,
-                            style: HpType.display(
-                              18,
-                              weight: FontWeight.w600,
-                              color: tokens.acc,
-                              letterSpacing: -0.2,
+                ),
+                const SizedBox(height: 10),
+                if (value == null)
+                  Text(
+                    '—',
+                    style: HpType.display(
+                      34,
+                      weight: FontWeight.w600,
+                      color: fg,
+                      letterSpacing: -0.8,
+                      height: 1.05,
+                    ),
+                  )
+                else
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(
+                      begin: 0,
+                      end: animate ? value!.toDouble() : 0.0,
+                    ),
+                    duration: hpDuration(
+                      context,
+                      const Duration(milliseconds: 700),
+                    ),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, current, _) => Text.rich(
+                      TextSpan(
+                        text: '${current.round()}',
+                        style: HpType.display(
+                          34,
+                          weight: FontWeight.w600,
+                          color: fg,
+                          letterSpacing: -0.8,
+                          height: 1.05,
+                        ),
+                        children: [
+                          if (unit.isNotEmpty)
+                            TextSpan(
+                              text: unit,
+                              style: HpType.display(
+                                18,
+                                weight: FontWeight.w600,
+                                color: tokens.acc,
+                                letterSpacing: -0.2,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
+                const SizedBox(height: 6),
+                Text(
+                  subtitle,
+                  style: HpType.body(
+                    14,
+                    weight: FontWeight.w500,
+                    color: subColor,
+                    height: 1.25,
+                  ),
                 ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                style: HpType.body(
-                  14,
-                  weight: FontWeight.w500,
-                  color: subColor,
-                  height: 1.25,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

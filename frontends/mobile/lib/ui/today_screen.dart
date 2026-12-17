@@ -604,8 +604,8 @@ class _TodayScreenState extends State<TodayScreen>
               animation: _menuAnim,
               bottomInset: bottomPad,
               onClose: _closeCreateMenu,
-              // The editor opens a frame later, once Today is drawn again
-              // without the menu: its sheet keeps a picture of the screen.
+              // Open the editor on the next frame once the create menu overlay
+              // has been removed so Frame 1 of the sheet stays lightweight.
               onNewRoutine: () {
                 _closeCreateMenu(immediate: true);
                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -827,6 +827,9 @@ class _TodayScreenState extends State<TodayScreen>
                             if (routines.isNotEmpty) ...[
                               const SizedBox(height: HpSpace.xl),
                               TodayRoutineCarousel(
+                                key: const ValueKey(
+                                  'hp-today-routine-carousel',
+                                ),
                                 routines: routines,
                                 day: selectedDay,
                                 isFuture: isFuture,
@@ -844,6 +847,7 @@ class _TodayScreenState extends State<TodayScreen>
                             const SizedBox(height: HpSpace.xl),
 
                             TodayHabitGrid(
+                              key: const ValueKey('hp-today-habit-grid'),
                               habits: tiles,
                               hasAnyHabits: hasAnyActiveHabits,
                               selectedDay: selectedDay,

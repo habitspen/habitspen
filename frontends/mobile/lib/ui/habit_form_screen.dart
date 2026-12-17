@@ -106,6 +106,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
   bool _seededRoutines = false;
   String? _error;
 
+  Animation<double>? _routeAnim;
+  bool _bodyReady = false;
+
   bool get _isNew => widget.habit == null;
 
   @override
@@ -151,6 +154,29 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    final anim = route?.animation;
+    if (anim != _routeAnim) {
+      _routeAnim?.removeStatusListener(_onRouteStatus);
+      _routeAnim = anim;
+      final immediate =
+          route == null || route.isFirst || anim == null || hpNoMotion(context);
+      if (immediate) {
+        _bodyReady = true;
+      } else {
+        _bodyReady = false;
+        anim.addStatusListener(_onRouteStatus);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _bodyReady) return;
+          final current = _routeAnim;
+          if (current == null || current.isCompleted) {
+            setState(() => _bodyReady = true);
+          }
+        });
+      }
+    } else if (!_bodyReady && hpNoMotion(context)) {
+      _bodyReady = true;
+    }
     if (_seededRoutines) return;
     _seededRoutines = true;
     // A routine deleted (here or on another device) leaves its id on the
@@ -166,8 +192,15 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
     _origRoutineIds = [..._routineIds];
   }
 
+  void _onRouteStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && !_bodyReady && mounted) {
+      setState(() => _bodyReady = true);
+    }
+  }
+
   @override
   void dispose() {
+    _routeAnim?.removeStatusListener(_onRouteStatus);
     _name.dispose();
     _description.dispose();
     super.dispose();
@@ -641,129 +674,150 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                       ),
                     ),
                     (_) => const SizedBox(height: HpSpace.xl),
-                    // How it's logged: locked once the habit exists.
-                    (_) => HpFormSection(
-                      label: 'Type',
-                      hint: _isNew
-                          ? hpLogHint(_kind)
-                          : 'Can’t be changed. Make a new habit instead.',
-                      child: HpSegmented<HabitKind>(
-                        value: _kind,
-                        disabled: !_isNew,
-                        onChanged: (k) => setState(() => _kind = k),
-                        options: [
-                          for (final k in HabitKind.values)
-                            HpSegmentOption(
-                              value: k,
-                              semanticLabel: hpLogLabel(k),
-                              child: Text(hpLogLabel(k)),
-                            ),
-                        ],
+                    if (!_bodyReady) ...[
+                      (_) => const HpDeferredFormPlaceholder(
+                        key: ValueKey('hp-habit-editor-deferred'),
+                        height: 84,
+                        radius: 20,
                       ),
-                    ),
-                    (_) => const SizedBox(height: HpSpace.xl),
-                    (_) => HpIconPicker(
-                      key: const ValueKey('hp-icon-picker'),
-                      groups: hpHabitIconGroups,
-                      // A habit's automatic icon shows as picked, so picking
-                      // it again is no change.
-                      value: _icon.isNotEmpty ? _icon : previewIcon.name,
-                      color: palette.color,
-                      onChanged: (key) => setState(() => _icon = key),
-                    ),
-                    (_) => const SizedBox(height: HpSpace.xl),
-                    (_) => HpColorSwatches(
-                      label: 'Colour',
-                      value: _color,
-                      onChanged: (c) => setState(() => _color = c),
-                    ),
-                    (_) => const SizedBox(height: HpSpace.xl),
-                    (_) => HpDaysPicker(
-                      label: 'Days',
-                      mask: _weekdays,
-                      onChanged: (m) => setState(() => _weekdays = m),
-                      color: palette.color,
-                    ),
-                    if (!anyDay) ...[
-                      (_) => const SizedBox(height: HpSpace.s),
-                      (_) => Text(
-                        'Pick at least one day.',
-                        style: HpType.body(
-                          14,
-                          weight: FontWeight.w600,
-                          color: tokens.del,
-                        ),
-                      ),
-                    ],
-                    (_) => const SizedBox(height: HpSpace.xl),
-                    (_) => HpMoreOptions(
-                      open: _moreOpen,
-                      summary: moreSummary,
-                      onToggle: () => setState(() => _moreOpen = !_moreOpen),
-                      builder: (_) => _moreOptions(
-                        tokens,
-                        orderedRoutines,
-                        selectedRoutines,
-                        ringingSelected,
-                      ),
-                    ),
-                    if (!_isNew) ...[
                       (_) => const SizedBox(height: HpSpace.xl),
-                      (_) => Divider(height: 1, color: tokens.line),
-                      (_) => const SizedBox(height: HpSpace.l),
-                      if (widget.showHistoryLink) ...[
-                        (_) => _WideButton(
-                          label: 'View history & stats',
-                          icon: HpIconName.stats,
-                          color: tokens.on2,
-                          decoration: tokens.surfaceDecoration(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          onTap: _openHistory,
+                      (_) => const HpDeferredFormPlaceholder(
+                        height: 184,
+                        radius: 22,
+                      ),
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => const HpDeferredFormPlaceholder(
+                        height: 112,
+                        radius: 22,
+                      ),
+                    ] else ...[
+                      // How it's logged: locked once the habit exists.
+                      (_) => HpFormSection(
+                        label: 'Type',
+                        hint: _isNew
+                            ? hpLogHint(_kind)
+                            : 'Can’t be changed. Make a new habit instead.',
+                        child: HpSegmented<HabitKind>(
+                          value: _kind,
+                          disabled: !_isNew,
+                          onChanged: (k) => setState(() => _kind = k),
+                          options: [
+                            for (final k in HabitKind.values)
+                              HpSegmentOption(
+                                value: k,
+                                semanticLabel: hpLogLabel(k),
+                                child: Text(hpLogLabel(k)),
+                              ),
+                          ],
                         ),
-                        (_) => const SizedBox(height: HpSpace.m),
-                      ],
-                      if (!widget.habit!.archived) ...[
-                        (_) => _WideButton(
-                          label: 'Archive habit',
-                          icon: HpIconName.archive,
-                          color: tokens.ink,
-                          decoration: BoxDecoration(
-                            color: tokens.card,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: tokens.line, width: 1.5),
-                          ),
-                          onTap: _archive,
-                        ),
+                      ),
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => HpIconPicker(
+                        key: const ValueKey('hp-icon-picker'),
+                        groups: hpHabitIconGroups,
+                        // A habit's automatic icon shows as picked, so picking
+                        // it again is no change.
+                        value: _icon.isNotEmpty ? _icon : previewIcon.name,
+                        color: palette.color,
+                        onChanged: (key) => setState(() => _icon = key),
+                      ),
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => HpColorSwatches(
+                        label: 'Colour',
+                        value: _color,
+                        onChanged: (c) => setState(() => _color = c),
+                      ),
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => HpDaysPicker(
+                        label: 'Days',
+                        mask: _weekdays,
+                        onChanged: (m) => setState(() => _weekdays = m),
+                        color: palette.color,
+                      ),
+                      if (!anyDay) ...[
                         (_) => const SizedBox(height: HpSpace.s),
                         (_) => Text(
-                          'Hides it from Today. History is kept.',
-                          textAlign: TextAlign.center,
+                          'Pick at least one day.',
                           style: HpType.body(
                             14,
-                            weight: FontWeight.w500,
-                            color: tokens.mute,
+                            weight: FontWeight.w600,
+                            color: tokens.del,
                           ),
                         ),
-                        (_) => const SizedBox(height: HpSpace.m),
                       ],
-                      (_) => HpPress(
-                        pressedScale: 0.97,
-                        semanticLabel: 'Delete habit',
-                        onTap: () => setState(() => _confirmDelete = true),
-                        child: Container(
-                          height: 48,
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Delete habit',
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => HpMoreOptions(
+                        open: _moreOpen,
+                        summary: moreSummary,
+                        onToggle: () => setState(() => _moreOpen = !_moreOpen),
+                        builder: (_) => _moreOptions(
+                          tokens,
+                          orderedRoutines,
+                          selectedRoutines,
+                          ringingSelected,
+                        ),
+                      ),
+                      if (!_isNew) ...[
+                        (_) => const SizedBox(height: HpSpace.xl),
+                        (_) => Divider(height: 1, color: tokens.line),
+                        (_) => const SizedBox(height: HpSpace.l),
+                        if (widget.showHistoryLink) ...[
+                          (_) => _WideButton(
+                            label: 'View history & stats',
+                            icon: HpIconName.stats,
+                            color: tokens.on2,
+                            decoration: tokens.surfaceDecoration(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            onTap: _openHistory,
+                          ),
+                          (_) => const SizedBox(height: HpSpace.m),
+                        ],
+                        if (!widget.habit!.archived) ...[
+                          (_) => _WideButton(
+                            label: 'Archive habit',
+                            icon: HpIconName.archive,
+                            color: tokens.ink,
+                            decoration: BoxDecoration(
+                              color: tokens.card,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: tokens.line,
+                                width: 1.5,
+                              ),
+                            ),
+                            onTap: _archive,
+                          ),
+                          (_) => const SizedBox(height: HpSpace.s),
+                          (_) => Text(
+                            'Hides it from Today. History is kept.',
+                            textAlign: TextAlign.center,
                             style: HpType.body(
-                              16,
-                              weight: FontWeight.w700,
-                              color: tokens.del,
+                              14,
+                              weight: FontWeight.w500,
+                              color: tokens.mute,
+                            ),
+                          ),
+                          (_) => const SizedBox(height: HpSpace.m),
+                        ],
+                        (_) => HpPress(
+                          pressedScale: 0.97,
+                          semanticLabel: 'Delete habit',
+                          onTap: () => setState(() => _confirmDelete = true),
+                          child: Container(
+                            height: 48,
+                            alignment: Alignment.center,
+                            child: Text(
+                              'Delete habit',
+                              style: HpType.body(
+                                16,
+                                weight: FontWeight.w700,
+                                color: tokens.del,
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ];
                   return ListView.builder(

@@ -19,6 +19,7 @@ import 'package:habits/main.dart';
 import 'package:habits/ui/habit_detail_screen.dart';
 import 'package:habits/ui/hp_controls.dart';
 import 'package:habits/ui/hp_icons.dart';
+import 'package:habits/ui/today_habit_grid.dart' show TodayHabitStreak;
 import 'package:habits/ui/today_screen.dart' show TodayScreen, hpCreateFabTurn;
 import 'package:habits/ui/today_week_header.dart';
 import 'package:habits/ui/hp_theme.dart';
@@ -1331,4 +1332,464 @@ void main() {
       },
     );
   });
+
+  group(
+    'Step 3: Smooth Detail/Editors, Live Flame, Opaque Badge & Routines',
+    () {
+      testWidgets(
+        'dragging a Percent tile live-lights and increments streak flame at > 0% and dims back at 0%',
+        (tester) async {
+          _pinClock(DateTime(2026, 12, 16, 12));
+          final app = _makeApp();
+          final repo = app.repository;
+          final h = repo.addHabit(
+            name: 'Pages',
+            kind: HabitKind.percent,
+            weight: 2,
+            weekdays: 127,
+            startDate: '2026-12-01',
+            tileSize: 'wide',
+          );
+          for (var d = 11; d <= 15; d++) {
+            repo.logEntry(h, '2026-12-$d', 40);
+          }
+          await _pumpPhone(tester, app);
+
+          TodayHabitStreak streakWidget() =>
+              tester.widget<TodayHabitStreak>(_key('hp-streak-${h.id}'));
+
+          expect(streakWidget().count, 5);
+          expect(streakWidget().lit, isFalse);
+
+          final fillFinder = find.descendant(
+            of: _key('hp-percent-bar-${h.id}'),
+            matching: _key('hp-percent-fill'),
+          );
+          final rect = tester.getRect(fillFinder);
+
+          // Drag from left to ~30% without releasing: flame lights & increments live.
+          final gesture = await tester.startGesture(
+            Offset(rect.left + rect.width * 0.05, rect.center.dy),
+          );
+          await gesture.moveTo(
+            Offset(rect.left + rect.width * 0.30, rect.center.dy),
+          );
+          await tester.pump(const Duration(milliseconds: 32));
+          expect(streakWidget().lit, isTrue);
+          expect(streakWidget().count, 6);
+
+          // Drag back to 0% without releasing: flame dims & returns to 5 live.
+          await gesture.moveTo(Offset(rect.left, rect.center.dy));
+          await tester.pump(const Duration(milliseconds: 32));
+          expect(streakWidget().lit, isFalse);
+          expect(streakWidget().count, 5);
+
+          // Drag back up to ~35% and release: stays lit at 6, stays Incomplete (< 100%).
+          await gesture.moveTo(
+            Offset(rect.left + rect.width * 0.35, rect.center.dy),
+          );
+          await tester.pump(const Duration(milliseconds: 32));
+          await gesture.up();
+          await tester.pumpAndSettle();
+          expect(streakWidget().lit, isTrue);
+          expect(streakWidget().count, 6);
+          expect(repo.db.entry(h.id, '2026-12-16')?.value, 35);
+          expect(_key('hp-habits-section-incomplete'), findsOneWidget);
+          expect(_key('hp-habits-section-completed'), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'long-pressing Check, Avoid, and Percent tiles enters Edit layout with >= 96% opaque resize badge across all 4 themes',
+        (tester) async {
+          _pinClock(DateTime(2026, 12, 16, 12));
+          for (final theme in HpThemeId.values) {
+            final app = _makeApp(theme: theme);
+            final repo = app.repository;
+            final checkH = repo.addHabit(
+              name: 'Check tile',
+              kind: HabitKind.check,
+              weight: 2,
+              weekdays: 127,
+              startDate: '2026-12-01',
+            );
+            final avoidH = repo.addHabit(
+              name: 'Avoid tile',
+              kind: HabitKind.avoid,
+              weight: 2,
+              weekdays: 127,
+              startDate: '2026-12-01',
+            );
+            final pctH = repo.addHabit(
+              name: 'Percent tile',
+              kind: HabitKind.percent,
+              weight: 2,
+              weekdays: 127,
+              startDate: '2026-12-01',
+            );
+            await _pumpPhone(tester, app);
+
+            // Hold Avoid or Percent tile directly -> enters Edit layout.
+            final target = theme == HpThemeId.light
+                ? checkH
+                : theme == HpThemeId.dark
+                ? avoidH
+                : pctH;
+            await tester.longPress(_key('hp-tile-body-${target.id}'));
+            await tester.pumpAndSettle();
+            expect(_key('hp-edit-layout-hint'), findsOneWidget);
+
+            final resizeFinder = _key('hp-resize-${target.id}');
+            expect(resizeFinder, findsOneWidget);
+            final container = tester
+                .widgetList<Container>(
+                  find.descendant(
+                    of: resizeFinder,
+                    matching: find.byType(Container),
+                  ),
+                )
+                .first;
+            final box = container.decoration! as BoxDecoration;
+            if (theme == HpThemeId.glass) {
+              expect(
+                box.color!.a,
+                greaterThanOrEqualTo(0.96),
+                reason: 'Glass resize badge must be >= 96% opaque',
+              );
+            } else {
+              expect(
+                box.color!.a,
+                equals(1.0),
+                reason: '${theme.name} resize badge must be 100% opaque',
+              );
+            }
+          }
+        },
+      );
+
+      testWidgets(
+        'HabitDetailScreen uses zero IntrinsicHeight, defers below-fold sections during slide-in, and keeps them intact on pop',
+        (tester) async {
+          _pinClock(DateTime(2026, 12, 16, 12));
+          final app = _makeApp();
+          final h = app.repository.addHabit(
+            name: 'Morning run',
+            kind: HabitKind.check,
+            weight: 2,
+            weekdays: 127,
+            startDate: '2026-12-01',
+          );
+          app.repository.logEntry(h, '2026-12-16', 100);
+          await _pumpPhone(tester, app);
+
+          // Open HabitDetailScreen from Today tile and inspect mid-slide.
+          await tester.tap(_key('hp-tile-body-${h.id}'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 60));
+
+          expect(find.byType(HabitDetailScreen), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(HabitDetailScreen),
+              matching: find.byType(IntrinsicHeight),
+            ),
+            findsNothing,
+            reason: '2x2 stat rows must not use two-pass IntrinsicHeight',
+          );
+          expect(_key('hp-habit-detail-deferred'), findsOneWidget);
+          expect(_key('hp-habit-day-2026-12-16'), findsNothing);
+
+          // After slide-in completes, below-the-fold sections mount cleanly.
+          await tester.pumpAndSettle();
+          expect(_key('hp-habit-detail-deferred'), findsNothing);
+          expect(_key('hp-habit-day-2026-12-16'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(HabitDetailScreen),
+              matching: find.byType(IntrinsicHeight),
+            ),
+            findsNothing,
+          );
+
+          // Reverse slide (pop) does not revert to placeholders or trigger layout jumps.
+          await tester.tap(find.text('Today').first);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(_key('hp-habit-detail-deferred'), findsNothing);
+          await tester.pumpAndSettle();
+          expect(find.byType(HabitDetailScreen), findsNothing);
+
+          // Under Reduce motion, below-the-fold sections render immediately.
+          app.setReduceMotion(true);
+          await tester.pumpAndSettle();
+          await tester.tap(_key('hp-tile-body-${h.id}'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(_key('hp-habit-detail-deferred'), findsNothing);
+          expect(_key('hp-habit-day-2026-12-16'), findsOneWidget);
+          await tester.pumpAndSettle();
+        },
+      );
+
+      testWidgets(
+        'Habit & Routine editor sheets use lightweight shadows, defer lower pickers during slide-in, and preserve dirty discard guard',
+        (tester) async {
+          _pinClock(DateTime(2026, 12, 16, 12));
+          for (final theme in [
+            HpThemeId.light,
+            HpThemeId.dark,
+            HpThemeId.glass,
+          ]) {
+            final app = _makeApp(theme: theme);
+            final repo = app.repository;
+            final r = repo.addCategory('Morning', color: 'orange');
+            final h = repo.addHabit(
+              name: 'Meditate',
+              kind: HabitKind.check,
+              weight: 2,
+              weekdays: 127,
+              startDate: '2026-12-01',
+              categoryIds: [r.id],
+            );
+            await _pumpPhone(tester, app);
+
+            await tester.tap(_key('hp-nav-tiles'));
+            await tester.pumpAndSettle();
+
+            // Open Habit editor and inspect Frame 1 / mid-slide state.
+            await tester.tap(_key('hp-habit-row-${h.id}'));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 50));
+
+            expect(_key('hp-habit-name'), findsOneWidget);
+            expect(_key('hp-habit-editor-deferred'), findsOneWidget);
+            expect(_key('hp-icon-picker'), findsNothing);
+
+            // Verify sheet shadow is lightweight (<= 10 dp blur on Light, none on Dark/Glass).
+            final sheetFrost = tester.widget<HpFrost>(
+              find
+                  .ancestor(
+                    of: _key('hp-bottom-sheet'),
+                    matching: find.byType(HpFrost),
+                  )
+                  .first,
+            );
+            if (theme == HpThemeId.light) {
+              expect(sheetFrost.shadows, hasLength(1));
+              expect(
+                sheetFrost.shadows.first.blurRadius,
+                lessThanOrEqualTo(10),
+              );
+            } else {
+              expect(sheetFrost.shadows, isEmpty);
+            }
+
+            // After slide settles, full form mounts and dirty guard works.
+            await tester.pumpAndSettle();
+            expect(_key('hp-habit-editor-deferred'), findsNothing);
+            expect(_key('hp-icon-picker'), findsOneWidget);
+
+            await tester.enterText(_key('hp-habit-name'), 'Meditate daily');
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Cancel'));
+            await tester.pumpAndSettle();
+            expect(_key('hp-discard-confirm'), findsOneWidget);
+            await tester.tap(find.text('Discard'));
+            await tester.pumpAndSettle();
+            expect(_key('hp-bottom-sheet'), findsNothing);
+
+            // Open Routine editor and verify deferred mount + clean close.
+            await tester.tap(find.text('Routines'));
+            await tester.pumpAndSettle();
+            await tester.tap(_key('hp-routine-row-${r.id}'));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 50));
+            expect(_key('hp-routine-name'), findsOneWidget);
+            expect(_key('hp-routine-editor-deferred'), findsOneWidget);
+            expect(_key('hp-routine-icon-picker'), findsNothing);
+
+            await tester.pumpAndSettle();
+            expect(_key('hp-routine-editor-deferred'), findsNothing);
+            await tester.tap(find.text('Cancel'));
+            await tester.pumpAndSettle();
+            expect(_key('hp-bottom-sheet'), findsNothing);
+          }
+        },
+      );
+
+      testWidgets(
+        'routine carousel centres on current after delayed habit arrival and retains selection across deep scroll and ticks',
+        (tester) async {
+          _pinClock(DateTime(2026, 12, 16, 12));
+          final app = _makeApp();
+          final repo = app.repository;
+          final morning = repo.addCategory(
+            'Morning',
+            color: 'orange',
+            startTime: '06:30',
+            endTime: '08:00',
+          );
+          final midday = repo.addCategory(
+            'Midday',
+            color: 'aqua',
+            startTime: '11:30',
+            endTime: '14:00',
+          );
+          final evening = repo.addCategory(
+            'Evening',
+            color: 'blue',
+            startTime: '19:00',
+          );
+          // Simulate categories arriving before due habits during initial sync.
+          await _pumpPhone(tester, app);
+
+          repo.addHabit(
+            name: 'Fajr',
+            kind: HabitKind.check,
+            weight: 2,
+            weekdays: 127,
+            startDate: '2026-12-01',
+            categoryIds: [morning.id],
+          );
+          repo.addHabit(
+            name: 'Walk',
+            kind: HabitKind.check,
+            weight: 2,
+            weekdays: 127,
+            startDate: '2026-12-01',
+            categoryIds: [midday.id],
+          );
+          repo.addHabit(
+            name: 'Read',
+            kind: HabitKind.check,
+            weight: 2,
+            weekdays: 127,
+            startDate: '2026-12-01',
+            categoryIds: [evening.id],
+          );
+          final bottomHabit = repo.addHabit(
+            name: 'Stretch',
+            kind: HabitKind.check,
+            weight: 2,
+            weekdays: 127,
+            startDate: '2026-12-01',
+          );
+          for (var i = 0; i < 36; i++) {
+            _addHabit(app, 'Deep habit $i');
+          }
+          await tester.pumpAndSettle();
+
+          final semantics = tester.ensureSemantics();
+          // Automatically centred on Midday (current at 12:00) once due habits landed.
+          expect(
+            find.bySemanticsLabel('Routine 2 of 3, Midday'),
+            findsOneWidget,
+          );
+
+          // Select Evening, scroll to the very bottom, tick a habit, and scroll back up.
+          await tester.tap(_key('hp-routine-dot-2'));
+          await tester.pumpAndSettle();
+          expect(
+            find.bySemanticsLabel('Routine 3 of 3, Evening'),
+            findsOneWidget,
+          );
+
+          final list = find.byType(ListView).first;
+          for (var i = 0; i < 4; i++) {
+            await tester.fling(list, const Offset(0, -1400), 2200);
+            await tester.pumpAndSettle();
+          }
+          // Trigger a repo tick while carousel is far off-screen.
+          repo.logEntry(bottomHabit, '2026-12-16', 100);
+          await tester.pumpAndSettle();
+
+          for (var i = 0; i < 4; i++) {
+            await tester.fling(list, const Offset(0, 1400), 2200);
+            await tester.pumpAndSettle();
+          }
+          expect(
+            find.bySemanticsLabel('Routine 3 of 3, Evening'),
+            findsOneWidget,
+          );
+          semantics.dispose();
+        },
+      );
+
+      testWidgets(
+        'completed routines show tasteful shading on Tiles Routines rows and Today timeline Done pills across all 4 themes',
+        (tester) async {
+          _pinClock(DateTime(2026, 12, 16, 12));
+          for (final theme in HpThemeId.values) {
+            final app = _makeApp(theme: theme);
+            final repo = app.repository;
+            final morning = repo.addCategory(
+              'Morning',
+              color: 'orange',
+              startTime: '06:30',
+            );
+            final midday = repo.addCategory(
+              'Midday',
+              color: 'orange',
+              startTime: '12:00',
+            );
+            final h1 = repo.addHabit(
+              name: 'Done habit',
+              kind: HabitKind.check,
+              weight: 2,
+              weekdays: 127,
+              startDate: '2026-12-01',
+              categoryIds: [morning.id],
+            );
+            repo.addHabit(
+              name: 'Open habit',
+              kind: HabitKind.check,
+              weight: 2,
+              weekdays: 127,
+              startDate: '2026-12-01',
+              categoryIds: [midday.id],
+            );
+            repo.logEntry(h1, '2026-12-16', 100);
+            await _pumpPhone(tester, app);
+
+            await tester.tap(_key('hp-nav-tiles'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Routines'));
+            await tester.pumpAndSettle();
+
+            final doneRow = tester.widget<Container>(
+              _key('hp-routine-row-card-${morning.id}'),
+            );
+            final openRow = tester.widget<Container>(
+              _key('hp-routine-row-card-${midday.id}'),
+            );
+            expect(
+              (doneRow.decoration! as BoxDecoration).color,
+              isNot((openRow.decoration! as BoxDecoration).color),
+              reason:
+                  'Tiles Routine row should shade when done (${theme.name})',
+            );
+            expect(_key('hp-routine-row-done-${morning.id}'), findsOneWidget);
+            expect(_key('hp-routine-row-done-${midday.id}'), findsNothing);
+
+            // Today's timeline Done pill also carries a distinct shaded tint.
+            await tester.ensureVisible(
+              _key('hp-timeline-status-${morning.id}'),
+            );
+            await tester.pumpAndSettle();
+            final donePill = tester.widget<Container>(
+              _key('hp-timeline-status-${morning.id}'),
+            );
+            final openPill = tester.widget<Container>(
+              _key('hp-timeline-status-${midday.id}'),
+            );
+            expect(
+              (donePill.decoration! as BoxDecoration).color,
+              isNot((openPill.decoration! as BoxDecoration).color),
+              reason: 'Timeline Done pill should be shaded (${theme.name})',
+            );
+          }
+        },
+      );
+    },
+  );
 }

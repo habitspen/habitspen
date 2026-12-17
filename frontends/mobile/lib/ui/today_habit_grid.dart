@@ -205,14 +205,35 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     // weak phone several frames). A day change still rebuilds them all.
     if (old.isFuture != widget.isFuture) {
       _cards.clear();
+      _tileRects = const {};
+      _incompleteRects = const {};
+      _completedRects = const {};
+      _farTiles = const {};
     } else {
       final before = {for (final t in old.habits) t.id: t};
       final now = {for (final t in widget.habits) t.id: t};
+      var droppedFar = false;
+      Set<String>? nextFar;
       _cards.removeWhere((id, _) {
         final a = before[id];
         final b = now[id];
-        return a == null || b == null || !a.sameAs(b);
+        final changed = a == null || b == null || !a.sameAs(b);
+        if (changed &&
+            _farTiles.contains(id) &&
+            (a == null ||
+                b == null ||
+                a.wide != b.wide ||
+                a.name != b.name ||
+                a.complete != b.complete)) {
+          nextFar ??= Set<String>.of(_farTiles);
+          nextFar!.remove(id);
+          droppedFar = true;
+        }
+        return changed;
       });
+      if (droppedFar && nextFar != null) {
+        _farTiles = nextFar!;
+      }
       _tileSlotKeys.removeWhere((id, _) => !now.containsKey(id));
     }
     if (_draggingId != null && !widget.habits.any((t) => t.id == _draggingId)) {
@@ -546,6 +567,12 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
               for (final t in tiles)
                 if (t.complete) t,
             ];
+            if (incomplete.isEmpty && _incompleteRects.isNotEmpty) {
+              _incompleteRects = const {};
+            }
+            if (completed.isEmpty && _completedRects.isNotEmpty) {
+              _completedRects = const {};
+            }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1145,10 +1172,14 @@ class _ResizeBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final radius = BorderRadius.circular(16);
-    final bg = tokens.isGlass ? const Color(0xF224242E) : tokens.raise;
-    final borderColor = tokens.isGlass
-        ? const Color(0x4DFFFFFF)
-        : tokens.raiseBorder;
+    // Solid (100% opaque) in Light, Dark, and Black; >= 96% opaque in Liquid
+    // Glass so the resize button stays crisp over any habit colour tint.
+    final bg = tokens.isGlass ? const Color(0xF724242E) : tokens.raise;
+    final borderColor = switch (tokens.id) {
+      HpThemeId.glass => const Color(0x5CFFFFFF),
+      HpThemeId.black => const Color(0x40FFFFFF),
+      _ => tokens.raiseBorder,
+    };
     final shadows = tokens.isGlass
         ? const [
             BoxShadow(
@@ -1251,6 +1282,14 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
   int? _draggingPct;
 
   @override
+  void didUpdateWidget(covariant TodayHabitTileCard old) {
+    super.didUpdateWidget(old);
+    if (widget.tile.id != old.tile.id) {
+      _draggingPct = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final h = widget.tile;
@@ -1293,10 +1332,22 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
       ),
     );
 
+    // Any percent progress (> 0%) lights & increments the streak flame live
+    // while dragging, and dims back cleanly if dragged back to 0%.
+    final liveStreak =
+        h.kind == HabitKind.percent && _draggingPct != null && !widget.isFuture
+        ? liveHabitStreak(
+            HabitKind.percent,
+            h.streakBefore,
+            value: _draggingPct!,
+            logged: _draggingPct! > 0,
+          )
+        : (count: h.streak, lit: h.streakLit);
+
     final streak = TodayHabitStreak(
       key: ValueKey('hp-streak-${h.id}'),
-      count: h.streak,
-      lit: h.streakLit,
+      count: liveStreak.count,
+      lit: liveStreak.lit,
       onTintedLight: !tokens.isDark && (checkDone || cleanOn || pctFull),
     );
 
@@ -1485,8 +1536,8 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
                 locked: locked,
                 onDragChanged: (v) => setState(() => _draggingPct = v),
                 onCommit: (v) {
-                  setState(() => _draggingPct = null);
                   widget.onSetValue?.call(v);
+                  if (mounted) setState(() => _draggingPct = null);
                 },
               ),
             ),
@@ -1697,8 +1748,8 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
               locked: locked,
               onDragChanged: (v) => setState(() => _draggingPct = v),
               onCommit: (v) {
-                setState(() => _draggingPct = null);
                 widget.onSetValue?.call(v);
+                if (mounted) setState(() => _draggingPct = null);
               },
             ),
           ),

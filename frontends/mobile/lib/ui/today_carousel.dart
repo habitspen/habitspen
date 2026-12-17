@@ -50,10 +50,15 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
   @override
   bool get wantKeepAlive => true;
 
+  static const _storageId = 'hp-routine-carousel';
+
   late PageController _pageCtrl;
   final ScrollController _dotsCtrl = ScrollController();
   late int _activeIdx;
   bool _initialized = false;
+  bool _hadDueRoutines = false;
+  bool _userPicked = false;
+  bool _restoredStorage = false;
   final Set<String> _openIds = <String>{};
   final Map<int, double> _measuredHeights = <int, double>{};
 
@@ -84,11 +89,47 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
     super.initState();
     _activeIdx = _defaultIndex(widget.routines);
     _initialized = widget.routines.isNotEmpty;
+    _hadDueRoutines = widget.routines.any((r) => r.total > 0);
     _pageCtrl = PageController(
       initialPage: _activeIdx,
       viewportFraction: _viewportFraction,
+      keepPage: false,
     );
     _scrollActiveDotIntoView(animate: false);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_restoredStorage) return;
+    _restoredStorage = true;
+    final stored = PageStorage.maybeOf(context)
+        ?.readState(context, identifier: _storageId);
+    if (stored is Map &&
+        stored['day'] == widget.day &&
+        stored['index'] is int &&
+        widget.routines.isNotEmpty) {
+      final savedIdx = stored['index'] as int;
+      final savedPicked = stored['userPicked'] == true;
+      if (savedIdx >= 0 && savedIdx < widget.routines.length) {
+        _userPicked = savedPicked;
+        if (savedIdx != _activeIdx) {
+          _activeIdx = savedIdx;
+          _jumpToPage(_activeIdx);
+          _scrollActiveDotIntoView(animate: false);
+        }
+      }
+    }
+    _saveStorage();
+  }
+
+  void _saveStorage() {
+    if (!mounted) return;
+    PageStorage.maybeOf(context)?.writeState(context, <String, Object?>{
+      'day': widget.day,
+      'index': _activeIdx,
+      'userPicked': _userPicked,
+    }, identifier: _storageId);
   }
 
   void _scrollActiveDotIntoView({bool animate = true}) {
@@ -119,32 +160,57 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
   void didUpdateWidget(covariant TodayRoutineCarousel old) {
     super.didUpdateWidget(old);
     if (widget.routines.isEmpty) {
+      _initialized = false;
+      _hadDueRoutines = false;
+      _userPicked = false;
       _activeIdx = 0;
       _measuredHeights.clear();
+      _saveStorage();
       return;
     }
+    final hasDue = widget.routines.any((r) => r.total > 0);
     if (!_initialized) {
       _initialized = true;
+      _hadDueRoutines = hasDue;
       _activeIdx = _defaultIndex(widget.routines);
+      _saveStorage();
       _jumpToPage(_activeIdx);
       _scrollActiveDotIntoView(animate: false);
       return;
     }
     if (widget.day != old.day) {
       // Switching to another day centres on that day's default routine again.
+      _userPicked = false;
+      _hadDueRoutines = hasDue;
       _openIds.clear();
       _measuredHeights.clear();
       _activeIdx = _defaultIndex(widget.routines);
+      _saveStorage();
       _jumpToPage(_activeIdx);
       _scrollActiveDotIntoView(animate: false);
       return;
     }
+    // During initial sync, routines can arrive before their due habits. Once
+    // due habits land (and before the user picks a tab), centre on current.
+    if (!_userPicked && !_hadDueRoutines && hasDue) {
+      _hadDueRoutines = true;
+      final next = _defaultIndex(widget.routines);
+      if (next != _activeIdx) {
+        _activeIdx = next;
+        _saveStorage();
+        _jumpToPage(_activeIdx);
+        _scrollActiveDotIntoView(animate: false);
+      }
+      return;
+    }
+    if (hasDue) _hadDueRoutines = true;
     if (_activeIdx >= widget.routines.length) {
       _activeIdx = widget.routines.length - 1;
+      _saveStorage();
       _jumpToPage(_activeIdx);
       _scrollActiveDotIntoView(animate: false);
     }
-    // Preserve current page index across habit ticks (Prompt 08 §2).
+    // Preserve current page index across habit ticks, minute ticks, and scroll.
   }
 
   void _jumpToPage(int page) {
@@ -155,6 +221,7 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
       _pageCtrl = PageController(
         initialPage: page,
         viewportFraction: _viewportFraction,
+        keepPage: false,
       );
     }
   }
@@ -162,9 +229,11 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
   void _animateToPage(int page) {
     final clamped = page.clamp(0, widget.routines.length - 1);
     if (clamped == _activeIdx) return;
+    _userPicked = true;
     DeviceFeedback.tick(enabled: hpHapticsOn(context));
     if (!_pageCtrl.hasClients || hpNoMotion(context)) {
       setState(() => _activeIdx = clamped);
+      _saveStorage();
       if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(clamped);
       return;
     }
@@ -293,7 +362,9 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
               itemCount: routines.length,
               onPageChanged: (index) {
                 if (index != _activeIdx) {
+                  _userPicked = true;
                   setState(() => _activeIdx = index);
+                  _saveStorage();
                   _scrollActiveDotIntoView();
                 }
               },

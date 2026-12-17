@@ -222,6 +222,12 @@ class _HabitsScreenState extends State<HabitsScreen> {
                   if (h.archived) h,
               ];
               final categories = inDayOrder(repo.categories);
+              final todayView = repo.dayView(todayString());
+              final doneRoutineIds = <String>{
+                for (final stop in routine(todayView.items, categories))
+                  if (stop.category != null && stop.total > 0 && stop.complete)
+                    stop.category!.id,
+              };
 
               final subLine =
                   '${active.length} active ${active.length == 1 ? 'habit' : 'habits'}';
@@ -372,6 +378,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                               key: const ValueKey('hp-tiles-pane-routines'),
                               categories: categories,
                               activeHabits: active,
+                              doneRoutineIds: doneRoutineIds,
                               loading: initialSync,
                               use24: use24,
                               onEditRoutine: (c) =>
@@ -539,6 +546,7 @@ class _RoutinesPane extends StatelessWidget {
     super.key,
     required this.categories,
     required this.activeHabits,
+    required this.doneRoutineIds,
     required this.loading,
     required this.use24,
     required this.onEditRoutine,
@@ -547,6 +555,7 @@ class _RoutinesPane extends StatelessWidget {
 
   final List<HabitCategory> categories;
   final List<Habit> activeHabits;
+  final Set<String> doneRoutineIds;
   final bool loading;
   final bool use24;
   final ValueChanged<HabitCategory> onEditRoutine;
@@ -567,6 +576,7 @@ class _RoutinesPane extends StatelessWidget {
             key: ValueKey('hp-routine-row-${categories[i].id}'),
             category: categories[i],
             use24: use24,
+            allDone: doneRoutineIds.contains(categories[i].id),
             habits: [
               for (final h in activeHabits)
                 if (h.effectiveCategoryIds.contains(categories[i].id)) h,
@@ -906,12 +916,14 @@ class _RoutineRow extends StatelessWidget {
     required this.category,
     required this.habits,
     required this.use24,
+    required this.allDone,
     required this.onTap,
   });
 
   final HabitCategory category;
   final List<Habit> habits;
   final bool use24;
+  final bool allDone;
   final VoidCallback onTap;
 
   @override
@@ -936,22 +948,56 @@ class _RoutineRow extends StatelessWidget {
         : 'rings ${_ringDaysShort(mask)}';
     final meta = [timeSummary, countText, ?ringPart].join(' · ');
     final radius = BorderRadius.circular(20);
+    // Subtle shaded tint across all 4 themes when every habit due today in
+    // this routine is finished, keeping WCAG AA contrast on title and meta.
+    final rowBg = allDone
+        ? switch (tokens.id) {
+            HpThemeId.light => Color.lerp(
+              Color.lerp(tokens.card, col.color, 0.12)!,
+              const Color(0xFF18181B),
+              0.05,
+            )!,
+            HpThemeId.dark => Color.lerp(
+              const Color(0xFF121215),
+              col.color,
+              0.18,
+            )!,
+            HpThemeId.black => Color.lerp(
+              const Color(0xFF0A0A0D),
+              col.color,
+              0.17,
+            )!,
+            HpThemeId.glass => Color.lerp(
+              const Color(0x3608080E),
+              col.color,
+              0.19,
+            )!,
+          }
+        : tokens.card;
+    final rowBorder = allDone
+        ? col.color.withValues(alpha: tokens.isDark ? 0.34 : 0.28)
+        : tokens.hairBorder;
+    final metaColor = allDone && !tokens.isDark
+        ? const Color(0xFF3F3F46)
+        : tokens.mute;
 
     return HpPress(
       pressedScale: 0.98,
       minTap: 48,
-      semanticLabel: 'Edit ${category.name}, $meta',
+      semanticLabel:
+          'Edit ${category.name}, $meta${allDone ? ', done today' : ''}',
       onTap: onTap,
       child: HpFrost(
         borderRadius: radius,
         sigma: tokens.surfaceBlurSigma,
         topHighlight: tokens.hairTopHighlight,
         child: Container(
+          key: ValueKey('hp-routine-row-card-${category.id}'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: tokens.card,
+            color: rowBg,
             borderRadius: radius,
-            border: Border.all(color: tokens.hairBorder),
+            border: Border.all(color: rowBorder),
           ),
           child: Row(
             children: [
@@ -992,19 +1038,44 @@ class _RoutineRow extends StatelessWidget {
                       style: HpType.body(
                         14,
                         weight: FontWeight.w500,
-                        color: tokens.mute,
+                        color: metaColor,
                         height: 1.3,
                       ),
                     ),
                   ],
                 ),
               ),
+              if (allDone) ...[
+                const SizedBox(width: 8),
+                ExcludeSemantics(
+                  child: Container(
+                    key: ValueKey('hp-routine-row-done-${category.id}'),
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: col.color.withValues(
+                        alpha: tokens.isDark ? 0.22 : 0.16,
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: HpIcon(
+                      HpIconName.check,
+                      size: 12,
+                      strokeWidth: 2.4,
+                      color: tokens.isDark
+                          ? col.color
+                          : const Color(0xFF27272A),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(width: 8),
               HpIcon(
                 HpIconName.cr,
                 size: 18,
                 strokeWidth: 2.0,
-                color: tokens.mute,
+                color: metaColor,
               ),
             ],
           ),

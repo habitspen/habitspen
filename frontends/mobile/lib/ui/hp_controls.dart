@@ -2603,14 +2603,15 @@ class HpConfirmOverlay extends StatelessWidget {
                   : (tokens.isDark ? tokens.card : Colors.white),
               borderRadius: BorderRadius.circular(28),
               border: Border.all(color: tokens.line),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x400A0A0A),
-                  blurRadius: 36,
-                  spreadRadius: -14,
-                  offset: Offset(0, 18),
-                ),
-              ],
+              boxShadow: tokens.isDark
+                  ? const []
+                  : const [
+                      BoxShadow(
+                        color: Color(0x24000000),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
             ),
             child: SingleChildScrollView(
               child: Column(
@@ -2863,14 +2864,15 @@ Future<T?> showHpBottomSheet<T>({
       borderRadius: radius,
       sigma: t.sheetBlurSigma,
       topHighlight: t.isGlass ? t.hairTopHighlight : null,
-      shadows: const [
-        BoxShadow(
-          color: Color(0x400A0A0A),
-          blurRadius: 40,
-          spreadRadius: -12,
-          offset: Offset(0, -14),
-        ),
-      ],
+      shadows: t.isDark
+          ? const []
+          : const [
+              BoxShadow(
+                color: Color(0x1C000000),
+                blurRadius: 10,
+                offset: Offset(0, -2),
+              ),
+            ],
       child: Container(
         key: const ValueKey('hp-bottom-sheet'),
         constraints: BoxConstraints(maxHeight: h * factor),

@@ -330,19 +330,24 @@ class _TimelineStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final featured = card.isFeatured && !card.allDone;
-    final fg = featured ? card.palette.color : tokens.mute;
+    final fg = featured
+        ? card.palette.color
+        : card.allDone
+        ? (tokens.isDark ? card.palette.color : const Color(0xFF27272A))
+        : tokens.mute;
     final bg = featured
         ? card.palette.color.withValues(alpha: 0.14)
         : card.allDone
-        ? card.palette.color.withValues(alpha: tokens.isDark ? 0.16 : 0.11)
+        ? card.palette.color.withValues(alpha: tokens.isDark ? 0.20 : 0.15)
         : tokens.card;
     final borderColor = featured
         ? null
         : card.allDone
-        ? card.palette.color.withValues(alpha: tokens.isDark ? 0.30 : 0.22)
+        ? card.palette.color.withValues(alpha: tokens.isDark ? 0.34 : 0.28)
         : tokens.hairBorder;
 
     return Container(
+      key: ValueKey('hp-timeline-status-${card.id}'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
@@ -353,12 +358,7 @@ class _TimelineStatusPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (card.allDone) ...[
-            HpIcon(
-              HpIconName.check,
-              size: 13,
-              strokeWidth: 2.3,
-              color: tokens.mute,
-            ),
+            HpIcon(HpIconName.check, size: 13, strokeWidth: 2.3, color: fg),
             const SizedBox(width: 5),
           ],
           Flexible(
