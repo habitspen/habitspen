@@ -7,7 +7,6 @@ library;
 
 import 'dart:math' as math;
 import 'dart:ui' as ui show Image;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -2582,116 +2581,110 @@ class HpConfirmOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    // Lighter effects: no blur behind the question, a slightly stronger tint.
-    final lighter = hpLighterEffects(context);
     return Positioned.fill(
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        child: BackdropFilter(
-          enabled: !lighter,
-          filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+        child: Container(
+          color: tokens.isDark
+              ? const Color(0xCC000000)
+              : const Color(0xDDFFFFFF),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            18,
+            18,
+            18 + MediaQuery.paddingOf(context).bottom,
+          ),
+          alignment: Alignment.bottomCenter,
           child: Container(
-            color: tokens.isDark
-                ? Color(lighter ? 0xCC000000 : 0xA6000000)
-                : Color(lighter ? 0xDDFFFFFF : 0xB8FFFFFF),
-            padding: EdgeInsets.fromLTRB(
-              18,
-              18,
-              18,
-              18 + MediaQuery.paddingOf(context).bottom,
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+            decoration: BoxDecoration(
+              color: tokens.isGlass
+                  ? tokens.sheetBg
+                  : (tokens.isDark ? tokens.card : Colors.white),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: tokens.line),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x400A0A0A),
+                  blurRadius: 36,
+                  spreadRadius: -14,
+                  offset: Offset(0, 18),
+                ),
+              ],
             ),
-            alignment: Alignment.bottomCenter,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-              decoration: BoxDecoration(
-                color: tokens.isGlass
-                    ? tokens.sheetBg
-                    : (tokens.isDark ? tokens.card : Colors.white),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: tokens.line),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x400A0A0A),
-                    blurRadius: 36,
-                    spreadRadius: -14,
-                    offset: Offset(0, 18),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    style: HpType.display(
+                      22,
+                      weight: FontWeight.w600,
+                      color: tokens.ink,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    body,
+                    style: HpType.body(
+                      15,
+                      weight: FontWeight.w500,
+                      color: tokens.mute,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  HpPress(
+                    pressedScale: 0.97,
+                    semanticLabel: ctaLabel,
+                    onTap: onConfirm,
+                    child: Container(
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: tokens.isDark
+                            ? const Color(0xFFDC2626)
+                            : tokens.del,
+                        borderRadius: BorderRadius.circular(27),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        ctaLabel,
+                        style: HpType.body(
+                          16,
+                          weight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  HpPress(
+                    pressedScale: 0.97,
+                    semanticLabel: keepLabel,
+                    onTap: onCancel,
+                    child: Container(
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: tokens.srf,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: tokens.hairBorder),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        keepLabel,
+                        style: HpType.body(
+                          16,
+                          weight: FontWeight.w700,
+                          color: tokens.on2,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      title,
-                      style: HpType.display(
-                        22,
-                        weight: FontWeight.w600,
-                        color: tokens.ink,
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      body,
-                      style: HpType.body(
-                        15,
-                        weight: FontWeight.w500,
-                        color: tokens.mute,
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    HpPress(
-                      pressedScale: 0.97,
-                      semanticLabel: ctaLabel,
-                      onTap: onConfirm,
-                      child: Container(
-                        height: 54,
-                        decoration: BoxDecoration(
-                          color: tokens.isDark
-                              ? const Color(0xFFDC2626)
-                              : tokens.del,
-                          borderRadius: BorderRadius.circular(27),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          ctaLabel,
-                          style: HpType.body(
-                            16,
-                            weight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    HpPress(
-                      pressedScale: 0.97,
-                      semanticLabel: keepLabel,
-                      onTap: onCancel,
-                      child: Container(
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: tokens.srf,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: tokens.hairBorder),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          keepLabel,
-                          style: HpType.body(
-                            16,
-                            weight: FontWeight.w700,
-                            color: tokens.on2,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ),

@@ -322,11 +322,11 @@ void main() {
       }
     });
 
-    test('the bar blur is about half of what it was', () {
-      expect(HpTokens.light.barBlurSigma, 8);
-      expect(HpTokens.dark.barBlurSigma, 8);
+    test('all themes use zero live bar blur for steady 60 fps', () {
+      expect(HpTokens.light.barBlurSigma, 0);
+      expect(HpTokens.dark.barBlurSigma, 0);
       expect(HpTokens.black.barBlurSigma, 0);
-      expect(HpTokens.glass.barBlurSigma, 12);
+      expect(HpTokens.glass.barBlurSigma, 0);
     });
   });
 

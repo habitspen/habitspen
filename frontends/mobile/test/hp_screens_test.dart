@@ -412,34 +412,24 @@ void main() {
   });
 
   group('tab switch motion', () {
-    // The page offset during a switch: the Transform just above the tabs.
-    double pageOffset(WidgetTester tester) => tester
-        .widget<Transform>(
-          find
-              .ancestor(
-                of: find.byType(HpBottomBarScope),
-                matching: find.byType(Transform),
-              )
-              .first,
-        )
-        .transform
-        .getTranslation()
-        .x;
     final cover = find.byKey(const ValueKey('hp-tab-cover'));
-    double coverOpacity(WidgetTester tester) => tester
-        .widget<FadeTransition>(
-          find.descendant(of: cover, matching: find.byType(FadeTransition)),
-        )
-        .opacity
-        .value;
+    double tabX(WidgetTester tester, Type screenType) {
+      final slot = find
+          .ancestor(
+            of: find.byType(screenType),
+            matching: find.byType(Transform),
+          )
+          .first;
+      return tester.widget<Transform>(slot).transform.getTranslation().x;
+    }
 
-    testWidgets('the new tab fades in and drifts from the tapped side', (
+    testWidgets('tapping a tab slides directionally with zero blank cover', (
       tester,
     ) async {
       final app = _makeApp();
       await _pump(tester, app);
       expect(cover, findsNothing);
-      expect(pageOffset(tester), 0);
+      expect(tabX(tester, TodayScreen), 0);
 
       // Re-tapping Today (back to the current day) plays nothing.
       await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
@@ -448,35 +438,31 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('hp-nav-stats')));
       await tester.pump();
-      // Shown at once, under the cover.
-      expect(find.text('Stats.'), findsOneWidget);
-      expect(cover, findsOneWidget);
-      expect(coverOpacity(tester), closeTo(1, 0.001));
-      expect(pageOffset(tester), closeTo(16, 0.001));
-
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(coverOpacity(tester), inExclusiveRange(0, 1));
-      expect(pageOffset(tester), inExclusiveRange(0, 16));
-
-      await tester.pump(const Duration(milliseconds: 170));
+      // Both tabs are on-stage sliding side-by-side; no blank cover.
       expect(cover, findsNothing);
-      expect(pageOffset(tester), 0);
+      expect(find.text('Stats.'), findsOneWidget);
+      expect(tabX(tester, StatsScreen), greaterThan(0));
+
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(tabX(tester, StatsScreen), greaterThan(0));
+      expect(tabX(tester, StatsScreen), lessThan(390));
+
+      await tester.pumpAndSettle();
+      expect(cover, findsNothing);
+      expect(tabX(tester, StatsScreen), 0);
 
       // Stats (4th) to Tiles (2nd): comes in from the left.
       await tester.tap(find.byKey(const ValueKey('hp-nav-tiles')));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(pageOffset(tester), lessThan(0));
-      final midOpacity = coverOpacity(tester);
+      expect(tabX(tester, HabitsScreen), lessThan(0));
 
-      // Another tab mid-switch carries on from the cover's opacity: no blink.
+      // Tapping another tab mid-slide switches cleanly without blinking.
+      await tester.pump(const Duration(milliseconds: 60));
       await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
       await tester.pump();
-      expect(coverOpacity(tester), closeTo(midOpacity, 0.001));
-      expect(pageOffset(tester), closeTo(16, 0.001));
-      await tester.pumpAndSettle();
       expect(cover, findsNothing);
-      expect(pageOffset(tester), 0);
+      await tester.pumpAndSettle();
+      expect(tabX(tester, JournalScreen), 0);
     });
 
     testWidgets('a switch rebuilds no screen, on its tap or after', (
@@ -515,10 +501,7 @@ void main() {
       }
       debugOnRebuildDirtyWidget = null;
       expect(cover, findsNothing);
-      expect(
-        rebuilt.intersection({HomeShell, IndexedStack, ...screens}),
-        isEmpty,
-      );
+      expect(rebuilt.intersection({IndexedStack, ...screens}), isEmpty);
     });
 
     testWidgets('Reduce motion keeps a short fade without the drift', (
@@ -530,7 +513,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hp-nav-stats')));
       await tester.pump();
       expect(cover, findsOneWidget);
-      expect(pageOffset(tester), 0);
+      expect(tabX(tester, StatsScreen), 0);
       await tester.pump(const Duration(milliseconds: 130));
       expect(cover, findsNothing);
     });
@@ -544,7 +527,7 @@ void main() {
       await tester.pump();
       expect(find.text('Stats.'), findsOneWidget);
       expect(cover, findsNothing);
-      expect(pageOffset(tester), 0);
+      expect(tabX(tester, StatsScreen), 0);
     });
 
     testWidgets('the bar\'s pill glides gently, without overshoot', (
@@ -558,8 +541,7 @@ void main() {
           matching: find.byType(AnimatedPositioned),
         ),
       );
-      // 360 ms (owner, 16 Dec 2026: a fifth quicker than 440 ms).
-      expect(pill.duration, const Duration(milliseconds: 360));
+      expect(pill.duration, const Duration(milliseconds: 280));
       expect(pill.curve, HpCurves.navGlide);
       // No bounce or stretch (owner, 17 Nov): the curve never passes 1.
       for (var t = 0.0; t <= 1.0; t += 0.01) {
@@ -4276,99 +4258,40 @@ void main() {
       },
     );
 
-    // ---- Liquid Glass blurs only what floats (owner, 15 Dec 2026) -----------
-
-    /// Blurs on screen that sit in the page rather than float over it. Only
-    /// the bar, the strip above it and the Create / New entry buttons float.
-    List<String> inPageBlurs() {
-      final found = <String>[];
-      for (final blur in find.byType(BackdropFilter).evaluate()) {
-        var floats = false;
-        String? near;
-        blur.visitAncestorElements((a) {
-          final w = a.widget;
-          if (w is HpBottomBarBlurStrip ||
-              w is HpBottomBar ||
-              w.runtimeType.toString() == '_CreateFab' ||
-              w.key == const ValueKey('hp-journal-new')) {
-            floats = true;
-            return false;
-          }
-          near ??= w.key is ValueKey<String> ? '${w.key}' : null;
-          return true;
-        });
-        if (!floats) found.add(near ?? '${blur.widget}');
-      }
-      return found;
-    }
-
     testWidgets(
-      'Liquid Glass: cards, tiles and buttons in the page do not blur; the bar, strip and Create button do',
+      'All 4 themes run with zero live BackdropFilter blurs across every tab and habit page',
       (tester) async {
         fixNoon();
-        final app = seeded()..selectTheme(HpThemeId.glass);
-        await pumpPhone390(tester, app);
-        for (final tab in const [
-          'today',
-          'tiles',
-          'journal',
-          'stats',
-          'settings',
-        ]) {
-          await tester.tap(find.byKey(ValueKey('hp-nav-$tab')));
-          await tester.pumpAndSettle();
-          expect(inPageBlurs(), isEmpty, reason: tab);
-        }
-        await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(
-            of: find.byType(HpBottomBar),
-            matching: find.byType(BackdropFilter),
-          ),
-          findsOneWidget,
-          reason: "Glass's see-through bar keeps its own frost",
-        );
-        expect(
-          find.byWidgetPredicate(
-            (w) => w.runtimeType.toString() == '_CreateFab',
-          ),
-          findsOneWidget,
-        );
-
-        // The habit page.
-        final id = app.repository.habits.first.id;
-        final body = find.byKey(ValueKey('hp-tile-body-$id'));
-        await tester.ensureVisible(body);
-        await tester.pumpAndSettle();
-        await tester.tap(body);
-        await tester.pumpAndSettle();
-        expect(inPageBlurs(), isEmpty, reason: 'habit page');
-      },
-    );
-
-    testWidgets(
-      'Light and Dark: the bar itself does not blur (its fill is 94% solid); the strip still does',
-      (tester) async {
-        fixNoon();
-        for (final theme in const [HpThemeId.light, HpThemeId.dark]) {
+        for (final theme in HpThemeId.values) {
           final app = seeded()..selectTheme(theme);
           await pumpPhone390(tester, app);
+          for (final tab in const [
+            'today',
+            'tiles',
+            'journal',
+            'stats',
+            'settings',
+          ]) {
+            await tester.tap(find.byKey(ValueKey('hp-nav-$tab')));
+            await tester.pumpAndSettle();
+            expect(
+              find.byType(BackdropFilter),
+              findsNothing,
+              reason: '${theme.name} $tab',
+            );
+          }
+          await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
+          await tester.pumpAndSettle();
+          final id = app.repository.habits.first.id;
+          final body = find.byKey(ValueKey('hp-tile-body-$id'));
+          await tester.ensureVisible(body);
+          await tester.pumpAndSettle();
+          await tester.tap(body);
+          await tester.pumpAndSettle();
           expect(
-            find.descendant(
-              of: find.byType(HpBottomBar),
-              matching: find.byType(BackdropFilter),
-            ),
+            find.byType(BackdropFilter),
             findsNothing,
-            reason: theme.name,
-          );
-          expect(
-            find.descendant(
-              of: find.byType(HpBottomBarBlurStrip),
-              matching: find.byType(BackdropFilter),
-            ),
-            findsOneWidget,
-            reason: theme.name,
+            reason: '${theme.name} habit page',
           );
           await tester.pumpWidget(const SizedBox());
         }

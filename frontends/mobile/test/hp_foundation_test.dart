@@ -794,7 +794,7 @@ void main() {
         await tester.tap(find.text('Open sheet'));
         await tester.pumpAndSettle();
         expect(find.text('Guarded Sheet'), findsOneWidget);
-        expect(find.byType(BackdropFilter), findsWidgets);
+        expect(find.byType(BackdropFilter), findsNothing);
 
         // Downward drag triggers PopScope rather than force-dismissing.
         await tester.drag(find.text('Guarded Sheet'), const Offset(0, 180));

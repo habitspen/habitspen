@@ -6,7 +6,6 @@ import 'package:habits/ui/home_shell.dart';
 import 'package:habits/ui/hp_theme.dart';
 import 'package:habits/ui/links.dart';
 import 'package:habits/ui/today_celebration.dart';
-import 'package:habits/ui/today_week_header.dart';
 
 /// The pieces that keep the app smooth: hidden tabs wait, the frosted strip
 /// above the tab bar copies the page once for all its blur bands, and the
@@ -92,18 +91,15 @@ void main() {
   });
 
   testWidgets(
-    'the perfect-day flame flickers about 10 s, then rests until Today is shown again',
+    'the perfect-day flame rests calm and still with no continuous ambient loop',
     (tester) async {
-      final before = hpForceAmbientLoopsForTest;
-      hpForceAmbientLoopsForTest = true;
-      addTearDown(() => hpForceAmbientLoopsForTest = before);
-      Widget ring(bool shown) => MaterialApp(
+      Widget ring() => MaterialApp(
         theme: hpThemeData(HpThemeId.light),
-        home: Scaffold(
+        home: const Scaffold(
           body: Center(
             child: HpTabActive(
-              active: shown,
-              child: const HpScoreRingCelebration(
+              active: true,
+              child: HpScoreRingCelebration(
                 score: 100,
                 empty: false,
                 perfect: true,
@@ -119,31 +115,13 @@ void main() {
       );
       final binding = tester.binding;
 
-      await tester.pumpWidget(ring(true));
-      await tester.pump(const Duration(seconds: 9));
-      expect(binding.hasScheduledFrame, isTrue, reason: 'still flickering');
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpWidget(ring());
       await tester.pump();
-      expect(binding.hasScheduledFrame, isFalse, reason: 'at rest after ~10 s');
-      await tester.pump(const Duration(seconds: 30));
       expect(binding.hasScheduledFrame, isFalse, reason: 'stays at rest');
-
-      // Another tab, then Today again: one more ~10 s turn.
-      await tester.pumpWidget(ring(false));
-      await tester.pump();
-      expect(binding.hasScheduledFrame, isFalse, reason: 'hidden');
-      await tester.pumpWidget(ring(true));
-      await tester.pump(const Duration(seconds: 5));
-      expect(binding.hasScheduledFrame, isTrue, reason: 'shown again');
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pump();
-      expect(binding.hasScheduledFrame, isFalse, reason: 'rests again');
     },
   );
 
-  testWidgets('the strip has one blur, and its edge stays behind the bar', (
-    tester,
-  ) async {
+  testWidgets('the strip has no live blur in any theme', (tester) async {
     for (final theme in HpThemeId.values) {
       await tester.pumpWidget(
         MaterialApp(
@@ -156,23 +134,12 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle(); // the theme cross-fade from the last one
+      await tester.pumpAndSettle();
       final blurs = find.descendant(
         of: find.byType(HpBottomBarBlurStrip),
         matching: find.byType(BackdropFilter),
       );
-      if (theme == HpThemeId.black) {
-        expect(blurs, findsNothing, reason: theme.name);
-        continue;
-      }
-      // One: on a Galaxy A15 each band after the first cost 8-16 ms a frame.
-      expect(blurs, findsOneWidget, reason: theme.name);
-      final screen = tester.getRect(find.byType(Scaffold));
-      final blur = tester.getRect(blurs);
-      expect(blur.bottom, screen.bottom, reason: theme.name);
-      // The bar starts 12 dp up; the blur's top edge must stay under it.
-      expect(blur.height, lessThan(12 + hpBottomBarHeight), reason: theme.name);
-      expect(blur.height, hpStripBlurHeight, reason: theme.name);
+      expect(blurs, findsNothing, reason: theme.name);
     }
   });
 

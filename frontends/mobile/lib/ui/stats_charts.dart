@@ -490,7 +490,9 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
   // slop reaches the row's edges; the row's slop keeps taps inside its half
   // of each gap.
   Widget _buildGrid(BuildContext context, HpCalendarMonth data) {
-    final rowCount = ((data.lead + data.cells.length) / 7).ceil();
+    // Always 6 rows so every month has identical height and swipes stay on
+    // RenderSlidePager's paint-only fast path.
+    const rowCount = 6;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

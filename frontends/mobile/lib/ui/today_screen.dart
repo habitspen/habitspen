@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui show Image;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -119,6 +118,7 @@ class _TodayScreenState extends State<TodayScreen>
     _minuteTimer?.cancel();
     _celebrationTimer?.cancel();
     _warmTimer?.cancel();
+    _weekWarmTimer?.cancel();
     _lifecycle.dispose();
     _scrollController.dispose();
     _menuAnim.dispose();
@@ -128,6 +128,33 @@ class _TodayScreenState extends State<TodayScreen>
 
   int _warmedRevision = -1;
   Timer? _warmTimer;
+  Timer? _weekWarmTimer;
+  (String, int, int)? _warmedAdjacentWeek;
+
+  /// Pre-warms adjacent week scores (`weekOffset - 1` and `weekOffset + 1`)
+  /// when idle so the first drag frame of the week strip hits memory cache.
+  void _warmAdjacentWeeks(
+    Repository repo,
+    String today,
+    int weekOffset,
+    int minOffset,
+  ) {
+    final key = (today, weekOffset, repo.revision);
+    if (_warmedAdjacentWeek == key) return;
+    _warmedAdjacentWeek = key;
+    _weekWarmTimer?.cancel();
+    _weekWarmTimer = Timer(const Duration(milliseconds: 48), () {
+      _weekWarmTimer = null;
+      if (!mounted || repo.revision != key.$3) return;
+      if (SchedulerBinding.instance.transientCallbackCount != 0) return;
+      for (final o in [weekOffset - 1, weekOffset + 1]) {
+        if (o >= minOffset && o <= maxWeekOffset) {
+          final wd = weekDates(today, o);
+          repo.scores(wd.first, wd.last);
+        }
+      }
+    });
+  }
 
   /// Builds each habit's streak table (Repository.streakStats) a few habits
   /// at a time (about 4 ms a step) whenever nothing is animating, so the
@@ -600,6 +627,7 @@ class _TodayScreenState extends State<TodayScreen>
                             ? repo.habitStats(today)
                             : repo.streakStats(selectedDay);
                         _warmStreakTables(repo);
+                        _warmAdjacentWeeks(repo, today, weekOffset, minOffset);
 
                         final weekScores = repo.scores(days.first, days.last);
                         final scoresByDay = {
@@ -1046,7 +1074,7 @@ class _CreateFab extends StatelessWidget {
         restShadows = const [];
         blurSigma = 0.0;
       case HpThemeId.glass:
-        restBg = const Color(0x8C28282E);
+        restBg = tokens.sheetBg;
         restBorder = tokens.raiseBorder;
         restShadows = const [
           BoxShadow(
@@ -1056,7 +1084,7 @@ class _CreateFab extends StatelessWidget {
             offset: Offset(0, 6),
           ),
         ];
-        blurSigma = 18.0;
+        blurSigma = 0.0;
     }
 
     final openBg = tokens.acc;
@@ -1203,13 +1231,7 @@ class _CreateMenuOverlay extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: onClose,
                   child: backdrop == null
-                      ? BackdropFilter(
-                          filter: ImageFilter.blur(
-                            sigmaX: hpCreateScrimBlur * scrimT,
-                            sigmaY: hpCreateScrimBlur * scrimT,
-                          ),
-                          child: tint,
-                        )
+                      ? tint
                       // A picture of the screen, blurred once when the menu
                       // opened, fades in over a sharp one: no live blur.
                       : Stack(

@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -29,10 +28,9 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-/// Tab switch (owner, 12 Dec 2026): the new tab fades in over its page
-/// canvas and drifts 16 dp in from the side of the tab tapped.
-const _tabSwitchDuration = Duration(milliseconds: 260);
-const _tabSlideDistance = 16.0;
+/// Tab switch: the outgoing and incoming tabs slide side-by-side over 240 ms
+/// using GPU layer translation (zero blank cover flash, zero tab rebuilds).
+const _tabSwitchDuration = Duration(milliseconds: 240);
 
 class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   int _tab = 0;
@@ -59,22 +57,19 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   int? _swipeCommitTab;
   int _swipeSeq = 0;
   bool _dragging = false;
+  bool _fingerSwipe = false;
   double _reducedDragDx = 0.0;
   double _viewportWidth = 1.0;
   bool _editingToday = false;
 
   int get _activeTab => _swipeCommitTab ?? _tab;
 
-  /// Opacity of the cover (the page canvas drawn over the new tab).
+  /// Opacity of the cover (the page canvas drawn over the new tab, used only
+  /// for Reduce motion's fade-only switch).
   late final _CoverOpacity _cover = _CoverOpacity(_switch);
 
-  /// Whether the cover is mounted: only while a switch plays, so at rest the
-  /// tree (and every screenshot) is exactly as it was.
+  /// Whether the cover is mounted: only while a Reduce motion fade plays.
   final _coverShown = ValueNotifier<bool>(false);
-
-  /// +1 when the new tab comes in from the right, -1 from the left, 0 for a
-  /// plain fade (Reduce motion).
-  double _slideFrom = 0;
 
   // The tab screens are made once and reused, so switching tabs doesn't
   // rebuild all five screens (it cost one 40-60 ms frame per switch on the
@@ -159,7 +154,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   }
 
   void _syncBarDrag() {
-    if (_dragIncoming == null && _drag.value == 0.0) {
+    if (!_fingerSwipe || (_dragIncoming == null && _drag.value == 0.0)) {
       if (_barDragIndex.value != null) _barDragIndex.value = null;
       return;
     }
@@ -177,6 +172,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     }
     _swipeSeq++;
     _dragging = false;
+    _fingerSwipe = false;
     _drag.stop();
     _dragIncoming = null;
     _dragDir = 0;
@@ -209,6 +205,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
       _drag.value = newDrag;
     }
     _dragging = true;
+    _fingerSwipe = true;
     _reducedDragDx = 0.0;
   }
 
@@ -303,6 +300,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
         _dragIncoming = null;
         _dragDir = 0;
       });
+      _fingerSwipe = false;
       _drag.value = 0.0;
       _barDragIndex.value = null;
     });
@@ -345,48 +343,95 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
 
   /// Shows [day] on the Today tab (or follows today if [day] is today).
   void _openDay(String day) {
-    final from = _activeTab;
-    _cancelTabSwipe();
-    _animateTabSwitch(from, 0);
-    setState(() {
-      _day = day == todayString() ? null : day;
-      _tab = 0;
-    });
+    _selectTab(
+      0,
+      dayOverride: day == todayString() ? null : day,
+      forceSetDay: true,
+    );
   }
 
-  /// Plays the switch from tab [from] to tab [to]. The new tab is shown at
-  /// once (taps and the hidden tab's catch-up work happen under the cover);
-  /// only the cover's opacity and the page's offset animate, so no page is
-  /// rebuilt or faded as a whole on any frame.
-  void _animateTabSwitch(int from, int to) {
-    if (from == to) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _switch.value = 1.0;
+  /// Plays the switch from tab [from] to tab [to]:
+  /// - Normal motion: directional GPU-layer slide via [_TabSwipeStage] (zero
+  ///   blank cover flash, zero tab rebuilds).
+  /// - Reduce motion: 120 ms fade-only cover (no sliding).
+  /// - OS Remove animations: instant switch.
+  void _selectTab(int index, {String? dayOverride, bool forceSetDay = false}) {
+    final from = _activeTab;
+    final changed = index != from;
+    if (!changed) {
+      _cancelTabSwipe();
+      setState(() {
+        if (forceSetDay) {
+          _day = dayOverride;
+        } else if (index == 0) {
+          // Tapping "Today" while on it returns to the current day.
+          _day = null;
+          _todayRefresh++;
+        }
+        _tab = index;
+      });
       return;
     }
-    // A tap mid-switch carries on from the cover's current opacity: no blink.
-    _cover.from = _switch.isAnimating ? _cover.value : 1.0;
-    _slideFrom = hpNoMotion(context) ? 0.0 : (to > from ? 1.0 : -1.0);
-    _switch.duration = hpFadeDuration(context, _tabSwitchDuration);
-    _switch.forward(from: 0.0);
-  }
 
-  void _selectTab(int index) {
-    final from = _activeTab;
-    _cancelTabSwipe();
-    final changed = index != from;
-    if (changed) {
-      DeviceFeedback.tick(enabled: hpHapticsOn(context));
-      _animateTabSwitch(from, index);
+    DeviceFeedback.tick(enabled: hpHapticsOn(context));
+
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _cancelTabSwipe();
+      _switch.value = 1.0;
+      setState(() {
+        if (forceSetDay) _day = dayOverride;
+        _tab = index;
+      });
+      return;
     }
+
+    if (hpNoMotion(context)) {
+      _cancelTabSwipe();
+      _cover.from = _switch.isAnimating ? _cover.value : 1.0;
+      _switch.duration = hpFadeDuration(context, _tabSwitchDuration);
+      _switch.forward(from: 0.0);
+      setState(() {
+        if (forceSetDay) _day = dayOverride;
+        _tab = index;
+      });
+      return;
+    }
+
+    // Commit any in-flight swipe/tap cleanly before starting the new slide.
+    if (_swipeCommitTab != null) {
+      _tab = _swipeCommitTab!;
+    }
+    _swipeSeq++;
+    _dragging = false;
+    _fingerSwipe = false;
+    _drag.stop();
+    _drag.value = 0.0;
+    _barDragIndex.value = null;
+
+    final dir = index > from ? 1 : -1;
+    final seq = _swipeSeq;
     setState(() {
-      // Tapping "Today" while on it returns to the current day.
-      if (index == 0 && from == 0) {
-        _day = null;
-        _todayRefresh++;
-      }
-      _tab = index;
+      if (forceSetDay) _day = dayOverride;
+      _dragIncoming = index;
+      _dragDir = dir;
+      _swipeCommitTab = index;
     });
+    _drag
+        .animateTo(
+          dir.toDouble(),
+          duration: _tabSwitchDuration,
+          curve: Curves.easeOutCubic,
+        )
+        .then((_) {
+          if (!mounted || _dragging || _swipeSeq != seq) return;
+          setState(() {
+            _tab = index;
+            _swipeCommitTab = null;
+            _dragIncoming = null;
+            _dragDir = 0;
+          });
+          _drag.value = 0.0;
+        });
   }
 
   @override
@@ -404,45 +449,32 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // The page drifts to rest during a tap tab switch. The transform is
-            // always there (offset zero at rest) and the pages sit in their
-            // own layer, so a moving frame only shifts that layer.
-            AnimatedBuilder(
-              animation: _switch,
-              builder: (context, child) {
-                final t = HpCurves.easeSlide.transform(_switch.value);
-                return Transform.translate(
-                  offset: Offset(_slideFrom * _tabSlideDistance * (1 - t), 0),
-                  child: child,
-                );
-              },
-              // Tells the tabs (and their toasts) that the bar is on screen.
-              child: RepaintBoundary(
-                child: HpBottomBarScope(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      _viewportWidth = math.max(1.0, constraints.maxWidth);
-                      return GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onHorizontalDragStart: _onTabDragStart,
-                        onHorizontalDragUpdate: _onTabDragUpdate,
-                        onHorizontalDragEnd: _onTabDragEnd,
-                        onHorizontalDragCancel: () {
-                          if (_dragging) {
-                            _onTabDragEnd(DragEndDetails(primaryVelocity: 0));
-                          }
-                        },
-                        child: _TabSwipeStage(
-                          active: _tab,
-                          incoming: _dragIncoming,
-                          dir: _dragDir,
-                          drag: _drag,
-                          width: _viewportWidth,
-                          children: tabs,
-                        ),
-                      );
-                    },
-                  ),
+            // Tells the tabs (and their toasts) that the bar is on screen.
+            RepaintBoundary(
+              child: HpBottomBarScope(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    _viewportWidth = math.max(1.0, constraints.maxWidth);
+                    return GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onHorizontalDragStart: _onTabDragStart,
+                      onHorizontalDragUpdate: _onTabDragUpdate,
+                      onHorizontalDragEnd: _onTabDragEnd,
+                      onHorizontalDragCancel: () {
+                        if (_dragging) {
+                          _onTabDragEnd(DragEndDetails(primaryVelocity: 0));
+                        }
+                      },
+                      child: _TabSwipeStage(
+                        active: _tab,
+                        incoming: _dragIncoming,
+                        dir: _dragDir,
+                        drag: _drag,
+                        width: _viewportWidth,
+                        children: tabs,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -627,45 +659,23 @@ class HpBottomBarBlurStrip extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final totalHeight = 120.0 + bottomInset;
     final wash = tokens.navBlurWash;
-    // Lighter effects zeroes barBlurSigma, so the strip doesn't blur then.
-    final sigma = tokens.barBlurSigma > 0 && !hpLighterEffects(context)
-        ? hpStripBlurSigma
-        : 0.0;
     return SizedBox(
       key: const ValueKey('hp-nav-blur-strip'),
       height: totalHeight,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (sigma > 0)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: hpStripBlurHeight + bottomInset,
-              child: ClipRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                stops: const [0.0, 0.30, 0.72, 1.0],
-                colors: [
-                  wash,
-                  wash,
-                  wash.withValues(alpha: wash.a * 0.45),
-                  wash.withValues(alpha: 0.0),
-                ],
-              ),
-            ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            stops: const [0.0, 0.30, 0.72, 1.0],
+            colors: [
+              wash,
+              wash,
+              wash.withValues(alpha: wash.a * 0.45),
+              wash.withValues(alpha: 0.0),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -678,10 +688,8 @@ const hpStripBlurHeight = 54.0;
 /// The strip's blur, in Light, Dark and Liquid Glass (Black has none).
 const hpStripBlurSigma = 4.5;
 
-/// How long the bar's pill takes to slide to a newly chosen tab: 360 ms, a
-/// fifth quicker than the 440 ms before (owner, 16 Dec 2026: it felt slow).
-/// The web keeps 380 ms.
-const hpNavPillDuration = Duration(milliseconds: 360);
+/// How long the bar's pill takes to slide to a newly chosen tab.
+const hpNavPillDuration = Duration(milliseconds: 280);
 
 /// How long the tab labels and icons take to change colour (in step with
 /// the pill).
@@ -739,11 +747,7 @@ class HpBottomBar extends StatelessWidget {
             width: barWidth,
             child: HpFrost(
               borderRadius: _barRadius,
-              // Only Liquid Glass's bar is see-through enough for its own blur
-              // to show. Light and Dark fill it 94%, so there it would be a
-              // second copy of the screen on every frame for nothing; the
-              // strip behind the bar still blurs the page in all three.
-              sigma: tokens.isGlass ? tokens.barBlurSigma : 0,
+              sigma: 0,
               topHighlight: tokens.hairTopHighlight,
               shadows: tokens.barShadows,
               child: Container(
@@ -751,12 +755,7 @@ class HpBottomBar extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: hpBottomBarHeight),
                 padding: const EdgeInsets.fromLTRB(4, 9, 4, 8),
                 decoration: BoxDecoration(
-                  // Without its frost (Lighter effects) Liquid Glass's
-                  // see-through bar would show the page sharp behind the
-                  // tabs: it takes the sheets' almost solid fill instead.
-                  color: tokens.isGlass && hpLighterEffects(context)
-                      ? tokens.sheetBg
-                      : tokens.srf,
+                  color: tokens.isGlass ? tokens.sheetBg : tokens.srf,
                   borderRadius: _barRadius,
                   border: Border.all(color: tokens.hairBorder, width: 1),
                 ),

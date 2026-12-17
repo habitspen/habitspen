@@ -5,16 +5,13 @@ import 'package:flutter/material.dart';
 import 'hp_controls.dart';
 import 'hp_icons.dart';
 import 'hp_theme.dart';
-import 'today_week_header.dart';
 
 /// Wraps the Today header's `56 dp` [HpScoreRing] with the `U5` 100%
 /// celebration: 3 expanding shockwave rings, 5 rising embers, and a corner
 /// two-tone flame ignite on crossing into exact 100% today.
 ///
-/// Respects Settings › Celebrations OFF, Reduce Motion, and
-/// `hpRunAmbientLoops` (calm and still when disabled or resting). With
-/// Lighter effects ([hpLighterEffects], 17 Dec 2026) the burst plays in half
-/// the time ([hpLighterBurst]) and the flame rests lit without flickering.
+/// Respects Settings › Celebrations OFF and Reduce Motion. Uses a snappy 1.3 s
+/// burst and a calm lit flame at rest so Today stays idle on CPU/GPU.
 class HpScoreRingCelebration extends StatefulWidget {
   const HpScoreRingCelebration({
     super.key,
@@ -43,37 +40,18 @@ class HpScoreRingCelebration extends StatefulWidget {
   State<HpScoreRingCelebration> createState() => _HpScoreRingCelebrationState();
 }
 
-/// How many 1.6 s flickers the perfect-day flame plays before it rests, still
-/// lit: about 10 s (the owner, 15 Dec 2026). A flicker that never ended kept
-/// the phone drawing the whole screen 90 times a second while Today was open.
-/// It plays again when Today is shown again, when the app comes back to the
-/// front, and when the day newly reaches 100%.
-const hpFlameFlickerCycles = 6;
-
-/// The 100% burst's length with Lighter effects: the same art, twice as fast.
+/// The 100% burst's length: snappy 1.3 s so it feels crisp on every device.
 const hpLighterBurst = Duration(milliseconds: 1300);
 
 class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
-    with TickerProviderStateMixin {
-  static const _burstDuration = Duration(milliseconds: 2600);
+    with SingleTickerProviderStateMixin {
+  static const _burstDuration = hpLighterBurst;
 
   late final AnimationController _burst = AnimationController(
     vsync: this,
     duration: _burstDuration,
     value: 1.0,
   );
-  late final AnimationController _flicker = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  );
-
-  /// The flame has had its turn and rests until something replays it.
-  bool _flickerDone = false;
-
-  /// Whether this ring's tab is on screen ([HpTabActive]).
-  bool _shown = true;
-
-  late final AppLifecycleListener _lifecycle;
 
   bool get _isPerfectToday => widget.perfect && widget.isToday;
   bool get _isLive =>
@@ -88,11 +66,6 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
     if (_isLive) {
       _burst.forward(from: 0);
     }
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (mounted) _syncFlicker(replay: true);
-      },
-    );
   }
 
   @override
@@ -101,13 +74,6 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
     if (hpNoMotion(context)) {
       _burst.value = 1.0;
     }
-    _burst.duration = hpLighterEffects(context)
-        ? hpLighterBurst
-        : _burstDuration;
-    final shown = HpTabActive.of(context);
-    final cameBack = shown && !_shown;
-    _shown = shown;
-    _syncFlicker(replay: cameBack);
   }
 
   @override
@@ -126,45 +92,11 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
       _burst.stop();
       _burst.value = 1.0;
     }
-    final wasPerfectToday = old.perfect && old.isToday;
-    _syncFlicker(
-      replay:
-          (_isPerfectToday && !wasPerfectToday) ||
-          widget.celebrations != old.celebrations ||
-          (widget.celebrationsEnabled && !old.celebrationsEnabled),
-    );
-  }
-
-  /// Plays the flame's flicker for [hpFlameFlickerCycles] rounds when it is
-  /// wanted and hasn't had its turn ([replay] gives it a new one), and stops
-  /// it when it isn't wanted. At rest the phase is 0: the still, lit flame.
-  void _syncFlicker({bool replay = false}) {
-    if (replay) _flickerDone = false;
-    final wanted =
-        _isPerfectToday &&
-        widget.celebrationsEnabled &&
-        _shown &&
-        !hpLighterEffects(context) &&
-        hpRunAmbientLoops(context);
-    if (!wanted) {
-      if (_flicker.isAnimating) _flicker.stop();
-      _flicker.value = 0;
-      return;
-    }
-    if (_flickerDone || _flicker.isAnimating) return;
-    _flicker.value = 0;
-    _flicker.repeat(count: hpFlameFlickerCycles).then((_) {
-      if (!mounted) return;
-      _flickerDone = true;
-      _flicker.value = 0;
-    });
   }
 
   @override
   void dispose() {
-    _lifecycle.dispose();
     _burst.dispose();
-    _flicker.dispose();
     super.dispose();
   }
 
@@ -172,11 +104,6 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final noMotion = hpNoMotion(context);
-    final ambientOn =
-        _isPerfectToday &&
-        widget.celebrationsEnabled &&
-        !hpLighterEffects(context) &&
-        hpRunAmbientLoops(context);
 
     final baseLabel =
         widget.semanticLabel ??
@@ -205,12 +132,10 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
           ),
           if (_isPerfectToday)
             Positioned.fill(
-              // Its own layer: the looping flicker repaints 56 dp, not the
-              // whole Today page around it.
               child: RepaintBoundary(
                 child: IgnorePointer(
                   child: AnimatedBuilder(
-                    animation: Listenable.merge([_burst, _flicker]),
+                    animation: _burst,
                     builder: (context, _) {
                       final sec = _isLive && !noMotion && _burst.value < 0.999
                           ? _burst.value *
@@ -222,8 +147,8 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
                         ),
                         painter: _RingCelebrationPainter(
                           liveSeconds: sec,
-                          flickerPhase: ambientOn ? _flicker.value : 0.0,
-                          flickerOn: ambientOn,
+                          flickerPhase: 0.0,
+                          flickerOn: false,
                           accent: tokens.acc,
                           badgeBg: tokens.bg,
                           gold: tokens.gold,

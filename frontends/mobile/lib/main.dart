@@ -18,7 +18,6 @@ import 'ui/hp_theme.dart';
 import 'ui/launch_intro.dart';
 import 'ui/lock_screen.dart';
 import 'ui/login_screen.dart';
-import 'data/phone_class.dart';
 import 'ui/welcome_back_screen.dart';
 import 'ui/welcome_screen.dart';
 
@@ -52,35 +51,30 @@ Future<void> main() async {
     hpSystemOverlayFor(controller.activeTheme),
   );
 
-  runApp(HabitsApp(controller: controller, launchIntro: true));
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    unawaited(_checkPhone(controller));
+  final introDone = Completer<void>();
+  runApp(
+    HabitsApp(
+      controller: controller,
+      launchIntro: true,
+      onIntroDone: () {
+        if (!introDone.isCompleted) introDone.complete();
+      },
+    ),
+  );
+  // Defer timezone decoding and reminder scheduling until after the launch
+  // intro finishes so nothing competes with the cold-start animation.
+  unawaited(() async {
+    await introDone.future.timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {},
+    );
     try {
       await Reminders.preloadTimeZones();
     } catch (error) {
       debugPrint('Time zones decoded on the main isolate instead: $error');
     }
     await reminders.init();
-  });
-}
-
-/// Lighter effects is on by default on phones weaker than a Galaxy A15
-/// (owner, 17 Dec 2026). Checked once, a few seconds after start so it
-/// doesn't compete with opening the app, off the UI thread; never in debug
-/// builds (slow everywhere), and never once the person has chosen.
-Future<void> _checkPhone(AppController controller) async {
-  if (kDebugMode || !controller.lighterEffectsUndecided) return;
-  await Future<void>.delayed(const Duration(seconds: 5));
-  if (!controller.lighterEffectsUndecided) return;
-  final result = await checkPhone();
-  switch (result.verdict) {
-    case PhoneVerdict.weaker:
-      controller.autoLighterEffects();
-    case PhoneVerdict.notWeaker:
-      controller.keepFullEffects();
-    case PhoneVerdict.unknown:
-      break; // Power saving on: next start.
-  }
+  }());
 }
 
 class HabitsApp extends StatefulWidget {
@@ -88,6 +82,7 @@ class HabitsApp extends StatefulWidget {
     super.key,
     required this.controller,
     this.launchIntro = false,
+    this.onIntroDone,
   });
 
   final AppController controller;
@@ -95,6 +90,9 @@ class HabitsApp extends StatefulWidget {
   /// Play the short logo animation after Android's splash screen (a real
   /// cold start; tests build the app without it).
   final bool launchIntro;
+
+  /// Called once [HpLaunchIntro] completes.
+  final VoidCallback? onIntroDone;
 
   @override
   State<HabitsApp> createState() => _HabitsAppState();
@@ -116,6 +114,9 @@ class _HabitsAppState extends State<HabitsApp>
   double _snapshotRatio = 1.0;
   bool _capturePending = false;
   late bool _showIntro = widget.launchIntro;
+  late final ValueNotifier<double> _introReveal = ValueNotifier<double>(
+    widget.launchIntro ? 0.0 : 1.0,
+  );
 
   @override
   void initState() {
@@ -138,6 +139,7 @@ class _HabitsAppState extends State<HabitsApp>
     widget.controller.removeListener(_onControllerChanged);
     _themeFade.removeStatusListener(_onThemeFadeStatus);
     _themeFade.dispose();
+    _introReveal.dispose();
     _disposeSnapshot();
     super.dispose();
   }
@@ -285,11 +287,7 @@ class _HabitsAppState extends State<HabitsApp>
           navigatorKey: _navigator,
           title: 'Habits Pen',
           debugShowCheckedModeBanner: false,
-          theme: hpThemeData(
-            _shownTheme,
-            accent: _shownAccent,
-            lighter: controller.lighterEffects,
-          ),
+          theme: hpThemeData(_shownTheme, accent: _shownAccent),
           themeAnimationDuration: dissolveActive
               ? Duration.zero
               : (controller.reduceMotion
@@ -300,14 +298,25 @@ class _HabitsAppState extends State<HabitsApp>
             reduceMotion: controller.reduceMotion,
             celebrations: controller.celebrationsEnabled,
             haptics: controller.hapticsEnabled,
-            lighterEffects: controller.lighterEffects,
             child: RepaintBoundary(
               key: _themeBoundary,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  HpBackdrop(
-                    child: LockGate(controller: controller, child: child!),
+                  ValueListenableBuilder<double>(
+                    valueListenable: _introReveal,
+                    builder: (context, reveal, inner) {
+                      final scale =
+                          controller.reduceMotion ||
+                              !_showIntro ||
+                              reveal >= 1.0
+                          ? 1.0
+                          : 0.985 + 0.015 * reveal;
+                      return Transform.scale(scale: scale, child: inner);
+                    },
+                    child: HpBackdrop(
+                      child: LockGate(controller: controller, child: child!),
+                    ),
                   ),
                   if (_themeSnapshot != null)
                     Positioned.fill(
@@ -324,7 +333,11 @@ class _HabitsAppState extends State<HabitsApp>
                     Positioned.fill(
                       child: HpLaunchIntro(
                         reduceMotion: controller.reduceMotion,
-                        onDone: () => setState(() => _showIntro = false),
+                        onRevealProgress: (p) => _introReveal.value = p,
+                        onDone: () {
+                          setState(() => _showIntro = false);
+                          widget.onIntroDone?.call();
+                        },
                       ),
                     ),
                 ],

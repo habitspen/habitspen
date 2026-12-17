@@ -28,7 +28,6 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:ui' show FrameTiming, PlatformDispatcher;
 
 import 'package:flutter/material.dart';
@@ -42,7 +41,6 @@ import 'package:habits/data/app_lock.dart';
 import 'package:habits/data/backup.dart';
 import 'package:habits/data/backup_files.dart';
 import 'package:habits/data/local_db.dart';
-import 'package:habits/data/phone_class.dart';
 import 'package:habits/data/reminders.dart';
 import 'package:habits/data/repository.dart';
 import 'package:habits/data/system_channel.dart';
@@ -82,10 +80,6 @@ const _only = String.fromEnvironment('HP_ONLY');
 /// `flutter drive --no-dds` (the app connects to its own VM service).
 const _trace = String.fromEnvironment('HP_TRACE');
 
-/// `--dart-define=HP_LIGHTER=on` walks with Settings › Appearance ›
-/// Lighter effects on (no live blur, steady 60 Hz, shorter celebrations).
-const _lighter = String.fromEnvironment('HP_LIGHTER') == 'on';
-
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
@@ -107,7 +101,6 @@ void main() {
       authenticator: _YesAuthenticator(),
     );
     await controller.start();
-    if (_lighter) controller.setLighterEffects(true);
     await tester.pumpWidget(app.HabitsApp(controller: controller));
     await tester.pump(const Duration(seconds: 1));
 
@@ -129,7 +122,6 @@ void main() {
     binding.reportData = {
       ...?binding.reportData,
       'hz': walk.hz,
-      'lighter_effects': controller.lighterEffects,
       'screen_px': [
         tester.view.physicalSize.width,
         tester.view.physicalSize.height,
@@ -356,19 +348,10 @@ class _Walk {
     bench['cpu_bench_ms'] = median(runs) / 1000;
     bench['write_ms'] = median(writes) / 1000;
     bench['write_max_ms'] = writes.reduce((a, b) => a > b ? a : b) / 1000;
-    // The app's own check for Lighter effects' default (main.dart): the
-    // speed test's time and whether this phone counts as weaker than an A15.
-    final phone = await checkPhone();
-    // Timed here too: the check skips it while Power saving is on, as on
-    // the weak profile (tool/weak_phone.ps1).
-    final int speed = phone.speedMicros ?? await Isolate.run(speedTestMicros);
-    bench['phone_speed_us'] = speed.toDouble();
-    bench['phone_weaker'] = phone.verdict == PhoneVerdict.weaker ? 1 : 0;
     // ignore: avoid_print
     print(
       'HP_WALK calibrate cpu_bench_ms ${bench['cpu_bench_ms']} '
-      'write_ms ${bench['write_ms']} write_max_ms ${bench['write_max_ms']} '
-      'phone_speed_us $speed phone ${phone.verdict.name}',
+      'write_ms ${bench['write_ms']} write_max_ms ${bench['write_max_ms']}',
     );
   }
 
@@ -413,9 +396,11 @@ class _Walk {
   Future<void> signedOut() async {
     if (controller.isGuest) await controller.deleteGuestData();
     await idle(900);
-    await measure('welcome_to_login', () async {
-      await tapKey('hp-welcome-login', wait: 900);
-    });
+    if (find.byKey(const ValueKey('hp-welcome-login')).evaluate().isNotEmpty) {
+      await measure('welcome_to_login', () async {
+        await tapKey('hp-welcome-login', wait: 900);
+      });
+    }
     await measure('login_mode_switch', () async {
       for (var i = 0; i < 2; i++) {
         await tap(find.text('Sign up'), wait: 900);
@@ -464,9 +449,20 @@ class _Walk {
       await tap(find.text('Forgot password?'), wait: 900);
       await back(wait: 900);
     });
-    await back(wait: 900);
     // Start without an account, then fill the phone.
-    await tapKey('hp-welcome-guest', wait: 1200);
+    if (find.byKey(const ValueKey('hp-welcome-guest')).evaluate().isNotEmpty) {
+      await back(wait: 900);
+      await tapKey('hp-welcome-guest', wait: 1200);
+    } else if (find
+        .byKey(const ValueKey('hp-login-guest'))
+        .evaluate()
+        .isNotEmpty) {
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('hp-login-guest')),
+      );
+      await idle(300);
+      await tapKey('hp-login-guest', wait: 1200);
+    }
     if (!controller.isGuest) controller.startGuest();
     fillSampleGuest(repo.db);
     repo.notifyRemoteChange();
@@ -696,6 +692,12 @@ class _Walk {
       for (var i = 0; i < 6; i++) {
         await flick(-900, wait: 900);
       }
+    });
+    await measure('journal_jump_bottom', () async {
+      await tapKey('hp-journal-scroll-btn', wait: 1000);
+    });
+    await measure('journal_jump_top', () async {
+      await tapKey('hp-journal-scroll-btn', wait: 1000);
     });
     await measure('journal_search_typing', () async {
       await tapKey('hp-journal-search-toggle', wait: 900);

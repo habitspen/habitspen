@@ -590,9 +590,9 @@ class RenderSlidePager extends RenderBox
     final sameHeight =
         second == null || first!.size.height == second.size.height;
     // Equal heights: nothing moves but the pages, so only paint again.
+    // Never dirty semantics 60 times a second mid-slide.
     if (sameHeight && hasSize && !debugNeedsLayout) {
       markNeedsPaint();
-      markNeedsSemanticsUpdate();
     } else {
       markNeedsLayout();
     }

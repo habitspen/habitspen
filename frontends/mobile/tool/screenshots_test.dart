@@ -1070,7 +1070,9 @@ void main() {
     }
   });
 
-  testWidgets('Lighter effects (17 Dec) in 4 themes', (tester) async {
+  testWidgets('Steady 60 fps & lightweight effects in 4 themes', (
+    tester,
+  ) async {
     clock = () => DateTime(2026, 12, 8, 12, 30); // Tue Dec 8, 12:30
     addTearDown(() => clock = DateTime.now);
     SystemChannel.testHandler = (method, _) async => null;
@@ -1079,7 +1081,6 @@ void main() {
     for (final theme in HpThemeId.values) {
       final ctrl = await _controller();
       ctrl.selectTheme(theme);
-      ctrl.setLighterEffects(true);
       await _show(tester, ctrl);
       final n = theme.name;
       await _shot(tester, '50-lighter-today-$n');
@@ -1088,7 +1089,7 @@ void main() {
       await tester.drag(find.byType(ListView).first, const Offset(0, -340));
       await _shot(tester, '50-lighter-habits-$n');
 
-      // A sheet: Glass gets a plainer, more solid fill.
+      // A sheet: Glass gets a crisp solid dark fill.
       await tester.tap(find.byKey(const ValueKey('hp-today-fab')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hp-create-habit')));
@@ -1298,8 +1299,8 @@ void main() {
       final scale = small ? 1.0 : 1.05;
       final frames = <ui.Image>[];
       var at = 0;
-      // After the intro's 160 ms hold (hpLaunchIntroHold).
-      for (final ms in [0, 440, 680, 840]) {
+      // After the intro's 260 ms hold (hpLaunchIntroHold).
+      for (final ms in [0, 520, 760, 960]) {
         await tester.pump(Duration(milliseconds: ms - at));
         at = ms;
         frames.add(await _grab(tester, scale));

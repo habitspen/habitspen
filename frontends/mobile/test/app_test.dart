@@ -1711,90 +1711,33 @@ void main() {
       expect(controller.repository.db.meta('haptics'), 'off');
     });
 
-    testWidgets('High refresh rate: on by default, tells Android, kept', (
-      tester,
-    ) async {
-      final calls = <(String, Object?)>[];
-      SystemChannel.testHandler = (method, arguments) async {
-        calls.add((method, arguments));
-        return null;
-      };
-      addTearDown(() => SystemChannel.testHandler = null);
-      final controller = makeController();
-      await controller.start();
-      expect(controller.highRefreshRate, isTrue);
-      expect(calls, contains(('setHighRefreshRate', true)));
+    testWidgets(
+      'steady 60 Hz is locked on start and retired toggles are gone',
+      (tester) async {
+        final calls = <(String, Object?)>[];
+        SystemChannel.testHandler = (method, arguments) async {
+          calls.add((method, arguments));
+          return null;
+        };
+        addTearDown(() => SystemChannel.testHandler = null);
+        final controller = makeController();
+        controller.repository.db.setMeta('high_refresh', 'off');
+        controller.repository.db.setMeta('lighter_effects', 'on');
+        await controller.start();
+        expect(calls, contains(('setSteadyRefreshRate', null)));
+        expect(controller.repository.db.meta('high_refresh'), isNull);
+        expect(controller.repository.db.meta('lighter_effects'), isNull);
 
-      await pumpApp(tester, controller);
-      await openSettings(tester, 'Appearance');
-      final toggle = findHpSwitch('High refresh rate');
-      await tester.ensureVisible(toggle);
-      await tester.pumpAndSettle();
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(controller.highRefreshRate, isFalse);
-      expect(calls.last, ('setHighRefreshRate', false));
-
-      // Kept on this phone even after signing out.
-      await controller.logout();
-      expect(controller.repository.db.meta('high_refresh'), 'off');
-    });
-
-    testWidgets('Lighter effects: on by default on a weaker phone, '
-        'undone by the switch, 60 Hz, kept', (tester) async {
-      final calls = <(String, Object?)>[];
-      SystemChannel.testHandler = (method, arguments) async {
-        calls.add((method, arguments));
-        return null;
-      };
-      addTearDown(() => SystemChannel.testHandler = null);
-      final controller = makeController();
-      await controller.start();
-      expect(controller.lighterEffects, isFalse);
-      expect(controller.lighterEffectsUndecided, isTrue);
-
-      // An A15 or faster: checked once, effects kept.
-      controller.keepFullEffects();
-      expect(controller.lighterEffects, isFalse);
-      expect(controller.lighterEffectsUndecided, isFalse);
-      controller.repository.db.setMeta('lighter_effects', null);
-
-      // A phone weaker than an A15 (checkPhone).
-      controller.autoLighterEffects();
-      expect(controller.lighterEffects, isTrue);
-      expect(controller.lighterEffectsAuto, isTrue);
-      expect(calls.last, ('setSteadyRefreshRate', null));
-
-      await pumpApp(tester, controller);
-      // No live blur anywhere on Today.
-      expect(
-        find.byWidgetPredicate((w) => w is BackdropFilter && w.enabled),
-        findsNothing,
-      );
-      await openSettings(tester, 'Appearance');
-      final toggle = findHpSwitch('Lighter effects');
-      await tester.ensureVisible(toggle);
-      await tester.pumpAndSettle();
-      expect(
-        find.text('On by default on slower phones like this one.'),
-        findsOneWidget,
-      );
-      expect(find.text('60 Hz while Lighter effects is on'), findsOneWidget);
-
-      // The person turns it off: the app never turns it on again by itself.
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(controller.lighterEffects, isFalse);
-      expect(controller.lighterEffectsUndecided, isFalse);
-      expect(calls.last, ('setHighRefreshRate', true));
-      expect(find.text('Smoother on slower phones.'), findsOneWidget);
-      controller.autoLighterEffects();
-      expect(controller.lighterEffects, isFalse);
-
-      // Kept on this phone even after signing out.
-      await controller.logout();
-      expect(controller.repository.db.meta('lighter_effects'), 'off');
-    });
+        await pumpApp(tester, controller);
+        expect(
+          find.byWidgetPredicate((w) => w is BackdropFilter && w.enabled),
+          findsNothing,
+        );
+        await openSettings(tester, 'Appearance');
+        expect(find.text('High refresh rate'), findsNothing);
+        expect(find.text('Lighter effects'), findsNothing);
+      },
+    );
 
     testWidgets('Notifications lists ringing routines and habit reminders', (
       tester,

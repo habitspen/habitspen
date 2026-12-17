@@ -381,10 +381,9 @@ class HpTokens extends ThemeExtension<HpTokens> {
   /// (the bar, sheets, the Create and New entry buttons) still blur.
   final double surfaceBlurSigma;
 
-  /// Frost for a small surface lifted over other content (the tile being
-  /// dragged in Edit layout, the resize badges on tile corners): 18 in Liquid
-  /// Glass, whose fills are see-through, and 0 in the solid themes.
-  double get liftedBlurSigma => isGlass ? 18.0 : 0.0;
+  /// Frost for a small surface lifted over other content: 0 across all themes
+  /// (steady 60 fps with zero live blur).
+  double get liftedBlurSigma => 0.0;
   final Color sheetBg;
   final double sheetBlurSigma;
   final Color scrim;
@@ -538,7 +537,7 @@ class HpTokens extends ThemeExtension<HpTokens> {
         offset: Offset(0, 10),
       ),
     ],
-    barBlurSigma: 8.0,
+    barBlurSigma: 0.0,
     surfaceBlurSigma: 0.0,
     sheetBg: Color(0xFFFFFFFF),
     sheetBlurSigma: 0.0,
@@ -610,7 +609,7 @@ class HpTokens extends ThemeExtension<HpTokens> {
         offset: Offset(0, 10),
       ),
     ],
-    barBlurSigma: 8.0,
+    barBlurSigma: 0.0,
     surfaceBlurSigma: 0.0,
     sheetBg: Color(0xFF0A0A0A),
     sheetBlurSigma: 0.0,
@@ -734,11 +733,11 @@ class HpTokens extends ThemeExtension<HpTokens> {
         offset: Offset(0, 10),
       ),
     ],
-    barBlurSigma: 12.0,
+    barBlurSigma: 0.0,
     // Was 18: invisible over the fixed glows, and the main cost on weak GPUs.
     surfaceBlurSigma: 0.0,
-    sheetBg: Color(0xD914141A),
-    sheetBlurSigma: 24.0,
+    sheetBg: Color(0xFF14141A),
+    sheetBlurSigma: 0.0,
     scrim: Color(0x7305050A),
     menuScrim: Color(0x8C05050A),
     navBlurWash: Color(0x8C0B0B10),
@@ -790,17 +789,6 @@ class HpTokens extends ThemeExtension<HpTokens> {
 
   static HpTokens of(BuildContext context) =>
       Theme.of(context).extension<HpTokens>() ?? light;
-
-  /// The same theme for Lighter effects (17 Dec 2026): no frost on the tab
-  /// bar, the strip above it or sheets, so nothing copies and blurs the
-  /// screen on every frame. Liquid Glass's sheets fill solid instead
-  /// (its bar takes the same fill, `HpBottomBar`), so text on them stays as
-  /// easy to read without the blur.
-  HpTokens lighterEffects() => copyWith(
-    barBlurSigma: 0.0,
-    sheetBlurSigma: 0.0,
-    sheetBg: isGlass ? const Color(0xFF14141A) : sheetBg,
-  );
 
   @override
   HpTokens copyWith({
@@ -1287,16 +1275,12 @@ class HpMotionScope extends InheritedWidget {
     required this.reduceMotion,
     required this.celebrations,
     required this.haptics,
-    this.lighterEffects = false,
     required super.child,
   });
 
   final bool reduceMotion;
   final bool celebrations;
   final bool haptics;
-
-  /// Settings › Appearance › Lighter effects (AppController.lighterEffects).
-  final bool lighterEffects;
 
   static HpMotionScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<HpMotionScope>();
@@ -1305,18 +1289,7 @@ class HpMotionScope extends InheritedWidget {
   bool updateShouldNotify(HpMotionScope oldWidget) =>
       reduceMotion != oldWidget.reduceMotion ||
       celebrations != oldWidget.celebrations ||
-      haptics != oldWidget.haptics ||
-      lighterEffects != oldWidget.lighterEffects;
-}
-
-/// Settings › Appearance › Lighter effects (owner, 17 Dec 2026), on by
-/// itself on phones too slow for the full look: no live frosted blur, 60 Hz
-/// and shorter celebrations. [HpFrost] and the strip above the tab bar
-/// read it; colours come from `hpThemeData(lighter: true)`.
-bool hpLighterEffects(BuildContext context) {
-  final scope = HpMotionScope.maybeOf(context);
-  if (scope != null) return scope.lighterEffects;
-  return AppScope.maybeOf(context)?.lighterEffects ?? false;
+      haptics != oldWidget.haptics;
 }
 
 /// Settings › Appearance › Reduce motion. Outside `HabitsApp` (isolated
@@ -1552,7 +1525,7 @@ const hpSystemOverlay = SystemUiOverlayStyle(
   systemNavigationBarIconBrightness: Brightness.dark,
 );
 
-final _hpThemeDataCache = <(HpThemeId, HpAccentId, bool), ThemeData>{};
+final _hpThemeDataCache = <(HpThemeId, HpAccentId), ThemeData>{};
 
 /// Builds the full Material [ThemeData] carrying [HpTokens] for [theme] and
 /// [accent].
@@ -1580,10 +1553,10 @@ class HpPageTransitionsBuilder extends PageTransitionsBuilder {
   );
 
   @override
-  Duration get transitionDuration => _flutter.transitionDuration;
+  Duration get transitionDuration => const Duration(milliseconds: 260);
 
   @override
-  Duration get reverseTransitionDuration => _flutter.reverseTransitionDuration;
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
 
   @override
   DelegatedTransitionBuilder? get delegatedTransition =>
@@ -1597,17 +1570,51 @@ class HpPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final builder = context.hp.isGlass ? _flutterGlass : _flutter;
-    return builder.buildTransitions(
-      route,
-      context,
-      animation,
-      secondaryAnimation,
-      HpPageSnapshot(
-        route: route,
-        animation: animation,
-        secondaryAnimation: secondaryAnimation,
-        child: child,
+    final snapChild = HpPageSnapshot(
+      route: route,
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      child: child,
+    );
+    if (route.popGestureInProgress) {
+      final builder = context.hp.isGlass ? _flutterGlass : _flutter;
+      return builder.buildTransitions(
+        route,
+        context,
+        animation,
+        secondaryAnimation,
+        snapChild,
+      );
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return snapChild;
+    }
+    if (hpNoMotion(context)) {
+      return FadeTransition(
+        opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
+        child: snapChild,
+      );
+    }
+    final inSlide = animation.drive(
+      Tween<Offset>(
+        begin: const Offset(0.18, 0.0),
+        end: Offset.zero,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+    );
+    final inFade = animation.drive(
+      CurveTween(curve: const Interval(0.0, 0.65, curve: Curves.easeOut)),
+    );
+    final outParallax = secondaryAnimation.drive(
+      Tween<Offset>(
+        begin: Offset.zero,
+        end: const Offset(-0.06, 0.0),
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+    );
+    return SlideTransition(
+      position: outParallax,
+      child: FadeTransition(
+        opacity: inFade,
+        child: SlideTransition(position: inSlide, child: snapChild),
       ),
     );
   }
@@ -1694,16 +1701,10 @@ class _HpPageSnapshotState extends State<HpPageSnapshot> {
 ThemeData hpThemeData(
   HpThemeId theme, {
   HpAccentId accent = HpAccentId.orange,
-  bool lighter = false,
-}) => _hpThemeDataCache[(theme, accent, lighter)] ??= _buildHpThemeData(
-  theme,
-  accent,
-  lighter,
-);
+}) => _hpThemeDataCache[(theme, accent)] ??= _buildHpThemeData(theme, accent);
 
-ThemeData _buildHpThemeData(HpThemeId theme, HpAccentId accent, bool lighter) {
-  final full = HpTokens.forTheme(theme, accent: accent);
-  final tokens = lighter ? full.lighterEffects() : full;
+ThemeData _buildHpThemeData(HpThemeId theme, HpAccentId accent) {
+  final tokens = HpTokens.forTheme(theme, accent: accent);
   final scheme = tokens.isDark
       ? ColorScheme.dark(
           primary: tokens.acc,
@@ -2000,9 +2001,6 @@ class HpFrost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Lighter effects: no live blur anywhere (each one copies the screen
-    // on every frame, the biggest cost on weak graphics chips).
-    final sigma = hpLighterEffects(context) ? 0.0 : this.sigma;
     Widget body = child;
     if (topHighlight != null) {
       body = CustomPaint(
@@ -2011,15 +2009,6 @@ class HpFrost extends StatelessWidget {
           color: topHighlight!,
         ),
         child: body,
-      );
-    }
-    if (sigma > 0) {
-      body = ClipRRect(
-        borderRadius: borderRadius,
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-          child: body,
-        ),
       );
     }
     if (shadows.isNotEmpty) {

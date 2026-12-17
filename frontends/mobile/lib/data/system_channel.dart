@@ -41,57 +41,16 @@ class SystemChannel {
     return name is String ? name : '';
   }
 
-  /// Settings › Appearance › High refresh rate: when [on], asks Android for
-  /// the screen's fastest mode (90 or 120 Hz); when off, Android picks the
-  /// rate as for any app. Never fails: a phone without the channel (tests)
+  /// Asks Android for a steady 60 Hz (the screen's mode nearest 60 at the
+  /// current resolution). Never fails: a phone without the channel (tests)
   /// just keeps its rate.
-  static Future<void> setHighRefreshRate(bool on) async {
-    try {
-      await _invoke('setHighRefreshRate', on);
-    } catch (_) {}
-  }
-
-  /// Settings › Appearance › Lighter effects: asks Android for a steady
-  /// 60 Hz (the screen's mode nearest 60), whatever High refresh rate says.
-  /// Never fails.
   static Future<void> setSteadyRefreshRate() async {
     try {
       await _invoke('setSteadyRefreshRate');
     } catch (_) {}
   }
 
-  /// What Android says about this phone, for "is it weaker than a Galaxy
-  /// A15?" ([PhoneFacts]). Null when it can't tell (tests, old app shells).
-  static Future<PhoneFacts?> phoneFacts() async {
-    try {
-      final facts = await _invoke('phoneFacts');
-      if (facts is! Map) return null;
-      return PhoneFacts(
-        lowRam: facts['lowRam'] == true,
-        totalMemory: (facts['totalMemory'] as num?)?.toInt() ?? 0,
-        powerSave: facts['powerSave'] == true,
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
   /// Opens [url] in the phone's browser. False when there is no browser.
   static Future<bool> openUrl(Uri url) async =>
       await _invoke('openUrl', url.toString()) == true;
-}
-
-/// [SystemChannel.phoneFacts]: Android's low-memory flag
-/// (`ActivityManager.isLowRamDevice`), the memory it can use in bytes
-/// (`MemoryInfo.totalMem`) and whether Power saving is on right now.
-class PhoneFacts {
-  const PhoneFacts({
-    required this.lowRam,
-    required this.totalMemory,
-    required this.powerSave,
-  });
-
-  final bool lowRam;
-  final int totalMemory;
-  final bool powerSave;
 }

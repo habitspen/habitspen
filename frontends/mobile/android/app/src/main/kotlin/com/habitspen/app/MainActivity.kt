@@ -61,16 +61,9 @@ class MainActivity : FlutterFragmentActivity() {
             if (uri == null) result.success(null) else readBackup(uri, maxBytes, result)
         }
 
-    /// Settings › Appearance › High refresh rate (lib/data/system_channel.dart).
-    /// On: the screen's fastest mode at its current resolution (90 or 120 Hz),
-    /// so animations aren't held at 60 Hz on phones that do that to Flutter
-    /// apps; Android still lowers it for battery saver or heat. Off: mode 0,
-    /// Android chooses as for any app.
+    /// Steady 60 Hz (the mode nearest 60 at the screen's resolution), so
+    /// every phone shows even motion instead of adaptive-rate cadence hitching.
     @Suppress("DEPRECATION")
-    /// Lighter effects (17 Dec 2026): a steady 60 Hz (the mode nearest 60 at
-    /// the screen's resolution), so a phone that can't hold 90 or 120 Hz
-    /// shows even motion instead of stutter. "Android's choice" isn't
-    /// enough: Samsung's adaptive rate still goes up to 90 Hz.
     private fun setSteadyRefreshRate() {
         try {
             val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -86,42 +79,15 @@ class MainActivity : FlutterFragmentActivity() {
                         it.refreshRate >= 59f
                 }
                 .minByOrNull { it.refreshRate } ?: return
-            if (steady.modeId == window.attributes.preferredDisplayModeId) return
-            window.attributes = window.attributes.also {
-                it.preferredDisplayModeId = steady.modeId
-            }
-            Log.i("Habits", "Display mode ${steady.refreshRate} Hz (Lighter effects)")
-        } catch (e: Exception) {
-            Log.w("Habits", "Could not pick the display mode", e)
-        }
-    }
-
-    private fun setHighRefreshRate(on: Boolean) {
-        try {
-            if (!on) {
-                if (window.attributes.preferredDisplayModeId != 0) {
-                    window.attributes = window.attributes.also { it.preferredDisplayModeId = 0 }
-                    Log.i("Habits", "Display mode: Android's choice")
-                }
+            if (steady.modeId == window.attributes.preferredDisplayModeId &&
+                window.attributes.preferredRefreshRate == 60.0f) {
                 return
             }
-            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display
-            } else {
-                windowManager.defaultDisplay
-            } ?: return
-            val current = display.mode
-            val best = display.supportedModes
-                .filter {
-                    it.physicalWidth == current.physicalWidth &&
-                        it.physicalHeight == current.physicalHeight
-                }
-                .maxByOrNull { it.refreshRate } ?: return
-            if (best.modeId == window.attributes.preferredDisplayModeId) return
             window.attributes = window.attributes.also {
-                it.preferredDisplayModeId = best.modeId
+                it.preferredDisplayModeId = steady.modeId
+                it.preferredRefreshRate = 60.0f
             }
-            Log.i("Habits", "Display mode ${best.refreshRate} Hz")
+            Log.i("Habits", "Display mode ${steady.refreshRate} Hz (steady 60 Hz)")
         } catch (e: Exception) {
             Log.w("Habits", "Could not pick the display mode", e)
         }
@@ -224,28 +190,9 @@ class MainActivity : FlutterFragmentActivity() {
                             TimeZone.getDefault().id
                         }
                     )
-                    "setHighRefreshRate" -> {
-                        setHighRefreshRate(call.arguments as? Boolean ?: true)
-                        result.success(null)
-                    }
                     "setSteadyRefreshRate" -> {
                         setSteadyRefreshRate()
                         result.success(null)
-                    }
-                    // Facts for "is this phone weaker than a Galaxy A15?"
-                    // (Lighter effects on by default there, owner 17 Dec 2026).
-                    "phoneFacts" -> {
-                        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                        val memory = ActivityManager.MemoryInfo()
-                        am.getMemoryInfo(memory)
-                        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-                        result.success(
-                            mapOf(
-                                "lowRam" to am.isLowRamDevice,
-                                "totalMemory" to memory.totalMem,
-                                "powerSave" to power.isPowerSaveMode,
-                            )
-                        )
                     }
                     "openUrl" -> {
                         val url = call.arguments as? String
@@ -430,6 +377,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setSteadyRefreshRate()
     }
 
     override fun onDestroy() {

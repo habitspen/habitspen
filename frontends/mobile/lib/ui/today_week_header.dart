@@ -403,6 +403,7 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
           key: ValueKey('hp-week-$offset'),
           bars: bars,
           selectedIndex: selected,
+          animateCrown: offset == widget.weekOffset,
           onSelectDay: (i) => offset == widget.weekOffset
               ? widget.onSelectDay(i)
               : widget.onPickDate(bars[i].day),
@@ -522,18 +523,22 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
             pageGap: hpMonthPageGap,
             pageBuilder: (context, m) {
               final cells = monthCalendarCells(m.year, m.month);
-              final rows = cells.length ~/ 7;
+              // Always 6 rows so every month has identical height and swipes
+              // stay on RenderSlidePager's paint-only fast path.
+              const displayRows = 6;
               return Column(
                 key: ValueKey('cal-grid-${m.year}-${m.month}'),
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (var r = 0; r < rows; r++)
+                  for (var r = 0; r < displayRows; r++)
                     Row(
                       children: [
                         for (var c = 0; c < 7; c++)
                           Expanded(
                             child: _MonthDayCell(
-                              day: cells[r * 7 + c],
+                              day: r * 7 + c < cells.length
+                                  ? cells[r * 7 + c]
+                                  : null,
                               today: widget.today,
                               selectedDay: widget.selectedDay,
                               onPick: widget.onPickDate,
@@ -558,11 +563,13 @@ class TodayWeekStripRow extends StatelessWidget {
     super.key,
     required this.bars,
     required this.selectedIndex,
+    this.animateCrown = true,
     this.onSelectDay,
   });
 
   final List<WeekBarData> bars;
   final int selectedIndex;
+  final bool animateCrown;
   final ValueChanged<int>? onSelectDay;
 
   @override
@@ -575,6 +582,7 @@ class TodayWeekStripRow extends StatelessWidget {
             child: TodayWeekDayCell(
               bar: bars[i],
               selected: i == selectedIndex,
+              animateCrown: animateCrown,
               onTap: onSelectDay == null ? null : () => onSelectDay!(i),
             ),
           ),
@@ -590,17 +598,18 @@ class TodayWeekDayCell extends StatelessWidget {
     super.key,
     required this.bar,
     required this.selected,
+    this.animateCrown = true,
     this.onTap,
   });
 
   final WeekBarData bar;
   final bool selected;
+  final bool animateCrown;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final fade = hpFadeDuration(context, const Duration(milliseconds: 200));
 
     final body = Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -610,11 +619,21 @@ class TodayWeekDayCell extends StatelessWidget {
           // 14 dp gold crown on exact 100% days
           SizedBox(
             height: 16,
-            child: _AnimatedWeekCrown(
-              day: bar.day,
-              visible: bar.perfect,
-              color: tokens.gold,
-            ),
+            child: animateCrown
+                ? _AnimatedWeekCrown(
+                    day: bar.day,
+                    visible: bar.perfect,
+                    color: tokens.gold,
+                  )
+                : (bar.perfect
+                      ? Center(
+                          child: HpCrownIcon(
+                            key: ValueKey('hp-week-crown-${bar.day}'),
+                            size: 14,
+                            color: tokens.gold,
+                          ),
+                        )
+                      : const SizedBox.shrink()),
           ),
           const SizedBox(height: 4),
           FittedBox(
@@ -631,8 +650,7 @@ class TodayWeekDayCell extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          AnimatedContainer(
-            duration: fade,
+          Container(
             width: 28,
             height: 28,
             decoration: BoxDecoration(
@@ -832,14 +850,18 @@ class _MonthDayCell extends StatelessWidget {
       );
     }
 
-    return HpPress(
-      key: ValueKey('hp-cal-day-$day'),
-      pressedScale: 0.92,
-      minTap: 48,
-      semanticLabel: label,
+    return Semantics(
+      container: true,
+      button: true,
+      label: label,
       selected: isSelected,
-      onTap: () => onPick(day!),
-      child: SizedBox(height: 48, child: Center(child: circle)),
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: ValueKey('hp-cal-day-$day'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onPick(day!),
+        child: SizedBox(height: 48, child: Center(child: circle)),
+      ),
     );
   }
 }

@@ -285,43 +285,6 @@ class AppController extends ChangeNotifier {
   /// (default on). Kept on this phone.
   bool get hapticsEnabled => repository.db.meta('haptics') != 'off';
 
-  /// Whether the screen runs at its fastest refresh rate (90 or 120 Hz) while
-  /// the app is open (default on). Off lets Android choose, saving a little
-  /// battery. Kept on this phone.
-  bool get highRefreshRate => repository.db.meta('high_refresh') != 'off';
-
-  /// Settings › Appearance › Lighter effects (owner, 17 Dec 2026): no live
-  /// frosted blur (the tab bar, the strip above it, sheets, Liquid Glass's
-  /// frost), 60 Hz, and shorter celebrations. On by default on phones weaker
-  /// than a Galaxy A15 (`data/phone_class.dart`), off on the rest.
-  /// Kept on this phone in `meta['lighter_effects']`:
-  /// - unset: the phone isn't checked yet (off meanwhile);
-  /// - `auto`: on by default, because the phone is weaker
-  ///   ([autoLighterEffects]);
-  /// - `normal`: checked, an A15 or faster: off ([keepFullEffects]);
-  /// - `on` / `off`: the person's own choice, which the app never changes.
-  static const lighterEffectsKey = 'lighter_effects';
-
-  String? get _lighterChoice => repository.db.meta(lighterEffectsKey);
-
-  bool get lighterEffects => _lighterChoice == 'auto' || _lighterChoice == 'on';
-
-  /// Whether the app turned Lighter effects on by itself.
-  bool get lighterEffectsAuto => _lighterChoice == 'auto';
-
-  /// Whether the phone still has to be checked (nobody decided yet).
-  bool get lighterEffectsUndecided => _lighterChoice == null;
-
-  /// Asks Android for the refresh rate: a steady 60 Hz with Lighter
-  /// effects, else the fastest (High refresh rate) or Android's choice.
-  void _applyRefreshRate() {
-    unawaited(
-      lighterEffects
-          ? SystemChannel.setSteadyRefreshRate()
-          : SystemChannel.setHighRefreshRate(highRefreshRate),
-    );
-  }
-
   /// Persisted theme choice in local `meta` (default [HpThemeId.light]).
   HpThemeId get savedTheme => HpThemeId.parse(repository.db.meta(themeMetaKey));
 
@@ -345,10 +308,12 @@ class AppController extends ChangeNotifier {
   /// Restores the previous session, if there is one.
   Future<void> start() async {
     final db = repository.db;
-    _applyRefreshRate();
-    // Remove retired dark-look choices if an older version saved them.
+    unawaited(SystemChannel.setSteadyRefreshRate());
+    // Remove retired appearance/look choices if an older version saved them.
     if (db.meta('accent') != null) db.setMeta('accent', null);
     if (db.meta('backdrop') != null) db.setMeta('backdrop', null);
+    if (db.meta('high_refresh') != null) db.setMeta('high_refresh', null);
+    if (db.meta('lighter_effects') != null) db.setMeta('lighter_effects', null);
     api.baseUrl = serverUrl;
     final token = await _tokens.read();
     if (token != null && db.meta('user_email') != null) {
@@ -375,8 +340,6 @@ class AppController extends ChangeNotifier {
     'celebrations',
     'reduce_motion',
     'haptics',
-    'high_refresh',
-    lighterEffectsKey,
     themeMetaKey,
     accentMetaKey,
     welcomeSeenKey,
@@ -611,42 +574,6 @@ class AppController extends ChangeNotifier {
     if (on == hapticsEnabled) return;
     repository.db.setMeta('haptics', on ? null : 'off');
     notifyListeners();
-  }
-
-  void setHighRefreshRate(bool on) {
-    if (on == highRefreshRate) return;
-    repository.db.setMeta('high_refresh', on ? null : 'off');
-    _applyRefreshRate();
-    notifyListeners();
-  }
-
-  /// The person's own choice for Lighter effects; the app never changes it
-  /// afterwards.
-  void setLighterEffects(bool on) {
-    if (on == lighterEffects &&
-        !lighterEffectsUndecided &&
-        !lighterEffectsAuto) {
-      return;
-    }
-    repository.db.setMeta(lighterEffectsKey, on ? 'on' : 'off');
-    _applyRefreshRate();
-    notifyListeners();
-  }
-
-  /// The phone is weaker than a Galaxy A15 (`checkPhone`): Lighter effects
-  /// on by default, unless the person already chose.
-  void autoLighterEffects() {
-    if (!lighterEffectsUndecided) return;
-    repository.db.setMeta(lighterEffectsKey, 'auto');
-    _applyRefreshRate();
-    notifyListeners();
-  }
-
-  /// The phone is an A15 or faster: remembers that it was checked, so it
-  /// isn't checked again, and keeps the full effects.
-  void keepFullEffects() {
-    if (!lighterEffectsUndecided) return;
-    repository.db.setMeta(lighterEffectsKey, 'normal');
   }
 
   /// Selects [next] as the device theme.

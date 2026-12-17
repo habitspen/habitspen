@@ -943,8 +943,9 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
       for (final cell in data.cells) _buildCell(context, tokens, cell),
     ];
     final rows = <Widget>[];
-    for (var i = 0; i < slots.length; i += 7) {
-      if (i > 0) rows.add(const SizedBox(height: 6));
+    for (var row = 0; row < 6; row++) {
+      final i = row * 7;
+      if (row > 0) rows.add(const SizedBox(height: 6));
       rows.add(
         HpHitSlop(
           slop: const EdgeInsets.symmetric(vertical: 3),

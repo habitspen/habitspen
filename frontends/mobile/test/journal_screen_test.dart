@@ -610,7 +610,7 @@ void main() {
   );
 
   testWidgets(
-    'pinned header stays visible while scrolling and scroll-to-top/bottom buttons navigate the list',
+    'scroll jump button is hidden with <= 20 entries and appears vertically on the right with > 20 entries',
     (tester) async {
       final realClock = clock;
       clock = () => DateTime(2026, 12, 8, 12);
@@ -618,7 +618,7 @@ void main() {
 
       final app = _makeApp();
       final repo = app.repository;
-      // Create 20 days of entries so the journal list is comfortably scrollable.
+      // Exactly 20 entries: still scrollable, but button must stay hidden.
       for (var i = 0; i < 20; i++) {
         final day = addDays(todayString(), -i);
         repo.addJournalEntry(
@@ -637,6 +637,27 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
       await tester.pumpAndSettle();
 
+      final scrollBtn = find.byKey(const ValueKey('hp-journal-scroll-btn'));
+      expect(scrollBtn, findsNothing);
+
+      // Add a 21st entry -> button appears on the right side above the Pen FAB.
+      repo.addJournalEntry(
+        day: addDays(todayString(), -20),
+        title: 'Day 20 reflection',
+        body: 'Twenty-first entry unlocks the vertical jump button.',
+        entryAt: DateTime(2026, 12, 8, 9, 0).millisecondsSinceEpoch - 20000,
+      );
+      await tester.pumpAndSettle();
+
+      expect(scrollBtn, findsOneWidget);
+      final btnRect = tester.getRect(scrollBtn);
+      final fabRect = tester.getRect(
+        find.byKey(const ValueKey('hp-journal-new')),
+      );
+      expect(btnRect.center.dx, closeTo(fabRect.center.dx, 2.0));
+      expect(btnRect.bottom, lessThan(fabRect.top));
+      expect(find.bySemanticsLabel('Scroll to bottom'), findsOneWidget);
+
       final headerBefore = tester.getTopLeft(
         find.byKey(const ValueKey('hp-journal-pinned-header')),
       );
@@ -647,18 +668,8 @@ void main() {
         find.byKey(const ValueKey('hp-journal-filter-btn')),
       );
 
-      // Scroll pill appears because the list is scrollable.
-      expect(
-        find.byKey(const ValueKey('hp-journal-scroll-pill')),
-        findsOneWidget,
-      );
-      final topBtn = find.byKey(const ValueKey('hp-journal-scroll-top'));
-      final bottomBtn = find.byKey(const ValueKey('hp-journal-scroll-bottom'));
-      expect(topBtn, findsOneWidget);
-      expect(bottomBtn, findsOneWidget);
-
-      // Scroll to bottom via button: header, search & filter stay pinned in place.
-      await tester.tap(bottomBtn);
+      // Tap to jump smoothly to the bottom; arrow flips to Scroll to top.
+      await tester.tap(scrollBtn);
       await tester.pumpAndSettle();
 
       final list = tester.widget<ListView>(find.byType(ListView));
@@ -668,6 +679,7 @@ void main() {
         (scrollPos.maxScrollExtent - scrollPos.pixels).abs(),
         lessThanOrEqualTo(4.0),
       );
+      expect(find.bySemanticsLabel('Scroll to top'), findsOneWidget);
       expect(
         tester.getTopLeft(
           find.byKey(const ValueKey('hp-journal-pinned-header')),
@@ -685,10 +697,21 @@ void main() {
         filterBefore,
       );
 
-      // Scroll back to top via button.
-      await tester.tap(topBtn);
+      // Tap again to jump smoothly back to top; arrow flips to Scroll to bottom.
+      await tester.tap(scrollBtn);
       await tester.pumpAndSettle();
       expect(list.controller!.position.pixels, closeTo(0.0, 1.0));
+      expect(find.bySemanticsLabel('Scroll to bottom'), findsOneWidget);
+
+      // Scrolling down in the middle keeps/switches direction to Scroll to bottom;
+      // scrolling up switches to Scroll to top.
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Scroll to bottom'), findsOneWidget);
+
+      await tester.drag(find.byType(ListView), const Offset(0, 120));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Scroll to top'), findsOneWidget);
     },
   );
 }
