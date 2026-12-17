@@ -24,6 +24,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [privacy-and-retention.md](product/privacy-and-retention.md) — Deletion blanking, 90-day offline sync, JSON/CSV exports, privacy-policy retention table
 - [play-store-release.md](product/play-store-release.md) — Android upload key, `.aab` releases, profile builds, phone signatures, Play Console steps from internal test to production (14-day closed test)
 - [play-store-listing.md](product/play-store-listing.md) — Ready-to-paste Play listing for the free, open-source app (title, descriptions), screenshots & feature graphic, App content and Data safety answers
+- [play-closed-test.md](product/play-closed-test.md) — Eleven setup tasks, reviewer instructions, closed-test invitation, two-week plan and feedback record
 - [app-overview-for-agents.md](product/app-overview-for-agents.md) — Current app (16 Dec 2026) for redesign agents: every Android screen as rendered, three user personas with screenshots, web/backend/tests summary, and which older docs still describe the private repo's paid plans
 - [ui-ux-brief.md](product/ui-ux-brief.md) — Plain-language brief of every feature, screen, flow and state, for designers or design agents (no code)
 - [roadmap-after-launch.md](product/roadmap-after-launch.md) — Unbuilt ideas (widgets, desktop pop-outs, watch, iOS) & suggestions; never advertised until shipped

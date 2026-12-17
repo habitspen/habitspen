@@ -109,9 +109,9 @@ The developer account is a **personal** account, so Google requires a closed tes
    - Data safety
    - Account deletion URL `https://web.habitspen.com/delete-account`
    - Exact alarm permission (`SCHEDULE_EXACT_ALARM`)
-   - Government/financial/health declarations: none
+   - Government and financial declarations: none. Check the mood feature against the Health form and Data safety together.
 4. **Store listing** (Grow › Store presence › Main store listing): paste the text, upload the icon, feature graphic and 8 screenshots from [play-store-listing.md](play-store-listing.md).
-5. **Closed test** (Testing › Closed testing): promote the same release, add **12 or more** testers (a Google Group or an email list) and share the opt-in link. Keep at least 12 of them opted in for **14 days in a row**. Testers must stay opted in; someone leaving early can break the 14-day run.
+5. **Closed test** (Testing › Closed testing): follow the [closed-test checklist](play-closed-test.md). Use all available countries and the existing Habits Pen Testers list. Internal testers must leave that test before joining the closed test. At application time at least 12 testers must each have been continuously opted in for the preceding 14 days.
 6. **Apply for production** (Dashboard › Apply for production) after the 14 days. Google asks how the test went; answer plainly. The review usually takes a few days.
 7. **Once live:** ask an agent to link the Play page from `habitspen.com/android` and the website.
 

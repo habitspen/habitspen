@@ -1,6 +1,6 @@
 # Google Play Listing Kit (Ready to Paste)
 
-Everything the owner pastes into Play Console for the **free, open-source** Habits Pen (`com.habitspen.app`, `4.0.5+24`): store listing, graphics, App content answers and Data safety. Written 14 December 2026 (updated 16 December 2026) from what the app does today. Builds, uploads and the order of steps: [play-store-release.md](play-store-release.md).
+Draft answers for the **free, open-source** Habits Pen (`com.habitspen.app`, builds 28 and 29), checked 17 December 2026. See [the closed-test checklist](play-closed-test.md) for the dashboard order, sign-in instructions and tester message. See [the release guide](play-store-release.md) for builds.
 
 **Rules for this listing (owner, 14 Dec 2026):**
 - Say it's free, ad-free and open source, with the GitHub link.
@@ -19,7 +19,7 @@ Before pasting, check every line is still true in the build being uploaded. Char
 | **App name** (≤ 30) | `Habits Pen: Habit Tracker` (25 characters) |
 | **Short description** (≤ 80) | `Tick off habits, plan routines with reminders and keep a journal, even offline.` (79 characters) |
 | **App category** (Store settings) | Productivity |
-| **Tags** | Habit tracker, Productivity, Journal |
+| **Tags** | Choose only matching options offered by Play, e.g. Productivity, Journal or Habit tracker. Leave unrelated tags blank. |
 | **Email** | `support@habitspen.com` |
 | **Website** | `https://habitspen.com` |
 | **Privacy policy** | `https://habitspen.com/privacy` |
@@ -62,7 +62,7 @@ YOUR DATA, YOUR WAY
 
 CONNECT YOUR AI ASSISTANT
 • Connect Claude, ChatGPT, Cursor or another MCP app to your habits
-• You choose what each connection may do, and it can never delete anything
+• Choose what each connection can read or change and revoke it in Settings
 
 MADE TO FEEL CALM
 • Four themes: Light, Dark, OLED Black and Liquid Glass
@@ -86,7 +86,7 @@ Ready-made files are in the git-ignored folder `screenshots/play-store/` at the 
 
 Made by `cd frontends\mobile; flutter test tool/screenshots_test.dart` (written to `build/screenshots/`, sample data only). Check each one first: no debug banner, no real names or emails, dates with the month, and only screens that are in the uploaded build.
 
-The test renders 1080 × 2400 (9 : 20), but Play refuses phone screenshots whose long side is more than twice the short side. So each file in `screenshots/play-store/` is widened to **1200 × 2400**: the outermost pixel column on each side is stretched 60 px, which continues the background. The app image itself is unchanged. Upload them in this order:
+The test renders 1080 × 2400. Each prepared file in `screenshots/play-store/` is **1200 × 2400**. The outermost pixel column on each side continues the background for 60 px. The app image itself is unchanged. Both ratios fit the [standard phone screenshot limits](https://support.google.com/googleplay/android-developer/answer/9866151). Upload them in this order:
 
 | # | File in `screenshots/play-store/` | Made from | Shows |
 |---|---|---|---|
@@ -120,16 +120,16 @@ Policy › App content in Play Console.
 | Section | Answer |
 |---|---|
 | **Privacy policy** | `https://habitspen.com/privacy` |
-| **App access** | "All or some functionality is restricted": explain that **Start without an account** opens every screen with no log-in, and give a reviewer test account (email + password of an account made for Google, with a few habits) for sync and the web app |
+| **App access** | Some features need sign-in. Guest mode covers local tracking. Provide a dedicated verified account directly in Play Console for sync, account settings and AI connections. [Reviewer instructions](play-closed-test.md#sign-in-details) |
 | **Ads** | No, the app has no ads |
-| **Content rating** | Category: Utility, productivity, communication or other. Answer **No** to violence, sexual content, language, controlled substances, gambling. Users can't talk to or share content with each other; no location sharing; no purchases of digital goods |
+| **Content rating** | All other app types (productivity). No built-in mature content, violence, sex, strong language, controlled substances, gambling, public posting, user-to-user chat, location sharing or purchases. Personal sync retrieves the user's own content. Read the precise questions before accepting the IARC terms. |
 | **Target audience** | 13 and over (the privacy policy says it's not meant for children under 13); not designed to appeal to children |
 | **News app** | No |
-| **Health apps** | No, not a health app (habit tracking and a journal; no medical claims) |
+| **Health apps** | Proposed answer for a general planner and personal journal is no health features. Review the optional mood selector and statistics against [Google's categories](https://support.google.com/googleplay/android-developer/answer/14738291) before certifying. See below. |
 | **Financial features** | None |
 | **Government app** | No |
 | **Data safety** | See below |
-| **Account deletion** | In the app (Settings › Account › Delete account) and on the web without logging in: `https://web.habitspen.com/delete-account`. Deletion is immediate; encrypted backups expire within 32 days |
+| **Account deletion** | Settings › Account › Delete account or `https://web.habitspen.com/delete-account` with email confirmation. Live content is removed on confirmation. Backups expire within 32 days. Session hashes remain up to 90 days so offline phones can clear their copies on reconnection. |
 | **Exact alarm permission** (`SCHEDULE_EXACT_ALARM`) | Habits Pen is a habit tracker whose core feature is reminders the user sets for a routine or habit at an exact minute (Settings › Notifications). Each one rings at the time the user chose, also offline |
 | **Foreground services / other sensitive permissions** | None. Other permissions: internet, notifications, restart reminders after reboot, vibration, fingerprint |
 
@@ -137,24 +137,28 @@ Policy › App content in Play Console.
 
 ## Data Safety Answers
 
-Taken from what the app and server do today ([privacy-and-retention.md](privacy-and-retention.md)). Check Play's own help text for wording changes while filling it in.
+Based on [privacy and retention](privacy-and-retention.md) and [Google's definitions and CSV template](https://support.google.com/googleplay/android-developer/answer/10787469). Review the preview against the exact build before saving. The local CSV is a draft. The sample template omits some newer questions.
 
 | Question | Answer | Why |
 |---|---|---|
 | Does the app collect or share user data? | Yes, collects | Accounts and synced habits and journal |
 | Is all data encrypted in transit? | Yes | HTTPS everywhere; release builds refuse `http://` |
-| Can users ask for their data to be deleted? | Yes: in the app and at `https://web.habitspen.com/delete-account` | Deletion is immediate |
-| Shared with third parties? | No | The hosting, backup, email and error-report companies act as service providers for Habits Pen |
-| Personal info › Email address | Collected, required; account management, app functionality, security | Sign-in, confirmation and reset emails, security notices |
-| Personal info › Name | Collected, optional; app functionality | Optional display name |
+| Account creation | Username and password | Email serves as username. Confirm the email during registration. External assistant authorisation does not create a Habits Pen account. |
+| Can users request account deletion? | Yes, in Settings or at `https://web.habitspen.com/delete-account` | Enter this URL in the account deletion field |
+| Can users delete some data and keep the account? | Yes, individual items in the app | Use a partial-deletion URL only if it explains that option. The account deletion form removes the whole account. |
+| Shared with third parties? | Proposed No | Service providers process data for Habits Pen. Confirm that third-party transfers including optional AI access are specifically requested and expected by the user or meet Google's disclosure and consent exception. Reassess any background sharing outside those choices. |
+| How is each type handled? | Collected, optional, retained beyond the immediate request | All users can track locally as guests. Signing in enables collection. Google explicitly includes optional sign-in in its examples. |
+| Personal info › Email address | Account management, app functionality, security | Sign-in, confirmation and reset emails, security notices |
+| Personal info › Name | App functionality, account management | Optional display name |
+| Personal info › User IDs | App functionality, account management, security | Account and session identifiers link sync and security events to an account |
 | Financial info | Not collected | No purchases of any kind |
-| App activity › Other user-generated content | Collected, required; app functionality | Habits, routines, entries, notes, journals and journal entries (text, mood, tags) |
-| App activity › Other actions | Not collected | No analytics |
-| Device or other IDs | Collected, required; security, account management | Random device ID and sign-in IP addresses (device list, Recent activity, rate limits) |
+| App activity › Other user-generated content | App functionality | Synced habits, routines, check-ins, notes, journals, prompts, mood labels and tags |
+| App activity › Other actions | App functionality, security | Settings shows account activity including sign-ins, security changes and imports. No tap or page-view analytics. |
+| Device or other IDs | App functionality, security, account management | Random device identifier, device list, IP-based abuse limits and sign-in history |
 | Location | Not collected | IP addresses are used for security only, never for location |
-| Health and fitness | Not collected | The journal mood is the user's own words, declared as user-generated content (re-check Play's definitions) |
+| Health and fitness | Review alongside Health apps | The optional mood is one of five labels from Great to Rough. Stats compares those choices with habit scores. The draft treats them as general journal content. If classified as health information, add Health info for app functionality and revisit the Health declaration and policy together. |
 | Crash logs, diagnostics, analytics | Not collected | The app sends none; server errors stay on the server and in the error-report service |
 
 - **Guest mode:** without an account, nothing leaves the phone, and Play counts only data sent off the device.
-- **Backup and export files:** saved only where the user chooses with Android's file picker; the app never uploads them.
-- **Self-hosted servers:** data goes to the server the user typed in, which Habits Pen doesn't run. Mention it in the description, not in Data safety.
+- **Backup and export files:** the phone saves exports where the user chooses. A signed-in import sends parsed records to the server, which is covered under user content.
+- **Self-hosted servers:** users choose their own HTTPS server. Include this choice in the review of user-directed transfers.
