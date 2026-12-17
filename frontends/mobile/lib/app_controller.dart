@@ -179,6 +179,12 @@ class AppController extends ChangeNotifier {
   /// `green` | `magenta`, default `orange`). Survives sign-out & `_wipePhone`.
   static const accentMetaKey = 'hp_accent';
 
+  /// Where `meta` records that the phone has moved past the first-install
+  /// welcome screen (started as guest, signed up, signed in, or signed out).
+  /// Survives sign-out & `_wipePhone` so the welcome screen only appears on a
+  /// fresh install and signing out always opens the login / sign-up screen.
+  static const welcomeSeenKey = 'welcome_seen';
+
   /// Used without an account: the data is this phone's own, and nothing is
   /// ever sent to the server (T6).
   bool get isGuest => !signedIn && repository.isGuest;
@@ -192,11 +198,13 @@ class AppController extends ChangeNotifier {
       ? AppMode.guest
       : AppMode.signedOut;
 
-  /// The first screen offers "Start without an account" only when the phone
-  /// holds no account's data. A phone whose session ended elsewhere keeps
-  /// its account's unsynced changes for the next log-in, so it opens on the
-  /// login screen instead, and that data never mixes into a guest's.
-  bool get showWelcome => !inApp && repository.db.meta('user_email') == null;
+  /// The welcome screen only appears on a fresh install (before the app has
+  /// been used as a guest or signed into an account). After signing out — or
+  /// if a session ended remotely — the login / sign-up screen is always shown.
+  bool get showWelcome =>
+      !inApp &&
+      repository.db.meta('user_email') == null &&
+      repository.db.meta(welcomeSeenKey) == null;
 
   /// Where `meta` keeps the address a guest signed up with, until it logs in.
   static const pendingEmailKey = 'guest_pending_email';
@@ -347,6 +355,7 @@ class AppController extends ChangeNotifier {
       api.token = token;
       signedIn = true;
       locked = lockEnabled;
+      if (db.meta(welcomeSeenKey) == null) db.setMeta(welcomeSeenKey, '1');
       sync.start();
       _updateReminders();
     } else if (isGuest) {
@@ -354,6 +363,7 @@ class AppController extends ChangeNotifier {
       // account.
       repository.ensureMainJournal();
       locked = lockEnabled;
+      if (db.meta(welcomeSeenKey) == null) db.setMeta(welcomeSeenKey, '1');
       _updateReminders();
     }
     RecentsPrivacy.hideContent(inApp && lockEnabled);
@@ -369,6 +379,7 @@ class AppController extends ChangeNotifier {
     lighterEffectsKey,
     themeMetaKey,
     accentMetaKey,
+    welcomeSeenKey,
   ];
 
   /// Empties the phone's database (sign-out, a deleted account, another
@@ -388,6 +399,7 @@ class AppController extends ChangeNotifier {
   void startGuest() {
     if (inApp) return;
     _wipePhone();
+    repository.db.setMeta(welcomeSeenKey, '1');
     repository.db.setMeta(Repository.modeKey, 'guest');
     repository.ensureMainJournal();
     notice = null;
@@ -427,12 +439,12 @@ class AppController extends ChangeNotifier {
   }
 
   /// "Delete guest data" (Settings › Data & sync): removes everything on this
-  /// phone, with no server involved, and returns to the welcome screen, from
-  /// which an existing account can be logged in to.
+  /// phone, with no server involved, and returns to the login / sign-up screen.
   Future<void> deleteGuestData() async {
     if (!isGuest) return;
     _pendingNotificationTarget = null;
     _wipePhone();
+    repository.db.setMeta(welcomeSeenKey, '1');
     await reminders.clear();
     RecentsPrivacy.hideContent(false);
     locked = false;
@@ -857,6 +869,7 @@ class AppController extends ChangeNotifier {
   Future<void> _finishLogin(String url, Map<String, dynamic> result) async {
     final db = repository.db;
     final user = result['user'] as Map<String, dynamic>;
+    db.setMeta(welcomeSeenKey, '1');
     db.setMeta(Repository.modeKey, null);
     db.setMeta(pendingEmailKey, null);
     db.setMeta('server_url', url);
@@ -897,6 +910,7 @@ class AppController extends ChangeNotifier {
     await _tokens.write(null);
 
     _wipePhone();
+    repository.db.setMeta(welcomeSeenKey, '1');
     await reminders.clear();
     RecentsPrivacy.hideContent(false);
 
@@ -934,6 +948,7 @@ class AppController extends ChangeNotifier {
     RecentsPrivacy.hideContent(false);
     signedIn = false;
     locked = false;
+    repository.db.setMeta(welcomeSeenKey, '1');
     notice = 'You were signed out. Log in again to keep syncing.';
     notifyListeners();
   }
@@ -969,9 +984,11 @@ class AppController extends ChangeNotifier {
     String email,
     String password,
     String name,
-  ) {
+  ) async {
     _useServer(server);
-    return api.signUp(email.trim(), password, name.trim());
+    final result = await api.signUp(email.trim(), password, name.trim());
+    repository.db.setMeta(welcomeSeenKey, '1');
+    return result;
   }
 
   Future<String> resendVerification(String server, String email) {

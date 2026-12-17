@@ -1602,14 +1602,14 @@ class _TodayHabitStreakState extends State<TodayHabitStreak>
           final animating = _flameCtrl.value < 0.999;
           final ms = _flameCtrl.value * _flameCtrl.duration!.inMilliseconds;
           double grey = widget.lit ? 0.0 : 1.0;
-          double opacity = widget.lit ? 1.0 : 0.55;
+          double opacity = widget.lit ? 1.0 : 0.68;
           double sx = 1.0;
           double sy = 1.0;
           double glow = 0.0;
           if (animating) {
             if (widget.lit) {
               grey = 1.0 - _seg(ms, 0, 280, Curves.easeOut);
-              opacity = 0.55 + 0.45 * _seg(ms, 0, 280, Curves.easeOut);
+              opacity = 0.68 + 0.32 * _seg(ms, 0, 280, Curves.easeOut);
               final grow = _seg(ms, 0, 380, Curves.easeOutCubic);
               sx = 0.85 + 0.15 * grow;
               sy = 0.6 + 0.4 * grow;
@@ -1627,7 +1627,7 @@ class _TodayHabitStreakState extends State<TodayHabitStreak>
             } else {
               final e = _seg(ms, 0, 450, Curves.easeInOutCubic);
               grey = e;
-              opacity = 1.0 - 0.45 * e;
+              opacity = 1.0 - 0.32 * e;
               sy = 1.0 - 0.15 * math.sin(e * math.pi);
               sx = 1.0 - 0.06 * math.sin(e * math.pi);
             }

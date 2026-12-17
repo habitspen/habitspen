@@ -24,6 +24,7 @@ import 'package:habits/ui/home_shell.dart';
 import 'package:habits/ui/hp_controls.dart';
 import 'package:habits/ui/hp_theme.dart';
 import 'package:habits/ui/links.dart';
+import 'package:habits/ui/login_screen.dart';
 import 'package:habits/ui/settings_screen.dart';
 import 'package:habits/ui/stats_charts.dart';
 import 'package:habits/ui/today_celebration.dart';
@@ -1866,10 +1867,38 @@ void main() {
 
         expect(controller.signedIn, isFalse);
         expect(controller.isGuest, isFalse);
-        expect(find.byKey(const ValueKey('hp-welcome-guest')), findsOneWidget);
-        expect(find.byKey(const ValueKey('hp-welcome-login')), findsOneWidget);
+        expect(controller.showWelcome, isFalse);
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(find.byType(WelcomeScreen), findsNothing);
+        expect(find.byKey(const ValueKey('hp-login-guest')), findsOneWidget);
         expect(controller.repository.habits, isEmpty);
         expect(server.requests, contains('POST /api/auth/logout'));
+      },
+    );
+
+    testWidgets(
+      'welcome screen only shows on a fresh install; signing out always defaults to login/sign-up',
+      (tester) async {
+        // Fresh install: welcome screen appears.
+        final fresh = makeController(signedIn: false);
+        expect(fresh.showWelcome, isTrue);
+        await pumpApp(tester, fresh, stayOnWelcome: true);
+        expect(find.byType(WelcomeScreen), findsOneWidget);
+
+        // Once the user signs in and later signs out, reopening the app shows
+        // the login/sign-up page rather than the welcome screen.
+        fresh.repository.db.setMeta('server_url', 'https://habits.test');
+        await fresh.login('https://habits.test', 'me@example.com', 'right');
+        fresh.dismissWelcomeBack();
+        await tester.pumpAndSettle();
+        expect(fresh.signedIn, isTrue);
+        expect(fresh.repository.db.meta(AppController.welcomeSeenKey), '1');
+
+        await fresh.logout();
+        await tester.pumpAndSettle();
+        expect(fresh.showWelcome, isFalse);
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(find.byType(WelcomeScreen), findsNothing);
       },
     );
   });
@@ -2347,8 +2376,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(controller.mode, AppMode.signedOut);
         expect(controller.repository.habits, isEmpty);
-        expect(find.byType(WelcomeScreen), findsOneWidget);
-        expect(server.requests, isEmpty);
+        expect(controller.showWelcome, isFalse);
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(find.byType(WelcomeScreen), findsNothing);
+        // Deleting guest data makes no account/sync call (LoginScreen only asks
+        // public /api/auth/features once it opens).
+        expect(
+          server.requests.where((r) => r != 'GET /api/auth/features'),
+          isEmpty,
+        );
       },
     );
 

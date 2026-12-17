@@ -37,14 +37,14 @@ abstract final class HpColors {
   static const pageWide = Color(0xFFF7F7F8);
   static const surface = Color(0xFFF4F4F5);
   static const surfaceHover = Color(0xFFEDEDF0);
-  static const line = Color(0xFFE7E7EA);
+  static const line = Color(0xFFDFDFE5);
   static const ink = Color(0xFF0A0A0A);
   static const ink2 = Color(0xFF404040);
-  static const muted = Color(0xFF5F6170);
+  static const muted = Color(0xFF505262);
   static const subtle = Color(0xFFA3A3A3);
 
   /// Placeholder text in inputs (≥ 4.5:1 on page and card).
-  static const placeholder = Color(0xFF676770);
+  static const placeholder = Color(0xFF5B5D6B);
 
   /// Decorative orange: rings, icons, full stops, active dots, focus borders.
   static const accent = Color(0xFFEA580C);
@@ -62,8 +62,8 @@ abstract final class HpColors {
   static const gold = Color(0xFFE0A100);
 
   /// Legacy bottom-bar constants (retained until all tests migrate to tokens).
-  static const barBg = Color(0xF0F0F0F2);
-  static const barIcon = Color(0xFF676770);
+  static const barBg = Color(0xF2EAEAEF);
+  static const barIcon = Color(0xFF555662);
 
   /// Six Light calendar heat shades:
   ///   0 = 0% / missed / unlogged (neutral grey tint)
@@ -488,10 +488,10 @@ class HpTokens extends ThemeExtension<HpTokens> {
     panel: Color(0xFFFFFFFF),
     card: Color(0xFFF4F4F5),
     ink: Color(0xFF0A0A0A),
-    mute: Color(0xFF5F6170),
-    placeholder: Color(0xFF676770),
-    line: Color(0xFFE7E7EA),
-    line2: Color(0xFFD4D4D8),
+    mute: Color(0xFF505262),
+    placeholder: Color(0xFF5B5D6B),
+    line: Color(0xFFDFDFE5),
+    line2: Color(0xFFBFC0C9),
     acc: Color(0xFFEA580C),
     acct: Color(0xFFC2410C),
     bacc: Color(0xFFEA580C),
@@ -505,22 +505,22 @@ class HpTokens extends ThemeExtension<HpTokens> {
     good: Color(0xFF15803D),
     rev: Color(0xFF0A0A0A),
     revi: Color(0xFFFFFFFF),
-    srf: Color(0xF0F0F0F2),
-    hsrf: Color(0xF0F0F0F2),
+    srf: Color(0xF2EAEAEF),
+    hsrf: Color(0xF2EFEFF3),
     raise: Color(0xFFFFFFFF),
     on2: Color(0xFF18181B),
-    // Adjusted to #676770 for WCAG AA >= 4.5:1 on Light --srf (matches web).
-    off: Color(0xFF676770),
-    tint: Color(0x0F18181B),
-    hov: Color(0xFFE6E6E9),
+    // Strong WCAG AA contrast (>= 6:1) on Light --srf.
+    off: Color(0xFF555662),
+    tint: Color(0x1218181B),
+    hov: Color(0xFFE4E4E9),
     del: Color(0xFFDC2626),
     cor: Color(0xFFB4443B),
     corb: Color(0x1FDC5046),
     sxk: Color(0xFFFFFFFF),
     navFill: Color(0xFF18181B),
-    hairBorder: Color(0x0D0A0A0A),
+    hairBorder: Color(0x1C0A0A0A),
     hairTopHighlight: null,
-    raiseBorder: Color(0x0A0A0A0A),
+    raiseBorder: Color(0x1A0A0A0A),
     raiseTopHighlight: null,
     raiseShadows: [
       BoxShadow(
@@ -561,10 +561,10 @@ class HpTokens extends ThemeExtension<HpTokens> {
     panel: Color(0xFF0A0A0A),
     card: Color(0xFF19191C),
     ink: Color(0xFFF5F5F5),
-    mute: Color(0xFFA3A3AD),
-    placeholder: Color(0xFF9494A0),
-    line: Color(0xFF26262A),
-    line2: Color(0xFF3A3A40),
+    mute: Color(0xFFB2B2BC),
+    placeholder: Color(0xFFA2A2AE),
+    line: Color(0xFF303036),
+    line2: Color(0xFF4B4B54),
     acc: Color(0xFFFB923C),
     acct: Color(0xFFFB923C),
     bacc: Color(0xFFFB923C),
@@ -582,17 +582,17 @@ class HpTokens extends ThemeExtension<HpTokens> {
     hsrf: Color(0xF01C1C1F),
     raise: Color(0xFF2E2E33),
     on2: Color(0xFFF4F4F5),
-    off: Color(0xFF8E8E99),
-    tint: Color(0x12FFFFFF),
+    off: Color(0xFF9F9FAA),
+    tint: Color(0x14FFFFFF),
     hov: Color(0xFF232327),
     del: Color(0xFFF87171),
     cor: Color(0xFFFCA5A5),
     corb: Color(0x29F87171),
     sxk: Color(0xFF0A0A0A),
     navFill: Color(0xFF4A4A52),
-    hairBorder: Color(0x0FFFFFFF),
+    hairBorder: Color(0x21FFFFFF),
     hairTopHighlight: null,
-    raiseBorder: Color(0x0FFFFFFF),
+    raiseBorder: Color(0x26FFFFFF),
     raiseTopHighlight: null,
     raiseShadows: [
       BoxShadow(
@@ -633,10 +633,10 @@ class HpTokens extends ThemeExtension<HpTokens> {
     panel: Color(0xFF000000),
     card: Color(0xFF0E0E10),
     ink: Color(0xFFF5F5F5),
-    mute: Color(0xFFA3A3AD),
-    placeholder: Color(0xFF9494A0),
-    line: Color(0xFF1C1C1F),
-    line2: Color(0xFF2E2E33),
+    mute: Color(0xFFB4B4BE),
+    placeholder: Color(0xFFA4A4B0),
+    line: Color(0xFF28282E),
+    line2: Color(0xFF43434C),
     acc: Color(0xFFFB923C),
     acct: Color(0xFFFB923C),
     bacc: Color(0xFFFB923C),
@@ -654,18 +654,18 @@ class HpTokens extends ThemeExtension<HpTokens> {
     hsrf: Color(0xFF0E0E10),
     raise: Color(0xFF18181B),
     on2: Color(0xFFE4E4E7),
-    // Adjusted to #787882 for WCAG AA >= 4.5:1 on Black --srf (matches web).
-    off: Color(0xFF787882),
-    tint: Color(0x12FFFFFF),
+    // Strong WCAG AA contrast on Black --srf.
+    off: Color(0xFF9696A2),
+    tint: Color(0x14FFFFFF),
     hov: Color(0xFF141416),
     del: Color(0xFFF87171),
     cor: Color(0xFFFCA5A5),
     corb: Color(0x29F87171),
     sxk: Color(0xFF0A0A0A),
     navFill: Color(0xFF2E2E33),
-    hairBorder: Color(0x1AFFFFFF),
+    hairBorder: Color(0x29FFFFFF),
     hairTopHighlight: null,
-    raiseBorder: Color(0x12FFFFFF),
+    raiseBorder: Color(0x29FFFFFF),
     raiseTopHighlight: null,
     raiseShadows: [],
     barShadows: [],
@@ -690,12 +690,12 @@ class HpTokens extends ThemeExtension<HpTokens> {
     bg: Color(0xFF0B0B10),
     deskBg: Color(0xFF0B0B10),
     panel: Color(0x0DFFFFFF),
-    card: Color(0x0FFFFFFF),
+    card: Color(0x16FFFFFF),
     ink: Color(0xFFF5F5F5),
-    mute: Color(0xFFA3A3AD),
-    placeholder: Color(0xFFA1A1AA),
-    line: Color(0x17FFFFFF),
-    line2: Color(0x38FFFFFF),
+    mute: Color(0xFFB8B8C4),
+    placeholder: Color(0xFFB0B0BC),
+    line: Color(0x26FFFFFF),
+    line2: Color(0x4DFFFFFF),
     acc: Color(0xFFFB923C),
     acct: Color(0xFFFB923C),
     bacc: Color(0xFFFB923C),
@@ -713,17 +713,17 @@ class HpTokens extends ThemeExtension<HpTokens> {
     hsrf: Color(0x12FFFFFF),
     raise: Color(0x1FFFFFFF),
     on2: Color(0xFFFAFAFA),
-    off: Color(0xFFA1A1AA),
-    tint: Color(0x14FFFFFF),
-    hov: Color(0x0FFFFFFF),
+    off: Color(0xFFB4B4C0),
+    tint: Color(0x18FFFFFF),
+    hov: Color(0x14FFFFFF),
     del: Color(0xFFF87171),
     cor: Color(0xFFFCA5A5),
     corb: Color(0x29F87171),
     sxk: Color(0xFF0A0A0A),
     navFill: Color(0x29FFFFFF),
-    hairBorder: Color(0x14FFFFFF),
-    hairTopHighlight: Color(0x24FFFFFF),
-    raiseBorder: Color(0x14FFFFFF),
+    hairBorder: Color(0x26FFFFFF),
+    hairTopHighlight: Color(0x2EFFFFFF),
+    raiseBorder: Color(0x2BFFFFFF),
     raiseTopHighlight: Color(0x33FFFFFF),
     raiseShadows: [],
     barShadows: [

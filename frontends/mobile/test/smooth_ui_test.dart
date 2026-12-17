@@ -17,6 +17,7 @@ import 'package:habits/data/reminders.dart';
 import 'package:habits/data/repository.dart';
 import 'package:habits/main.dart';
 import 'package:habits/ui/habit_detail_screen.dart';
+import 'package:habits/ui/hp_controls.dart';
 import 'package:habits/ui/hp_icons.dart';
 import 'package:habits/ui/today_screen.dart'
     show hpCreateFabTurn, hpCreateScrimBlur;
@@ -750,6 +751,28 @@ void main() {
         expect(find.text('Settings.'), findsOneWidget);
         expect(navIcon('settings').active, isTrue);
         expect(navIcon('settings').motionState, isNull);
+      },
+    );
+
+    testWidgets(
+      'Settings sub-page back button renders as a high-contrast surface pill',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        await _pumpPhone(tester, app);
+
+        await tester.tap(_key('hp-nav-settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('hp-settings-row-appearance'));
+        await tester.pumpAndSettle();
+
+        final back = _key('hp-settings-back');
+        expect(back, findsOneWidget);
+        expect(tester.widget(back), isA<HpSurfaceButton>());
+
+        await tester.tap(back);
+        await tester.pumpAndSettle();
+        expect(find.text('Settings.'), findsOneWidget);
       },
     );
   });

@@ -1416,10 +1416,10 @@ class _TickCirclePainter extends CustomPainter {
     if (fill < 1.0) {
       canvas.drawCircle(
         c,
-        r - 0.75,
+        r - 0.875,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
+          ..strokeWidth = 1.75
           ..color = outline,
       );
     }
@@ -1485,6 +1485,47 @@ class _HpRollingNumberState extends State<HpRollingNumber>
     value: 1.0,
   );
 
+  TextStyle? _metricsStyle;
+  TextScaler? _metricsScaler;
+  TextDirection? _metricsDir;
+  double _lineHeight = 0.0;
+  double _zeroWidth = 0.0;
+  final Map<String, double> _charWidths = {};
+
+  void _ensureMetrics(TextStyle style, TextScaler scaler, TextDirection dir) {
+    if (_metricsStyle == style &&
+        _metricsScaler == scaler &&
+        _metricsDir == dir) {
+      return;
+    }
+    _metricsStyle = style;
+    _metricsScaler = scaler;
+    _metricsDir = dir;
+    _charWidths.clear();
+    final zero = TextPainter(
+      text: TextSpan(text: '0', style: style),
+      textDirection: dir,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    _zeroWidth = zero.width;
+    _lineHeight = zero.height;
+    _charWidths['0'] = _zeroWidth;
+  }
+
+  double _charWidth(String ch) {
+    if (ch.isEmpty || ch == ' ') return 0.0;
+    return _charWidths.putIfAbsent(ch, () {
+      final p = TextPainter(
+        text: TextSpan(text: ch, style: _metricsStyle),
+        textDirection: _metricsDir!,
+        textScaler: _metricsScaler!,
+        maxLines: 1,
+      )..layout();
+      return p.width;
+    });
+  }
+
   @override
   void didUpdateWidget(covariant HpRollingNumber old) {
     super.didUpdateWidget(old);
@@ -1504,17 +1545,37 @@ class _HpRollingNumberState extends State<HpRollingNumber>
     super.dispose();
   }
 
+  Widget _stabilize(Widget child) {
+    if (widget.suffix.isNotEmpty) return child;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: _zeroWidth),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        widthFactor: 1.0,
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final effectiveStyle = DefaultTextStyle.of(context).style
+        .merge(widget.style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final dir = Directionality.of(context);
+    _ensureMetrics(effectiveStyle, scaler, dir);
+
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) {
         if (_ctrl.value >= 0.999 || _from == widget.value) {
-          return Text(
-            '${widget.value}${widget.suffix}',
-            maxLines: widget.maxLines,
-            overflow: TextOverflow.ellipsis,
-            style: widget.style,
+          return _stabilize(
+            Text(
+              '${widget.value}${widget.suffix}',
+              maxLines: widget.maxLines,
+              overflow: TextOverflow.ellipsis,
+              style: widget.style,
+            ),
           );
         }
         final totalMs = _ctrl.duration!.inMilliseconds.toDouble();
@@ -1529,55 +1590,93 @@ class _HpRollingNumberState extends State<HpRollingNumber>
         final o = oldText.padLeft(width);
         final n = newText.padLeft(width);
         final shift = (widget.style.fontSize ?? 14) * 0.85;
-        return Semantics(
-          label: '${widget.value}${widget.suffix}',
-          excludeSemantics: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClipRect(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < width; i++)
-                      if (o[i] == n[i])
-                        Text(n[i] == ' ' ? '' : n[i], style: widget.style)
-                      else
-                        Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Opacity(
-                              opacity: (1.0 - t * 1.4).clamp(0.0, 1.0),
-                              child: Transform.translate(
-                                offset: Offset(0, (up ? -1 : 1) * shift * t),
-                                child: Text(o[i], style: widget.style),
+        return _stabilize(
+          Semantics(
+            label: '${widget.value}${widget.suffix}',
+            excludeSemantics: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRect(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < width; i++)
+                        if (o[i] == n[i])
+                          Text(
+                            n[i] == ' ' ? '' : n[i],
+                            softWrap: false,
+                            style: widget.style,
+                          )
+                        else
+                          () {
+                            final wOld = _charWidth(o[i]);
+                            final wNew = _charWidth(n[i]);
+                            final slotW = wOld + (wNew - wOld) * t;
+                            return SizedBox(
+                              width: slotW,
+                              height: _lineHeight,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                alignment: Alignment.centerLeft,
+                                children: [
+                                  if (o[i] != ' ')
+                                    Positioned(
+                                      left: 0,
+                                      child: Opacity(
+                                        opacity: (1.0 - t * 1.4).clamp(
+                                          0.0,
+                                          1.0,
+                                        ),
+                                        child: Transform.translate(
+                                          offset: Offset(
+                                            0,
+                                            (up ? -1 : 1) * shift * t,
+                                          ),
+                                          child: Text(
+                                            o[i],
+                                            softWrap: false,
+                                            style: widget.style,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (n[i] != ' ')
+                                    Positioned(
+                                      left: 0,
+                                      child: Opacity(
+                                        opacity: t,
+                                        child: Transform.translate(
+                                          offset: Offset(
+                                            0,
+                                            (up ? 1 : -1) * shift * (1.0 - t),
+                                          ),
+                                          child: Text(
+                                            n[i],
+                                            softWrap: false,
+                                            style: widget.style,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                            ),
-                            Opacity(
-                              opacity: t,
-                              child: Transform.translate(
-                                offset: Offset(
-                                  0,
-                                  (up ? 1 : -1) * shift * (1.0 - t),
-                                ),
-                                child: Text(n[i], style: widget.style),
-                              ),
-                            ),
-                          ],
-                        ),
-                  ],
-                ),
-              ),
-              if (widget.suffix.isNotEmpty)
-                Flexible(
-                  child: Text(
-                    widget.suffix,
-                    maxLines: widget.maxLines,
-                    overflow: TextOverflow.ellipsis,
-                    style: widget.style,
+                            );
+                          }(),
+                    ],
                   ),
                 ),
-            ],
+                if (widget.suffix.isNotEmpty)
+                  Flexible(
+                    child: Text(
+                      widget.suffix,
+                      maxLines: widget.maxLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: widget.style,
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },

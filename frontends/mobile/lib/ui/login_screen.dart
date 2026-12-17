@@ -802,6 +802,16 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          if (!widget.guest &&
+              !widget.showBack &&
+              app.repository.db.meta('user_email') == null) ...[
+            HpSecondaryButton(
+              key: const ValueKey('hp-login-guest'),
+              label: 'Start without an account',
+              onPressed: _busy ? null : app.startGuest,
+            ),
+            const SizedBox(height: 8),
+          ],
           Center(
             child: HpPress(
               key: const ValueKey('hp-selfhost-toggle'),

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../app_controller.dart';
 import '../core/dates.dart';
 import '../core/models.dart';
+import '../data/device_feedback.dart';
 import '../data/repository.dart';
 import 'habit_detail_screen.dart';
 import 'hp_controls.dart';
@@ -51,6 +55,11 @@ class JournalScreen extends StatefulWidget {
 class _JournalScreenState extends State<JournalScreen> {
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
+  final _scrollController = ScrollController();
+  final ValueNotifier<bool> _scrolled = ValueNotifier<bool>(false);
+  final ValueNotifier<({bool scrollable, bool canUp, bool canDown})>
+  _scrollNav = ValueNotifier((scrollable: false, canUp: false, canDown: false));
+  bool _metricsSyncQueued = false;
   bool _searchOpen = false;
   String? _selectedJournalId;
   String _query = '';
@@ -62,6 +71,12 @@ class _JournalScreenState extends State<JournalScreen> {
 
   final Map<String, JournalEntry> _pendingDeletes = {};
   Repository? _repo;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_syncScrollState);
+  }
 
   @override
   void didChangeDependencies() {
@@ -77,9 +92,82 @@ class _JournalScreenState extends State<JournalScreen> {
       }
       _pendingDeletes.clear();
     }
+    _scrollController.removeListener(_syncScrollState);
+    _scrollController.dispose();
+    _scrolled.dispose();
+    _scrollNav.dispose();
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _syncScrollState() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (!pos.hasContentDimensions) return;
+    final pixels = pos.pixels;
+    final max = pos.maxScrollExtent;
+    final nextScrolled = pixels > 2.0;
+    if (nextScrolled != _scrolled.value) {
+      _scrolled.value = nextScrolled;
+    }
+    final scrollable = max > 24.0;
+    final nextNav = (
+      scrollable: scrollable,
+      canUp: scrollable && pixels > 4.0,
+      canDown: scrollable && pixels < max - 4.0,
+    );
+    if (nextNav != _scrollNav.value) {
+      _scrollNav.value = nextNav;
+    }
+  }
+
+  void _queueScrollStateSync() {
+    if (_metricsSyncQueued) return;
+    _metricsSyncQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _metricsSyncQueued = false;
+      _syncScrollState();
+    });
+  }
+
+  Future<void> _scrollToTop() async {
+    if (!_scrollController.hasClients) return;
+    DeviceFeedback.tick(enabled: hpHapticsOn(context));
+    if (hpNoMotion(context)) {
+      _scrollController.jumpTo(0.0);
+      return;
+    }
+    await _scrollController.animateTo(
+      0.0,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Future<void> _scrollToBottom() async {
+    if (!_scrollController.hasClients) return;
+    DeviceFeedback.tick(enabled: hpHapticsOn(context));
+    final noMotion = hpNoMotion(context);
+    // ListView.builder estimates maxScrollExtent until near the end; settle
+    // in a few quick passes so long journals always reach the real bottom.
+    for (var pass = 0; pass < 4; pass++) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final pos = _scrollController.position;
+      if (!pos.hasContentDimensions) return;
+      final target = pos.maxScrollExtent;
+      if ((target - pos.pixels).abs() <= 2.0) break;
+      if (noMotion) {
+        _scrollController.jumpTo(target);
+        await SchedulerBinding.instance.endOfFrame;
+      } else {
+        await _scrollController.animateTo(
+          target,
+          duration: Duration(milliseconds: pass == 0 ? 360 : 140),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    }
   }
 
   bool get _hasSheetFilters =>
@@ -913,10 +1001,10 @@ class _JournalScreenState extends State<JournalScreen> {
                       : 'entries';
                   final searchActive = _searchOpen || _query.isNotEmpty;
 
-                  // The header's parts, then one item per day: built only as
-                  // they scroll into view (a year of days, each with its
-                  // score, made the tab and every search keystroke slow).
-                  final header = <Widget>[
+                  // Pinned header stays visible while the journal entries scroll
+                  // underneath, so journal switching, search, and filters are
+                  // always one tap away.
+                  final headerChildren = <Widget>[
                     // Header: "Journal." + chevron · Search & Filter circles, sub-line
                     HpTabHeader(
                       title: HpPress(
@@ -1127,8 +1215,6 @@ class _JournalScreenState extends State<JournalScreen> {
                         ],
                       ),
                     ],
-
-                    const SizedBox(height: HpSpace.l),
                   ];
                   Widget emptyCard() => Container(
                     padding: const EdgeInsets.symmetric(
@@ -1181,40 +1267,104 @@ class _JournalScreenState extends State<JournalScreen> {
                     ),
                   );
 
-                  return ListView.builder(
-                    padding: EdgeInsets.fromLTRB(
-                      18,
-                      hpTabTopPadding,
-                      18,
-                      hpBottomBarTop(bottomPad) + 84,
-                    ),
-                    itemCount: header.length + (days.isEmpty ? 1 : days.length),
-                    itemBuilder: (context, index) {
-                      if (index < header.length) return header[index];
-                      if (days.isEmpty) return emptyCard();
-                      final i = index - header.length;
-                      final section = _DayGroupSection(
-                        day: days[i],
-                        today: today,
-                        entries: grouped[days[i]]!,
-                        dayView: repo.dayView(days[i]),
-                        habitsById: habitsById,
-                        categoriesById: categoriesById,
-                        showJournalName:
-                            selectedJournal == null && journals.length > 1,
-                        journalsById: journalsById,
-                        mainJournal: mainJournal,
-                        onTapEntry: (entry) => _openEntrySheet(repo, entry),
-                      );
-                      return i == 0
-                          ? section
-                          : Padding(
-                              padding: const EdgeInsets.only(top: HpSpace.xl),
-                              child: section,
-                            );
-                    },
+                  _queueScrollStateSync();
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        key: const ValueKey('hp-journal-pinned-header'),
+                        padding: const EdgeInsets.fromLTRB(
+                          18,
+                          hpTabTopPadding,
+                          18,
+                          12,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: headerChildren,
+                        ),
+                      ),
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _scrolled,
+                        builder: (context, scrolled, _) => AnimatedContainer(
+                          duration: hpFadeDuration(
+                            context,
+                            const Duration(milliseconds: 160),
+                          ),
+                          height: 1,
+                          color: scrolled ? tokens.line : Colors.transparent,
+                        ),
+                      ),
+                      Expanded(
+                        child: NotificationListener<ScrollMetricsNotification>(
+                          onNotification: (_) {
+                            _syncScrollState();
+                            return false;
+                          },
+                          child: ListView.builder(
+                            controller: _scrollController,
+                            padding: EdgeInsets.fromLTRB(
+                              18,
+                              12,
+                              18,
+                              hpBottomBarTop(bottomPad) + 84,
+                            ),
+                            itemCount: days.isEmpty ? 1 : days.length,
+                            itemBuilder: (context, index) {
+                              if (days.isEmpty) return emptyCard();
+                              final section = _DayGroupSection(
+                                day: days[index],
+                                today: today,
+                                entries: grouped[days[index]]!,
+                                dayView: repo.dayView(days[index]),
+                                habitsById: habitsById,
+                                categoriesById: categoriesById,
+                                showJournalName:
+                                    selectedJournal == null &&
+                                    journals.length > 1,
+                                journalsById: journalsById,
+                                mainJournal: mainJournal,
+                                onTapEntry: (entry) =>
+                                    _openEntrySheet(repo, entry),
+                              );
+                              return index == 0
+                                  ? section
+                                  : Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: HpSpace.xl,
+                                      ),
+                                      child: section,
+                                    );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
                   );
                 },
+              ),
+
+              // Floating scroll-to-top / scroll-to-bottom pill (left of bar,
+              // shown only when the list is scrollable).
+              Positioned(
+                left: 14,
+                bottom: hpBottomBarTop(bottomPad) + 20,
+                child:
+                    ValueListenableBuilder<
+                      ({bool scrollable, bool canUp, bool canDown})
+                    >(
+                      valueListenable: _scrollNav,
+                      builder: (context, nav, _) {
+                        if (!nav.scrollable) return const SizedBox.shrink();
+                        return _JournalScrollPill(
+                          canUp: nav.canUp,
+                          canDown: nav.canDown,
+                          onScrollTop: () => unawaited(_scrollToTop()),
+                          onScrollBottom: () => unawaited(_scrollToBottom()),
+                        );
+                      },
+                    ),
               ),
 
               // Floating 56x56 Pen FAB
@@ -1328,6 +1478,135 @@ class _ActiveFilterChip extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             HpIcon(HpIconName.close, size: 14, color: tokens.revi),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _JournalScrollPill extends StatelessWidget {
+  const _JournalScrollPill({
+    required this.canUp,
+    required this.canDown,
+    required this.onScrollTop,
+    required this.onScrollBottom,
+  });
+
+  final bool canUp;
+  final bool canDown;
+  final VoidCallback onScrollTop;
+  final VoidCallback onScrollBottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final radius = BorderRadius.circular(24);
+    final bg = switch (tokens.id) {
+      HpThemeId.light => tokens.raise,
+      HpThemeId.dark => tokens.raise,
+      HpThemeId.black => tokens.bg,
+      HpThemeId.glass =>
+        hpLighterEffects(context) ? tokens.sheetBg : const Color(0x8C28282E),
+    };
+    final borderColor = switch (tokens.id) {
+      HpThemeId.light => tokens.raiseBorder,
+      HpThemeId.dark => tokens.raiseBorder,
+      HpThemeId.black => tokens.hairBorder,
+      HpThemeId.glass => tokens.raiseBorder,
+    };
+    final shadows = switch (tokens.id) {
+      HpThemeId.light => const [
+        BoxShadow(
+          color: Color(0x2E000000),
+          blurRadius: 20,
+          spreadRadius: -4,
+          offset: Offset(0, 8),
+        ),
+      ],
+      HpThemeId.dark => const [
+        BoxShadow(
+          color: Color(0x80000000),
+          blurRadius: 20,
+          spreadRadius: -4,
+          offset: Offset(0, 8),
+        ),
+      ],
+      HpThemeId.black => const <BoxShadow>[],
+      HpThemeId.glass => const [
+        BoxShadow(
+          color: Color(0x66000000),
+          blurRadius: 20,
+          spreadRadius: -4,
+          offset: Offset(0, 8),
+        ),
+      ],
+    };
+
+    Widget button({
+      required Key key,
+      required HpIconName icon,
+      required String label,
+      required bool enabled,
+      required VoidCallback onTap,
+    }) => Tooltip(
+      message: label,
+      child: HpPress(
+        key: key,
+        pressedScale: 0.90,
+        minTap: 48,
+        enabled: enabled,
+        semanticLabel: label,
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Opacity(
+              opacity: enabled ? 1.0 : 0.32,
+              child: HpIcon(
+                icon,
+                size: 20,
+                strokeWidth: 2.2,
+                color: tokens.ink,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return HpFrost(
+      borderRadius: radius,
+      sigma: tokens.isGlass && !hpLighterEffects(context) ? 18.0 : 0.0,
+      topHighlight: tokens.isGlass ? tokens.raiseTopHighlight : null,
+      shadows: shadows,
+      child: Container(
+        key: const ValueKey('hp-journal-scroll-pill'),
+        height: 48,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: radius,
+          border: Border.all(color: borderColor, width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            button(
+              key: const ValueKey('hp-journal-scroll-top'),
+              icon: HpIconName.up,
+              label: 'Scroll to top',
+              enabled: canUp,
+              onTap: onScrollTop,
+            ),
+            Container(width: 1, height: 22, color: tokens.line),
+            button(
+              key: const ValueKey('hp-journal-scroll-bottom'),
+              icon: HpIconName.down,
+              label: 'Scroll to bottom',
+              enabled: canDown,
+              onTap: onScrollBottom,
+            ),
           ],
         ),
       ),

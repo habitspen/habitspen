@@ -10,9 +10,9 @@ import 'hp_theme.dart';
 import 'login_screen.dart';
 import 'welcome_preview.dart';
 
-/// First screen on a fresh install or after signing out: a live, interactive
-/// in-memory preview of the Today page above the headline and the two entry
-/// choices (using the app without an account, or logging in / signing up).
+/// First screen on a fresh install: a live, interactive in-memory preview of
+/// the Today page above the headline and the two entry choices (using the app
+/// without an account, or logging in / signing up).
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({
     super.key,

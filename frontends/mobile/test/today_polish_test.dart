@@ -3,8 +3,10 @@
 // Journal / Stats icon motion, the tick / counter / flame, the smooth %
 // bar and the lighter tab-bar blur.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habits/app_controller.dart';
@@ -382,6 +384,89 @@ void main() {
         findsNothing,
       );
     });
+
+    testWidgets(
+      '0 <-> 1 streak roll keeps flame and digit aligned with zero layout shift',
+      (tester) async {
+        // Load real Urbanist-Bold where '0' (1209) is nearly twice '1' (660).
+        final loader = FontLoader(HpFonts.body)
+          ..addFont(
+            Future.value(
+              ByteData.sublistView(
+                File('assets/fonts/Urbanist-Bold.ttf').readAsBytesSync(),
+              ),
+            ),
+          );
+        await loader.load();
+
+        final app = _makeApp();
+        final repo = app.repository;
+        final h = repo.addHabit(
+          name: 'Read',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-08',
+          tileSize: 'compact',
+        );
+        await _pump(tester, app);
+
+        final streak = find.byKey(ValueKey('hp-streak-${h.id}'));
+        final initialStreakRect = tester.getRect(streak);
+        final initialZeroLeft = tester
+            .getTopLeft(find.descendant(of: streak, matching: find.text('0')))
+            .dx;
+
+        // Tick 0 -> 1: check mid-animation and settled rects stay identical.
+        await tester.tap(find.byKey(ValueKey('hp-check-${h.id}')));
+        await tester.pump();
+        for (final ms in [80, 150, 260, 420]) {
+          await tester.pump(Duration(milliseconds: ms));
+          final rect = tester.getRect(streak);
+          expect(rect.left, closeTo(initialStreakRect.left, 0.01));
+          expect(rect.width, closeTo(initialStreakRect.width, 0.01));
+          final one = find.descendant(of: streak, matching: find.text('1'));
+          if (one.evaluate().isNotEmpty) {
+            expect(tester.getTopLeft(one).dx, closeTo(initialZeroLeft, 0.01));
+          }
+        }
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(streak).left,
+          closeTo(initialStreakRect.left, 0.01),
+        );
+        expect(
+          tester.getRect(streak).width,
+          closeTo(initialStreakRect.width, 0.01),
+        );
+        expect(
+          tester
+              .getTopLeft(find.descendant(of: streak, matching: find.text('1')))
+              .dx,
+          closeTo(initialZeroLeft, 0.01),
+        );
+
+        // Untick 1 -> 0: still zero layout shift.
+        await tester.tap(find.byKey(ValueKey('hp-check-${h.id}')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(
+          tester.getRect(streak).left,
+          closeTo(initialStreakRect.left, 0.01),
+        );
+        expect(
+          tester.getRect(streak).width,
+          closeTo(initialStreakRect.width, 0.01),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getTopLeft(find.descendant(of: streak, matching: find.text('0')))
+              .dx,
+          closeTo(initialZeroLeft, 0.01),
+        );
+      },
+    );
   });
 
   group('% bar', () {

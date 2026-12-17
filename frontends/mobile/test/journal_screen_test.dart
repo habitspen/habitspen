@@ -43,11 +43,11 @@ AppController _makeApp() {
   repo.db.setMeta('user_name', 'Alex');
   repo.onLocalChange = null;
   return AppController(
-    repository: repo,
-    api: api,
-    reminders: Reminders(),
-    authenticator: _NoAuth(),
-  )
+      repository: repo,
+      api: api,
+      reminders: Reminders(),
+      authenticator: _NoAuth(),
+    )
     ..signedIn = true
     ..repository.onLocalChange = null;
 }
@@ -81,25 +81,28 @@ double _contrastRatio(Color a, Color b) {
 }
 
 void main() {
-  test('all 5 mood pill colours meet WCAG AA (>= 4.5:1) across all 4 themes', () {
-    for (final theme in HpThemeId.values) {
-      final tokens = HpTokens.forTheme(theme);
-      for (final mood in JournalMood.values) {
-        final style = hpMoodStyle(mood, isDark: tokens.isDark);
-        final compositedTint = _blendOver(style.tint, tokens.bg);
-        expect(
-          _contrastRatio(style.text, compositedTint),
-          greaterThanOrEqualTo(4.5),
-          reason: '${theme.name} ${mood.name} text on 15% wash',
-        );
-        expect(
-          _contrastRatio(style.bar, tokens.bg),
-          greaterThanOrEqualTo(3.0),
-          reason: '${theme.name} ${mood.name} bar on bg',
-        );
+  test(
+    'all 5 mood pill colours meet WCAG AA (>= 4.5:1) across all 4 themes',
+    () {
+      for (final theme in HpThemeId.values) {
+        final tokens = HpTokens.forTheme(theme);
+        for (final mood in JournalMood.values) {
+          final style = hpMoodStyle(mood, isDark: tokens.isDark);
+          final compositedTint = _blendOver(style.tint, tokens.bg);
+          expect(
+            _contrastRatio(style.text, compositedTint),
+            greaterThanOrEqualTo(4.5),
+            reason: '${theme.name} ${mood.name} text on 15% wash',
+          );
+          expect(
+            _contrastRatio(style.bar, tokens.bg),
+            greaterThanOrEqualTo(3.0),
+            reason: '${theme.name} ${mood.name} bar on bg',
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   testWidgets(
     'Quiet Journal feed: titled/untitled entries, Search by title, Filter sheet, Entry sheet & J4 AI preservation',
@@ -484,7 +487,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // Entry sheet
-        final entryFinder = find.byKey(ValueKey('hp-journal-entry-${entry.id}'));
+        final entryFinder = find.byKey(
+          ValueKey('hp-journal-entry-${entry.id}'),
+        );
         await tester.ensureVisible(entryFinder);
         await tester.pumpAndSettle();
         await tester.tap(entryFinder);
@@ -547,7 +552,9 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const ValueKey('hp-journal-edit-item-j-main')));
+      await tester.tap(
+        find.byKey(const ValueKey('hp-journal-edit-item-j-main')),
+      );
       await tester.pumpAndSettle();
       expect(
         find.text('Your main journal can be renamed but not deleted.'),
@@ -590,9 +597,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hp-journal-switcher-btn')));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(ValueKey('hp-journal-edit-item-${work.id}')),
-      );
+      await tester.tap(find.byKey(ValueKey('hp-journal-edit-item-${work.id}')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hp-journal-delete-btn')));
       await tester.pumpAndSettle();
@@ -601,6 +606,89 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.journals.any((j) => j.id == work.id), isFalse);
       expect(repo.journalEntries, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'pinned header stays visible while scrolling and scroll-to-top/bottom buttons navigate the list',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 12, 8, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      final repo = app.repository;
+      // Create 20 days of entries so the journal list is comfortably scrollable.
+      for (var i = 0; i < 20; i++) {
+        final day = addDays(todayString(), -i);
+        repo.addJournalEntry(
+          day: day,
+          title: 'Day $i reflection',
+          body:
+              'Long enough reflection for day $i to ensure the list spans several viewports cleanly.',
+          entryAt:
+              DateTime(2026, 12, 8, 9, 0).millisecondsSinceEpoch - i * 1000,
+        );
+      }
+
+      addTearDown(app.sync.stop);
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+
+      final headerBefore = tester.getTopLeft(
+        find.byKey(const ValueKey('hp-journal-pinned-header')),
+      );
+      final searchBefore = tester.getTopLeft(
+        find.byKey(const ValueKey('hp-journal-search-toggle')),
+      );
+      final filterBefore = tester.getTopLeft(
+        find.byKey(const ValueKey('hp-journal-filter-btn')),
+      );
+
+      // Scroll pill appears because the list is scrollable.
+      expect(
+        find.byKey(const ValueKey('hp-journal-scroll-pill')),
+        findsOneWidget,
+      );
+      final topBtn = find.byKey(const ValueKey('hp-journal-scroll-top'));
+      final bottomBtn = find.byKey(const ValueKey('hp-journal-scroll-bottom'));
+      expect(topBtn, findsOneWidget);
+      expect(bottomBtn, findsOneWidget);
+
+      // Scroll to bottom via button: header, search & filter stay pinned in place.
+      await tester.tap(bottomBtn);
+      await tester.pumpAndSettle();
+
+      final list = tester.widget<ListView>(find.byType(ListView));
+      final scrollPos = list.controller!.position;
+      expect(scrollPos.pixels, greaterThan(100));
+      expect(
+        (scrollPos.maxScrollExtent - scrollPos.pixels).abs(),
+        lessThanOrEqualTo(4.0),
+      );
+      expect(
+        tester.getTopLeft(
+          find.byKey(const ValueKey('hp-journal-pinned-header')),
+        ),
+        headerBefore,
+      );
+      expect(
+        tester.getTopLeft(
+          find.byKey(const ValueKey('hp-journal-search-toggle')),
+        ),
+        searchBefore,
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('hp-journal-filter-btn'))),
+        filterBefore,
+      );
+
+      // Scroll back to top via button.
+      await tester.tap(topBtn);
+      await tester.pumpAndSettle();
+      expect(list.controller!.position.pixels, closeTo(0.0, 1.0));
     },
   );
 }

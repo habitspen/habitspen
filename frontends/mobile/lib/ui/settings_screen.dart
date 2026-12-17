@@ -483,36 +483,15 @@ class _SettingsGroupScreenState extends State<SettingsGroupScreen> {
                         alignment: Alignment.centerLeft,
                         child: Tooltip(
                           message: 'Back',
-                          child: HpPress(
+                          child: HpSurfaceButton(
                             key: const ValueKey('hp-settings-back'),
-                            pressedScale: 0.94,
-                            minTap: 48,
+                            icon: HpIconName.cl,
+                            iconSize: 18,
+                            iconColor: tokens.ink,
+                            label: 'Settings',
+                            minHeight: 44,
                             semanticLabel: 'Back to Settings',
                             onTap: () => Navigator.of(context).pop(),
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 44),
-                              padding: const EdgeInsets.only(right: 12),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  HpIcon(
-                                    HpIconName.cl,
-                                    size: 18,
-                                    strokeWidth: 2.1,
-                                    color: tokens.mute,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Settings',
-                                    style: HpType.body(
-                                      15,
-                                      weight: FontWeight.w600,
-                                      color: tokens.mute,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                           ),
                         ),
                       ),
