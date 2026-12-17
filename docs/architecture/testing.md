@@ -31,6 +31,10 @@ All backend tests and `scripts/` runners create and drop their own temporary Pos
 | **CVE vulnerability scan** | `bash scripts/scan_vulnerabilities.sh <image>...` (Git Bash) | Docker Desktop; internet. Build images first; matches CI Trivy gate. |
 | **Workflow & shellcheck lint** (Git Bash) | `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/repo -w /repo <actionlint-image> -no-color`<br>`MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/mnt -w /mnt <shellcheck-image> deploy/*.sh deploy/habits-deploy deploy/habits-switch-slot deploy/postgres/*.sh scripts/*.sh` | Pinned tool images live in [scripts/images/Dockerfile](../../scripts/images/Dockerfile). |
 
+### Connected Test Phone (Galaxy A15)
+
+The connected **Samsung Galaxy A15** (`SM_A155F`, serial **`RF8WC04AAZY`**) is a proper dedicated testing device, and **`adb` is installed** on this PC. Agents are free to use the A15 however they like and run any `adb` command needed for their task — installing or uninstalling builds, switching signatures, running `flutter drive --profile` walk-throughs, driving UI via `adb shell input`, inspecting `dumpsys gfxinfo` / `logcat`, toggling device settings (e.g., `stay_on_while_plugged_in`, `tool/weak_phone.ps1`), taking screenshots/recordings, or forwarding ports with `adb reverse`. Restore any temporary device settings afterwards and reinstall the latest release build via `frontends/mobile/tool/install_phone_build.ps1 -Serial RF8WC04AAZY`.
+
 ### Manual Test Accounts
 
 Five verified manual test accounts exist on `https://web.habitspen.com` for live testing, phone/web sync checks, and Google Play reviewer access, matching the five presets in `scripts/seed_test_account.py`:
