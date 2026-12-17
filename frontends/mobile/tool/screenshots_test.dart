@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habits/app_controller.dart';
+import 'package:habits/data/system_channel.dart';
 import 'package:habits/core/dates.dart';
 import 'package:habits/core/models.dart';
 import 'package:habits/data/api_client.dart';
@@ -1066,6 +1067,42 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
       await _shot(tester, '22-tab-switch-100ms-${theme.name}', settle: false);
       await _shot(tester, '22-tab-switch-rest-${theme.name}');
+    }
+  });
+
+  testWidgets('Lighter effects (17 Dec) in 4 themes', (tester) async {
+    clock = () => DateTime(2026, 12, 8, 12, 30); // Tue Dec 8, 12:30
+    addTearDown(() => clock = DateTime.now);
+    SystemChannel.testHandler = (method, _) async => null;
+    addTearDown(() => SystemChannel.testHandler = null);
+
+    for (final theme in HpThemeId.values) {
+      final ctrl = await _controller();
+      ctrl.selectTheme(theme);
+      ctrl.setLighterEffects(true);
+      await _show(tester, ctrl);
+      final n = theme.name;
+      await _shot(tester, '50-lighter-today-$n');
+
+      // Habits under the tab bar: the strip above it has no blur.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -340));
+      await _shot(tester, '50-lighter-habits-$n');
+
+      // A sheet: Glass gets a plainer, more solid fill.
+      await tester.tap(find.byKey(const ValueKey('hp-today-fab')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-create-habit')));
+      await tester.pumpAndSettle();
+      await _shot(tester, '50-lighter-new-habit-$n');
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+
+      await _tab(tester, 'Settings');
+      await tester.tap(find.text('Appearance'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+      await tester.pumpAndSettle();
+      await _shot(tester, '50-lighter-appearance-$n');
     }
   });
 

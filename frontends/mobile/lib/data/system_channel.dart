@@ -51,6 +51,26 @@ class SystemChannel {
     } catch (_) {}
   }
 
+  /// Settings › Appearance › Lighter effects: asks Android for a steady
+  /// 60 Hz (the screen's mode nearest 60), whatever High refresh rate says.
+  /// Never fails.
+  static Future<void> setSteadyRefreshRate() async {
+    try {
+      await _invoke('setSteadyRefreshRate');
+    } catch (_) {}
+  }
+
+  /// Whether Android calls this a low-memory phone (`isLowRamDevice`:
+  /// Android Go and phones with about 1 GB of memory or less). False when it
+  /// can't tell (tests).
+  static Future<bool> isLowRamDevice() async {
+    try {
+      return await _invoke('isLowRamDevice') == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Opens [url] in the phone's browser. False when there is no browser.
   static Future<bool> openUrl(Uri url) async =>
       await _invoke('openUrl', url.toString()) == true;

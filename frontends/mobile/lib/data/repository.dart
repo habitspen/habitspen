@@ -205,6 +205,21 @@ class Repository extends ChangeNotifier {
     _seenWrites = db.writeCount;
   }
 
+  /// Android is short of memory (`didHaveMemoryPressure`): drops the
+  /// figures worked out from the data (scores, stats, day views, streak
+  /// tables), which are rebuilt the next time a screen asks. The data itself
+  /// (habits, routines, logged values) stays, and nothing on screen changes.
+  void trimMemory() {
+    _scoresCache.clear();
+    _perfectRunCache.clear();
+    _habitStatsCache.clear();
+    _earliestDayCache.clear();
+    _moodStatsCache.clear();
+    _dayViewCache.clear();
+    _streakTables.clear();
+    _streakDays = null;
+  }
+
   /// Drops every in-memory copy if anything wrote to the database since.
   void _checkFresh() {
     if (db.writeCount != _seenWrites) _invalidateCaches();

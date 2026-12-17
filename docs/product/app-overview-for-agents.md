@@ -136,7 +136,7 @@ The title *"Journal."* with a dropdown arrow (switch journals), *"All journals �
 
 A profile card (an initial in an orange circle, name, email), then rows: **Account · Appearance · Notifications · Privacy & security · Data & sync** (*"Up to date"*) **· AI & MCP** (*"Enabled"*) **· About** (*"4.0.4"*). Each opens its own page.
 - **Account:** name, email, change email, password, sign out, delete account.
-- **Appearance:** a 2 × 2 theme grid, **Celebrate perfect days**, **Motion** (Match device / Reduce), **Vibrate on ticks**, **High refresh rate**. Appearance is kept on the phone, not synced.
+- **Appearance:** a 2 × 2 theme grid, **Celebrate perfect days**, **Motion** (Match device / Reduce), **Vibrate on ticks**, **High refresh rate**, **Lighter effects** (`4.0.9`: plainer effects and 60 Hz, turned on by the app on phones that struggle). Appearance is kept on the phone, not synced.
 - **Notifications:** permission status (*"Reminders are on"*), **What rings** (every routine and habit reminder in time order, with sound and days), **Change times on Habits**.
 - **Privacy & security:** **Lock with fingerprint**, **Email me about new sign-ins**, **Signed-in devices · 2 of 8** (sign out one or all others), **Recent activity**.
 - **Data & sync:** sync status and **Sync now**; **Export everything (JSON)**, **Export habits log (CSV)**, **Export journal (CSV)**, **Import data (JSON, CSV, Loop)**; a note that the web can do the same.

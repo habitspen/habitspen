@@ -576,7 +576,9 @@ class _AppearanceBody extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Smoother motion · uses a little more battery',
+                              app.lighterEffects
+                                  ? '60 Hz while Lighter effects is on'
+                                  : 'Smoother motion · uses a little more battery',
                               style: HpType.body(
                                 14,
                                 weight: FontWeight.w500,
@@ -592,6 +594,59 @@ class _AppearanceBody extends StatelessWidget {
                         activeColor: tokens.acc,
                         semanticLabel: 'High refresh rate',
                         onChanged: app.setHighRefreshRate,
+                      ),
+                    ],
+                  ),
+                ),
+
+                Divider(
+                  height: 1,
+                  indent: 18,
+                  endIndent: 18,
+                  color: tokens.line,
+                ),
+
+                // Lighter effects (owner, 17 Dec 2026): on by itself when
+                // the phone struggles; this switch undoes or forces it.
+                Padding(
+                  key: const ValueKey('hp-lighter-effects-row'),
+                  padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Lighter effects',
+                              style: HpType.body(
+                                16,
+                                weight: FontWeight.w700,
+                                color: tokens.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              app.lighterEffectsAuto
+                                  ? 'Turned on because this phone was struggling.'
+                                  : 'Smoother on slower phones.',
+                              key: const ValueKey('hp-lighter-effects-hint'),
+                              style: HpType.body(
+                                14,
+                                weight: FontWeight.w500,
+                                color: tokens.mute,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      HpSwitch(
+                        key: const ValueKey('hp-lighter-effects-switch'),
+                        value: app.lighterEffects,
+                        activeColor: tokens.acc,
+                        semanticLabel: 'Lighter effects',
+                        onChanged: app.setLighterEffects,
                       ),
                     ],
                   ),

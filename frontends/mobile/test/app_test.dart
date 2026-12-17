@@ -28,6 +28,7 @@ import 'package:habits/ui/settings_screen.dart';
 import 'package:habits/ui/stats_charts.dart';
 import 'package:habits/ui/today_celebration.dart';
 import 'package:habits/ui/today_view.dart';
+import 'package:habits/ui/today_habit_grid.dart';
 import 'package:habits/ui/today_week_header.dart';
 import 'package:habits/ui/welcome_back_screen.dart';
 import 'package:habits/ui/welcome_screen.dart';
@@ -926,6 +927,47 @@ void main() {
   });
 
   group('today', () {
+    testWidgets('a tick rebuilds only the ticked tile (weak phones)', (
+      tester,
+    ) async {
+      final controller = makeController();
+      final repo = controller.repository;
+      final read = repo.addHabit(
+        name: 'Read',
+        kind: HabitKind.check,
+        weight: 1,
+        weekdays: 127,
+        startDate: today,
+      );
+      final walk = repo.addHabit(
+        name: 'Walk',
+        kind: HabitKind.check,
+        weight: 1,
+        weekdays: 127,
+        startDate: today,
+      );
+      await pumpApp(tester, controller);
+      TodayHabitTileCard card(String id) =>
+          tester.widget(find.byKey(ValueKey('hp-tile-$id')));
+      final walkBefore = card(walk.id);
+      final readBefore = card(read.id);
+
+      await tester.tap(find.bySemanticsLabel('Read, not done').first);
+      await tester.pumpAndSettle();
+      expect(identical(card(walk.id), walkBefore), isTrue);
+      expect(identical(card(read.id), readBefore), isFalse);
+      expect(card(read.id).tile.complete, isTrue);
+
+      // The habit's own edit still reaches its tile.
+      repo.saveHabit(
+        repo.habits
+            .firstWhere((h) => h.id == walk.id)
+            .copyWith(name: 'Long walk'),
+      );
+      await tester.pumpAndSettle();
+      expect(card(walk.id).tile.name, 'Long walk');
+    });
+
     testWidgets(
       'logging habits updates the daily score and triggers celebration',
       (tester) async {
@@ -1695,6 +1737,56 @@ void main() {
       // Kept on this phone even after signing out.
       await controller.logout();
       expect(controller.repository.db.meta('high_refresh'), 'off');
+    });
+
+    testWidgets('Lighter effects: on by itself when the phone struggles, '
+        'undone by the switch, 60 Hz, kept', (tester) async {
+      final calls = <(String, Object?)>[];
+      SystemChannel.testHandler = (method, arguments) async {
+        calls.add((method, arguments));
+        return null;
+      };
+      addTearDown(() => SystemChannel.testHandler = null);
+      final controller = makeController();
+      await controller.start();
+      expect(controller.lighterEffects, isFalse);
+      expect(controller.lighterEffectsUndecided, isTrue);
+
+      // The phone was seen struggling (SmoothnessWatch).
+      controller.autoLighterEffects();
+      expect(controller.lighterEffects, isTrue);
+      expect(controller.lighterEffectsAuto, isTrue);
+      expect(calls.last, ('setSteadyRefreshRate', null));
+
+      await pumpApp(tester, controller);
+      // No live blur anywhere on Today.
+      expect(
+        find.byWidgetPredicate((w) => w is BackdropFilter && w.enabled),
+        findsNothing,
+      );
+      await openSettings(tester, 'Appearance');
+      final toggle = findHpSwitch('Lighter effects');
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Turned on because this phone was struggling.'),
+        findsOneWidget,
+      );
+      expect(find.text('60 Hz while Lighter effects is on'), findsOneWidget);
+
+      // The person turns it off: the app never turns it on again by itself.
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(controller.lighterEffects, isFalse);
+      expect(controller.lighterEffectsUndecided, isFalse);
+      expect(calls.last, ('setHighRefreshRate', true));
+      expect(find.text('Smoother on slower phones.'), findsOneWidget);
+      controller.autoLighterEffects();
+      expect(controller.lighterEffects, isFalse);
+
+      // Kept on this phone even after signing out.
+      await controller.logout();
+      expect(controller.repository.db.meta('lighter_effects'), 'off');
     });
 
     testWidgets('Notifications lists ringing routines and habit reminders', (

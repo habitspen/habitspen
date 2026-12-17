@@ -37,7 +37,8 @@ import 'package:habits/ui/stats_view.dart';
 import 'package:habits/ui/today_carousel.dart';
 import 'package:habits/ui/today_celebration.dart';
 import 'package:habits/ui/today_screen.dart';
-import 'package:habits/ui/today_habit_grid.dart' show tileHoldToDrag;
+import 'package:habits/ui/today_habit_grid.dart'
+    show TodayHabitTileCard, debugGridBuilds, tileHoldToDrag;
 import 'package:habits/ui/today_view.dart';
 import 'package:habits/ui/today_week_header.dart';
 import 'package:habits/ui/welcome_back_screen.dart';
@@ -281,10 +282,7 @@ void main() {
       await tester.tap(find.text('Edit layout'));
       await tester.pumpAndSettle();
       expect(find.text('Done'), findsOneWidget);
-      expect(
-        find.text('Hold a tile and drag to move it.'),
-        findsOneWidget,
-      );
+      expect(find.text('Hold a tile and drag to move it.'), findsOneWidget);
 
       await tester.tap(find.bySemanticsLabel('Make Read wide'));
       await tester.pumpAndSettle();
@@ -298,6 +296,100 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit layout'), findsOneWidget);
       semantics.dispose();
+    });
+
+    testWidgets('Edit layout wobbles tiles without rebuilding them (weak '
+        'phones)', (tester) async {
+      final prevLoops = hpForceAmbientLoopsForTest;
+      hpForceAmbientLoopsForTest = true;
+      addTearDown(() => hpForceAmbientLoopsForTest = prevLoops);
+      final app = _makeApp();
+      final read = app.repository.addHabit(
+        name: 'Read',
+        kind: HabitKind.check,
+        weight: 2,
+        weekdays: 127,
+        startDate: today,
+      );
+      await _pump(tester, app);
+      await tester.tap(find.text('Edit layout'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final tile = find.byKey(ValueKey('hp-tile-${read.id}'));
+      final card = tester.widget<TodayHabitTileCard>(tile);
+      double turn() => tester
+          .widgetList<Transform>(
+            find.ancestor(of: tile, matching: find.byType(Transform)),
+          )
+          .map((t) => t.transform.storage[1].abs())
+          .fold(0.0, math.max);
+      final buildsBefore = debugGridBuilds;
+      final angles = <double>[];
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        angles.add(turn());
+        // The card itself is the same widget: only its wobble changed.
+        expect(identical(tester.widget(tile), card), isTrue);
+      }
+      expect(angles.any((a) => a > 0.001), isTrue, reason: '$angles');
+      expect(angles.toSet().length, greaterThan(1), reason: '$angles');
+      expect(debugGridBuilds, buildsBefore, reason: 'the grid was rebuilt');
+
+      await tester.tap(find.text('Done'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(turn(), lessThan(0.0001));
+    });
+
+    testWidgets('tiles far below the screen wait as empty boxes (weak '
+        'phones)', (tester) async {
+      final app = _makeApp();
+      final ids = [
+        for (var i = 0; i < 60; i++)
+          app.repository
+              .addHabit(
+                name: 'Habit $i',
+                kind: HabitKind.check,
+                weight: 1,
+                weekdays: 127,
+                startDate: addDays(today, -30),
+                tileSize: 'wide',
+              )
+              .id,
+      ];
+      await _pump(tester, app);
+      tester.view.physicalSize = const Size(412, 800);
+      await tester.pumpAndSettle();
+      Finder card(String id) =>
+          find.byKey(ValueKey('hp-tile-$id'), skipOffstage: false);
+      expect(card(ids.first), findsOneWidget);
+      expect(card(ids.last), findsNothing);
+
+      // A day change builds only the tiles near the screen.
+      var other = find.byKey(ValueKey('hp-week-day-${addDays(today, -1)}'));
+      if (other.evaluate().isEmpty) {
+        other = find.byKey(ValueKey('hp-week-day-${addDays(today, 1)}'));
+      }
+      await tester.tap(other.first);
+      await tester.pumpAndSettle();
+      expect(card(ids.first), findsOneWidget);
+      expect(card(ids.last), findsNothing);
+
+      // Scrolling down fills them in before they show.
+      for (var i = 0; i < 12 && card(ids.last).evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+        await tester.pumpAndSettle();
+      }
+      expect(card(ids.last), findsOneWidget);
+      expect(find.text('Habit 59'), findsWidgets);
+
+      // Edit layout always has every tile, for dragging.
+      await tester.drag(find.byType(ListView).first, const Offset(0, 20000));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit layout'));
+      await tester.pumpAndSettle();
+      expect(card(ids.last), findsOneWidget);
     });
 
     testWidgets('routines without a start time show Any in the carousel', (
@@ -920,10 +1012,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.bySemanticsLabel('Monday, on'));
         await tester.pumpAndSettle();
-        expect(
-          find.text('No days picked · it won’t ring.'),
-          findsOneWidget,
-        );
+        expect(find.text('No days picked · it won’t ring.'), findsOneWidget);
         expect(find.text('Muted'), findsOneWidget);
 
         // Uncheck Run from the routine and save.
@@ -2439,10 +2528,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Avoid'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Mark each day clean or slipped.'),
-        findsOneWidget,
-      );
+      expect(find.text('Mark each day clean or slipped.'), findsOneWidget);
       expect(find.text('Counts as clean unless you log a slip.'), findsNothing);
       semantics.dispose();
     });
@@ -2534,10 +2620,7 @@ void main() {
         }
         expect(find.text('Sound'), findsNothing);
         expect(find.text('Vibration'), findsNothing);
-        expect(
-          find.text('No days picked · it won’t ring.'),
-          findsOneWidget,
-        );
+        expect(find.text('No days picked · it won’t ring.'), findsOneWidget);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Discard'));

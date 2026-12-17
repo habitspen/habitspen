@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
@@ -333,7 +335,7 @@ class ApiClient {
     if (response.statusCode == 204) return null;
     dynamic decoded;
     try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      decoded = await decodeJsonBody(response.bodyBytes);
     } on FormatException {
       decoded = null; // not JSON: e.g. a proxy's error page
     }
@@ -658,4 +660,19 @@ class ApiClient {
     );
     return result as Map<String, dynamic>;
   }
+}
+
+/// Replies bigger than this are decoded on another isolate (see
+/// [decodeJsonBody]).
+const largeReplyBytes = 64 * 1024;
+
+/// Decodes a reply's JSON. A big one (a page of a first sync, an export)
+/// is decoded on a background isolate, so the UI thread isn't busy for
+/// tens of milliseconds on a slow phone; a small one here, where starting an
+/// isolate would cost more than it saves.
+Future<dynamic> decodeJsonBody(Uint8List bytes) {
+  if (bytes.length < largeReplyBytes) {
+    return Future.value(jsonDecode(utf8.decode(bytes)));
+  }
+  return Isolate.run(() => jsonDecode(utf8.decode(bytes)));
 }

@@ -791,6 +791,17 @@ class HpTokens extends ThemeExtension<HpTokens> {
   static HpTokens of(BuildContext context) =>
       Theme.of(context).extension<HpTokens>() ?? light;
 
+  /// The same theme for Lighter effects (17 Dec 2026): no frost on the tab
+  /// bar, the strip above it or sheets, so nothing copies and blurs the
+  /// screen on every frame. Liquid Glass's sheets fill solid instead
+  /// (its bar takes the same fill, `HpBottomBar`), so text on them stays as
+  /// easy to read without the blur.
+  HpTokens lighterEffects() => copyWith(
+    barBlurSigma: 0.0,
+    sheetBlurSigma: 0.0,
+    sheetBg: isGlass ? const Color(0xFF14141A) : sheetBg,
+  );
+
   @override
   HpTokens copyWith({
     HpThemeId? id,
@@ -1276,12 +1287,16 @@ class HpMotionScope extends InheritedWidget {
     required this.reduceMotion,
     required this.celebrations,
     required this.haptics,
+    this.lighterEffects = false,
     required super.child,
   });
 
   final bool reduceMotion;
   final bool celebrations;
   final bool haptics;
+
+  /// Settings › Appearance › Lighter effects (AppController.lighterEffects).
+  final bool lighterEffects;
 
   static HpMotionScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<HpMotionScope>();
@@ -1290,7 +1305,18 @@ class HpMotionScope extends InheritedWidget {
   bool updateShouldNotify(HpMotionScope oldWidget) =>
       reduceMotion != oldWidget.reduceMotion ||
       celebrations != oldWidget.celebrations ||
-      haptics != oldWidget.haptics;
+      haptics != oldWidget.haptics ||
+      lighterEffects != oldWidget.lighterEffects;
+}
+
+/// Settings › Appearance › Lighter effects (owner, 17 Dec 2026), on by
+/// itself on phones too slow for the full look: no live frosted blur, 60 Hz
+/// and shorter celebrations. [HpFrost] and the strip above the tab bar
+/// read it; colours come from `hpThemeData(lighter: true)`.
+bool hpLighterEffects(BuildContext context) {
+  final scope = HpMotionScope.maybeOf(context);
+  if (scope != null) return scope.lighterEffects;
+  return AppScope.maybeOf(context)?.lighterEffects ?? false;
 }
 
 /// Settings › Appearance › Reduce motion. Outside `HabitsApp` (isolated
@@ -1526,7 +1552,7 @@ const hpSystemOverlay = SystemUiOverlayStyle(
   systemNavigationBarIconBrightness: Brightness.dark,
 );
 
-final _hpThemeDataCache = <(HpThemeId, HpAccentId), ThemeData>{};
+final _hpThemeDataCache = <(HpThemeId, HpAccentId, bool), ThemeData>{};
 
 /// Builds the full Material [ThemeData] carrying [HpTokens] for [theme] and
 /// [accent].
@@ -1668,10 +1694,16 @@ class _HpPageSnapshotState extends State<HpPageSnapshot> {
 ThemeData hpThemeData(
   HpThemeId theme, {
   HpAccentId accent = HpAccentId.orange,
-}) => _hpThemeDataCache[(theme, accent)] ??= _buildHpThemeData(theme, accent);
+  bool lighter = false,
+}) => _hpThemeDataCache[(theme, accent, lighter)] ??= _buildHpThemeData(
+  theme,
+  accent,
+  lighter,
+);
 
-ThemeData _buildHpThemeData(HpThemeId theme, HpAccentId accent) {
-  final tokens = HpTokens.forTheme(theme, accent: accent);
+ThemeData _buildHpThemeData(HpThemeId theme, HpAccentId accent, bool lighter) {
+  final full = HpTokens.forTheme(theme, accent: accent);
+  final tokens = lighter ? full.lighterEffects() : full;
   final scheme = tokens.isDark
       ? ColorScheme.dark(
           primary: tokens.acc,
@@ -1968,6 +2000,9 @@ class HpFrost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Lighter effects: no live blur anywhere (each one copies the screen
+    // on every frame, the biggest cost on weak graphics chips).
+    final sigma = hpLighterEffects(context) ? 0.0 : this.sigma;
     Widget body = child;
     if (topHighlight != null) {
       body = CustomPaint(

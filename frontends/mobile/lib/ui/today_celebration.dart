@@ -12,7 +12,9 @@ import 'today_week_header.dart';
 /// two-tone flame ignite on crossing into exact 100% today.
 ///
 /// Respects Settings › Celebrations OFF, Reduce Motion, and
-/// `hpRunAmbientLoops` (calm and still when disabled or resting).
+/// `hpRunAmbientLoops` (calm and still when disabled or resting). With
+/// Lighter effects ([hpLighterEffects], 17 Dec 2026) the burst plays in half
+/// the time ([hpLighterBurst]) and the flame rests lit without flickering.
 class HpScoreRingCelebration extends StatefulWidget {
   const HpScoreRingCelebration({
     super.key,
@@ -47,6 +49,9 @@ class HpScoreRingCelebration extends StatefulWidget {
 /// It plays again when Today is shown again, when the app comes back to the
 /// front, and when the day newly reaches 100%.
 const hpFlameFlickerCycles = 6;
+
+/// The 100% burst's length with Lighter effects: the same art, twice as fast.
+const hpLighterBurst = Duration(milliseconds: 1300);
 
 class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
     with TickerProviderStateMixin {
@@ -96,6 +101,9 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
     if (hpNoMotion(context)) {
       _burst.value = 1.0;
     }
+    _burst.duration = hpLighterEffects(context)
+        ? hpLighterBurst
+        : _burstDuration;
     final shown = HpTabActive.of(context);
     final cameBack = shown && !_shown;
     _shown = shown;
@@ -136,6 +144,7 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
         _isPerfectToday &&
         widget.celebrationsEnabled &&
         _shown &&
+        !hpLighterEffects(context) &&
         hpRunAmbientLoops(context);
     if (!wanted) {
       if (_flicker.isAnimating) _flicker.stop();
@@ -166,6 +175,7 @@ class _HpScoreRingCelebrationState extends State<HpScoreRingCelebration>
     final ambientOn =
         _isPerfectToday &&
         widget.celebrationsEnabled &&
+        !hpLighterEffects(context) &&
         hpRunAmbientLoops(context);
 
     final baseLabel =

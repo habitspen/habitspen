@@ -151,15 +151,33 @@ class LocalDb {
     _migrate();
   }
 
-  factory LocalDb.open(String path) => LocalDb._(sqlite3.open(path));
+  /// Opens the phone's database file. Write-ahead logging with `NORMAL`
+  /// syncing: a save appends to the log instead of rewriting pages and
+  /// waiting for the storage twice, so a tick (written on the UI thread)
+  /// costs far less on the slow storage of cheap phones. A crash of the app
+  /// loses nothing; only a sudden power loss can drop the last moments of
+  /// edits, and the database is never damaged (sqlite.org/wal.html).
+  factory LocalDb.open(String path) {
+    final raw = sqlite3.open(path);
+    raw.select('PRAGMA journal_mode = WAL'); // answers with the new mode
+    raw.execute('PRAGMA synchronous = NORMAL');
+    return LocalDb._(raw);
+  }
   factory LocalDb.inMemory() => LocalDb._(sqlite3.openInMemory());
 
   final _CountingDb _db;
 
-  /// Goes up by one on every write statement (including writes made from
-  /// outside [Repository], such as sync, restores and tests). [Repository]
-  /// keeps its in-memory copies only while this number is unchanged.
+  /// Goes up by one on every write that can change what the app shows
+  /// (including writes made from outside [Repository], such as sync,
+  /// restores and tests). [Repository] keeps its in-memory copies only while
+  /// this number is unchanged. Sync's bookkeeping (the `meta` table, and the
+  /// `dirty`/`known` flags in [markUploaded] and [startFresh]) doesn't
+  /// count: nothing on screen depends on it, and counting it made every
+  /// sync round, even an empty one, throw away and rebuild every figure.
   int get writeCount => _db.writes;
+
+  /// Every write statement, bookkeeping included (for tests).
+  int get allWrites => _db.writes + _db.bookkeeping;
 
   /// The tables as app versions before 1.3.0 made them (user version 1);
   /// [_migrate] brings them up to date.
@@ -396,13 +414,13 @@ class LocalDb {
 
   /// Runs [body] so that either all of its writes happen or none do.
   T transaction<T>(T Function() body) {
-    _db.execute('BEGIN');
+    _db.executeBookkeeping('BEGIN');
     try {
       final result = body();
-      _db.execute('COMMIT');
+      _db.executeBookkeeping('COMMIT');
       return result;
     } catch (_) {
-      _db.execute('ROLLBACK');
+      _db.executeBookkeeping('ROLLBACK');
       rethrow;
     }
   }
@@ -434,12 +452,12 @@ class LocalDb {
 
   void setMeta(String key, String? value) {
     if (value == null) {
-      _db.execute('DELETE FROM meta WHERE key = ?', [key]);
+      _db.executeBookkeeping('DELETE FROM meta WHERE key = ?', [key]);
     } else {
-      _db.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [
-        key,
-        value,
-      ]);
+      _db.executeBookkeeping(
+        'INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)',
+        [key, value],
+      );
     }
   }
 
@@ -732,9 +750,18 @@ class LocalDb {
       for (final c in [...columns, 'dirty'])
         if (!keys.contains(c)) '$c = excluded.$c',
     ].join(', ');
+    // A row the same as the stored one is left alone, so writing it changes
+    // nothing (`changes()` is 0): the server sends a phone's own upload back
+    // in the same reply, and that copy must not count as a change.
+    final differs = [
+      for (final c in [...columns, 'dirty'])
+        if (!keys.contains(c)) '$table.$c IS NOT excluded.$c',
+      '(excluded.known = 1 AND $table.known IS NOT 1)',
+    ].join(' OR ');
     return 'INSERT INTO $table (${columns.join(', ')}, dirty, known) '
         'VALUES ($values) ON CONFLICT ($key) DO UPDATE SET $updates, '
-        'known = CASE WHEN excluded.known = 1 THEN 1 ELSE $table.known END';
+        'known = CASE WHEN excluded.known = 1 THEN 1 ELSE $table.known END '
+        'WHERE $differs';
   }
 
   static final _putCategory = _put('categories', [
@@ -768,7 +795,7 @@ class LocalDb {
     HabitCategory c, {
     required bool dirty,
     bool known = false,
-  }) => _db.execute(_putCategory, [
+  }) => _db.executeUpsert(_putCategory, [
     c.id,
     c.name,
     c.color,
@@ -789,7 +816,7 @@ class LocalDb {
 
   void putHabit(Habit h, {required bool dirty, bool known = false}) {
     final ids = h.deleted ? const <String>[] : h.effectiveCategoryIds;
-    _db.execute(_putHabit, [
+    _db.executeUpsert(_putHabit, [
       h.id,
       ids.isEmpty ? null : ids.first,
       jsonEncode(ids),
@@ -813,7 +840,7 @@ class LocalDb {
   }
 
   void putEntry(Entry e, {required bool dirty, bool known = false}) =>
-      _db.execute(_putEntry, [
+      _db.executeUpsert(_putEntry, [
         e.habitId,
         e.day,
         e.value,
@@ -825,7 +852,7 @@ class LocalDb {
       ]);
 
   void putDayNote(DayNote n, {required bool dirty, bool known = false}) =>
-      _db.execute(_putDayNote, [
+      _db.executeUpsert(_putDayNote, [
         n.day,
         n.note,
         n.updatedAt,
@@ -835,7 +862,7 @@ class LocalDb {
       ]);
 
   void putJournal(Journal j, {required bool dirty, bool known = false}) =>
-      _db.execute(_putJournal, [
+      _db.executeUpsert(_putJournal, [
         j.id,
         j.deleted ? '' : j.name,
         j.deleted ? 'orange' : j.color,
@@ -851,7 +878,7 @@ class LocalDb {
     JournalEntry e, {
     required bool dirty,
     bool known = false,
-  }) => _db.execute(_putJournalEntry, [
+  }) => _db.executeUpsert(_putJournalEntry, [
     e.id,
     e.day,
     e.entryAt,
@@ -882,7 +909,7 @@ class LocalDb {
     JournalPrompt p, {
     required bool dirty,
     bool known = false,
-  }) => _db.execute(_putJournalPrompt, [
+  }) => _db.executeUpsert(_putJournalPrompt, [
     p.id,
     p.deleted ? '' : p.text,
     p.deleted ? 0 : p.position,
@@ -959,43 +986,43 @@ class LocalDb {
   /// marked for the next upload.
   void markUploaded(DirtyRows sent) {
     for (final c in sent.categories) {
-      _db.execute(
+      _db.executeBookkeeping(
         'UPDATE categories SET dirty = 0, known = 1 WHERE id = ? AND updated_at = ?',
         [c.id, c.updatedAt],
       );
     }
     for (final h in sent.habits) {
-      _db.execute(
+      _db.executeBookkeeping(
         'UPDATE habits SET dirty = 0, known = 1 WHERE id = ? AND updated_at = ?',
         [h.id, h.updatedAt],
       );
     }
     for (final e in sent.entries) {
-      _db.execute(
+      _db.executeBookkeeping(
         'UPDATE entries SET dirty = 0, known = 1 WHERE habit_id = ? AND day = ? AND updated_at = ?',
         [e.habitId, e.day, e.updatedAt],
       );
     }
     for (final n in sent.dayNotes) {
-      _db.execute(
+      _db.executeBookkeeping(
         'UPDATE day_notes SET dirty = 0, known = 1 WHERE day = ? AND updated_at = ?',
         [n.day, n.updatedAt],
       );
     }
     for (final j in sent.journals) {
-      _db.execute(
+      _db.executeBookkeeping(
         'UPDATE journals SET dirty = 0, known = 1 WHERE id = ? AND updated_at = ?',
         [j.id, j.updatedAt],
       );
     }
     for (final p in sent.journalPrompts) {
-      _db.execute(
+      _db.executeBookkeeping(
         'UPDATE journal_prompts SET dirty = 0, known = 1 WHERE id = ? AND updated_at = ?',
         [p.id, p.updatedAt],
       );
     }
     for (final j in sent.journalEntries) {
-      _db.execute(
+      _db.executeBookkeeping(
         'UPDATE journal_entries SET dirty = 0, known = 1 WHERE id = ? AND updated_at = ?',
         [j.id, j.updatedAt],
       );
@@ -1116,7 +1143,7 @@ class LocalDb {
   /// up as known, so one deleted meanwhile is refused, not brought back.
   void startFresh() {
     for (final table in _synced) {
-      _db.execute('UPDATE $table SET known = 2 WHERE dirty = 0');
+      _db.executeBookkeeping('UPDATE $table SET known = 2 WHERE dirty = 0');
     }
   }
 
@@ -1348,9 +1375,27 @@ class _CountingDb {
 
   final Database _raw;
   int writes = 0;
+  int bookkeeping = 0;
 
   void execute(String sql, [List<Object?> parameters = const []]) {
     writes++;
+    _raw.execute(sql, parameters);
+  }
+
+  /// An upsert ([LocalDb._put]) that counts only when it changed a row: one
+  /// the same as the stored row is skipped by SQLite.
+  void executeUpsert(String sql, [List<Object?> parameters = const []]) {
+    _raw.execute(sql, parameters);
+    if (_raw.updatedRows > 0) {
+      writes++;
+    } else {
+      bookkeeping++;
+    }
+  }
+
+  /// A write that changes nothing the app shows (see [LocalDb.writeCount]).
+  void executeBookkeeping(String sql, [List<Object?> parameters = const []]) {
+    bookkeeping++;
     _raw.execute(sql, parameters);
   }
 

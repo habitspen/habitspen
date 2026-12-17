@@ -222,7 +222,7 @@ void main() {
         final requests = <String>[];
         final app = makeController(requests: requests);
         await pumpWelcome(tester, app, autoplayDemo: true, settle: false);
-        final writesBefore = app.repository.db.writeCount;
+        final writesBefore = app.repository.db.allWrites;
 
         // Mid-demo, user taps "Read 10 pages".
         await tester.pump(const Duration(milliseconds: 600));
@@ -277,7 +277,7 @@ void main() {
         expect(find.bySemanticsLabel('Daily score 0'), findsOneWidget);
 
         // Zero repository, SQLite, or network side effects.
-        expect(app.repository.db.writeCount, writesBefore);
+        expect(app.repository.db.allWrites, writesBefore);
         expect(app.repository.habits, isEmpty);
         expect(requests, isEmpty);
       },

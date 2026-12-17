@@ -387,6 +387,7 @@ class SyncService extends ChangeNotifier {
       final rejected = (response['rejected'] as List? ?? const [])
           .cast<Map<String, dynamic>>();
       var told = <Map<String, dynamic>>[];
+      final writesBefore = db.writeCount;
       db.transaction(() {
         db.markUploaded(sent);
         told = [
@@ -401,7 +402,11 @@ class SyncService extends ChangeNotifier {
           db.setMeta('fresh_start', null);
         }
       });
-      repository.notifyRemoteChange();
+      // Only when the reply changed something on screen: an upload's
+      // confirmation and the new cursor are bookkeeping, and a round with
+      // nothing new (one a minute, and 0.8 s after every tick) must not make
+      // the screens rebuild every figure from the whole history.
+      if (db.writeCount != writesBefore) repository.notifyRemoteChange();
       if (told.isNotEmpty) {
         refused += told.length;
         reason ??= told.first['message'] as String?;

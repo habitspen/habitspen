@@ -5,6 +5,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import '../core/dates.dart';
 import '../core/models.dart';
 import '../core/scoring.dart';
@@ -659,6 +661,31 @@ class TodayHabitTile {
   final bool streakLit;
   final int streakBefore;
   final List<bool>? week;
+
+  /// Whether [other] shows exactly the same tile, so Today can keep this
+  /// tile's built card (a tick then rebuilds one tile, not all of them).
+  /// A habit counts as the same while its id and last edit are.
+  bool sameAs(TodayHabitTile other) =>
+      id == other.id &&
+      (identical(habit, other.habit) ||
+          (habit.id == other.habit.id &&
+              habit.updatedAt == other.habit.updatedAt)) &&
+      name == other.name &&
+      icon == other.icon &&
+      palette.key == other.palette.key &&
+      filled == other.filled &&
+      kind == other.kind &&
+      weight == other.weight &&
+      value == other.value &&
+      logged == other.logged &&
+      complete == other.complete &&
+      wide == other.wide &&
+      meta == other.meta &&
+      wideMeta == other.wideMeta &&
+      streak == other.streak &&
+      streakLit == other.streakLit &&
+      streakBefore == other.streakBefore &&
+      listEquals(week, other.week);
 }
 
 const _lowercaseSchedules = {'Every day', 'Weekdays', 'Weekends'};

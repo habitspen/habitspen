@@ -66,6 +66,15 @@ android {
             if (hasUploadKey) signingConfig = signingConfigs.getByName("release")
         }
     }
+
+    // Weak-phone measurements (docs/architecture/mobile-gotchas.md): a
+    // profile build can draw with Impeller's OpenGL ES path, the one phones
+    // with older graphics drivers get, instead of Vulkan. Set
+    // ORG_GRADLE_PROJECT_hpImpellerBackend=opengles (or -P) for that run.
+    // Profile builds only; release builds never read this.
+    if (project.findProperty("hpImpellerBackend") == "opengles") {
+        sourceSets.getByName("profile").manifest.srcFile("src/profileGles/AndroidManifest.xml")
+    }
 }
 
 // The first step of every release build: stop here, with what to do, when the

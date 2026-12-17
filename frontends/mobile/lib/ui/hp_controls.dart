@@ -2483,15 +2483,18 @@ class HpConfirmOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
+    // Lighter effects: no blur behind the question, a slightly stronger tint.
+    final lighter = hpLighterEffects(context);
     return Positioned.fill(
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         child: BackdropFilter(
+          enabled: !lighter,
           filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
           child: Container(
             color: tokens.isDark
-                ? const Color(0xA6000000)
-                : const Color(0xB8FFFFFF),
+                ? Color(lighter ? 0xCC000000 : 0xA6000000)
+                : Color(lighter ? 0xDDFFFFFF : 0xB8FFFFFF),
             padding: EdgeInsets.fromLTRB(
               18,
               18,

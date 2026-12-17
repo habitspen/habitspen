@@ -282,6 +282,36 @@ class AppController extends ChangeNotifier {
   /// battery. Kept on this phone.
   bool get highRefreshRate => repository.db.meta('high_refresh') != 'off';
 
+  /// Settings › Appearance › Lighter effects (owner, 17 Dec 2026): no live
+  /// frosted blur (the tab bar, the strip above it, sheets, Liquid Glass's
+  /// frost), 60 Hz, and shorter celebrations, for phones too slow for them.
+  /// Kept on this phone in `meta['lighter_effects']`:
+  /// - unset: automatic and off so far (the app watches its smoothness,
+  ///   `ui/smoothness_watch.dart`, and may turn it on: [autoLighterEffects]);
+  /// - `auto`: turned on by the app;
+  /// - `on` / `off`: the person's own choice, which the app never changes.
+  static const lighterEffectsKey = 'lighter_effects';
+
+  String? get _lighterChoice => repository.db.meta(lighterEffectsKey);
+
+  bool get lighterEffects => _lighterChoice == 'auto' || _lighterChoice == 'on';
+
+  /// Whether the app turned Lighter effects on by itself.
+  bool get lighterEffectsAuto => _lighterChoice == 'auto';
+
+  /// Whether the app may still turn Lighter effects on by itself.
+  bool get lighterEffectsUndecided => _lighterChoice == null;
+
+  /// Asks Android for the refresh rate: a steady 60 Hz with Lighter
+  /// effects, else the fastest (High refresh rate) or Android's choice.
+  void _applyRefreshRate() {
+    unawaited(
+      lighterEffects
+          ? SystemChannel.setSteadyRefreshRate()
+          : SystemChannel.setHighRefreshRate(highRefreshRate),
+    );
+  }
+
   /// Persisted theme choice in local `meta` (default [HpThemeId.light]).
   HpThemeId get savedTheme => HpThemeId.parse(repository.db.meta(themeMetaKey));
 
@@ -305,7 +335,7 @@ class AppController extends ChangeNotifier {
   /// Restores the previous session, if there is one.
   Future<void> start() async {
     final db = repository.db;
-    unawaited(SystemChannel.setHighRefreshRate(highRefreshRate));
+    _applyRefreshRate();
     // Remove retired dark-look choices if an older version saved them.
     if (db.meta('accent') != null) db.setMeta('accent', null);
     if (db.meta('backdrop') != null) db.setMeta('backdrop', null);
@@ -334,6 +364,7 @@ class AppController extends ChangeNotifier {
     'reduce_motion',
     'haptics',
     'high_refresh',
+    lighterEffectsKey,
     themeMetaKey,
     accentMetaKey,
   ];
@@ -571,7 +602,29 @@ class AppController extends ChangeNotifier {
   void setHighRefreshRate(bool on) {
     if (on == highRefreshRate) return;
     repository.db.setMeta('high_refresh', on ? null : 'off');
-    unawaited(SystemChannel.setHighRefreshRate(on));
+    _applyRefreshRate();
+    notifyListeners();
+  }
+
+  /// The person's own choice for Lighter effects; the app never changes it
+  /// afterwards.
+  void setLighterEffects(bool on) {
+    if (on == lighterEffects &&
+        !lighterEffectsUndecided &&
+        !lighterEffectsAuto) {
+      return;
+    }
+    repository.db.setMeta(lighterEffectsKey, on ? 'on' : 'off');
+    _applyRefreshRate();
+    notifyListeners();
+  }
+
+  /// The phone can't keep up (`SmoothnessWatch`) or is a low-memory phone:
+  /// turns Lighter effects on, unless the person already chose.
+  void autoLighterEffects() {
+    if (!lighterEffectsUndecided) return;
+    repository.db.setMeta(lighterEffectsKey, 'auto');
+    _applyRefreshRate();
     notifyListeners();
   }
 

@@ -1,5 +1,6 @@
 package com.habitspen.app
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.ActivityNotFoundException
@@ -65,6 +66,35 @@ class MainActivity : FlutterFragmentActivity() {
     /// apps; Android still lowers it for battery saver or heat. Off: mode 0,
     /// Android chooses as for any app.
     @Suppress("DEPRECATION")
+    /// Lighter effects (17 Dec 2026): a steady 60 Hz (the mode nearest 60 at
+    /// the screen's resolution), so a phone that can't hold 90 or 120 Hz
+    /// shows even motion instead of stutter. "Android's choice" isn't
+    /// enough: Samsung's adaptive rate still goes up to 90 Hz.
+    private fun setSteadyRefreshRate() {
+        try {
+            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                windowManager.defaultDisplay
+            } ?: return
+            val current = display.mode
+            val steady = display.supportedModes
+                .filter {
+                    it.physicalWidth == current.physicalWidth &&
+                        it.physicalHeight == current.physicalHeight &&
+                        it.refreshRate >= 59f
+                }
+                .minByOrNull { it.refreshRate } ?: return
+            if (steady.modeId == window.attributes.preferredDisplayModeId) return
+            window.attributes = window.attributes.also {
+                it.preferredDisplayModeId = steady.modeId
+            }
+            Log.i("Habits", "Display mode ${steady.refreshRate} Hz (Lighter effects)")
+        } catch (e: Exception) {
+            Log.w("Habits", "Could not pick the display mode", e)
+        }
+    }
+
     private fun setHighRefreshRate(on: Boolean) {
         try {
             if (!on) {
@@ -197,6 +227,16 @@ class MainActivity : FlutterFragmentActivity() {
                         setHighRefreshRate(call.arguments as? Boolean ?: true)
                         result.success(null)
                     }
+                    "setSteadyRefreshRate" -> {
+                        setSteadyRefreshRate()
+                        result.success(null)
+                    }
+                    // Android Go and other phones with very little memory:
+                    // Lighter effects turns on from the start there.
+                    "isLowRamDevice" -> result.success(
+                        (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                            .isLowRamDevice
+                    )
                     "openUrl" -> {
                         val url = call.arguments as? String
                         if (url == null) {

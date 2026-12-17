@@ -96,6 +96,14 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
 
   // Layout rects in masonry coordinates (origin = top-left of inner masonry box).
   Map<String, Rect> _tileRects = const {};
+
+  /// Tiles far from the screen, drawn as an empty box of their last size
+  /// (never in Edit layout). A day change then builds, lays out and paints
+  /// only the tiles near the screen: all ~50 cost a weak phone 150–200 ms.
+  /// A tile is filled in a screen before it scrolls into view.
+  Set<String> _farTiles = const {};
+  final _masonryKey = GlobalKey();
+  bool _farCheckQueued = false;
   Map<String, Rect> _beforeFlipRects = const {};
   Map<String, Offset> _flipOffsets = const {};
   bool _pendingFlip = false;
@@ -121,15 +129,71 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.scrollController?.addListener(_checkFarTiles);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncJiggle();
+    MediaQuery.sizeOf(context); // a new screen size checks far tiles again
+    _queueFarCheck();
+  }
+
+  /// Works out which tiles are far from the screen (see [_farTiles]): more
+  /// than a screen away, or a screen and a half for one shown now, so a tile
+  /// doesn't flip back and forth at the edge.
+  void _checkFarTiles() {
+    if (!mounted) return;
+    final box = _masonryKey.currentContext?.findRenderObject();
+    if (_editing || box is! RenderBox || !box.attached || !box.hasSize) {
+      if (_farTiles.isNotEmpty) setState(() => _farTiles = const {});
+      return;
+    }
+    final top = box.localToGlobal(Offset.zero).dy;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final far = <String>{};
+    for (final entry in _tileRects.entries) {
+      final margin = screenH * (_farTiles.contains(entry.key) ? 1.0 : 1.5);
+      final r = entry.value.shift(Offset(0, top));
+      if (r.bottom < -margin || r.top > screenH + margin) far.add(entry.key);
+    }
+    if (far.length == _farTiles.length && far.containsAll(_farTiles)) return;
+    setState(() => _farTiles = far);
+  }
+
+  void _queueFarCheck() {
+    if (_farCheckQueued) return;
+    _farCheckQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _farCheckQueued = false;
+      _checkFarTiles();
+    });
   }
 
   @override
   void didUpdateWidget(covariant TodayHabitGrid old) {
     super.didUpdateWidget(old);
-    _cards.clear();
+    if (old.scrollController != widget.scrollController) {
+      old.scrollController?.removeListener(_checkFarTiles);
+      widget.scrollController?.addListener(_checkFarTiles);
+    }
+    // Keep the card of every tile that shows the same as before, so a tick
+    // or a sync rebuilds only the tiles that changed (all ~50 cards cost a
+    // weak phone several frames). A day change still rebuilds them all.
+    if (old.isFuture != widget.isFuture) {
+      _cards.clear();
+    } else {
+      final before = {for (final t in old.habits) t.id: t};
+      final now = {for (final t in widget.habits) t.id: t};
+      _cards.removeWhere((id, _) {
+        final a = before[id];
+        final b = now[id];
+        return a == null || b == null || !a.sameAs(b);
+      });
+    }
     if (_draggingId != null && !widget.habits.any((t) => t.id == _draggingId)) {
       _cancelDrag();
     }
@@ -138,6 +202,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
   @override
   void dispose() {
     if (_editing) widget.onEditingChanged?.call(false);
+    widget.scrollController?.removeListener(_checkFarTiles);
     _autoScrollTimer?.cancel();
     _jiggle.dispose();
     _editAnim.dispose();
@@ -151,6 +216,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     setState(() {
       _editing = next;
       _cards.clear();
+      _farTiles = const {};
     });
     widget.onEditingChanged?.call(next);
     _syncJiggle();
@@ -168,6 +234,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
   void _onLayoutRects(Map<String, Rect> rects) {
     final prev = _tileRects;
     _tileRects = rects;
+    if (!_editing) _queueFarCheck();
     if (_pendingFlip && !hpNoMotion(context)) {
       _pendingFlip = false;
       final deltas = <String, Offset>{};
@@ -445,9 +512,16 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
         ] else
           // Outer Stack includes horizontal & top padding so protruding top-right
           // 32 dp resize badges (with 48×48 tap targets) remain 100% hit-testable.
+          // Not the jiggle: each tile turns itself ([_JiggleTurn]), so the
+          // grid isn't rebuilt on every frame of Edit layout (16 ms a frame
+          // on a weak phone with ~50 tiles).
           AnimatedBuilder(
-            animation: Listenable.merge([_jiggle, _flipCtrl, _editAnim]),
+            animation: Listenable.merge([_flipCtrl, _editAnim]),
             builder: (context, _) {
+              assert(() {
+                debugGridBuilds++;
+                return true;
+              }());
               final flipT = noMotion
                   ? 1.0
                   : HpCurves.easeSlide.transform(_flipCtrl.value);
@@ -483,6 +557,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                       0,
                     ),
                     child: _HpMasonryLayout(
+                      key: _masonryKey,
                       gap: _gridGap,
                       onLayoutRects: _onLayoutRects,
                       children: [
@@ -491,14 +566,21 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                             key: ValueKey('hp-masonry-${tiles[i].id}'),
                             tileId: tiles[i].id,
                             wide: tiles[i].wide,
-                            child: _wrapTile(
-                              tile: tiles[i],
-                              index: i,
-                              total: tiles.length,
-                              ambientOn: ambientOn,
-                              flipT: flipT,
-                              isDraggingSlot: tiles[i].id == _draggingId,
-                            ),
+                            child:
+                                !_editing &&
+                                    _farTiles.contains(tiles[i].id) &&
+                                    _tileRects[tiles[i].id] != null
+                                ? SizedBox(
+                                    height: _tileRects[tiles[i].id]!.height,
+                                  )
+                                : _wrapTile(
+                                    tile: tiles[i],
+                                    index: i,
+                                    total: tiles.length,
+                                    ambientOn: ambientOn,
+                                    flipT: flipT,
+                                    isDraggingSlot: tiles[i].id == _draggingId,
+                                  ),
                           ),
                       ],
                     ),
@@ -594,12 +676,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
   }) {
     final flipDelta = (_flipOffsets[tile.id] ?? Offset.zero) * (1.0 - flipT);
 
-    // ±0.5° alternating jiggle (`320 ms`, even tiles phase-shifted by -160 ms).
-    double jiggleAngle = 0.0;
-    if (_editing && ambientOn && !isDraggingSlot) {
-      final raw = index.isEven ? 1.0 - _jiggle.value : _jiggle.value;
-      jiggleAngle = (raw * 2.0 - 1.0) * (0.5 * math.pi / 180.0);
-    }
+    final jiggles = _editing && ambientOn && !isDraggingSlot;
 
     Widget card = _cards[tile.id] ??= RepaintBoundary(
       child: TodayHabitTileCard(
@@ -623,11 +700,14 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
 
     // Always present (identity at rest), so starting or ending a jiggle or a
     // reorder slide never rebuilds the card underneath.
-    card = Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.translationValues(flipDelta.dx, flipDelta.dy, 0)
-        ..rotateZ(jiggleAngle),
-      child: card,
+    card = Transform.translate(
+      offset: flipDelta,
+      child: _JiggleTurn(
+        animation: _jiggle,
+        active: jiggles,
+        reversed: index.isEven,
+        child: card,
+      ),
     );
 
     if (_editing) {
@@ -673,9 +753,41 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
   }
 }
 
+/// Edit layout's ±0.5° alternating jiggle (`320 ms`, even tiles the other
+/// way round). It listens to the animation itself, so a frame of the jiggle
+/// rebuilds one small transform per tile, never the grid or the cards.
+class _JiggleTurn extends AnimatedWidget {
+  const _JiggleTurn({
+    required Animation<double> animation,
+    required this.active,
+    required this.reversed,
+    required this.child,
+  }) : super(listenable: animation);
+
+  final bool active;
+  final bool reversed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    var angle = 0.0;
+    if (active) {
+      final value = (listenable as Animation<double>).value;
+      final raw = reversed ? 1.0 - value : value;
+      angle = (raw * 2.0 - 1.0) * (0.5 * math.pi / 180.0);
+    }
+    return Transform.rotate(angle: angle, child: child);
+  }
+}
+
 /// How long a finger rests on a tile in Edit layout before it lifts and can
 /// be dragged (the owner, 12 Dec 2026: "hold to drag"; a quick swipe on a
 /// tile scrolls the page instead of moving the tile).
+/// How many times the habit grid was laid out again (debug builds only), so a
+/// test can check the Edit layout wobble doesn't rebuild it on every frame.
+@visibleForTesting
+int debugGridBuilds = 0;
+
 const tileHoldToDrag = Duration(milliseconds: 300);
 
 // ---------------------------------------------------------------- Masonry
@@ -719,6 +831,7 @@ class _MasonryTileEntry extends ParentDataWidget<_MasonryParentData> {
 
 class _HpMasonryLayout extends MultiChildRenderObjectWidget {
   const _HpMasonryLayout({
+    super.key,
     required this.gap,
     required this.onLayoutRects,
     required super.children,
@@ -1070,6 +1183,12 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
           border: Border.all(color: tokens.hairBorder, width: 1),
         ),
         child: ClipRRect(
+          // Only the slip stripes and the welcome tap ripple reach the
+          // corners; everything else sits inside the 12 dp padding. A
+          // rounded clip per tile costs a weak phone ~30% of Today's drawing.
+          clipBehavior: slipOn || widget.tickUnderlay != null
+              ? Clip.antiAlias
+              : Clip.none,
           borderRadius: radius,
           child: CustomPaint(
             painter: slipOn ? _SlipStripesPainter(color: tokens.tint) : null,

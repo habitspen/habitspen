@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -17,6 +18,7 @@ import 'ui/hp_theme.dart';
 import 'ui/launch_intro.dart';
 import 'ui/lock_screen.dart';
 import 'ui/login_screen.dart';
+import 'ui/smoothness_watch.dart';
 import 'ui/welcome_back_screen.dart';
 import 'ui/welcome_screen.dart';
 
@@ -52,6 +54,7 @@ Future<void> main() async {
 
   runApp(HabitsApp(controller: controller, launchIntro: true));
   WidgetsBinding.instance.addPostFrameCallback((_) async {
+    unawaited(_watchSmoothness(controller));
     try {
       await Reminders.preloadTimeZones();
     } catch (error) {
@@ -59,6 +62,22 @@ Future<void> main() async {
     }
     await reminders.init();
   });
+}
+
+/// Lighter effects, automatic (owner, 17 Dec 2026): on at once on a
+/// low-memory phone (Android Go), else when the phone is seen struggling
+/// ([SmoothnessWatch]). Never in debug builds, which are slow everywhere, and
+/// never once the person has chosen in Settings.
+Future<void> _watchSmoothness(AppController controller) async {
+  if (kDebugMode || !controller.lighterEffectsUndecided) return;
+  if (await SystemChannel.isLowRamDevice()) {
+    controller.autoLighterEffects();
+    return;
+  }
+  SmoothnessWatch(
+    onStruggling: controller.autoLighterEffects,
+    stillWatching: () => controller.lighterEffectsUndecided,
+  ).start();
 }
 
 class HabitsApp extends StatefulWidget {
@@ -129,6 +148,14 @@ class _HabitsAppState extends State<HabitsApp>
     if (status == AnimationStatus.completed && _themeSnapshot != null) {
       setState(_disposeSnapshot);
     }
+  }
+
+  /// Android is short of memory (weak phones with 2–3 GB of RAM): give back
+  /// what can be worked out again, so Android is less likely to close the
+  /// app in the background. Flutter empties its own image cache itself.
+  @override
+  void didHaveMemoryPressure() {
+    widget.controller.repository.trimMemory();
   }
 
   /// Intercepts Android system Back while the app is locked so it never pops
@@ -255,7 +282,11 @@ class _HabitsAppState extends State<HabitsApp>
           navigatorKey: _navigator,
           title: 'Habits Pen',
           debugShowCheckedModeBanner: false,
-          theme: hpThemeData(_shownTheme, accent: _shownAccent),
+          theme: hpThemeData(
+            _shownTheme,
+            accent: _shownAccent,
+            lighter: controller.lighterEffects,
+          ),
           themeAnimationDuration: dissolveActive
               ? Duration.zero
               : (controller.reduceMotion
@@ -266,6 +297,7 @@ class _HabitsAppState extends State<HabitsApp>
             reduceMotion: controller.reduceMotion,
             celebrations: controller.celebrationsEnabled,
             haptics: controller.hapticsEnabled,
+            lighterEffects: controller.lighterEffects,
             child: RepaintBoundary(
               key: _themeBoundary,
               child: Stack(

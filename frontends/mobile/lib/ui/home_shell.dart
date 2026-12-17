@@ -627,7 +627,10 @@ class HpBottomBarBlurStrip extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final totalHeight = 120.0 + bottomInset;
     final wash = tokens.navBlurWash;
-    final sigma = tokens.barBlurSigma > 0 ? hpStripBlurSigma : 0.0;
+    // Lighter effects zeroes barBlurSigma, so the strip doesn't blur then.
+    final sigma = tokens.barBlurSigma > 0 && !hpLighterEffects(context)
+        ? hpStripBlurSigma
+        : 0.0;
     return SizedBox(
       key: const ValueKey('hp-nav-blur-strip'),
       height: totalHeight,
@@ -748,7 +751,12 @@ class HpBottomBar extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: hpBottomBarHeight),
                 padding: const EdgeInsets.fromLTRB(4, 9, 4, 8),
                 decoration: BoxDecoration(
-                  color: tokens.srf,
+                  // Without its frost (Lighter effects) Liquid Glass's
+                  // see-through bar would show the page sharp behind the
+                  // tabs: it takes the sheets' almost solid fill instead.
+                  color: tokens.isGlass && hpLighterEffects(context)
+                      ? tokens.sheetBg
+                      : tokens.srf,
                   borderRadius: _barRadius,
                   border: Border.all(color: tokens.hairBorder, width: 1),
                 ),

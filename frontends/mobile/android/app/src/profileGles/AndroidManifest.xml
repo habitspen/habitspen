@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Profile builds made with hpImpellerBackend=opengles (see
+         android/app/build.gradle.kts): the same as src/profile, plus
+         Impeller's OpenGL ES path, to measure what phones with older
+         graphics drivers get. Never part of a release build. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application>
+        <meta-data
+            android:name="io.flutter.embedding.android.ImpellerBackend"
+            android:value="opengles" />
+    </application>
+</manifest>

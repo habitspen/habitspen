@@ -12,7 +12,14 @@
 /// action in the console. A frame is janky when building or drawing it took
 /// longer than one frame at the screen's rate (11.1 ms at 90 Hz), as in
 /// `lib/ui/frame_stats.dart`. `--dart-define=HP_THEMES=light,glass` runs a
-/// subset of themes, `--dart-define=HP_PARTS=today,journal` a subset of tabs.
+/// subset of themes, `--dart-define=HP_PARTS=today,journal` a subset of tabs
+/// (`sync` = the rounds a signed-in phone runs, against a fake server in
+/// this process; `HP_PARTS=calibrate` only times the speed test).
+///
+/// Before the walk, `calibrate` times a fixed piece of the app's own work
+/// (`cpu_bench_ms`, the median of 5 runs) and a tick's database write
+/// (`write_ms`), so a phone slowed down by `tool/weak_phone.ps1` can be
+/// compared with the plain phone.
 ///
 /// It uses its own database file (`walkthrough.db`), so a copy of the app
 /// someone uses on that phone keeps its data, and fake reminders, so no
@@ -24,6 +31,7 @@ import 'dart:io';
 import 'dart:ui' show FrameTiming, PlatformDispatcher;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habits/app_controller.dart';
@@ -42,6 +50,9 @@ import 'package:habits/ui/habit_detail_screen.dart';
 import 'package:habits/ui/hp_controls.dart';
 import 'package:habits/ui/hp_icons.dart';
 import 'package:habits/ui/hp_theme.dart';
+import 'package:habits/ui/smoothness_watch.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
@@ -57,8 +68,22 @@ const _themeNames = String.fromEnvironment(
 /// HP_PARTS=today` for a quick check); all five by default.
 const _parts = String.fromEnvironment(
   'HP_PARTS',
-  defaultValue: 'today,tiles,journal,stats,settings',
+  defaultValue: 'today,sync,tiles,journal,stats,settings',
 );
+
+/// `--dart-define=HP_ONLY=today_scroll,today_week_swipe` runs only the
+/// named actions (the others are skipped), for quick experiments.
+const _only = String.fromEnvironment('HP_ONLY');
+
+/// `--dart-define=HP_TRACE=today_week_swipe` also records a timeline of the
+/// named actions (with each widget's build, layout and paint), saved by the
+/// driver as `build/perf/<HP_WALK_NAME>-<action>.timeline.json`. Needs
+/// `flutter drive --no-dds` (the app connects to its own VM service).
+const _trace = String.fromEnvironment('HP_TRACE');
+
+/// `--dart-define=HP_LIGHTER=on` walks with Settings › Appearance ›
+/// Lighter effects on (no live blur, steady 60 Hz, shorter celebrations).
+const _lighter = String.fromEnvironment('HP_LIGHTER') == 'on';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -67,25 +92,32 @@ void main() {
   testWidgets('walk through every screen', (tester) async {
     final folder = await SystemChannel.filesDir();
     final file = File('$folder/walkthrough.db');
-    if (file.existsSync()) file.deleteSync();
+    for (final suffix in const ['', '-wal', '-shm', '-journal']) {
+      final f = File('${file.path}$suffix');
+      if (f.existsSync()) f.deleteSync();
+    }
     final reminders = Reminders(platform: _QuietReminders());
     await reminders.init();
     final controller = AppController(
       repository: Repository(LocalDb.open(file.path)),
-      api: ApiClient(),
+      // Only the walk's `sync` part sets a token: with none, nothing is sent.
+      api: ApiClient(client: _WalkServer().client),
       reminders: reminders,
       authenticator: _YesAuthenticator(),
     );
     await controller.start();
+    if (_lighter) controller.setLighterEffects(true);
     await tester.pumpWidget(app.HabitsApp(controller: controller));
     await tester.pump(const Duration(seconds: 1));
 
     final walk = _Walk(tester, binding, controller);
+    await walk.calibrate();
     final themes = [
       for (final name in _themeNames.split(','))
         if (name.trim().isNotEmpty) HpThemeId.parse(name.trim()),
     ];
     for (final theme in themes) {
+      if (_parts.trim() == 'calibrate') break;
       walk.theme = theme.name;
       controller.selectTheme(theme);
       await walk.idle(600);
@@ -93,7 +125,18 @@ void main() {
       await walk.guest();
     }
     controller.sync.stop();
-    binding.reportData = {'hz': walk.hz, 'actions': walk.results};
+    binding.reportData = {
+      ...?binding.reportData,
+      'hz': walk.hz,
+      'lighter_effects': controller.lighterEffects,
+      ...walk.autoResults,
+      'screen_px': [
+        tester.view.physicalSize.width,
+        tester.view.physicalSize.height,
+      ],
+      ...walk.bench,
+      'actions': walk.results,
+    };
   }, timeout: const Timeout(Duration(minutes: 40)));
 }
 
@@ -104,6 +147,7 @@ class _Walk {
   final IntegrationTestWidgetsFlutterBinding binding;
   final AppController controller;
   final results = <String, Object?>{};
+  final bench = <String, Object?>{};
   String theme = 'light';
 
   double get hz {
@@ -121,6 +165,7 @@ class _Walk {
   /// Runs [action] while collecting frame timings; only frames the app asks
   /// for are drawn meanwhile (the test's own pumps just wait).
   Future<void> measure(String name, Future<void> Function() action) async {
+    if (_only.isNotEmpty && !_only.split(',').contains(name)) return;
     await idle(400);
     final frames = <FrameTiming>[];
     void add(List<FrameTiming> timings) => frames.addAll(timings);
@@ -129,7 +174,24 @@ class _Walk {
         LiveTestWidgetsFlutterBindingFramePolicy.benchmarkLive;
     String? problem;
     try {
-      await action();
+      if (_trace.split(',').contains(name)) {
+        debugProfileBuildsEnabled = true;
+        debugProfileLayoutsEnabled = true;
+        debugProfilePaintsEnabled = true;
+        try {
+          await binding.traceAction(
+            action,
+            streams: const ['Dart', 'Embedder', 'GC'],
+            reportKey: 'timeline_$theme/$name',
+          );
+        } finally {
+          debugProfileBuildsEnabled = false;
+          debugProfileLayoutsEnabled = false;
+          debugProfilePaintsEnabled = false;
+        }
+      } else {
+        await action();
+      }
     } catch (error) {
       problem = '$error'.split('\n').first;
     } finally {
@@ -252,6 +314,91 @@ class _Walk {
   String habitId(String name) =>
       repo.habits.firstWhere((h) => h.name == name).id;
 
+  // ---------------------------------------------------------------- calibrate
+
+  /// Times a fixed piece of the app's own work on the sample data: what a
+  /// fresh start computes for Today and Stats (every logged value read from
+  /// SQLite, each habit's figures, 90 days of scores, streaks). The median
+  /// of 5 runs is `cpu_bench_ms`. Then times 20 ticks' database writes
+  /// (`write_ms`, median), which wait for the phone's storage.
+  Future<void> calibrate() async {
+    final path = '${await SystemChannel.filesDir()}/calibrate.db';
+    for (final suffix in const ['', '-wal', '-shm', '-journal']) {
+      final f = File('$path$suffix');
+      if (f.existsSync()) f.deleteSync();
+    }
+    final db = LocalDb.open(path);
+    fillSampleGuest(db, seed: 11);
+    final today = todayString();
+    final runs = <int>[];
+    for (var i = 0; i < 5; i++) {
+      final sw = Stopwatch()..start();
+      final fresh = Repository(db);
+      fresh.habitStats(today);
+      fresh.scores(addDays(today, -89), today);
+      for (var d = 0; d < 7; d++) {
+        fresh.dayView(addDays(today, -d));
+      }
+      runs.add(sw.elapsedMicroseconds);
+      await idle(200);
+    }
+    final repo = Repository(db);
+    final habit = repo.habits.first;
+    final writes = <int>[];
+    for (var i = 0; i < 20; i++) {
+      final sw = Stopwatch()..start();
+      repo.logEntry(habit, today, i.isEven ? 100 : 0);
+      writes.add(sw.elapsedMicroseconds);
+      await idle(50);
+    }
+    db.close();
+    int median(List<int> v) => (v..sort())[v.length ~/ 2];
+    bench['cpu_bench_ms'] = median(runs) / 1000;
+    bench['write_ms'] = median(writes) / 1000;
+    bench['write_max_ms'] = writes.reduce((a, b) => a > b ? a : b) / 1000;
+    // ignore: avoid_print
+    print(
+      'HP_WALK calibrate cpu_bench_ms ${bench['cpu_bench_ms']} '
+      'write_ms ${bench['write_ms']} write_max_ms ${bench['write_max_ms']}',
+    );
+  }
+
+  // ---------------------------------------------------------------- sync
+
+  /// What a signed-in phone does that a guest doesn't: sync rounds against
+  /// a server (a fake one in this process, answering at once, so only the
+  /// phone's own work is timed). The first round uploads the whole sample
+  /// (unmeasured, like a guest's data moving into a new account); then a
+  /// tick and the round that follows it 0.8 s later, and an empty round
+  /// (the one-a-minute check).
+  Future<void> syncRounds() async {
+    final api = controller.api;
+    api.token = 'walk';
+    try {
+      await controller.sync.sync();
+      await idle(1500);
+      final name = sampleOpenToday.first;
+      await tester.scrollUntilVisible(
+        find.byKey(ValueKey('hp-check-${habitId(name)}')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await idle(600);
+      await measure('sync_tick_and_round', () async {
+        await tapKey('hp-check-${habitId(name)}', wait: 2500);
+        await tapKey('hp-check-${habitId(name)}', wait: 2500);
+      });
+      await measure('sync_empty_round', () async {
+        for (var i = 0; i < 3; i++) {
+          await controller.sync.sync();
+          await idle(900);
+        }
+      });
+    } finally {
+      api.token = null;
+    }
+  }
+
   // ---------------------------------------------------------------- signed out
 
   Future<void> signedOut() async {
@@ -326,6 +473,14 @@ class _Walk {
       await today();
       await home();
     }
+    if (parts.contains('sync')) {
+      await syncRounds();
+      await home();
+    }
+    if (parts.contains('auto')) {
+      await autoLighter();
+      await home();
+    }
     await measure('tab_switch_all', () async {
       for (final name in ['tiles', 'journal', 'stats', 'settings', 'today']) {
         await tab(name);
@@ -348,6 +503,35 @@ class _Walk {
       await home();
     }
   }
+
+  /// `HP_PARTS=auto`: whether the app would turn Lighter effects on by
+  /// itself here. Clears the choice, starts the same [SmoothnessWatch] as
+  /// `main.dart`, scrolls Today for up to 14 s and reports
+  /// `auto_lighter_<theme>` (seconds until it fired, or -1).
+  Future<void> autoLighter() async {
+    final before = controller.repository.db.meta(
+      AppController.lighterEffectsKey,
+    );
+    controller.repository.db.setMeta(AppController.lighterEffectsKey, null);
+    final started = DateTime.now();
+    double? firedAfter;
+    final watch = SmoothnessWatch(
+      onStruggling: () {
+        firedAfter = DateTime.now().difference(started).inMilliseconds / 1000;
+      },
+      stillWatching: () => firedAfter == null,
+    )..start();
+    for (var i = 0; i < 10 && firedAfter == null; i++) {
+      await flick(i.isEven ? 700 : -700);
+    }
+    watch.stop();
+    // ignore: avoid_print
+    print('HP_WALK $theme/auto_lighter ${firedAfter ?? -1}');
+    autoResults['auto_lighter_$theme'] = firedAfter ?? -1;
+    controller.repository.db.setMeta(AppController.lighterEffectsKey, before);
+  }
+
+  final autoResults = <String, double>{};
 
   Future<void> today() async {
     await measure('today_scroll', () async {
@@ -684,6 +868,42 @@ class _Walk {
       await back(wait: 1000);
     });
   }
+}
+
+/// A sync server in this process that takes every upload and has nothing
+/// new to send, answering at once.
+class _WalkServer {
+  static const databaseId = '33333333-3333-4333-8333-333333333333';
+  var _cursor = 0;
+
+  http.Client get client => MockClient((request) async {
+    if (!request.url.path.endsWith('/api/sync')) {
+      return http.Response('{"detail":"Not in the walk-through."}', 404);
+    }
+    _cursor++;
+    return http.Response(
+      jsonEncode({
+        'database': {'id': databaseId},
+        'cursor': _cursor,
+        'changes': {
+          for (final table in const [
+            'categories',
+            'habits',
+            'entries',
+            'day_notes',
+            'journals',
+            'journal_prompts',
+            'journal_entries',
+          ])
+            table: const [],
+        },
+        'more': false,
+        'rejected': const [],
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  });
 }
 
 class _YesAuthenticator implements Authenticator {
