@@ -1429,8 +1429,10 @@ class _SyncCard extends StatelessWidget {
         final String title;
         final HpIconName icon;
         final Color iconColor;
+        final isDownloading =
+            sync.isInitialSync || sync.phase == SyncPhase.downloading;
         if (sync.syncing) {
-          title = 'Syncing…';
+          title = sync.isInitialSync ? 'Downloading your data…' : 'Syncing…';
           icon = HpIconName.refresh;
           iconColor = tokens.acc;
         } else if (sync.outdated) {
@@ -1455,7 +1457,11 @@ class _SyncCard extends StatelessWidget {
           iconColor = tokens.mute;
         }
         final waiting = sync.syncing
-            ? 'Uploading your changes'
+            ? (isDownloading
+                  ? (sync.downloadedRows > 0
+                        ? '${groupDigits(sync.downloadedRows)} items loaded so far'
+                        : 'Downloading from your account…')
+                  : 'Uploading your changes')
             : pending == 0
             ? 'Nothing waiting to upload.'
             : '$pending ${pending == 1 ? 'change' : 'changes'} waiting to upload.';
@@ -1489,7 +1495,13 @@ class _SyncCard extends StatelessWidget {
                             border: Border.all(color: tokens.hairBorder),
                           ),
                           alignment: Alignment.center,
-                          child: HpIcon(icon, size: 20, color: iconColor),
+                          child: sync.syncing
+                              ? HpSpinner(
+                                  size: 20,
+                                  strokeWidth: 2.2,
+                                  color: iconColor,
+                                )
+                              : HpIcon(icon, size: 20, color: iconColor),
                         ),
                         const SizedBox(width: 12),
                         Expanded(

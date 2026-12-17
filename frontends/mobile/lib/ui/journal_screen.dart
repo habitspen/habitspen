@@ -11,6 +11,7 @@ import '../data/repository.dart';
 import 'habit_detail_screen.dart';
 import 'hp_controls.dart';
 import 'hp_icons.dart';
+import 'hp_skeleton.dart';
 import 'hp_theme.dart';
 import 'journal_composer_sheet.dart';
 import 'journal_editor_sheet.dart';
@@ -910,7 +911,9 @@ class _JournalScreenState extends State<JournalScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final repo = AppScope.stableOf(context).repository;
+    final app = AppScope.stableOf(context);
+    final repo = app.repository;
+    final sync = app.sync;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
 
     return HpSurface(
@@ -921,8 +924,12 @@ class _JournalScreenState extends State<JournalScreen> {
           child: Stack(
             children: [
               HpActiveListenableBuilder(
-                listenable: repo,
+                listenable: Listenable.merge([
+                  repo,
+                  sync.initialSyncListenable,
+                ]),
                 builder: (context, _) {
+                  final initialSync = sync.isInitialSync;
                   final today = todayString();
                   final journals = repo.journals;
                   final journalsById = {for (final j in journals) j.id: j};
@@ -1310,14 +1317,40 @@ class _JournalScreenState extends State<JournalScreen> {
                               18,
                               hpBottomBarTop(bottomPad) + 84,
                             ),
-                            itemCount: days.isEmpty ? 1 : days.length,
+                            itemCount: days.isEmpty
+                                ? 1
+                                : days.length + (initialSync ? 1 : 0),
                             itemBuilder: (context, index) {
-                              if (days.isEmpty) return emptyCard();
+                              if (days.isEmpty) {
+                                if (initialSync && !_hasFilters) {
+                                  return const Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      HpSyncingBanner(
+                                        title: 'Downloading your journal…',
+                                        margin: EdgeInsets.only(
+                                          bottom: HpSpace.l,
+                                        ),
+                                      ),
+                                      JournalSyncSkeleton(),
+                                    ],
+                                  );
+                                }
+                                return emptyCard();
+                              }
+                              if (initialSync && index == 0) {
+                                return const HpSyncingBanner(
+                                  title: 'Downloading your journal…',
+                                  margin: EdgeInsets.only(bottom: HpSpace.l),
+                                );
+                              }
+                              final dayIdx = initialSync ? index - 1 : index;
                               final section = _DayGroupSection(
-                                day: days[index],
+                                day: days[dayIdx],
                                 today: today,
-                                entries: grouped[days[index]]!,
-                                dayView: repo.dayView(days[index]),
+                                entries: grouped[days[dayIdx]]!,
+                                dayView: repo.dayView(days[dayIdx]),
                                 habitsById: habitsById,
                                 categoriesById: categoriesById,
                                 showJournalName:
@@ -1328,7 +1361,7 @@ class _JournalScreenState extends State<JournalScreen> {
                                 onTapEntry: (entry) =>
                                     _openEntrySheet(repo, entry),
                               );
-                              return index == 0
+                              return dayIdx == 0
                                   ? section
                                   : Padding(
                                       padding: const EdgeInsets.only(

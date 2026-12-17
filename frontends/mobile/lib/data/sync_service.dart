@@ -8,6 +8,9 @@ import 'api_client.dart';
 import 'local_db.dart';
 import 'repository.dart';
 
+/// What a running sync round is doing right now, for UI loading states.
+enum SyncPhase { idle, downloading, uploading }
+
 /// Keeps the phone's database and the server in step.
 ///
 /// One round: upload everything changed here (in parts of at most 500 rows),
@@ -66,6 +69,10 @@ class SyncService extends ChangeNotifier {
   static const _maxRequests = 400;
 
   bool _syncing = false;
+  bool _initialSync = false;
+  SyncPhase _phase = SyncPhase.idle;
+  int _downloadedRows = 0;
+  final ValueNotifier<bool> _initialSyncNotifier = ValueNotifier<bool>(false);
   bool _again = false;
   bool _started = false;
   int _generation = 0;
@@ -79,7 +86,34 @@ class SyncService extends ChangeNotifier {
   /// How long to wait after a 429 that doesn't say.
   static const _defaultWait = Duration(seconds: 30);
 
+  /// Set in `meta` while this phone has not yet completed its first full
+  /// download for the signed-in account. Cleared as soon as a round finishes.
+  static const initialSyncKey = 'initial_sync';
+
   bool get syncing => _syncing;
+
+  /// True while the phone is downloading an account's data for the first time
+  /// (after logging into a new device or switching accounts). False once the
+  /// first full round finishes, so background polls never flash skeletons.
+  bool get isInitialSync => _syncing && _initialSync;
+
+  /// Fires only when [isInitialSync] flips between true and false, so screens
+  /// can swap skeletons for real content without rebuilding on normal polls.
+  ValueListenable<bool> get initialSyncListenable => _initialSyncNotifier;
+
+  /// Whether the active round is downloading remote data or uploading local
+  /// changes.
+  SyncPhase get phase => _phase;
+
+  /// Number of remote rows applied so far in the current sync round.
+  int get downloadedRows => _downloadedRows;
+
+  void _updateInitialSyncNotifier() {
+    final next = _syncing && _initialSync;
+    if (_initialSyncNotifier.value != next) {
+      _initialSyncNotifier.value = next;
+    }
+  }
 
   /// When the last successful round finished, if any since the app started.
   DateTime? lastSyncedAt;
@@ -122,6 +156,10 @@ class SyncService extends ChangeNotifier {
     _generation++;
     _started = false;
     _syncing = false;
+    _initialSync = false;
+    _phase = SyncPhase.idle;
+    _downloadedRows = 0;
+    _updateInitialSyncNotifier();
     _again = false;
     _debounce?.cancel();
     _periodic?.cancel();
@@ -161,13 +199,27 @@ class SyncService extends ChangeNotifier {
       return false;
     }
     final gen = _generation;
+    final db = repository.db;
+    final needsInitial =
+        db.meta(initialSyncKey) != null || db.meta('database_id') == null;
+    if (needsInitial && db.meta(initialSyncKey) == null) {
+      db.setMeta(initialSyncKey, '1');
+    }
+    _initialSync = needsInitial;
+    _downloadedRows = 0;
+    _phase = needsInitial ? SyncPhase.downloading : SyncPhase.uploading;
     _syncing = true;
+    _updateInitialSyncNotifier();
     notifyListeners();
 
     var ok = false;
     try {
       final completed = await _round(gen, manual: manual);
       if (!completed || gen != _generation || api.token == null) return false;
+      if (db.meta(initialSyncKey) != null) {
+        db.setMeta(initialSyncKey, null);
+      }
+      _initialSync = false;
       final wasOutdated = outdated;
       lastSyncedAt = DateTime.now();
       lastError = null;
@@ -209,6 +261,8 @@ class SyncService extends ChangeNotifier {
     } finally {
       if (gen == _generation) {
         _syncing = false;
+        _phase = SyncPhase.idle;
+        _updateInitialSyncNotifier();
         notifyListeners();
         if (_again) {
           _again = false;
@@ -236,6 +290,7 @@ class SyncService extends ChangeNotifier {
   /// rows again.
   Future<bool> _downloadBeforeGuestMove(int gen) async {
     final db = repository.db;
+    _phase = SyncPhase.downloading;
     var startedOver = false;
     for (var request = 0; request < _maxRequests; request++) {
       if (gen != _generation || api.token == null) return false;
@@ -261,10 +316,13 @@ class SyncService extends ChangeNotifier {
         });
         continue;
       }
+      var pageRows = 0;
       db.transaction(() {
-        _applyChanges(db, response, joinDayNotes: true);
+        pageRows = _applyChanges(db, response, joinDayNotes: true);
         db.setMeta('cursor', '${response['cursor']}');
       });
+      _downloadedRows += pageRows;
+      if (pageRows > 0) notifyListeners();
       if (response['more'] != true) {
         db.transaction(() {
           db.adoptAccountMainJournal(DateTime.now().millisecondsSinceEpoch);
@@ -278,29 +336,37 @@ class SyncService extends ChangeNotifier {
     return false;
   }
 
-  /// Applies a reply's `changes` (inside the caller's transaction). With
-  /// [joinDayNotes] (the download before a guest's data moves in), a day
-  /// with a note on the phone and in the account keeps both
-  /// ([LocalDb.joinRemoteDayNote]).
-  static void _applyChanges(
+  /// Applies a reply's `changes` (inside the caller's transaction) and returns
+  /// how many rows were included in the page. With [joinDayNotes] (the
+  /// download before a guest's data moves in), a day with a note on the phone
+  /// and in the account keeps both ([LocalDb.joinRemoteDayNote]).
+  static int _applyChanges(
     LocalDb db,
     Map<String, dynamic> response, {
     bool joinDayNotes = false,
   }) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final changes = response['changes'] as Map<String, dynamic>;
-    for (final row in changes['categories'] as List) {
+    var count = 0;
+    final categories = changes['categories'] as List;
+    for (final row in categories) {
       db.applyRemoteCategory(
         HabitCategory.fromJson(row as Map<String, dynamic>),
       );
     }
-    for (final row in changes['habits'] as List) {
+    count += categories.length;
+    final habits = changes['habits'] as List;
+    for (final row in habits) {
       db.applyRemoteHabit(Habit.fromJson(row as Map<String, dynamic>));
     }
-    for (final row in changes['entries'] as List) {
+    count += habits.length;
+    final entries = changes['entries'] as List;
+    for (final row in entries) {
       db.applyRemoteEntry(Entry.fromJson(row as Map<String, dynamic>));
     }
-    for (final row in changes['day_notes'] as List) {
+    count += entries.length;
+    final dayNotes = changes['day_notes'] as List;
+    for (final row in dayNotes) {
       final note = DayNote.fromJson(row as Map<String, dynamic>);
       if (joinDayNotes) {
         db.joinRemoteDayNote(note, now);
@@ -308,19 +374,27 @@ class SyncService extends ChangeNotifier {
         db.applyRemoteDayNote(note);
       }
     }
-    for (final row in changes['journals'] as List? ?? const []) {
+    count += dayNotes.length;
+    final journals = changes['journals'] as List? ?? const [];
+    for (final row in journals) {
       db.applyRemoteJournal(Journal.fromJson(row as Map<String, dynamic>));
     }
-    for (final row in changes['journal_prompts'] as List? ?? const []) {
+    count += journals.length;
+    final prompts = changes['journal_prompts'] as List? ?? const [];
+    for (final row in prompts) {
       db.applyRemoteJournalPrompt(
         JournalPrompt.fromJson(row as Map<String, dynamic>),
       );
     }
-    for (final row in changes['journal_entries'] as List? ?? const []) {
+    count += prompts.length;
+    final journalEntries = changes['journal_entries'] as List? ?? const [];
+    for (final row in journalEntries) {
       db.applyRemoteJournalEntry(
         JournalEntry.fromJson(row as Map<String, dynamic>),
       );
     }
+    count += journalEntries.length;
+    return count;
   }
 
   Future<bool> _round(int gen, {required bool manual}) async {
@@ -338,6 +412,13 @@ class SyncService extends ChangeNotifier {
     for (var request = 0; request < _maxRequests; request++) {
       if (gen != _generation || api.token == null) return false;
       final sent = next < uploads.length ? uploads[next] : DirtyRows.empty;
+      final nextPhase = sent.count == 0
+          ? SyncPhase.downloading
+          : SyncPhase.uploading;
+      if (_phase != nextPhase) {
+        _phase = nextPhase;
+        notifyListeners();
+      }
       final cursor = int.tryParse(db.meta('cursor') ?? '') ?? 0;
       final response = await api.sync(
         cursor,
@@ -388,13 +469,14 @@ class SyncService extends ChangeNotifier {
           .cast<Map<String, dynamic>>();
       var told = <Map<String, dynamic>>[];
       final writesBefore = db.writeCount;
+      var pageRows = 0;
       db.transaction(() {
         db.markUploaded(sent);
         told = [
           for (final r in rejected)
             if (_settle(db, sent, r)) r,
         ];
-        _applyChanges(db, response);
+        pageRows = _applyChanges(db, response);
         db.setMeta('cursor', '${response['cursor']}');
         if (response['more'] != true && db.meta('fresh_start') != null) {
           // Everything the server has is here now; the rest was deleted.
@@ -402,6 +484,12 @@ class SyncService extends ChangeNotifier {
           db.setMeta('fresh_start', null);
         }
       });
+      if (pageRows > 0) {
+        _downloadedRows += pageRows;
+        if (_initialSync || response['more'] == true) {
+          notifyListeners();
+        }
+      }
       // Only when the reply changed something on screen: an upload's
       // confirmation and the new cursor are bookkeeping, and a round with
       // nothing new (one a minute, and 0.8 s after every tick) must not make
@@ -510,6 +598,7 @@ class SyncService extends ChangeNotifier {
     _debounce?.cancel();
     _periodic?.cancel();
     _resume?.cancel();
+    _initialSyncNotifier.dispose();
     super.dispose();
   }
 }

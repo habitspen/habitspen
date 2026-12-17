@@ -13,12 +13,15 @@ import '../data/api_client.dart';
 import '../data/backup.dart';
 import '../data/device_feedback.dart';
 import '../data/reminders.dart';
+import '../data/repository.dart' show groupDigits;
+import '../data/sync_service.dart' show SyncPhase;
 import 'account_screens.dart';
 import 'activity.dart';
 import 'collection_sheet.dart';
 import 'habit_form_screen.dart';
 import 'hp_controls.dart';
 import 'hp_icons.dart';
+import 'hp_skeleton.dart';
 import 'hp_theme.dart';
 import 'import_sheet.dart';
 import 'links.dart';
@@ -300,6 +303,8 @@ class SettingsScreen extends StatelessWidget {
       SettingsGroup.data =>
         app.sync.outdated
             ? updateRequiredTitle
+            : app.sync.isInitialSync
+            ? 'Downloading…'
             : app.sync.syncing
             ? 'Syncing…'
             : app.sync.offline

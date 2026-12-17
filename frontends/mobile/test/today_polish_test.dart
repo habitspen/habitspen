@@ -248,6 +248,63 @@ void main() {
       expect(currentSlideDuration(3).inMilliseconds, 560);
       expect(currentSlideDuration(12).inMilliseconds, 650);
     });
+
+    testWidgets(
+      'many routines never overlap the Current button, even at large text',
+      (tester) async {
+        final app = _makeApp();
+        final repo = app.repository;
+        for (var i = 0; i < 16; i++) {
+          final hour = (6 + i).toString().padLeft(2, '0');
+          final c = repo.addCategory(
+            'Routine ${i + 1}',
+            color: 'orange',
+            startTime: '$hour:00',
+          );
+          repo.addHabit(
+            name: 'Habit ${i + 1}',
+            kind: HabitKind.check,
+            weight: 2,
+            weekdays: 127,
+            startDate: '2026-12-01',
+            categoryIds: [c.id],
+          );
+        }
+        await _pump(tester, app);
+
+        final dotsRect = tester.getRect(
+          find.byKey(const ValueKey('hp-routine-dots-scroll')),
+        );
+        final currentRect = tester.getRect(
+          find.byKey(const ValueKey('hp-routine-current')),
+        );
+        expect(
+          dotsRect.right,
+          lessThanOrEqualTo(currentRect.left - 8),
+          reason: 'routine dots must stay clear of the Current button',
+        );
+        expect(dotsRect.left, greaterThanOrEqualTo(14));
+
+        // Even on a narrow 360 dp screen at 1.6x text scale, zero overlap.
+        tester.view.physicalSize = const Size(360, 800);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+        addTearDown(
+          () => tester.platformDispatcher.clearTextScaleFactorTestValue(),
+        );
+        await tester.pumpAndSettle();
+
+        final narrowDotsRect = tester.getRect(
+          find.byKey(const ValueKey('hp-routine-dots-scroll')),
+        );
+        final narrowCurrentRect = tester.getRect(
+          find.byKey(const ValueKey('hp-routine-current')),
+        );
+        expect(
+          narrowDotsRect.right,
+          lessThanOrEqualTo(narrowCurrentRect.left - 8),
+        );
+      },
+    );
   });
 
   group('tab bar', () {

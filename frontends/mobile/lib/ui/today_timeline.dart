@@ -6,15 +6,17 @@ import '../data/device_feedback.dart';
 import '../data/repository.dart';
 import '../data/routine.dart';
 import 'hp_icons.dart';
+import 'hp_skeleton.dart';
 import 'hp_theme.dart';
 import 'today_view.dart';
 
 /// Vertical timeline at the bottom of the Tiles tab showing today's routines
 /// in time order with live-ticking habit chips synced to [Repository].
 class TodayTimeline extends StatelessWidget {
-  const TodayTimeline({super.key, this.onOpenDay});
+  const TodayTimeline({super.key, this.onOpenDay, this.loading = false});
 
   final ValueChanged<String>? onOpenDay;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +66,9 @@ class TodayTimeline extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        if (stops.isEmpty)
+        if (stops.isEmpty && loading)
+          const TimelineSyncSkeleton()
+        else if (stops.isEmpty)
           HpFrost(
             borderRadius: BorderRadius.circular(20),
             sigma: tokens.surfaceBlurSigma,

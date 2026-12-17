@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../data/repository.dart';
 import 'habit_detail_screen.dart';
 import 'hp_controls.dart';
+import 'hp_skeleton.dart';
 import 'hp_slide_pager.dart';
 import 'hp_theme.dart';
 import 'stats_charts.dart';
@@ -95,7 +96,9 @@ class _StatsScreenState extends State<StatsScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final repo = AppScope.stableOf(context).repository;
+    final app = AppScope.stableOf(context);
+    final repo = app.repository;
+    final sync = app.sync;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
 
     return HpSurface(
@@ -104,11 +107,12 @@ class _StatsScreenState extends State<StatsScreen> {
         body: SafeArea(
           bottom: false,
           child: HpActiveListenableBuilder(
-            listenable: repo,
+            listenable: Listenable.merge([repo, sync.initialSyncListenable]),
             builder: (context, _) {
               final today = todayString();
               final allHabits = repo.habits;
               final activeHabits = allHabits.where((h) => !h.archived).toList();
+              final initialSync = sync.isInitialSync;
 
               final header = HpTabHeader(
                 title: const HpPageTitle('Stats.', fontSize: 40),
@@ -124,6 +128,25 @@ class _StatsScreenState extends State<StatsScreen> {
               );
 
               if (allHabits.isEmpty) {
+                if (initialSync) {
+                  return ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      18,
+                      hpTabTopPadding,
+                      18,
+                      120 + bottomPad,
+                    ),
+                    children: [
+                      header,
+                      const SizedBox(height: HpSpace.l),
+                      const HpSyncingBanner(
+                        title: 'Downloading your stats…',
+                        margin: EdgeInsets.only(bottom: HpSpace.l),
+                      ),
+                      const StatsSyncSkeleton(),
+                    ],
+                  );
+                }
                 final radius = BorderRadius.circular(24);
                 return ListView(
                   padding: EdgeInsets.fromLTRB(
@@ -334,6 +357,11 @@ class _StatsScreenState extends State<StatsScreen> {
                 ),
                 children: [
                   header,
+                  if (initialSync)
+                    const HpSyncingBanner(
+                      title: 'Downloading your history…',
+                      margin: EdgeInsets.only(top: HpSpace.l),
+                    ),
                   const SizedBox(height: HpSpace.l),
 
                   // 2×2 Summary tiles

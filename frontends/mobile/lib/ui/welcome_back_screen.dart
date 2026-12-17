@@ -6,6 +6,7 @@ import '../app_controller.dart';
 import '../data/repository.dart';
 import '../data/sync_service.dart';
 import 'hp_icons.dart';
+import 'hp_skeleton.dart';
 import 'hp_theme.dart';
 
 /// Brief Habits Pen greeting shown right after logging in while the first sync
@@ -132,6 +133,7 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
   String _subtitle() {
     if (widget.moving) return 'Your habits stay on this phone too.';
     if (_isFirstLogin) return 'Getting things ready.';
+    if (_sync?.syncing == true) return 'Downloading your data…';
     return 'Your habits are ready.';
   }
 
@@ -141,6 +143,9 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
     final noMotion = hpNoMotion(context);
     final title = _greetingTitle();
     final subtitle = _subtitle();
+    final sync = _sync;
+    final syncing = sync != null && sync.syncing;
+    final rows = sync?.downloadedRows ?? 0;
 
     return PopScope(
       canPop: false,
@@ -226,6 +231,52 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
                                 color: tokens.mute,
                               ),
                             ),
+                            if (syncing) ...[
+                              const SizedBox(height: 24),
+                              Row(
+                                key: const ValueKey('hp-welcome-sync-spinner'),
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  HpSpinner(
+                                    size: 18,
+                                    strokeWidth: 2.2,
+                                    color: tokens.acc,
+                                  ),
+                                  if (rows > 0 || _waitingForSync) ...[
+                                    const SizedBox(width: 10),
+                                    Flexible(
+                                      child: Text(
+                                        rows > 0
+                                            ? '${groupDigits(rows)} items downloaded'
+                                            : widget.moving
+                                            ? 'Moving your data…'
+                                            : 'Downloading your data…',
+                                        textAlign: TextAlign.center,
+                                        style: HpType.body(
+                                          14,
+                                          weight: FontWeight.w600,
+                                          color: tokens.mute,
+                                          tabular: true,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              if (_waitingForSync) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  'Tap anywhere to open while it finishes',
+                                  textAlign: TextAlign.center,
+                                  style: HpType.body(
+                                    14,
+                                    weight: FontWeight.w500,
+                                    color: tokens.mute.withValues(alpha: 0.78),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ],
                         ),
                       ),

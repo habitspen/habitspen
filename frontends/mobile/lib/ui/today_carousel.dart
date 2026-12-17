@@ -47,6 +47,7 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
   static const _viewportFraction = 0.82;
 
   late PageController _pageCtrl;
+  final ScrollController _dotsCtrl = ScrollController();
   late int _activeIdx;
   bool _initialized = false;
   final Set<String> _openIds = <String>{};
@@ -70,6 +71,31 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
       initialPage: _activeIdx,
       viewportFraction: _viewportFraction,
     );
+    _scrollActiveDotIntoView(animate: false);
+  }
+
+  void _scrollActiveDotIntoView({bool animate = true}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_dotsCtrl.hasClients) return;
+      final pos = _dotsCtrl.position;
+      if (!pos.hasContentDimensions || pos.maxScrollExtent <= 0) return;
+      // Each inactive dot takes 7 + 6 = 13 dp; the active dot is 18 + 6 = 24 dp.
+      final activeCenter = _activeIdx * 13.0 + 12.0;
+      final target = (activeCenter - pos.viewportDimension / 2).clamp(
+        0.0,
+        pos.maxScrollExtent,
+      );
+      if ((target - pos.pixels).abs() < 1.0) return;
+      if (!animate || hpNoMotion(context)) {
+        _dotsCtrl.jumpTo(target);
+      } else {
+        _dotsCtrl.animateTo(
+          target,
+          duration: const Duration(milliseconds: 240),
+          curve: HpCurves.easeSlide,
+        );
+      }
+    });
   }
 
   @override
@@ -84,6 +110,7 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
       _initialized = true;
       _activeIdx = _featuredOrFirst(widget.routines);
       _jumpToPage(_activeIdx);
+      _scrollActiveDotIntoView(animate: false);
       return;
     }
     if (widget.day != old.day) {
@@ -92,11 +119,13 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
       _measuredHeights.clear();
       _activeIdx = _featuredOrFirst(widget.routines);
       _jumpToPage(_activeIdx);
+      _scrollActiveDotIntoView(animate: false);
       return;
     }
     if (_activeIdx >= widget.routines.length) {
       _activeIdx = widget.routines.length - 1;
       _jumpToPage(_activeIdx);
+      _scrollActiveDotIntoView(animate: false);
     }
     // Preserve current page index across habit ticks (Prompt 08 §2).
   }
@@ -172,6 +201,7 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
   @override
   void dispose() {
     _pageCtrl.dispose();
+    _dotsCtrl.dispose();
     super.dispose();
   }
 
@@ -212,6 +242,7 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
             onPageChanged: (index) {
               if (index != _activeIdx) {
                 setState(() => _activeIdx = index);
+                _scrollActiveDotIntoView();
               }
             },
             itemBuilder: (context, i) {
@@ -274,76 +305,59 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
         ),
         if (routines.length > 1) ...[
           SizedBox(height: widget.currentIndex == null ? 6 : 4),
-          ConstrainedBox(
-            // Tall enough for "Current" (a 44 dp tap target) when it shows.
-            constraints: BoxConstraints(
-              minHeight: widget.currentIndex == null ? 0 : 44,
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Semantics(
-                  label:
-                      'Routine ${active + 1} of ${routines.length}, ${routines[active].name}',
-                  onIncrease: active < routines.length - 1
-                      ? () => _animateToPage(active + 1)
-                      : null,
-                  onDecrease: active > 0
-                      ? () => _animateToPage(active - 1)
-                      : null,
-                  child: Center(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      // Room for "Current" on both sides keeps the dots centred.
-                      padding: EdgeInsets.symmetric(
-                        horizontal: widget.currentIndex == null ? 18 : 118,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var i = 0; i < routines.length; i++)
-                            GestureDetector(
-                              key: ValueKey('hp-routine-dot-$i'),
-                              excludeFromSemantics: true,
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _animateToPage(i),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 3,
-                                  vertical: 6,
-                                ),
-                                child: AnimatedContainer(
-                                  duration: hpDuration(
-                                    context,
-                                    const Duration(milliseconds: 380),
-                                  ),
-                                  curve: HpCurves.easeSlide,
-                                  width: i == active ? 18 : 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: i == active
-                                        ? tokens.acc
-                                        : tokens.line2,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                ),
-                              ),
+          _RoutineControlsBar(
+            key: const ValueKey('hp-routine-controls-bar'),
+            hasCurrent: widget.currentIndex != null,
+            dots: Semantics(
+              label:
+                  'Routine ${active + 1} of ${routines.length}, ${routines[active].name}',
+              onIncrease: active < routines.length - 1
+                  ? () => _animateToPage(active + 1)
+                  : null,
+              onDecrease: active > 0 ? () => _animateToPage(active - 1) : null,
+              child: SingleChildScrollView(
+                key: const ValueKey('hp-routine-dots-scroll'),
+                controller: _dotsCtrl,
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < routines.length; i++)
+                      GestureDetector(
+                        key: ValueKey('hp-routine-dot-$i'),
+                        excludeFromSemantics: true,
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _animateToPage(i),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 6,
+                          ),
+                          child: AnimatedContainer(
+                            duration: hpDuration(
+                              context,
+                              const Duration(milliseconds: 380),
                             ),
-                        ],
+                            curve: HpCurves.easeSlide,
+                            width: i == active ? 18 : 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: i == active ? tokens.acc : tokens.line2,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
-                if (widget.currentIndex != null)
-                  Positioned(
-                    right: 14,
-                    child: _CurrentButton(
-                      onCurrent: widget.currentIndex == active,
-                      onTap: _goCurrent,
-                    ),
-                  ),
-              ],
+              ),
             ),
+            current: widget.currentIndex == null
+                ? null
+                : _CurrentButton(
+                    onCurrent: widget.currentIndex == active,
+                    onTap: _goCurrent,
+                  ),
           ),
         ],
       ],
@@ -1106,5 +1120,124 @@ class _RenderMeasureHeight extends RenderProxyBox {
       _lastHeight = h;
       onHeight(h);
     }
+  }
+}
+
+/// Lays out the routine dots and optional "Current" button in one row with
+/// guaranteed clearance between them:
+/// - Keeps the dots dead-centre on screen whenever they fit with room to spare.
+/// - When there are many routines (or large text scale), constrains and clips
+///   the horizontally-scrollable dots strictly to the left of "Current" so
+///   they never overlap the button.
+class _RoutineControlsBar extends MultiChildRenderObjectWidget {
+  _RoutineControlsBar({
+    super.key,
+    required this.hasCurrent,
+    required Widget dots,
+    Widget? current,
+  }) : super(children: [dots, ?current]);
+
+  final bool hasCurrent;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderRoutineControlsBar(hasCurrent);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderRoutineControlsBar renderObject,
+  ) {
+    renderObject.hasCurrent = hasCurrent;
+  }
+}
+
+class _RoutineControlsParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderRoutineControlsBar extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _RoutineControlsParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _RoutineControlsParentData> {
+  _RenderRoutineControlsBar(this._hasCurrent);
+
+  bool _hasCurrent;
+  bool get hasCurrent => _hasCurrent;
+  set hasCurrent(bool value) {
+    if (_hasCurrent == value) return;
+    _hasCurrent = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _RoutineControlsParentData) {
+      child.parentData = _RoutineControlsParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    final dots = firstChild;
+    final current = dots == null ? null : childAfter(dots);
+    final showCurrent = _hasCurrent && current != null;
+    final sidePad = showCurrent ? 14.0 : 18.0;
+    const gap = 10.0;
+
+    var currentX = width - sidePad;
+    var currentHeight = 0.0;
+    if (showCurrent) {
+      current.layout(
+        BoxConstraints(maxWidth: math.max(0.0, width * 0.48)),
+        parentUsesSize: true,
+      );
+      currentX = math.max(sidePad, width - sidePad - current.size.width);
+      currentHeight = current.size.height;
+    }
+
+    final dotsMaxRight = showCurrent
+        ? math.max(sidePad, currentX - gap)
+        : math.max(sidePad, width - sidePad);
+    final dotsAvail = math.max(0.0, dotsMaxRight - sidePad);
+
+    var dotsHeight = 0.0;
+    var dotsX = sidePad;
+    if (dots != null) {
+      dots.layout(BoxConstraints(maxWidth: dotsAvail), parentUsesSize: true);
+      dotsHeight = dots.size.height;
+      final centeredX = (width - dots.size.width) / 2;
+      if (centeredX >= sidePad && centeredX + dots.size.width <= dotsMaxRight) {
+        dotsX = centeredX;
+      } else {
+        dotsX = sidePad + (dotsAvail - dots.size.width) / 2;
+      }
+    }
+
+    final minHeight = showCurrent ? 44.0 : 0.0;
+    final height = math.max(minHeight, math.max(dotsHeight, currentHeight));
+    size = constraints.constrain(Size(width, height));
+
+    if (dots != null) {
+      (dots.parentData as _RoutineControlsParentData).offset = Offset(
+        dotsX,
+        (size.height - dots.size.height) / 2,
+      );
+    }
+    if (showCurrent) {
+      (current.parentData as _RoutineControlsParentData).offset = Offset(
+        currentX,
+        (size.height - current.size.height) / 2,
+      );
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
   }
 }

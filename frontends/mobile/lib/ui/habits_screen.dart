@@ -14,6 +14,7 @@ import 'habit_detail_screen.dart';
 import 'habit_form_screen.dart';
 import 'hp_controls.dart';
 import 'hp_icons.dart';
+import 'hp_skeleton.dart';
 import 'hp_slide_pager.dart';
 import 'hp_theme.dart';
 import 'today_timeline.dart';
@@ -195,7 +196,9 @@ class _HabitsScreenState extends State<HabitsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final repo = AppScope.stableOf(context).repository;
+    final app = AppScope.stableOf(context);
+    final repo = app.repository;
+    final sync = app.sync;
     final tokens = context.hp;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final use24 = MediaQuery.alwaysUse24HourFormatOf(context);
@@ -206,8 +209,9 @@ class _HabitsScreenState extends State<HabitsScreen> {
         body: SafeArea(
           bottom: false,
           child: HpActiveListenableBuilder(
-            listenable: repo,
+            listenable: Listenable.merge([repo, sync.initialSyncListenable]),
             builder: (context, _) {
+              final initialSync = sync.isInitialSync;
               final allHabits = repo.habits;
               final active = [
                 for (final h in allHabits)
@@ -299,6 +303,11 @@ class _HabitsScreenState extends State<HabitsScreen> {
 
                   const SizedBox(height: HpSpace.l),
 
+                  if (initialSync)
+                    const HpSyncingBanner(
+                      margin: EdgeInsets.fromLTRB(18, 0, 18, HpSpace.l),
+                    ),
+
                   // Side-by-side finger-following pane pager (Habits ↔ Routines).
                   // Yields at its outer edges so swiping right on Habits goes to
                   // Today and swiping left on Routines goes to Journal.
@@ -330,6 +339,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                               active: active,
                               archived: archived,
                               categories: categories,
+                              loading: initialSync,
                               reordering: _reordering,
                               archivedOpen: _archivedOpen,
                               use24: use24,
@@ -362,6 +372,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                               key: const ValueKey('hp-tiles-pane-routines'),
                               categories: categories,
                               activeHabits: active,
+                              loading: initialSync,
                               use24: use24,
                               onEditRoutine: (c) =>
                                   editCollection(context, category: c),
@@ -376,7 +387,10 @@ class _HabitsScreenState extends State<HabitsScreen> {
                   // Today's timeline under both segments
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: TodayTimeline(onOpenDay: widget.onOpenDay),
+                    child: TodayTimeline(
+                      onOpenDay: widget.onOpenDay,
+                      loading: initialSync,
+                    ),
                   ),
                 ],
               );
@@ -394,6 +408,7 @@ class _HabitsPane extends StatelessWidget {
     required this.active,
     required this.archived,
     required this.categories,
+    required this.loading,
     required this.reordering,
     required this.archivedOpen,
     required this.use24,
@@ -409,6 +424,7 @@ class _HabitsPane extends StatelessWidget {
   final List<Habit> active;
   final List<Habit> archived;
   final List<HabitCategory> categories;
+  final bool loading;
   final bool reordering;
   final bool archivedOpen;
   final bool use24;
@@ -426,6 +442,7 @@ class _HabitsPane extends StatelessWidget {
     final showArchived = archivedOpen || active.isEmpty;
 
     if (active.isEmpty && archived.isEmpty) {
+      if (loading) return const TilesHabitsSyncSkeleton();
       return _EmptyHabitsCard(
         title: 'No habits yet',
         text: 'Add your first habit to start tracking your daily score and streaks.',
@@ -522,6 +539,7 @@ class _RoutinesPane extends StatelessWidget {
     super.key,
     required this.categories,
     required this.activeHabits,
+    required this.loading,
     required this.use24,
     required this.onEditRoutine,
     required this.onNewRoutine,
@@ -529,6 +547,7 @@ class _RoutinesPane extends StatelessWidget {
 
   final List<HabitCategory> categories;
   final List<Habit> activeHabits;
+  final bool loading;
   final bool use24;
   final ValueChanged<HabitCategory> onEditRoutine;
   final VoidCallback onNewRoutine;
@@ -536,6 +555,9 @@ class _RoutinesPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
+    if (categories.isEmpty && loading) {
+      return const TilesRoutinesSyncSkeleton();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

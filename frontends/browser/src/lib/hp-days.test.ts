@@ -515,7 +515,13 @@ describe("cross-platform colour contract (web and the phone's hp_theme.dart)", (
       ).toBeGreaterThanOrEqual(AA_TEXT);
     }
     expect(has("#FB923C")).toBe(true);
-    expect(has("#676770")).toBe(true);
-    expect(has("#787882")).toBe(true);
+    for (const theme of ["light", "dark", "black", "glass"] as const) {
+      expect(has(themeVar(theme, "--off")), `${theme} --off`).toBe(true);
+      expect(has(themeVar(theme, "--mute")), `${theme} --mute`).toBe(true);
+      expect(
+        has(themeVar(theme, "--hp-placeholder")),
+        `${theme} --hp-placeholder`,
+      ).toBe(true);
+    }
   });
 });

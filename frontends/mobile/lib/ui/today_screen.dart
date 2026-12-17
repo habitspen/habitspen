@@ -16,6 +16,7 @@ import 'habit_detail_screen.dart';
 import 'habit_form_screen.dart';
 import 'hp_controls.dart' show hpMoveNextTo;
 import 'hp_icons.dart';
+import 'hp_skeleton.dart';
 import 'hp_theme.dart';
 import 'journal_composer_sheet.dart';
 import 'today_carousel.dart';
@@ -507,9 +508,11 @@ class _TodayScreenState extends State<TodayScreen>
 
   @override
   Widget build(BuildContext outerContext) {
-    // Not AppScope.of: the screen listens to the repository itself, and a
-    // rebuild on every controller change (sync, plan) would recompute it all.
-    final repo = AppScope.stableOf(outerContext).repository;
+    // Not AppScope.of: the screen listens to the repository (and the rare
+    // initial-sync edge) itself, so regular background polls don't rebuild it.
+    final app = AppScope.stableOf(outerContext);
+    final repo = app.repository;
+    final sync = app.sync;
     final celebrations = hpCelebrationsOn(outerContext);
     final tokens = outerContext.hp;
     final bottomPad = MediaQuery.paddingOf(outerContext).bottom;
@@ -556,12 +559,17 @@ class _TodayScreenState extends State<TodayScreen>
                   child: SafeArea(
                     bottom: false,
                     child: HpActiveListenableBuilder(
-                      listenable: repo,
+                      listenable: Listenable.merge([
+                        repo,
+                        sync.initialSyncListenable,
+                      ]),
                       builder: (context, _) {
                         final today = todayString();
                         _reconcileToday(today);
                         final allHabits = repo.habits;
                         final categories = repo.categories;
+                        final initialSync = sync.isInitialSync;
+                        final showSkeleton = initialSync && allHabits.isEmpty;
 
                         final selectedDay = _followingToday
                             ? today
@@ -714,78 +722,110 @@ class _TodayScreenState extends State<TodayScreen>
                               ),
                             ),
 
-                            // One gap between every section of the page.
-                            if (routines.isNotEmpty) ...[
+                            // Initial download on a fresh login: show a live
+                            // progress banner and (until habits arrive) card
+                            // skeletons instead of a misleading empty screen.
+                            if (showSkeleton) ...[
+                              const HpSyncingBanner(
+                                margin: EdgeInsets.fromLTRB(
+                                  18,
+                                  HpSpace.l,
+                                  18,
+                                  HpSpace.xl,
+                                ),
+                              ),
+                              const TodaySyncSkeleton(),
+                            ] else ...[
+                              if (initialSync)
+                                const HpSyncingBanner(
+                                  title: 'Downloading your history…',
+                                  margin: EdgeInsets.fromLTRB(
+                                    18,
+                                    HpSpace.l,
+                                    18,
+                                    0,
+                                  ),
+                                ),
+
+                              // One gap between every section of the page.
+                              if (routines.isNotEmpty) ...[
+                                const SizedBox(height: HpSpace.xl),
+                                TodayRoutineCarousel(
+                                  routines: routines,
+                                  day: selectedDay,
+                                  isFuture: isFuture,
+                                  currentIndex: currentRoutine,
+                                  onTickHabit: (habit) => _tickRoutineHabit(
+                                    context,
+                                    habit,
+                                    view,
+                                    selectedDay,
+                                    isToday,
+                                  ),
+                                ),
+                              ],
+
                               const SizedBox(height: HpSpace.xl),
-                              TodayRoutineCarousel(
-                                routines: routines,
-                                day: selectedDay,
+
+                              TodayHabitGrid(
+                                habits: tiles,
+                                hasAnyHabits: hasAnyActiveHabits,
+                                selectedDay: selectedDay,
                                 isFuture: isFuture,
-                                currentIndex: currentRoutine,
-                                onTickHabit: (habit) => _tickRoutineHabit(
+                                scrollController: _scrollController,
+                                onEditingChanged: widget.onEditingChanged,
+                                onTick: (tile) => _tickHabit(
                                   context,
-                                  habit,
-                                  view,
+                                  tile,
                                   selectedDay,
                                   isToday,
                                 ),
-                              ),
-                            ],
-
-                            const SizedBox(height: HpSpace.xl),
-
-                            TodayHabitGrid(
-                              habits: tiles,
-                              hasAnyHabits: hasAnyActiveHabits,
-                              selectedDay: selectedDay,
-                              isFuture: isFuture,
-                              scrollController: _scrollController,
-                              onEditingChanged: widget.onEditingChanged,
-                              onTick: (tile) => _tickHabit(
-                                context,
-                                tile,
-                                selectedDay,
-                                isToday,
-                              ),
-                              onSetValue: (tile, value) => _setHabitValue(
-                                context,
-                                tile,
-                                value,
-                                selectedDay,
-                                isToday,
-                              ),
-                              onSetTileSize: (tile, size) =>
-                                  repo.setTileSize(tile.habit, size),
-                              onOpenHabit: (tile) =>
-                                  _openHabitDetail(context, tile),
-                              onAddHabit: () => _openAddHabit(context),
-                              onReorder: isFuture
-                                  ? null
-                                  : (ordered) =>
-                                        _reorderVisibleHabits(context, ordered),
-                              onMove: isFuture
-                                  ? null
-                                  : (tile, delta) =>
-                                        _moveHabit(context, tiles, tile, delta),
-                            ),
-
-                            if (!isFuture) ...[
-                              const SizedBox(height: HpSpace.xl),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
+                                onSetValue: (tile, value) => _setHabitValue(
+                                  context,
+                                  tile,
+                                  value,
+                                  selectedDay,
+                                  isToday,
                                 ),
-                                child: _WriteAboutTodayRow(
-                                  day: selectedDay,
-                                  entryCount: repo
-                                      .journalEntriesOn(selectedDay)
-                                      .length,
-                                  onTap: () => openJournalComposer(
-                                    context,
-                                    initialDay: selectedDay,
+                                onSetTileSize: (tile, size) =>
+                                    repo.setTileSize(tile.habit, size),
+                                onOpenHabit: (tile) =>
+                                    _openHabitDetail(context, tile),
+                                onAddHabit: () => _openAddHabit(context),
+                                onReorder: isFuture
+                                    ? null
+                                    : (ordered) => _reorderVisibleHabits(
+                                        context,
+                                        ordered,
+                                      ),
+                                onMove: isFuture
+                                    ? null
+                                    : (tile, delta) => _moveHabit(
+                                        context,
+                                        tiles,
+                                        tile,
+                                        delta,
+                                      ),
+                              ),
+
+                              if (!isFuture) ...[
+                                const SizedBox(height: HpSpace.xl),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                  ),
+                                  child: _WriteAboutTodayRow(
+                                    day: selectedDay,
+                                    entryCount: repo
+                                        .journalEntriesOn(selectedDay)
+                                        .length,
+                                    onTap: () => openJournalComposer(
+                                      context,
+                                      initialDay: selectedDay,
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
                           ],
                         );

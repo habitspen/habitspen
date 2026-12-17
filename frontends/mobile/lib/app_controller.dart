@@ -876,6 +876,9 @@ class AppController extends ChangeNotifier {
     db.setMeta('user_id', '${user['id']}');
     db.setMeta('user_email', user['email'] as String);
     db.setMeta('user_name', user['display_name'] as String? ?? '');
+    if (db.meta('database_id') == null) {
+      db.setMeta(SyncService.initialSyncKey, '1');
+    }
     _rememberSignInEmails(user);
 
     api.token = result['token'] as String;
