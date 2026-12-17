@@ -536,29 +536,67 @@ void main() {
 
   group('Login self-hosted icon & acceptance micro-animation', () {
     testWidgets(
-      'LoginScreen places the server icon in the lower-right corner without text and toggles URL input',
+      'LoginScreen places the server icon in the lower-right corner across all 4 themes and widths without text or live blur',
       (tester) async {
-        final app = _makeApp(signedIn: false);
-        await _pumpApp(tester, app, size: const Size(390, 844));
-        await tester.tap(find.byKey(const ValueKey('hp-welcome-login')));
-        await tester.pumpAndSettle();
+        const sizes = [Size(320, 568), Size(390, 844), Size(600, 960)];
+        for (final size in sizes) {
+          for (final theme in HpThemeId.values) {
+            final app = _makeApp(signedIn: false);
+            app.repository.db.setMeta(AppController.themeMetaKey, theme.name);
+            await _pumpApp(tester, app, size: size);
+            await tester.tap(find.byKey(const ValueKey('hp-welcome-login')));
+            await tester.pumpAndSettle();
 
-        expect(find.text('Self-hosted server'), findsNothing);
-        final toggle = find.byKey(const ValueKey('hp-selfhost-toggle'));
-        expect(toggle, findsOneWidget);
-        final icon = tester.widget<HpIcon>(
-          find.descendant(of: toggle, matching: find.byType(HpIcon)),
-        );
-        expect(icon.name, HpIconName.server);
+            final where =
+                '${size.width.toInt()}x${size.height.toInt()} ${theme.name}';
+            expect(
+              find.text('Self-hosted server'),
+              findsNothing,
+              reason: where,
+            );
+            final toggle = find.byKey(const ValueKey('hp-selfhost-toggle'));
+            expect(toggle, findsOneWidget, reason: where);
+            final icon = tester.widget<HpIcon>(
+              find.descendant(of: toggle, matching: find.byType(HpIcon)),
+            );
+            expect(icon.name, HpIconName.server, reason: where);
 
-        final rect = tester.getRect(toggle);
-        expect(rect.center.dx, greaterThan(390 / 2));
-        expect(rect.center.dy, greaterThan(844 / 2));
-        expect(find.bySemanticsLabel('Self-hosted server'), findsOneWidget);
+            final rect = tester.getRect(toggle);
+            expect(rect.width, greaterThanOrEqualTo(48.0), reason: where);
+            expect(rect.height, greaterThanOrEqualTo(48.0), reason: where);
+            expect(rect.center.dx, greaterThan(size.width / 2), reason: where);
+            if (size.height >= 700) {
+              expect(
+                rect.center.dy,
+                greaterThan(size.height / 2),
+                reason: where,
+              );
+              expect(
+                rect.bottom,
+                lessThanOrEqualTo(size.height),
+                reason: where,
+              );
+            } else {
+              await tester.ensureVisible(toggle);
+              await tester.pumpAndSettle();
+            }
+            expect(
+              find.bySemanticsLabel('Self-hosted server'),
+              findsOneWidget,
+              reason: where,
+            );
 
-        await tester.tap(toggle);
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('hp-selfhost-url')), findsOneWidget);
+            await tester.tap(toggle);
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('hp-selfhost-url')),
+              findsOneWidget,
+              reason: where,
+            );
+            expect(find.byType(ImageFiltered), findsNothing, reason: where);
+            expect(find.byType(BackdropFilter), findsNothing, reason: where);
+          }
+        }
       },
     );
 

@@ -246,6 +246,8 @@ class _HpSlidePagerState<T extends Object> extends State<HpSlidePager<T>>
     }
   }
 
+  T get _effectiveShown => _pos.isAnimating && !_dragging ? _heading : _shown;
+
   T? _neighbour(int dir) => dir > 0
       ? widget.next(_shown)
       : dir < 0
@@ -420,6 +422,7 @@ class _HpSlidePagerState<T extends Object> extends State<HpSlidePager<T>>
     if (!widget.swipeEnabled) {
       interactive = box;
     } else if (widget.yieldAtEdges) {
+      final tabScope = HpTabSwipeScope.maybeOf(context);
       interactive = RawGestureDetector(
         behavior: HitTestBehavior.translucent,
         gestures: <Type, GestureRecognizerFactory>{
@@ -428,12 +431,17 @@ class _HpSlidePagerState<T extends Object> extends State<HpSlidePager<T>>
                 _EdgeYieldHorizontalDragRecognizer
               >(
                 () => _EdgeYieldHorizontalDragRecognizer(
-                  canDragPrev: () => widget.prev(_shown) != null,
-                  canDragNext: () => widget.next(_shown) != null,
+                  canDragPrev: () => widget.prev(_effectiveShown) != null,
+                  canDragNext: () => widget.next(_effectiveShown) != null,
+                  isOuterSwiping: () => tabScope?.isTabSwiping() ?? false,
                 ),
                 (instance) {
-                  instance.canDragPrev = () => widget.prev(_shown) != null;
-                  instance.canDragNext = () => widget.next(_shown) != null;
+                  instance.canDragPrev = () =>
+                      widget.prev(_effectiveShown) != null;
+                  instance.canDragNext = () =>
+                      widget.next(_effectiveShown) != null;
+                  instance.isOuterSwiping = () =>
+                      tabScope?.isTabSwiping() ?? false;
                   instance.onStart = _onDragStart;
                   instance.onUpdate = _onDragUpdate;
                   instance.onEnd = _onDragEnd;
@@ -468,49 +476,74 @@ class _HpSlidePagerState<T extends Object> extends State<HpSlidePager<T>>
 }
 
 /// Horizontal drag recognizer that rejects the gesture arena early when the
-/// user drags past the first or last page, letting an enclosing pager take over.
+/// user drags past the first or last page (or while an enclosing tab swipe is
+/// already active), letting the outer pager take over cleanly per pointer.
 class _EdgeYieldHorizontalDragRecognizer
     extends HorizontalDragGestureRecognizer {
   _EdgeYieldHorizontalDragRecognizer({
     required this.canDragPrev,
     required this.canDragNext,
-  });
+    required this.isOuterSwiping,
+  }) {
+    multitouchDragStrategy = MultitouchDragStrategy.latestPointer;
+  }
 
   bool Function() canDragPrev;
   bool Function() canDragNext;
+  bool Function() isOuterSwiping;
 
-  Offset? _downPos;
-  bool _decided = false;
+  final Map<int, Offset> _downPos = <int, Offset>{};
+  final Set<int> _decided = <int>{};
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
-    _downPos = event.position;
-    _decided = false;
     super.addAllowedPointer(event);
+    if (isOuterSwiping()) {
+      _decided.add(event.pointer);
+      resolvePointer(event.pointer, GestureDisposition.rejected);
+      return;
+    }
+    _downPos[event.pointer] = event.position;
+    _decided.remove(event.pointer);
   }
 
   @override
   void acceptGesture(int pointer) {
-    _decided = true;
+    _decided.add(pointer);
+    _downPos.remove(pointer);
     super.acceptGesture(pointer);
   }
 
   @override
   void rejectGesture(int pointer) {
-    _decided = true;
+    _decided.remove(pointer);
+    _downPos.remove(pointer);
     super.rejectGesture(pointer);
   }
 
   @override
   void handleEvent(PointerEvent event) {
-    if (!_decided && event is PointerMoveEvent && _downPos != null) {
-      final dx = event.position.dx - _downPos!.dx;
-      final dy = event.position.dy - _downPos!.dy;
-      if (dx.abs() > 4.0 && dx.abs() > dy.abs()) {
-        if ((dx > 0 && !canDragPrev()) || (dx < 0 && !canDragNext())) {
-          _decided = true;
-          resolve(GestureDisposition.rejected);
-          return;
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _downPos.remove(event.pointer);
+      _decided.remove(event.pointer);
+    } else if (event is PointerMoveEvent && !_decided.contains(event.pointer)) {
+      if (isOuterSwiping()) {
+        _decided.add(event.pointer);
+        _downPos.remove(event.pointer);
+        resolvePointer(event.pointer, GestureDisposition.rejected);
+        return;
+      }
+      final down = _downPos[event.pointer];
+      if (down != null) {
+        final dx = event.position.dx - down.dx;
+        final dy = event.position.dy - down.dy;
+        if (dx.abs() > 4.0 && dx.abs() > dy.abs()) {
+          if ((dx > 0 && !canDragPrev()) || (dx < 0 && !canDragNext())) {
+            _decided.add(event.pointer);
+            _downPos.remove(event.pointer);
+            resolvePointer(event.pointer, GestureDisposition.rejected);
+            return;
+          }
         }
       }
     }

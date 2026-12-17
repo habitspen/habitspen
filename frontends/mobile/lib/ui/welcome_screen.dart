@@ -85,11 +85,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               builder: (context, constraints) {
                 final bottomPad = math.max(14.0, bottomInset + 10.0);
                 final availH = math.max(0.0, constraints.maxHeight - bottomPad);
-                final compact = availH < 680;
+                final narrow = constraints.maxWidth < 350;
+                final compact = availH < 680 || narrow;
+                final hPad = narrow ? 14.0 : 20.0;
                 final topPad = compact ? 6.0 : 12.0;
 
                 return Padding(
-                  padding: EdgeInsets.fromLTRB(20, topPad, 20, bottomPad),
+                  padding: EdgeInsets.fromLTRB(hPad, topPad, hPad, bottomPad),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 420),
@@ -99,7 +101,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           Expanded(
                             child: LayoutBuilder(
                               builder: (context, upperConstraints) {
-                                final colWidth = upperConstraints.maxWidth;
+                                final colWidth = math.max(
+                                  upperConstraints.maxWidth,
+                                  320.0,
+                                );
                                 return Center(
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
@@ -122,10 +127,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                             ),
                                           ),
                                           SizedBox(height: compact ? 8 : 14),
-                                          WelcomeTodayPreview(
-                                            autoplayOverride:
-                                                widget.autoplayDemoForTest,
-                                            compact: compact,
+                                          RepaintBoundary(
+                                            child: WelcomeTodayPreview(
+                                              autoplayOverride:
+                                                  widget.autoplayDemoForTest,
+                                              compact: compact,
+                                              paused: _startingGuest,
+                                            ),
                                           ),
                                           SizedBox(height: compact ? 10 : 18),
                                           HpPageTitle(

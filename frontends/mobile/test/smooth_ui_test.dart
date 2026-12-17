@@ -902,6 +902,153 @@ void main() {
     );
 
     testWidgets(
+      'single-finger continuous drag crosses all 5 tabs (Today -> Settings) and all the way back to Today',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        // Today (0) -> Tiles (1) -> Journal (2) -> Stats (3) -> Settings (4)
+        // in one unbroken drag across the screen body (4 * 360 = 1440 px).
+        final forward = await tester.startGesture(const Offset(330, 320));
+        for (var i = 0; i < 36; i++) {
+          await forward.moveBy(const Offset(-40, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await forward.up();
+        await tester.pumpAndSettle();
+        expect(find.text('Settings.'), findsOneWidget);
+
+        // Settings (4) -> Stats (3) -> Journal (2) -> Tiles (1) -> Today (0)
+        // in one unbroken drag back.
+        final back = await tester.startGesture(const Offset(30, 320));
+        for (var i = 0; i < 36; i++) {
+          await back.moveBy(const Offset(40, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await back.up();
+        await tester.pumpAndSettle();
+        expect(find.text('Dec.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'two-finger relay landing directly on Tiles Habits pane continues cleanly to Settings and back to Today',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        // Finger 1 drags Today -> Tiles (360 px) so Tiles' Habits pane sits under the center.
+        final g1 = await tester.startGesture(const Offset(320, 100));
+        for (var i = 0; i < 10; i++) {
+          await g1.moveBy(const Offset(-36, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        // Finger 2 touches down right inside Tiles' Habits pane (y=360) before Finger 1 lifts!
+        final g2 = await tester.startGesture(const Offset(310, 360));
+        await tester.pump(const Duration(milliseconds: 16));
+        await g1.up();
+        await tester.pump(const Duration(milliseconds: 16));
+
+        // Finger 2 continues cleanly across Journal -> Stats -> Settings (3 * 360 = 1080 px).
+        for (var i = 0; i < 27; i++) {
+          await g2.moveBy(const Offset(-40, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await g2.up();
+        await tester.pumpAndSettle();
+        expect(find.text('Settings.'), findsOneWidget);
+
+        // Reverse two-finger relay: Settings -> Stats -> Journal -> Tiles -> Today.
+        final r1 = await tester.startGesture(const Offset(40, 120));
+        for (var i = 0; i < 18; i++) {
+          await r1.moveBy(const Offset(40, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final r2 = await tester.startGesture(const Offset(50, 360));
+        await tester.pump(const Duration(milliseconds: 16));
+        await r1.up();
+        await tester.pump(const Duration(milliseconds: 16));
+        for (var i = 0; i < 18; i++) {
+          await r2.moveBy(const Offset(40, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await r2.up();
+        await tester.pumpAndSettle();
+        expect(find.text('Dec.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'quick chained left swipes inside Tiles never get stuck mid-spring and advance to Journal -> Settings',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        await tester.tap(_key('hp-nav-tiles'));
+        await tester.pumpAndSettle();
+        expect(_key('hp-tiles-pane-habits'), findsOneWidget);
+
+        // Swipe 1: Habits -> Routines; wait only 80 ms (mid-spring while _shown is still Habits!).
+        await tester.fling(
+          _key('hp-tiles-pane-habits'),
+          const Offset(-240, 0),
+          900,
+        );
+        await tester.pump(const Duration(milliseconds: 80));
+
+        // Swipe 2 right away inside the pager: must yield past Routines' edge
+        // directly to Journal -> Stats -> Settings in one continuous drag!
+        final g = await tester.startGesture(const Offset(320, 360));
+        for (var i = 0; i < 27; i++) {
+          await g.moveBy(const Offset(-40, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await g.up();
+        await tester.pumpAndSettle();
+        expect(find.text('Settings.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'swiping left on Today routine carousel at its last card yields cleanly to Tiles',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        final repo = app.repository;
+        final morning = repo.addCategory(
+          'Morning',
+          color: 'orange',
+          startTime: '08:00',
+        );
+        repo.addHabit(
+          name: 'Stretch',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          categoryIds: [morning.id],
+        );
+        await _pumpPhone(tester, app);
+
+        // Single routine card on Today: swiping left directly on the routine card
+        // must yield cleanly to HomeShell and land on Tiles.
+        await tester.fling(
+          _key('hp-routine-carousel'),
+          const Offset(-260, 0),
+          900,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Tiles.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'Settings sub-page back button renders as a high-contrast surface pill',
       (tester) async {
         _pinClock(DateTime(2026, 12, 16, 12));

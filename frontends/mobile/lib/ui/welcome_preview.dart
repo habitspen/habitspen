@@ -28,6 +28,7 @@ class WelcomeTodayPreview extends StatefulWidget {
     super.key,
     this.autoplayOverride,
     this.compact = false,
+    this.paused = false,
   });
 
   /// Test hook: forces the 6-second demo loop on (`true`) or off (`false`)
@@ -37,6 +38,10 @@ class WelcomeTodayPreview extends StatefulWidget {
 
   /// Slightly tighter vertical spacing for short phone screens.
   final bool compact;
+
+  /// Freezes the autoplay demo (e.g. while Welcome is fading out into Today)
+  /// so the outgoing layer stays a static GPU texture with zero repaints.
+  final bool paused;
 
   @override
   State<WelcomeTodayPreview> createState() => _WelcomeTodayPreviewState();
@@ -112,7 +117,8 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
   @override
   void didUpdateWidget(covariant WelcomeTodayPreview old) {
     super.didUpdateWidget(old);
-    if (widget.autoplayOverride != old.autoplayOverride) {
+    if (widget.autoplayOverride != old.autoplayOverride ||
+        widget.paused != old.paused) {
       _syncDemoLoop();
     }
   }
@@ -129,7 +135,9 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
   }
 
   bool _wantsAutoplay(BuildContext context) {
-    if (_userTookOver || !_appForeground || !_routeVisible) return false;
+    if (widget.paused || _userTookOver || !_appForeground || !_routeVisible) {
+      return false;
+    }
     if (hpNoMotion(context)) return false;
     final override = widget.autoplayOverride;
     if (override != null) return override;

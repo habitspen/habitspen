@@ -409,4 +409,61 @@ void main() {
       expect(find.text('500 items loaded so far'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'HpAnimatedCountText stays strictly monotonic with tabular numerals across rapid multi-page sync bursts',
+    (tester) async {
+      final count = ValueNotifier<int>(0);
+      addTearDown(count.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: hpThemeData(HpThemeId.light),
+          home: HpMotionScope(
+            reduceMotion: false,
+            celebrations: true,
+            haptics: false,
+            child: Scaffold(
+              body: ValueListenableBuilder<int>(
+                valueListenable: count,
+                builder: (context, value, _) => HpAnimatedCountText(
+                  count: value,
+                  format: (n) => '$n items loaded so far',
+                  zeroText: 'Downloading…',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final observed = <int>[];
+      var last = 0;
+      for (final target in const [250, 500, 1000, 1750, 2500]) {
+        count.value = target;
+        await tester.pump();
+        for (var frame = 0; frame < 6; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final textWidget = tester.widget<Text>(find.byType(Text).first);
+          expect(
+            textWidget.style?.fontFeatures,
+            contains(const FontFeature.tabularFigures()),
+          );
+          final val = int.parse(textWidget.data!.split(' ').first);
+          expect(
+            val,
+            greaterThanOrEqualTo(last),
+            reason: 'Count must never step backwards across rapid page bursts',
+          );
+          expect(val, lessThanOrEqualTo(target));
+          observed.add(val);
+          last = val;
+        }
+      }
+      // Verify smooth intermediate progression before settling at 2500.
+      expect(observed.toSet().length, greaterThan(10));
+      await tester.pumpAndSettle();
+      expect(find.text('2500 items loaded so far'), findsOneWidget);
+    },
+  );
 }

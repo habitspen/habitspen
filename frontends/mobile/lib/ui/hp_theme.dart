@@ -1353,6 +1353,33 @@ class HpBottomBarScope extends InheritedWidget {
   bool updateShouldNotify(HpBottomBarScope oldWidget) => false;
 }
 
+/// Lets nested horizontal pagers (`HpSlidePager`, `TodayRoutineCarousel`)
+/// cooperate with `HomeShell`'s outer tab swipe without causing rebuilds.
+class HpTabSwipeScope extends InheritedWidget {
+  const HpTabSwipeScope({
+    super.key,
+    required this.isTabSwiping,
+    required this.driveEdgeDrag,
+    required this.endEdgeDrag,
+    required super.child,
+  });
+
+  /// True while the user is actively dragging across main tabs.
+  final bool Function() isTabSwiping;
+
+  /// Forwards an inner pager's edge overscroll drag into `HomeShell`'s swipe.
+  final void Function(DragUpdateDetails details) driveEdgeDrag;
+
+  /// Completes a swipe that was driven via [driveEdgeDrag].
+  final void Function(double primaryVelocity) endEdgeDrag;
+
+  static HpTabSwipeScope? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<HpTabSwipeScope>();
+
+  @override
+  bool updateShouldNotify(HpTabSwipeScope oldWidget) => false;
+}
+
 // ---------------------------------------------------------------- Typography
 
 /// Typography helpers: Outfit for display/numbers, Urbanist for body/UI.

@@ -61,6 +61,10 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
   /// the card frame by frame instead of easing after it.
   int _folding = 0;
 
+  /// True while an edge overscroll drag on the last routine card is being
+  /// forwarded to [HomeShell] to swipe smoothly from Today to Tiles.
+  bool _forwardingTabDrag = false;
+
   static int _featuredOrFirst(List<TodayRoutineCard> routines) {
     final i = routines.indexWhere((r) => r.isFeatured);
     return i >= 0 ? i : 0;
@@ -249,72 +253,108 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
               : const Duration(milliseconds: 300),
           curve: HpCurves.easeSlide,
           height: math.max(hpRoutineCardHeight + 8, currentHeight),
-          child: PageView.builder(
-            controller: _pageCtrl,
-            padEnds: true,
-            itemCount: routines.length,
-            onPageChanged: (index) {
-              if (index != _activeIdx) {
-                setState(() => _activeIdx = index);
-                _scrollActiveDotIntoView();
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              final tabScope = HpTabSwipeScope.maybeOf(context);
+              if (tabScope == null) return false;
+              if (notification is ScrollStartNotification) {
+                _forwardingTabDrag = false;
+                return false;
               }
+              if (notification is OverscrollNotification &&
+                  notification.overscroll > 0 &&
+                  _activeIdx >= routines.length - 1 &&
+                  notification.dragDetails != null) {
+                _forwardingTabDrag = true;
+                tabScope.driveEdgeDrag(notification.dragDetails!);
+                return true;
+              }
+              if (_forwardingTabDrag &&
+                  notification is ScrollUpdateNotification &&
+                  notification.dragDetails != null) {
+                tabScope.driveEdgeDrag(notification.dragDetails!);
+                return true;
+              }
+              if (_forwardingTabDrag && notification is ScrollEndNotification) {
+                _forwardingTabDrag = false;
+                tabScope.endEdgeDrag(
+                  notification.dragDetails?.primaryVelocity ?? 0.0,
+                );
+                return true;
+              }
+              return false;
             },
-            itemBuilder: (context, i) {
-              final card = routines[i];
-              final isOpen =
-                  _openIds.contains(card.id) && card.items.isNotEmpty;
-              return AnimatedBuilder(
-                animation: _pageCtrl,
-                builder: (context, child) {
-                  final page =
-                      _pageCtrl.hasClients && _pageCtrl.position.haveDimensions
-                      ? (_pageCtrl.page ?? _activeIdx.toDouble())
-                      : _activeIdx.toDouble();
-                  final dist = (i - page).abs().clamp(0.0, 1.0);
-                  final scale = noMotion
-                      ? (dist > 0.5 ? 0.96 : 1.0)
-                      : 1.0 - 0.04 * dist;
-                  final opacity = noMotion
-                      ? (dist > 0.5 ? 0.72 : 1.0)
-                      : 1.0 - 0.28 * dist;
-                  return Opacity(
-                    opacity: opacity,
-                    child: Transform.scale(
-                      scale: scale,
-                      alignment: Alignment.topCenter,
-                      child: child,
-                    ),
-                  );
-                },
-                // Cached pixels: swiping only fades and scales this layer.
-                child: RepaintBoundary(
-                  child: SingleChildScrollView(
-                    physics: const NeverScrollableScrollPhysics(),
-                    child: _MeasureHeight(
-                      onHeight: (h) => _recordHeight(i, h),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 4,
-                        ),
-                        child: ExcludeSemantics(
-                          excluding: i != active,
-                          child: _RoutineSnapCard(
-                            card: card,
-                            isActive: i == active,
-                            isOpen: isOpen,
-                            isFuture: widget.isFuture,
-                            onToggleOpen: () => _toggleOpen(card, i),
-                            onFold: _onFold,
-                            onTickHabit: widget.onTickHabit,
+            child: PageView.builder(
+              controller: _pageCtrl,
+              physics: routines.length <= 1
+                  ? const NeverScrollableScrollPhysics()
+                  : null,
+              padEnds: true,
+              itemCount: routines.length,
+              onPageChanged: (index) {
+                if (index != _activeIdx) {
+                  setState(() => _activeIdx = index);
+                  _scrollActiveDotIntoView();
+                }
+              },
+              itemBuilder: (context, i) {
+                final card = routines[i];
+                final isOpen =
+                    _openIds.contains(card.id) && card.items.isNotEmpty;
+                return AnimatedBuilder(
+                  animation: _pageCtrl,
+                  builder: (context, child) {
+                    final page =
+                        _pageCtrl.hasClients &&
+                            _pageCtrl.position.haveDimensions
+                        ? (_pageCtrl.page ?? _activeIdx.toDouble())
+                        : _activeIdx.toDouble();
+                    final dist = (i - page).abs().clamp(0.0, 1.0);
+                    final scale = noMotion
+                        ? (dist > 0.5 ? 0.96 : 1.0)
+                        : 1.0 - 0.04 * dist;
+                    final opacity = noMotion
+                        ? (dist > 0.5 ? 0.72 : 1.0)
+                        : 1.0 - 0.28 * dist;
+                    return Opacity(
+                      opacity: opacity,
+                      child: Transform.scale(
+                        scale: scale,
+                        alignment: Alignment.topCenter,
+                        child: child,
+                      ),
+                    );
+                  },
+                  // Cached pixels: swiping only fades and scales this layer.
+                  child: RepaintBoundary(
+                    child: SingleChildScrollView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: _MeasureHeight(
+                        onHeight: (h) => _recordHeight(i, h),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 4,
+                          ),
+                          child: ExcludeSemantics(
+                            excluding: i != active,
+                            child: _RoutineSnapCard(
+                              card: card,
+                              isActive: i == active,
+                              isOpen: isOpen,
+                              isFuture: widget.isFuture,
+                              onToggleOpen: () => _toggleOpen(card, i),
+                              onFold: _onFold,
+                              onTickHabit: widget.onTickHabit,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
         if (routines.length > 1) ...[

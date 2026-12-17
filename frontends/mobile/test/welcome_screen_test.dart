@@ -378,30 +378,70 @@ void main() {
     });
 
     testWidgets(
-      'fits 360x640 at 1.0x and 2.0x text scale across all 4 themes with zero overflow',
+      'fits 320x568, 360x640, and 412x915 at 1.0x and 2.0x text scale across all 4 themes with zero overflow or scrolling',
       (tester) async {
         pinClock();
         final errors = <FlutterErrorDetails>[];
         final oldOnError = FlutterError.onError;
         FlutterError.onError = errors.add;
+        const sizes = [Size(320, 568), Size(360, 640), Size(412, 915)];
         try {
-          for (final theme in HpThemeId.values) {
-            for (final scale in const [1.0, 2.0]) {
-              final app = makeController();
-              await pumpWelcome(
-                tester,
-                app,
-                theme: theme,
-                size: const Size(360, 640),
-                textScale: scale,
-              );
-              expect(find.byType(Scrollable), findsNothing);
-              final guest = find.byKey(const ValueKey('hp-welcome-guest'));
-              expect(guest, findsOneWidget);
-              expect(tester.getRect(guest).bottom, lessThanOrEqualTo(640.0));
-              final login = find.byKey(const ValueKey('hp-welcome-login'));
-              expect(login, findsOneWidget);
-              expect(tester.getRect(login).bottom, lessThanOrEqualTo(640.0));
+          for (final size in sizes) {
+            for (final theme in HpThemeId.values) {
+              for (final scale in const [1.0, 2.0]) {
+                final app = makeController();
+                await pumpWelcome(
+                  tester,
+                  app,
+                  theme: theme,
+                  size: size,
+                  textScale: scale,
+                );
+                final where =
+                    '${size.width.toInt()}x${size.height.toInt()} ${theme.name} ${scale}x';
+                expect(find.byType(Scrollable), findsNothing, reason: where);
+                expect(
+                  find.text('Free, no ads, open source.'),
+                  findsNothing,
+                  reason: where,
+                );
+                final guest = find.byKey(const ValueKey('hp-welcome-guest'));
+                expect(guest, findsOneWidget, reason: where);
+                final guestRect = tester.getRect(guest);
+                expect(
+                  guestRect.left,
+                  greaterThanOrEqualTo(0.0),
+                  reason: where,
+                );
+                expect(
+                  guestRect.right,
+                  lessThanOrEqualTo(size.width),
+                  reason: where,
+                );
+                expect(
+                  guestRect.bottom,
+                  lessThanOrEqualTo(size.height),
+                  reason: where,
+                );
+                final login = find.byKey(const ValueKey('hp-welcome-login'));
+                expect(login, findsOneWidget, reason: where);
+                final loginRect = tester.getRect(login);
+                expect(
+                  loginRect.left,
+                  greaterThanOrEqualTo(0.0),
+                  reason: where,
+                );
+                expect(
+                  loginRect.right,
+                  lessThanOrEqualTo(size.width),
+                  reason: where,
+                );
+                expect(
+                  loginRect.bottom,
+                  lessThanOrEqualTo(size.height),
+                  reason: where,
+                );
+              }
             }
           }
         } finally {
@@ -410,7 +450,7 @@ void main() {
         expect(
           errors.map((e) => e.exceptionAsString()),
           isEmpty,
-          reason: 'Zero overflow allowed on 360x640 across all themes and text scales',
+          reason: 'Zero overflow allowed across 320x568, 360x640, and 412x915 at 1.0x and 2.0x in all 4 themes',
         );
       },
     );

@@ -1316,7 +1316,7 @@ class _CheckEmailStepState extends State<_CheckEmailStep>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 760),
+    duration: const Duration(milliseconds: 780),
   );
   bool _started = false;
 
@@ -1346,15 +1346,15 @@ class _CheckEmailStepState extends State<_CheckEmailStep>
         final t = HpCurves.easeOut.transform(
           ((_ctrl.value - start) / (end - start)).clamp(0.0, 1.0),
         );
-        return Opacity(
-          opacity: t,
+        return FadeTransition(
+          opacity: AlwaysStoppedAnimation<double>(t),
           child: Transform.translate(
             offset: Offset(0, 12.0 * (1.0 - t)),
             child: inner,
           ),
         );
       },
-      child: child,
+      child: RepaintBoundary(child: child),
     );
   }
 

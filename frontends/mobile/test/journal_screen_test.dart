@@ -13,6 +13,7 @@ import 'package:habits/data/repository.dart';
 import 'package:habits/main.dart';
 import 'package:habits/ui/hp_theme.dart';
 import 'package:habits/ui/journal_mood.dart';
+import 'package:habits/ui/journal_screen.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -712,6 +713,82 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, 120));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Scroll to top'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    '420 variable-height entries jump to true bottom and back to top with zero re-filtering and zero Opacity saveLayer',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 12, 8, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      final repo = app.repository;
+      final baseMs = DateTime(2026, 12, 8, 9, 0).millisecondsSinceEpoch;
+      for (var i = 0; i < 420; i++) {
+        final day = addDays(todayString(), -(i ~/ 2));
+        final extraLines = i > 320
+            ? '\nLonger older reflection paragraph for variable height testing '
+                  'so maxScrollExtent grows substantially near the bottom of the list.\n'
+                  'Second detail line for entry $i.'
+            : '';
+        repo.addJournalEntry(
+          day: day,
+          title: 'Entry $i',
+          body: 'Reflection body #$i.$extraLines',
+          entryAt: baseMs - i * 1000,
+        );
+      }
+
+      addTearDown(app.sync.stop);
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+
+      final scrollBtn = find.byKey(const ValueKey('hp-journal-scroll-btn'));
+      expect(scrollBtn, findsOneWidget);
+      expect(find.bySemanticsLabel('Scroll to bottom'), findsOneWidget);
+
+      // ListView must be wrapped in FadeTransition + RepaintBoundary, never Opacity.
+      final listFinder = find.byType(ListView);
+      expect(
+        find.ancestor(of: listFinder, matching: find.byType(FadeTransition)),
+        findsAtLeastNWidgets(1),
+      );
+      expect(
+        find.ancestor(of: listFinder, matching: find.byType(Opacity)),
+        findsNothing,
+      );
+
+      final computesBefore = JournalScreen.debugFilterComputes;
+
+      // Jump to true bottom across all 420 variable-height entries.
+      await tester.tap(scrollBtn);
+      await tester.pumpAndSettle();
+
+      final list = tester.widget<ListView>(listFinder);
+      final pos = list.controller!.position;
+      expect(pos.pixels, greaterThan(1000));
+      expect((pos.maxScrollExtent - pos.pixels).abs(), lessThanOrEqualTo(1.0));
+      expect(find.bySemanticsLabel('Scroll to top'), findsOneWidget);
+      expect(
+        JournalScreen.debugFilterComputes,
+        computesBefore,
+        reason: 'Jumping to bottom must not re-filter or re-group entries',
+      );
+
+      // Jump back to top cleanly with zero re-filtering.
+      await tester.tap(scrollBtn);
+      await tester.pumpAndSettle();
+      expect(pos.pixels, closeTo(0.0, 1.0));
+      expect(find.bySemanticsLabel('Scroll to bottom'), findsOneWidget);
+      expect(
+        JournalScreen.debugFilterComputes,
+        computesBefore,
+        reason: 'Jumping to top must not re-filter or re-group entries',
+      );
     },
   );
 }

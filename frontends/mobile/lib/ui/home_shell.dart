@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
@@ -58,6 +59,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   int _swipeSeq = 0;
   bool _dragging = false;
   bool _fingerSwipe = false;
+  bool _childEdgeDriving = false;
   double _reducedDragDx = 0.0;
   double _viewportWidth = 1.0;
   bool _editingToday = false;
@@ -173,6 +175,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     _swipeSeq++;
     _dragging = false;
     _fingerSwipe = false;
+    _childEdgeDriving = false;
     _drag.stop();
     _dragIncoming = null;
     _dragDir = 0;
@@ -207,6 +210,28 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     _dragging = true;
     _fingerSwipe = true;
     _reducedDragDx = 0.0;
+  }
+
+  void _driveEdgeDrag(DragUpdateDetails d) {
+    if (_activeTab == 0 && _editingToday) return;
+    if (!_dragging) {
+      _childEdgeDriving = true;
+      _onTabDragStart(
+        DragStartDetails(
+          globalPosition: d.globalPosition,
+          localPosition: d.localPosition,
+        ),
+      );
+    }
+    _onTabDragUpdate(d);
+  }
+
+  void _endEdgeDrag(double primaryVelocity) {
+    if (!_childEdgeDriving) return;
+    _childEdgeDriving = false;
+    if (_dragging) {
+      _onTabDragEnd(DragEndDetails(primaryVelocity: primaryVelocity));
+    }
   }
 
   void _onTabDragUpdate(DragUpdateDetails d) {
@@ -257,11 +282,13 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
       });
     }
     _drag.value = t;
+    if (crossed) _syncBarDrag();
   }
 
   void _onTabDragEnd(DragEndDetails d) {
     if (!_dragging) return;
     _dragging = false;
+    _childEdgeDriving = false;
     final count = HpBottomBar.destinations.length;
     final velocityPx = d.primaryVelocity ?? 0.0;
 
@@ -421,6 +448,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     _swipeSeq++;
     _dragging = false;
     _fingerSwipe = false;
+    _childEdgeDriving = false;
     _drag.stop();
     _drag.value = 0.0;
     _barDragIndex.value = null;
@@ -472,23 +500,44 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     _viewportWidth = math.max(1.0, constraints.maxWidth);
-                    return GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onHorizontalDragStart: _onTabDragStart,
-                      onHorizontalDragUpdate: _onTabDragUpdate,
-                      onHorizontalDragEnd: _onTabDragEnd,
-                      onHorizontalDragCancel: () {
-                        if (_dragging) {
-                          _onTabDragEnd(DragEndDetails(primaryVelocity: 0));
-                        }
-                      },
-                      child: _TabSwipeStage(
-                        active: _tab,
-                        incoming: _dragIncoming,
-                        dir: _dragDir,
-                        drag: _drag,
-                        width: _viewportWidth,
-                        children: tabs,
+                    return HpTabSwipeScope(
+                      isTabSwiping: () => _dragging,
+                      driveEdgeDrag: _driveEdgeDrag,
+                      endEdgeDrag: _endEdgeDrag,
+                      child: RawGestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        gestures: <Type, GestureRecognizerFactory>{
+                          _TabSwipeHorizontalDragRecognizer:
+                              GestureRecognizerFactoryWithHandlers<
+                                _TabSwipeHorizontalDragRecognizer
+                              >(
+                                () => _TabSwipeHorizontalDragRecognizer(
+                                  isActiveSwipe: () => _dragging,
+                                ),
+                                (instance) {
+                                  instance.isActiveSwipe = () => _dragging;
+                                  instance.onStart = _onTabDragStart;
+                                  instance.onUpdate = _onTabDragUpdate;
+                                  instance.onEnd = _onTabDragEnd;
+                                  instance.onCancel = () {
+                                    if (_dragging) {
+                                      _onTabDragEnd(
+                                        DragEndDetails(primaryVelocity: 0),
+                                      );
+                                    }
+                                  };
+                                },
+                              ),
+                        },
+                        child: _TabSwipeStage(
+                          active: _tab,
+                          incoming: _dragIncoming,
+                          dir: _dragDir,
+                          drag: _drag,
+                          dragging: _dragging,
+                          width: _viewportWidth,
+                          children: tabs,
+                        ),
                       ),
                     );
                   },
@@ -536,6 +585,29 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   }
 }
 
+/// Multi-touch-safe horizontal drag recognizer for [HomeShell].
+///
+/// Uses [MultitouchDragStrategy.latestPointer] for jump-free finger handoff
+/// and immediately claims additional pointers arriving while a tab swipe is
+/// already active so finger 2 relays smoothly across nested pagers (such as
+/// `Tiles` or `TodayRoutineCarousel`) without cancelling when finger 1 lifts.
+class _TabSwipeHorizontalDragRecognizer
+    extends HorizontalDragGestureRecognizer {
+  _TabSwipeHorizontalDragRecognizer({required this.isActiveSwipe}) {
+    multitouchDragStrategy = MultitouchDragStrategy.latestPointer;
+  }
+
+  bool Function() isActiveSwipe;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    if (isActiveSwipe()) {
+      resolvePointer(event.pointer, GestureDisposition.accepted);
+    }
+  }
+}
+
 /// Keeps all five tabs mounted (preserving scroll positions and state) while
 /// rendering only [active] at rest, and [active] + [incoming] side-by-side in
 /// separate compositor layers during a horizontal swipe.
@@ -545,6 +617,7 @@ class _TabSwipeStage extends StatelessWidget {
     required this.incoming,
     required this.dir,
     required this.drag,
+    required this.dragging,
     required this.width,
     required this.children,
   });
@@ -553,6 +626,7 @@ class _TabSwipeStage extends StatelessWidget {
   final int? incoming;
   final int dir;
   final Animation<double> drag;
+  final bool dragging;
   final double width;
   final List<Widget> children;
 
@@ -569,6 +643,7 @@ class _TabSwipeStage extends StatelessWidget {
               incoming: incoming,
               dir: dir,
               drag: drag,
+              dragging: dragging,
               width: width,
               child: children[i],
             ),
@@ -585,15 +660,19 @@ class _TabSwipeSlot extends StatelessWidget {
     required this.incoming,
     required this.dir,
     required this.drag,
+    required this.dragging,
     required this.width,
     required this.child,
   });
+
+  static const _staticDrag = AlwaysStoppedAnimation<double>(0.0);
 
   final int index;
   final int active;
   final int? incoming;
   final int dir;
   final Animation<double> drag;
+  final bool dragging;
   final double width;
   final Widget child;
 
@@ -606,9 +685,9 @@ class _TabSwipeSlot extends StatelessWidget {
     return Offstage(
       offstage: !visible,
       child: AnimatedBuilder(
-        animation: drag,
+        animation: visible ? drag : _staticDrag,
         builder: (context, inner) {
-          final t = drag.value.clamp(-1.0, 1.0);
+          final t = visible ? drag.value.clamp(-1.0, 1.0) : 0.0;
           final dx = isActive
               ? -t * width
               : isIncoming
@@ -617,7 +696,11 @@ class _TabSwipeSlot extends StatelessWidget {
           return Transform.translate(offset: Offset(dx, 0), child: inner);
         },
         child: RepaintBoundary(
-          child: _TabSlot(active: visible, child: child),
+          child: _TabSlot(
+            active: visible,
+            tickerEnabled: visible && !dragging,
+            child: child,
+          ),
         ),
       ),
     );
@@ -643,14 +726,19 @@ class _CoverOpacity extends Animation<double>
 /// position and state) but stop their animations and wait to redo work
 /// until they are shown again ([HpTabActive]).
 class _TabSlot extends StatelessWidget {
-  const _TabSlot({required this.active, required this.child});
+  const _TabSlot({
+    required this.active,
+    required this.tickerEnabled,
+    required this.child,
+  });
 
   final bool active;
+  final bool tickerEnabled;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => TickerMode(
-    enabled: active,
+    enabled: tickerEnabled,
     child: HpTabActive(active: active, child: child),
   );
 }

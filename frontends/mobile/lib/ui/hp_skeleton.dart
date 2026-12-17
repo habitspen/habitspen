@@ -497,7 +497,9 @@ class TilesHabitsSyncSkeleton extends StatelessWidget {
 }
 
 /// Smoothly counts up displayed item numbers as sync pages arrive, respecting
-/// Reduce motion and snapping cleanly for tiny deltas.
+/// Reduce motion, preserving velocity across rapid multi-page bursts so counts
+/// never jerk or step backwards, and enforcing tabular numerals for zero layout
+/// jitter.
 class HpAnimatedCountText extends StatefulWidget {
   const HpAnimatedCountText({
     super.key,
@@ -525,6 +527,8 @@ class _HpAnimatedCountTextState extends State<HpAnimatedCountText>
   late final AnimationController _ctrl;
   late double _from;
   late double _to;
+  double _m0 = 2.0;
+  int _lastDisplayed = 0;
   bool _didInitial = false;
 
   @override
@@ -533,18 +537,54 @@ class _HpAnimatedCountTextState extends State<HpAnimatedCountText>
     _ctrl = AnimationController(vsync: this, value: 1.0);
     _from = widget.count.toDouble();
     _to = widget.count.toDouble();
+    _lastDisplayed = widget.animateInitial ? 0 : math.max(0, widget.count);
   }
 
-  double get _current =>
-      _from + (_to - _from) * Curves.easeOutCubic.transform(_ctrl.value);
+  /// Monotonic cubic Hermite ease with `p(0)=0`, `p(1)=1`, `p'(0)=_m0`, `p'(1)=0`.
+  /// Strictly non-decreasing for all `_m0` in `[0, 3]`, preserving velocity on
+  /// rapid sync page updates with zero overshoot.
+  double _progress(double u) {
+    final t = u.clamp(0.0, 1.0);
+    final t2 = t * t;
+    final t3 = t2 * t;
+    return (_m0 - 2.0) * t3 + (3.0 - 2.0 * _m0) * t2 + _m0 * t;
+  }
+
+  double _slope(double u) {
+    final t = u.clamp(0.0, 1.0);
+    return 3.0 * (_m0 - 2.0) * t * t + 2.0 * (3.0 - 2.0 * _m0) * t + _m0;
+  }
+
+  double get _current => _from + (_to - _from) * _progress(_ctrl.value);
+
+  double get _currentVelocityPerSec {
+    if (!_ctrl.isAnimating) return 0.0;
+    final durUs = _ctrl.duration?.inMicroseconds ?? 0;
+    if (durUs <= 0) return 0.0;
+    return (_to - _from) * _slope(_ctrl.value) / (durUs / 1e6);
+  }
 
   void _animateTo(double start, int target) {
-    final delta = (target - start).abs();
+    final startFloor = math.max(start, _lastDisplayed.toDouble());
+    final targetD = target.toDouble();
+    if (targetD <= startFloor) {
+      _from = _to = targetD;
+      _lastDisplayed = math.max(0, target);
+      _ctrl.value = 1.0;
+      return;
+    }
+    final v0 = _currentVelocityPerSec;
+    final delta = targetD - startFloor;
     final ms = delta <= 10
         ? (70 + delta * 12).round()
-        : (360 + math.min(280, delta * 0.45)).round();
-    _from = start;
-    _to = target.toDouble();
+        : (320 + math.min(280.0, delta * 0.42)).round();
+    if (v0 > 0) {
+      _m0 = (v0 * (ms / 1000.0) / delta).clamp(1.2, 2.5);
+    } else {
+      _m0 = 2.0;
+    }
+    _from = startFloor;
+    _to = targetD;
     _ctrl.duration = Duration(milliseconds: ms);
     _ctrl.forward(from: 0.0);
   }
@@ -555,7 +595,10 @@ class _HpAnimatedCountTextState extends State<HpAnimatedCountText>
     if (_didInitial) return;
     _didInitial = true;
     if (widget.animateInitial && widget.count > 0 && !hpNoMotion(context)) {
+      _lastDisplayed = 0;
       _animateTo(0.0, widget.count);
+    } else {
+      _lastDisplayed = math.max(0, widget.count);
     }
   }
 
@@ -565,6 +608,8 @@ class _HpAnimatedCountTextState extends State<HpAnimatedCountText>
     if (widget.count == old.count) return;
     if (hpNoMotion(context) || widget.count <= 0 || widget.count < _to) {
       _from = _to = widget.count.toDouble();
+      _lastDisplayed = math.max(0, widget.count);
+      _m0 = 2.0;
       _ctrl.value = 1.0;
       return;
     }
@@ -582,18 +627,36 @@ class _HpAnimatedCountTextState extends State<HpAnimatedCountText>
     final targetText = widget.count <= 0
         ? (widget.zeroText ?? widget.format(0))
         : widget.format(widget.count);
+    final baseStyle = widget.style;
+    final hasTabular =
+        baseStyle?.fontFeatures?.any((f) => f.feature == 'tnum') ?? false;
+    final effectiveStyle = hasTabular
+        ? baseStyle
+        : (baseStyle ?? const TextStyle()).copyWith(
+            fontFeatures: [
+              ...?baseStyle?.fontFeatures,
+              const FontFeature.tabularFigures(),
+            ],
+          );
     return Semantics(
       label: targetText,
       excludeSemantics: true,
       child: AnimatedBuilder(
         animation: _ctrl,
         builder: (context, _) {
-          final text = widget.count <= 0
-              ? (widget.zeroText ?? widget.format(0))
-              : widget.format(
-                  math.max(1, _current.round().clamp(1, widget.count)),
-                );
-          return Text(text, textAlign: widget.textAlign, style: widget.style);
+          final String text;
+          if (widget.count <= 0) {
+            text = widget.zeroText ?? widget.format(0);
+          } else {
+            final raw = _current.round().clamp(1, widget.count);
+            final displayed =
+                raw < _lastDisplayed && _lastDisplayed <= widget.count
+                ? _lastDisplayed
+                : raw;
+            _lastDisplayed = displayed;
+            text = widget.format(displayed);
+          }
+          return Text(text, textAlign: widget.textAlign, style: effectiveStyle);
         },
       ),
     );

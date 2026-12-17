@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -51,8 +52,56 @@ String formatSheetTime(int ms) {
 class JournalScreen extends StatefulWidget {
   const JournalScreen({super.key});
 
+  /// Counts filter/group recomputations (tests verify jumping & scrolling
+  /// never re-filter or re-group unchanged entries).
+  @visibleForTesting
+  static int debugFilterComputes = 0;
+
   @override
   State<JournalScreen> createState() => _JournalScreenState();
+}
+
+typedef _JournalCacheKey = (
+  int revision,
+  String? selectedJournalId,
+  String query,
+  JournalMood? moodFilter,
+  String? tagFilter,
+  String? habitFilter,
+  String? categoryFilter,
+  String? dayFilter,
+  int pendingDeleteCount,
+  int pendingDeleteVersion,
+);
+
+class _JournalDerived {
+  const _JournalDerived({
+    required this.journals,
+    required this.journalsById,
+    required this.mainJournal,
+    required this.selectedJournal,
+    required this.visibleEntries,
+    required this.habitsById,
+    required this.categoriesById,
+    required this.sortedTags,
+    required this.filtered,
+    required this.days,
+    required this.grouped,
+    required this.totalAppEntries,
+  });
+
+  final List<Journal> journals;
+  final Map<String, Journal> journalsById;
+  final Journal? mainJournal;
+  final Journal? selectedJournal;
+  final List<JournalEntry> visibleEntries;
+  final Map<String, Habit> habitsById;
+  final Map<String, HabitCategory> categoriesById;
+  final List<String> sortedTags;
+  final List<JournalEntry> filtered;
+  final List<String> days;
+  final Map<String, List<JournalEntry>> grouped;
+  final int totalAppEntries;
 }
 
 class _JournalScreenState extends State<JournalScreen>
@@ -74,8 +123,8 @@ class _JournalScreenState extends State<JournalScreen>
   double? _lastPixels;
   double _dirDelta = 0.0;
   bool _programmaticJump = false;
-  bool _settlingJump = false;
-  bool _topSettle = false;
+  final ValueNotifier<bool> _settlingJump = ValueNotifier<bool>(false);
+  double _settleDy = 0.0;
   int _jumpSeq = 0;
   bool _searchOpen = false;
   String? _selectedJournalId;
@@ -87,6 +136,9 @@ class _JournalScreenState extends State<JournalScreen>
   String? _dayFilter;
 
   final Map<String, JournalEntry> _pendingDeletes = {};
+  int _pendingDeletesVersion = 0;
+  _JournalCacheKey? _cacheKey;
+  _JournalDerived? _cache;
   Repository? _repo;
 
   @override
@@ -112,6 +164,7 @@ class _JournalScreenState extends State<JournalScreen>
     _scrollController.removeListener(_syncScrollState);
     _scrollController.dispose();
     _listFade.dispose();
+    _settlingJump.dispose();
     _scrolled.dispose();
     _scrollNav.dispose();
     _searchController.dispose();
@@ -171,13 +224,28 @@ class _JournalScreenState extends State<JournalScreen>
   }
 
   Future<void> _settleToBottomSilently(int seq) async {
-    for (var pass = 0; pass < 6; pass++) {
+    var stableFrames = 0;
+    double? prevMax;
+    // Variable-height ListView.builder updates maxScrollExtent as each jump
+    // materializes entries further down. Converge until both pixels and
+    // maxScrollExtent stabilize within 1 px for two consecutive frames.
+    for (var pass = 0; pass < 24; pass++) {
       if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) return;
       final pos = _scrollController.position;
       if (!pos.hasContentDimensions) return;
       final max = pos.maxScrollExtent;
-      if ((max - pos.pixels).abs() <= 1.0) break;
-      _scrollController.jumpTo(max);
+      final atBottom = (max - pos.pixels).abs() <= 1.0;
+      final maxStable = prevMax != null && (max - prevMax).abs() <= 1.0;
+      if (atBottom && maxStable) {
+        stableFrames++;
+        if (stableFrames >= 2) break;
+      } else {
+        stableFrames = 0;
+        if (!atBottom) {
+          _scrollController.jumpTo(max);
+        }
+      }
+      prevMax = max;
       await SchedulerBinding.instance.endOfFrame;
     }
   }
@@ -217,7 +285,7 @@ class _JournalScreenState extends State<JournalScreen>
             _scrollController.hasClients &&
             seq == _jumpSeq) {
           final after = _scrollController.position;
-          if ((after.maxScrollExtent - after.pixels).abs() > 2.0) {
+          if ((after.maxScrollExtent - after.pixels).abs() > 1.0) {
             await _scrollController.animateTo(
               after.maxScrollExtent,
               duration: const Duration(milliseconds: 100),
@@ -228,44 +296,45 @@ class _JournalScreenState extends State<JournalScreen>
         return;
       }
 
-      // Long jump: fade out, skip intermediate day builds silently, then fade
-      // back in cleanly at the destination.
+      // Long jump: fade the cached list layer out on GPU, converge silently
+      // without rebuilding JournalScreen or hydrating off-screen day views,
+      // then fade in with a gentle GPU settle glide.
+      _settleDy = 0.0;
       _listFade.duration = const Duration(milliseconds: 110);
       await _listFade.animateTo(0.0, curve: Curves.easeIn);
       if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) return;
 
       if (toTop) {
-        _topSettle = true;
+        _settleDy = -16.0;
         _scrollController.jumpTo(0.0);
         _listFade.duration = const Duration(milliseconds: 220);
         await _listFade.animateTo(1.0, curve: Curves.easeOutCubic);
         return;
       }
 
-      _settlingJump = true;
+      _settlingJump.value = true;
       await _settleToBottomSilently(seq);
-      _settlingJump = false;
+      _settlingJump.value = false;
       if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) return;
 
-      final exactBottom = _scrollController.position.maxScrollExtent;
-      _scrollController.jumpTo(
-        (exactBottom - viewport * 0.45).clamp(0.0, exactBottom),
-      );
-      if (mounted) setState(() {});
+      // Give hydrated day headers one frame to paint and absorb any sub-pixel
+      // extent adjustment while the list is still hidden.
       await SchedulerBinding.instance.endOfFrame;
       if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) return;
+      final settledPos = _scrollController.position;
+      if (settledPos.hasContentDimensions &&
+          (settledPos.maxScrollExtent - settledPos.pixels).abs() > 1.0) {
+        _scrollController.jumpTo(settledPos.maxScrollExtent);
+        await SchedulerBinding.instance.endOfFrame;
+      }
+      if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) return;
 
-      final target = _scrollController.position.maxScrollExtent;
-      _listFade.duration = const Duration(milliseconds: 180);
-      unawaited(_listFade.animateTo(1.0, curve: Curves.easeOut));
-      await _scrollController.animateTo(
-        target,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-      );
+      _settleDy = 16.0;
+      _listFade.duration = const Duration(milliseconds: 220);
+      await _listFade.animateTo(1.0, curve: Curves.easeOutCubic);
     } finally {
-      _settlingJump = false;
-      _topSettle = false;
+      _settlingJump.value = false;
+      _settleDy = 0.0;
       if (seq == _jumpSeq) {
         _programmaticJump = false;
         _dirDelta = 0.0;
@@ -310,7 +379,10 @@ class _JournalScreenState extends State<JournalScreen>
   }
 
   void _scheduleDelete(Repository repo, JournalEntry entry) {
-    setState(() => _pendingDeletes[entry.id] = entry);
+    setState(() {
+      _pendingDeletes[entry.id] = entry;
+      _pendingDeletesVersion++;
+    });
     showHpToast(
       context,
       'Entry deleted',
@@ -318,19 +390,116 @@ class _JournalScreenState extends State<JournalScreen>
       duration: const Duration(milliseconds: 4500),
       onAction: () {
         if (mounted) {
-          setState(() => _pendingDeletes.remove(entry.id));
+          setState(() {
+            _pendingDeletes.remove(entry.id);
+            _pendingDeletesVersion++;
+          });
         } else {
           _pendingDeletes.remove(entry.id);
+          _pendingDeletesVersion++;
         }
       },
       onDismiss: (undone) {
         if (!undone) {
           final target = _pendingDeletes.remove(entry.id);
+          _pendingDeletesVersion++;
           if (target != null) repo.deleteJournalEntry(target);
           if (mounted) setState(() {});
         }
       },
     );
+  }
+
+  _JournalDerived _derivedFor(Repository repo) {
+    final key = (
+      repo.revision,
+      _selectedJournalId,
+      _query,
+      _moodFilter,
+      _tagFilter,
+      _habitFilter,
+      _categoryFilter,
+      _dayFilter,
+      _pendingDeletes.length,
+      _pendingDeletesVersion,
+    );
+    if (_cacheKey == key && _cache != null) return _cache!;
+
+    JournalScreen.debugFilterComputes++;
+    final journals = repo.journals;
+    final journalsById = {for (final j in journals) j.id: j};
+    final mainJournal = repo.mainJournal;
+    final selectedJournal = _selectedJournalId != null
+        ? journalsById[_selectedJournalId]
+        : null;
+
+    final allEntries = repo.journalEntries;
+    final totalAppEntries = _pendingDeletes.isEmpty
+        ? allEntries.length
+        : allEntries.where((e) => !_pendingDeletes.containsKey(e.id)).length;
+    final scopedEntries = selectedJournal == null
+        ? allEntries
+        : repo.journalEntriesForJournal(selectedJournal);
+    final visibleEntries = _pendingDeletes.isEmpty
+        ? scopedEntries
+        : [
+            for (final e in scopedEntries)
+              if (!_pendingDeletes.containsKey(e.id)) e,
+          ];
+    final habitsById = {for (final h in repo.habits) h.id: h};
+    final categoriesById = {for (final c in repo.categories) c.id: c};
+
+    final allTags = <String>{};
+    for (final e in visibleEntries) {
+      allTags.addAll(allEntryTags(e));
+    }
+    final sortedTags = allTags.toList()..sort();
+
+    final rawQ = _query.trim().toLowerCase();
+    final tagQ = rawQ.startsWith('#') ? rawQ.substring(1) : rawQ;
+    final filtered = [
+      for (final e in visibleEntries)
+        if ((_moodFilter == null || e.mood == _moodFilter) &&
+            (_tagFilter == null || allEntryTags(e).contains(_tagFilter)) &&
+            (_habitFilter == null || e.habitId == _habitFilter) &&
+            (_categoryFilter == null || e.categoryId == _categoryFilter) &&
+            (_dayFilter == null || e.day == _dayFilter) &&
+            (rawQ.isEmpty ||
+                e.title.toLowerCase().contains(rawQ) ||
+                e.body.toLowerCase().contains(rawQ) ||
+                e.promptText.toLowerCase().contains(rawQ) ||
+                allEntryTags(e).any((t) => t.contains(tagQ))))
+          e,
+    ];
+
+    final days = <String>[];
+    final grouped = <String, List<JournalEntry>>{};
+    for (final e in filtered) {
+      grouped
+          .putIfAbsent(e.day, () {
+            days.add(e.day);
+            return [];
+          })
+          .add(e);
+    }
+
+    final derived = _JournalDerived(
+      journals: journals,
+      journalsById: journalsById,
+      mainJournal: mainJournal,
+      selectedJournal: selectedJournal,
+      visibleEntries: visibleEntries,
+      habitsById: habitsById,
+      categoriesById: categoriesById,
+      sortedTags: sortedTags,
+      filtered: filtered,
+      days: days,
+      grouped: grouped,
+      totalAppEntries: totalAppEntries,
+    );
+    _cacheKey = key;
+    _cache = derived;
+    return derived;
   }
 
   Future<void> _openJournalsSheet(Repository repo) async {
@@ -1037,65 +1206,23 @@ class _JournalScreenState extends State<JournalScreen>
                 builder: (context, _) {
                   final initialSync = sync.isInitialSync;
                   final today = todayString();
-                  final journals = repo.journals;
-                  final journalsById = {for (final j in journals) j.id: j};
-                  final mainJournal = repo.mainJournal;
-                  final selectedJournal = _selectedJournalId != null
-                      ? journalsById[_selectedJournalId]
-                      : null;
+                  final derived = _derivedFor(repo);
+                  final journals = derived.journals;
+                  final journalsById = derived.journalsById;
+                  final mainJournal = derived.mainJournal;
+                  final selectedJournal = derived.selectedJournal;
                   if (_selectedJournalId != null && selectedJournal == null) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       if (mounted) setState(() => _selectedJournalId = null);
                     });
                   }
 
-                  final visibleEntries = [
-                    for (final e
-                        in (selectedJournal == null
-                            ? repo.journalEntries
-                            : repo.journalEntriesForJournal(selectedJournal)))
-                      if (!_pendingDeletes.containsKey(e.id)) e,
-                  ];
-                  final habitsById = {for (final h in repo.habits) h.id: h};
-                  final categoriesById = {
-                    for (final c in repo.categories) c.id: c,
-                  };
-
-                  final allTags = <String>{};
-                  for (final e in visibleEntries) {
-                    allTags.addAll(allEntryTags(e));
-                  }
-                  final sortedTags = allTags.toList()..sort();
-
-                  final rawQ = _query.trim().toLowerCase();
-                  final tagQ = rawQ.startsWith('#') ? rawQ.substring(1) : rawQ;
-                  final filtered = [
-                    for (final e in visibleEntries)
-                      if ((_moodFilter == null || e.mood == _moodFilter) &&
-                          (_tagFilter == null ||
-                              allEntryTags(e).contains(_tagFilter)) &&
-                          (_habitFilter == null || e.habitId == _habitFilter) &&
-                          (_categoryFilter == null ||
-                              e.categoryId == _categoryFilter) &&
-                          (_dayFilter == null || e.day == _dayFilter) &&
-                          (rawQ.isEmpty ||
-                              e.title.toLowerCase().contains(rawQ) ||
-                              e.body.toLowerCase().contains(rawQ) ||
-                              e.promptText.toLowerCase().contains(rawQ) ||
-                              allEntryTags(e).any((t) => t.contains(tagQ))))
-                        e,
-                  ];
-
-                  final days = <String>[];
-                  final grouped = <String, List<JournalEntry>>{};
-                  for (final e in filtered) {
-                    grouped
-                        .putIfAbsent(e.day, () {
-                          days.add(e.day);
-                          return [];
-                        })
-                        .add(e);
-                  }
+                  final habitsById = derived.habitsById;
+                  final categoriesById = derived.categoriesById;
+                  final sortedTags = derived.sortedTags;
+                  final filtered = derived.filtered;
+                  final days = derived.days;
+                  final grouped = derived.grouped;
 
                   final activeLinkLabel = _habitFilter != null
                       ? (habitsById[_habitFilter]?.name ?? 'Habit')
@@ -1380,11 +1507,8 @@ class _JournalScreenState extends State<JournalScreen>
                     ),
                   );
 
-                  final totalAppEntries = repo.journalEntries
-                      .where((e) => !_pendingDeletes.containsKey(e.id))
-                      .length;
                   _hasEnoughEntries =
-                      totalAppEntries > 20 && filtered.length > 20;
+                      derived.totalAppEntries > 20 && filtered.length > 20;
                   _queueScrollStateSync();
 
                   return Column(
@@ -1430,82 +1554,88 @@ class _JournalScreenState extends State<JournalScreen>
                             }
                             return false;
                           },
-                          child: AnimatedBuilder(
-                            animation: _listFade,
-                            builder: (context, child) {
-                              final t = _listFade.value;
-                              final dy = _topSettle ? -16.0 * (1.0 - t) : 0.0;
-                              return Opacity(
-                                opacity: t,
-                                child: Transform.translate(
+                          child: FadeTransition(
+                            opacity: _listFade,
+                            child: AnimatedBuilder(
+                              animation: _listFade,
+                              builder: (context, child) {
+                                final dy = _settleDy * (1.0 - _listFade.value);
+                                return Transform.translate(
                                   offset: Offset(0, dy),
                                   child: child,
-                                ),
-                              );
-                            },
-                            child: ListView.builder(
-                              controller: _scrollController,
-                              padding: EdgeInsets.fromLTRB(
-                                18,
-                                12,
-                                18,
-                                hpBottomBarTop(bottomPad) + 84,
-                              ),
-                              itemCount: days.isEmpty
-                                  ? 1
-                                  : days.length + (initialSync ? 1 : 0),
-                              itemBuilder: (context, index) {
-                                if (days.isEmpty) {
-                                  if (initialSync && !_hasFilters) {
-                                    return const Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        HpSyncingBanner(
-                                          title: 'Downloading your journal…',
-                                          margin: EdgeInsets.only(
-                                            bottom: HpSpace.l,
-                                          ),
-                                        ),
-                                        JournalSyncSkeleton(),
-                                      ],
-                                    );
-                                  }
-                                  return emptyCard();
-                                }
-                                if (initialSync && index == 0) {
-                                  return const HpSyncingBanner(
-                                    title: 'Downloading your journal…',
-                                    margin: EdgeInsets.only(bottom: HpSpace.l),
-                                  );
-                                }
-                                final dayIdx = initialSync ? index - 1 : index;
-                                final section = _DayGroupSection(
-                                  day: days[dayIdx],
-                                  today: today,
-                                  entries: grouped[days[dayIdx]]!,
-                                  dayView: _settlingJump
-                                      ? null
-                                      : repo.dayView(days[dayIdx]),
-                                  habitsById: habitsById,
-                                  categoriesById: categoriesById,
-                                  showJournalName:
-                                      selectedJournal == null &&
-                                      journals.length > 1,
-                                  journalsById: journalsById,
-                                  mainJournal: mainJournal,
-                                  onTapEntry: (entry) =>
-                                      _openEntrySheet(repo, entry),
                                 );
-                                return dayIdx == 0
-                                    ? section
-                                    : Padding(
-                                        padding: const EdgeInsets.only(
-                                          top: HpSpace.xl,
-                                        ),
-                                        child: section,
-                                      );
                               },
+                              child: RepaintBoundary(
+                                child: ListView.builder(
+                                  controller: _scrollController,
+                                  padding: EdgeInsets.fromLTRB(
+                                    18,
+                                    12,
+                                    18,
+                                    hpBottomBarTop(bottomPad) + 84,
+                                  ),
+                                  itemCount: days.isEmpty
+                                      ? 1
+                                      : days.length + (initialSync ? 1 : 0),
+                                  itemBuilder: (context, index) {
+                                    if (days.isEmpty) {
+                                      if (initialSync && !_hasFilters) {
+                                        return const Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            HpSyncingBanner(
+                                              title:
+                                                  'Downloading your journal…',
+                                              margin: EdgeInsets.only(
+                                                bottom: HpSpace.l,
+                                              ),
+                                            ),
+                                            JournalSyncSkeleton(),
+                                          ],
+                                        );
+                                      }
+                                      return emptyCard();
+                                    }
+                                    if (initialSync && index == 0) {
+                                      return const HpSyncingBanner(
+                                        title: 'Downloading your journal…',
+                                        margin: EdgeInsets.only(
+                                          bottom: HpSpace.l,
+                                        ),
+                                      );
+                                    }
+                                    final dayIdx = initialSync
+                                        ? index - 1
+                                        : index;
+                                    final day = days[dayIdx];
+                                    final section = _DayGroupSection(
+                                      day: day,
+                                      today: today,
+                                      entries: grouped[day]!,
+                                      settlingJump: _settlingJump,
+                                      dayViewFor: () => repo.dayView(day),
+                                      habitsById: habitsById,
+                                      categoriesById: categoriesById,
+                                      showJournalName:
+                                          selectedJournal == null &&
+                                          journals.length > 1,
+                                      journalsById: journalsById,
+                                      mainJournal: mainJournal,
+                                      onTapEntry: (entry) =>
+                                          _openEntrySheet(repo, entry),
+                                    );
+                                    return dayIdx == 0
+                                        ? section
+                                        : Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: HpSpace.xl,
+                                            ),
+                                            child: section,
+                                          );
+                                  },
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -1822,7 +1952,8 @@ class _DayGroupSection extends StatelessWidget {
     required this.day,
     required this.today,
     required this.entries,
-    required this.dayView,
+    required this.settlingJump,
+    required this.dayViewFor,
     required this.habitsById,
     required this.categoriesById,
     required this.showJournalName,
@@ -1834,7 +1965,8 @@ class _DayGroupSection extends StatelessWidget {
   final String day;
   final String today;
   final List<JournalEntry> entries;
-  final DayView? dayView;
+  final ValueListenable<bool> settlingJump;
+  final DayView? Function() dayViewFor;
   final Map<String, Habit> habitsById;
   final Map<String, HabitCategory> categoriesById;
   final bool showJournalName;
@@ -1845,10 +1977,6 @@ class _DayGroupSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final score = dayView?.score?.round();
-    final scoreText = score != null && (dayView?.due ?? 0) > 0
-        ? '$score% · ${dayView!.complete} of ${dayView!.due} done'
-        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1869,21 +1997,33 @@ class _DayGroupSection extends StatelessWidget {
                   ),
                 ),
               ),
-              if (scoreText != null) ...[
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    scoreText,
-                    textAlign: TextAlign.end,
-                    style: HpType.body(
-                      14,
-                      weight: FontWeight.w500,
-                      color: tokens.mute,
-                      tabular: true,
-                    ),
-                  ),
+              Flexible(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: settlingJump,
+                  builder: (context, settling, _) {
+                    if (settling) return const SizedBox.shrink();
+                    final dayView = dayViewFor();
+                    final score = dayView?.score?.round();
+                    final scoreText = score != null && (dayView?.due ?? 0) > 0
+                        ? '$score% · ${dayView!.complete} of ${dayView.due} done'
+                        : null;
+                    if (scoreText == null) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        scoreText,
+                        textAlign: TextAlign.end,
+                        style: HpType.body(
+                          14,
+                          weight: FontWeight.w500,
+                          color: tokens.mute,
+                          tabular: true,
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              ],
+              ),
             ],
           ),
         ),

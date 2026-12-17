@@ -46,7 +46,7 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
   );
   late final CurvedAnimation _burstAnim = CurvedAnimation(
     parent: _controller,
-    curve: const Interval(0.0, 0.72),
+    curve: const Interval(0.0, 0.76),
   );
   SyncService? _sync;
   Repository? _repo;
@@ -208,8 +208,10 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
                                   ((v - 0.22) / 0.28).clamp(0.0, 1.0),
                                 );
 
-                          return Opacity(
-                            opacity: outerOpacity,
+                          return FadeTransition(
+                            opacity: AlwaysStoppedAnimation<double>(
+                              outerOpacity,
+                            ),
                             child: Transform.translate(
                               offset: Offset(0, outerDy),
                               child: Transform.scale(
@@ -225,33 +227,41 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
                                       noMotion: noMotion,
                                     ),
                                     const SizedBox(height: 12),
-                                    Opacity(
-                                      opacity: titleT,
+                                    FadeTransition(
+                                      opacity: AlwaysStoppedAnimation<double>(
+                                        titleT,
+                                      ),
                                       child: Transform.translate(
                                         offset: Offset(
                                           0,
                                           14.0 * (1.0 - titleT),
                                         ),
-                                        child: HpPageTitle(
-                                          title,
-                                          fontSize: widget.moving ? 30 : 38,
-                                          letterSpacing: -1.1,
-                                          textAlign: TextAlign.center,
+                                        child: RepaintBoundary(
+                                          child: HpPageTitle(
+                                            title,
+                                            fontSize: widget.moving ? 30 : 38,
+                                            letterSpacing: -1.1,
+                                            textAlign: TextAlign.center,
+                                          ),
                                         ),
                                       ),
                                     ),
                                     const SizedBox(height: 10),
-                                    Opacity(
-                                      opacity: subT,
+                                    FadeTransition(
+                                      opacity: AlwaysStoppedAnimation<double>(
+                                        subT,
+                                      ),
                                       child: Transform.translate(
                                         offset: Offset(0, 10.0 * (1.0 - subT)),
-                                        child: Text(
-                                          subtitle,
-                                          textAlign: TextAlign.center,
-                                          style: HpType.body(
-                                            16,
-                                            weight: FontWeight.w500,
-                                            color: tokens.mute,
+                                        child: RepaintBoundary(
+                                          child: Text(
+                                            subtitle,
+                                            textAlign: TextAlign.center,
+                                            style: HpType.body(
+                                              16,
+                                              weight: FontWeight.w500,
+                                              color: tokens.mute,
+                                            ),
                                           ),
                                         ),
                                       ),

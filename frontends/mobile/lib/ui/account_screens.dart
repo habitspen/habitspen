@@ -921,9 +921,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 const newPasswordHelp = 'At least 8 characters.';
 
 /// Premium, GPU-light acceptance burst shown when login or sign-up succeeds:
-/// radial accent aura, two staggered expanding rings, six geometric glints,
-/// emblem spring-pop with a single diagonal sheen sweep, and a corner verified
-/// checkmark badge.
+/// layered radial aura, three staggered expanding rings, eight geometric
+/// glints, emblem spring-pop with a dual-band diagonal sheen sweep, and a
+/// corner verified checkmark badge — with static layers cached in
+/// [RepaintBoundary]s for locked 60 fps on slow phones.
 class HpAuthSuccessBurst extends StatelessWidget {
   const HpAuthSuccessBurst({
     super.key = const ValueKey('hp-auth-success-burst'),
@@ -943,32 +944,39 @@ class HpAuthSuccessBurst extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final stageSize = emblemSize * 1.9;
-    final badgeSize = (emblemSize * 0.31).clamp(24.0, 28.0);
+    final stageSize = emblemSize * 2.05;
+    final badgeSize = (emblemSize * 0.32).clamp(24.0, 29.0);
+    final cachedEmblem = RepaintBoundary(child: emblem);
 
     return SizedBox(
       width: stageSize,
       height: stageSize,
       child: AnimatedBuilder(
         animation: progress,
-        builder: (context, _) {
+        child: cachedEmblem,
+        builder: (context, emblemChild) {
           final p = noMotion ? 1.0 : progress.value.clamp(0.0, 1.0);
           final popT = noMotion
               ? 1.0
-              : HpCurves.springPop.transform((p / 0.44).clamp(0.0, 1.0));
-          final emblemScale = noMotion ? 1.0 : 0.74 + 0.26 * popT;
+              : HpCurves.springPop.transform((p / 0.42).clamp(0.0, 1.0));
+          final emblemScale = noMotion ? 1.0 : 0.68 + 0.32 * popT;
           final tiltRad = noMotion
               ? 0.0
-              : (-3.5 * math.pi / 180.0) * (1.0 - popT);
-          final sheenT = noMotion ? -1.0 : ((p - 0.18) / 0.34).clamp(0.0, 1.0);
+              : (-4.5 * math.pi / 180.0) * (1.0 - popT);
+          final sheenT = noMotion ? -1.0 : ((p - 0.16) / 0.38).clamp(0.0, 1.0);
           final badgePop = noMotion
               ? 1.0
-              : HpCurves.springPop.transform(
-                  ((p - 0.16) / 0.26).clamp(0.0, 1.0),
+              : HpCurves.springStrong.transform(
+                  ((p - 0.14) / 0.30).clamp(0.0, 1.0),
                 );
           final checkDraw = noMotion
               ? 1.0
-              : Curves.easeOut.transform(((p - 0.22) / 0.30).clamp(0.0, 1.0));
+              : Curves.easeOutCubic.transform(
+                  ((p - 0.24) / 0.34).clamp(0.0, 1.0),
+                );
+          final badgeHaloT = noMotion
+              ? 0.0
+              : ((p - 0.18) / 0.36).clamp(0.0, 1.0);
 
           return Stack(
             clipBehavior: Clip.none,
@@ -997,16 +1005,18 @@ class HpAuthSuccessBurst extends StatelessWidget {
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        Positioned.fill(child: emblem),
+                        Positioned.fill(child: emblemChild!),
                         if (!noMotion && sheenT > 0.0 && sheenT < 1.0)
                           Positioned.fill(
                             child: IgnorePointer(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(
-                                  cornerRadius,
-                                ),
-                                child: CustomPaint(
-                                  painter: _SheenPainter(progress: sheenT),
+                              child: RepaintBoundary(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    cornerRadius,
+                                  ),
+                                  child: CustomPaint(
+                                    painter: _SheenPainter(progress: sheenT),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1014,32 +1024,59 @@ class HpAuthSuccessBurst extends StatelessWidget {
                         Positioned(
                           right: -badgeSize * 0.16,
                           bottom: -badgeSize * 0.16,
-                          child: Transform.scale(
-                            scale: badgePop.clamp(0.0, 1.25),
-                            child: Container(
-                              width: badgeSize,
-                              height: badgeSize,
-                              decoration: BoxDecoration(
-                                color: tokens.acc,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: tokens.bg,
-                                  width: 2.0,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            alignment: Alignment.center,
+                            children: [
+                              if (!noMotion &&
+                                  badgeHaloT > 0.0 &&
+                                  badgeHaloT < 1.0)
+                                IgnorePointer(
+                                  child: Transform.scale(
+                                    scale: 1.0 + 0.72 * badgeHaloT,
+                                    child: Container(
+                                      width: badgeSize,
+                                      height: badgeSize,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: tokens.acc.withValues(
+                                            alpha: 0.55 * (1.0 - badgeHaloT),
+                                          ),
+                                          width: 1.8 * (1.0 - badgeHaloT * 0.5),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              Transform.scale(
+                                scale: badgePop.clamp(0.0, 1.28),
+                                child: Container(
+                                  width: badgeSize,
+                                  height: badgeSize,
+                                  decoration: BoxDecoration(
+                                    color: tokens.acc,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: tokens.bg,
+                                      width: 2.0,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: HpIcon(
+                                    HpIconName.check,
+                                    size: badgeSize * 0.56,
+                                    strokeWidth: 2.6,
+                                    color: tokens.sxk,
+                                    active: true,
+                                    accentColor: tokens.sxk,
+                                    motionState: HpIconMotionState(
+                                      koDraw: checkDraw,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              alignment: Alignment.center,
-                              child: HpIcon(
-                                HpIconName.check,
-                                size: badgeSize * 0.56,
-                                strokeWidth: 2.5,
-                                color: tokens.sxk,
-                                active: true,
-                                accentColor: tokens.sxk,
-                                motionState: HpIconMotionState(
-                                  koDraw: checkDraw,
-                                ),
-                              ),
-                            ),
+                            ],
                           ),
                         ),
                       ],
@@ -1073,37 +1110,115 @@ class _AuthBurstPainter extends CustomPainter {
   final bool noMotion;
 
   static const _glints =
-      <({double angle, bool diamond, bool useGold, double size})>[
-        (angle: -2.42, diamond: true, useGold: false, size: 5.5),
-        (angle: -1.35, diamond: false, useGold: true, size: 3.0),
-        (angle: -0.45, diamond: true, useGold: true, size: 5.0),
-        (angle: 0.42, diamond: false, useGold: false, size: 3.0),
-        (angle: 1.92, diamond: true, useGold: false, size: 4.8),
-        (angle: 2.68, diamond: false, useGold: true, size: 2.8),
+      <
+        ({
+          double angle,
+          bool diamond,
+          bool useGold,
+          double size,
+          double reach,
+          double delay,
+        })
+      >[
+        (
+          angle: -2.44,
+          diamond: true,
+          useGold: false,
+          size: 6.2,
+          reach: 0.44,
+          delay: 0.06,
+        ),
+        (
+          angle: -1.62,
+          diamond: false,
+          useGold: true,
+          size: 3.2,
+          reach: 0.38,
+          delay: 0.10,
+        ),
+        (
+          angle: -0.92,
+          diamond: true,
+          useGold: true,
+          size: 5.4,
+          reach: 0.42,
+          delay: 0.08,
+        ),
+        (
+          angle: -0.22,
+          diamond: false,
+          useGold: false,
+          size: 3.0,
+          reach: 0.36,
+          delay: 0.13,
+        ),
+        (
+          angle: 0.48,
+          diamond: true,
+          useGold: false,
+          size: 5.0,
+          reach: 0.40,
+          delay: 0.11,
+        ),
+        (
+          angle: 1.46,
+          diamond: false,
+          useGold: true,
+          size: 3.1,
+          reach: 0.36,
+          delay: 0.14,
+        ),
+        (
+          angle: 2.08,
+          diamond: true,
+          useGold: true,
+          size: 5.4,
+          reach: 0.44,
+          delay: 0.09,
+        ),
+        (
+          angle: 2.74,
+          diamond: false,
+          useGold: false,
+          size: 2.9,
+          reach: 0.34,
+          delay: 0.12,
+        ),
       ];
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
 
-    // 1. Soft radial aura behind the emblem
-    final auraPeak = isDark ? 0.26 : 0.18;
+    // 1. Layered warm radial aura behind the emblem
+    final auraPeak = isDark ? 0.32 : 0.22;
+    final auraRest = isDark ? 0.12 : 0.09;
     final auraAlpha = noMotion
-        ? 0.10
-        : progress < 0.34
-        ? Curves.easeOut.transform(((progress - 0.04) / 0.30).clamp(0.0, 1.0)) *
+        ? auraRest
+        : progress < 0.32
+        ? Curves.easeOut.transform(((progress - 0.02) / 0.30).clamp(0.0, 1.0)) *
               auraPeak
         : auraPeak -
-              ((progress - 0.34) / 0.66).clamp(0.0, 1.0) * (auraPeak - 0.10);
+              ((progress - 0.32) / 0.68).clamp(0.0, 1.0) *
+                  (auraPeak - auraRest);
     if (auraAlpha > 0.005) {
-      final auraR = emblemSize * 0.92;
+      final auraScale = noMotion
+          ? 0.92
+          : (0.86 + 0.16 * Curves.easeOut.transform(progress.clamp(0.0, 1.0)));
+      final auraR = emblemSize * auraScale;
+      final goldShimmer = noMotion
+          ? 0.0
+          : (1.0 - ((progress - 0.12).abs() / 0.38).clamp(0.0, 1.0));
+      final midColor = Color.lerp(accent, gold, 0.35 * goldShimmer)!;
       canvas.drawCircle(
         center,
         auraR,
         Paint()
           ..shader = RadialGradient(
+            stops: const [0.0, 0.55, 1.0],
             colors: [
               accent.withValues(alpha: auraAlpha),
+              midColor.withValues(alpha: auraAlpha * 0.46),
               accent.withValues(alpha: 0.0),
             ],
           ).createShader(Rect.fromCircle(center: center, radius: auraR)),
@@ -1112,62 +1227,98 @@ class _AuthBurstPainter extends CustomPainter {
 
     if (noMotion) return;
 
-    // 2. Two staggered expanding accent rings
-    const ringCurve = Cubic(0.2, 0.7, 0.3, 1.0);
-    for (var i = 0; i < 2; i++) {
-      final start = i == 0 ? 0.06 : 0.18;
-      const dur = 0.48;
-      if (progress >= start && progress <= start + dur) {
+    // 2. Three staggered concentric expanding rings (accent, warm gold, echo)
+    const ringCurve = Cubic(0.18, 0.72, 0.28, 1.0);
+    const rings =
+        <
+          ({
+            double start,
+            double dur,
+            double fromR,
+            double spanR,
+            double alpha,
+            double stroke,
+            bool useGold,
+          })
+        >[
+          (
+            start: 0.04,
+            dur: 0.46,
+            fromR: 0.48,
+            spanR: 0.54,
+            alpha: 0.60,
+            stroke: 2.6,
+            useGold: false,
+          ),
+          (
+            start: 0.14,
+            dur: 0.50,
+            fromR: 0.50,
+            spanR: 0.58,
+            alpha: 0.48,
+            stroke: 2.0,
+            useGold: true,
+          ),
+          (
+            start: 0.25,
+            dur: 0.52,
+            fromR: 0.54,
+            spanR: 0.62,
+            alpha: 0.32,
+            stroke: 1.5,
+            useGold: false,
+          ),
+        ];
+    for (final ring in rings) {
+      if (progress >= ring.start && progress <= ring.start + ring.dur) {
         final t = ringCurve.transform(
-          ((progress - start) / dur).clamp(0.0, 1.0),
+          ((progress - ring.start) / ring.dur).clamp(0.0, 1.0),
         );
-        final r = emblemSize * (0.52 + 0.46 * t);
-        final alpha = (i == 0 ? 0.52 : 0.38) * (1.0 - t);
+        final r = emblemSize * (ring.fromR + ring.spanR * t);
+        final alpha = ring.alpha * (1.0 - t);
         if (alpha > 0.005) {
           canvas.drawCircle(
             center,
             r,
             Paint()
-              ..color = accent.withValues(alpha: alpha)
+              ..color = (ring.useGold ? gold : accent).withValues(alpha: alpha)
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 2.4 - 1.6 * t,
+              ..strokeWidth = (ring.stroke * (1.0 - 0.65 * t)).clamp(0.5, 3.0),
           );
         }
       }
     }
 
-    // 3. Six crisp geometric micro-glints radiating outward
-    if (progress >= 0.08 && progress <= 0.62) {
+    // 3. Eight crisp geometric micro-glints radiating outward with gentle drift
+    const glintDur = 0.58;
+    for (final g in _glints) {
+      if (progress < g.delay || progress > g.delay + glintDur) continue;
       final t = Curves.easeOutCubic.transform(
-        ((progress - 0.08) / 0.54).clamp(0.0, 1.0),
+        ((progress - g.delay) / glintDur).clamp(0.0, 1.0),
       );
-      final alpha = t < 0.22
-          ? t / 0.22
-          : (1.0 - (t - 0.22) / 0.78).clamp(0.0, 1.0);
-      if (alpha > 0.01) {
-        final r = emblemSize * (0.52 + 0.34 * t);
-        for (final g in _glints) {
-          final pos = Offset(
-            center.dx + math.cos(g.angle) * r,
-            center.dy + math.sin(g.angle) * r,
-          );
-          final color = (g.useGold ? gold : accent).withValues(
-            alpha: alpha * 0.92,
-          );
-          final s = g.size * (0.6 + 0.4 * (1.0 - t * 0.4));
-          if (g.diamond) {
-            final path = Path()
-              ..moveTo(pos.dx, pos.dy - s)
-              ..quadraticBezierTo(pos.dx, pos.dy, pos.dx + s, pos.dy)
-              ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy + s)
-              ..quadraticBezierTo(pos.dx, pos.dy, pos.dx - s, pos.dy)
-              ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy - s)
-              ..close();
-            canvas.drawPath(path, Paint()..color = color);
-          } else {
-            canvas.drawCircle(pos, s, Paint()..color = color);
-          }
-        }
+      final alpha = t < 0.20
+          ? t / 0.20
+          : (1.0 - (t - 0.20) / 0.80).clamp(0.0, 1.0);
+      if (alpha <= 0.01) continue;
+      final r = emblemSize * (0.50 + g.reach * t);
+      final driftedAngle = g.angle + 0.08 * t;
+      final pos = Offset(
+        center.dx + math.cos(driftedAngle) * r,
+        center.dy + math.sin(driftedAngle) * r,
+      );
+      final color = (g.useGold ? gold : accent).withValues(alpha: alpha * 0.96);
+      final s = g.size * (0.58 + 0.52 * (1.0 - t * 0.45));
+      if (g.diamond) {
+        final path = Path()
+          ..moveTo(pos.dx, pos.dy - s)
+          ..quadraticBezierTo(pos.dx, pos.dy, pos.dx + s, pos.dy)
+          ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy + s)
+          ..quadraticBezierTo(pos.dx, pos.dy, pos.dx - s, pos.dy)
+          ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy - s)
+          ..close();
+        canvas.drawPath(path, Paint()..color = color);
+      } else {
+        canvas.drawCircle(pos, s, Paint()..color = color);
       }
     }
   }
@@ -1189,22 +1340,28 @@ class _SheenPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final dx = -size.width * 0.7 + size.width * 2.4 * progress;
+    final dx = -size.width * 0.75 + size.width * 2.5 * progress;
     final rect = Offset.zero & size;
     final band = Rect.fromLTWH(
-      dx - size.width * 0.35,
+      dx - size.width * 0.42,
       0,
-      size.width * 0.7,
+      size.width * 0.84,
       size.height,
     );
     canvas.drawRect(
       rect,
       Paint()
         ..shader = const LinearGradient(
-          begin: Alignment(-0.8, -0.6),
-          end: Alignment(0.8, 0.6),
-          colors: [Color(0x00FFFFFF), Color(0x3DFFFFFF), Color(0x00FFFFFF)],
-          stops: [0.0, 0.5, 1.0],
+          begin: Alignment(-0.85, -0.55),
+          end: Alignment(0.85, 0.55),
+          colors: [
+            Color(0x00FFFFFF),
+            Color(0x59FFFFFF),
+            Color(0x18FFFFFF),
+            Color(0x38FFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          stops: [0.0, 0.36, 0.54, 0.72, 1.0],
         ).createShader(band),
     );
   }
