@@ -606,8 +606,8 @@ class _AppearanceBody extends StatelessWidget {
                   color: tokens.line,
                 ),
 
-                // Lighter effects (owner, 17 Dec 2026): on by itself when
-                // the phone struggles; this switch undoes or forces it.
+                // Lighter effects (owner, 17 Dec 2026): on by default on
+                // phones weaker than an A15; this switch undoes or forces it.
                 Padding(
                   key: const ValueKey('hp-lighter-effects-row'),
                   padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
@@ -628,7 +628,7 @@ class _AppearanceBody extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               app.lighterEffectsAuto
-                                  ? 'Turned on because this phone was struggling.'
+                                  ? 'On by default on slower phones like this one.'
                                   : 'Smoother on slower phones.',
                               key: const ValueKey('hp-lighter-effects-hint'),
                               style: HpType.body(

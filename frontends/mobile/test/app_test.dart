@@ -1739,7 +1739,7 @@ void main() {
       expect(controller.repository.db.meta('high_refresh'), 'off');
     });
 
-    testWidgets('Lighter effects: on by itself when the phone struggles, '
+    testWidgets('Lighter effects: on by default on a weaker phone, '
         'undone by the switch, 60 Hz, kept', (tester) async {
       final calls = <(String, Object?)>[];
       SystemChannel.testHandler = (method, arguments) async {
@@ -1752,7 +1752,13 @@ void main() {
       expect(controller.lighterEffects, isFalse);
       expect(controller.lighterEffectsUndecided, isTrue);
 
-      // The phone was seen struggling (SmoothnessWatch).
+      // An A15 or faster: checked once, effects kept.
+      controller.keepFullEffects();
+      expect(controller.lighterEffects, isFalse);
+      expect(controller.lighterEffectsUndecided, isFalse);
+      controller.repository.db.setMeta('lighter_effects', null);
+
+      // A phone weaker than an A15 (checkPhone).
       controller.autoLighterEffects();
       expect(controller.lighterEffects, isTrue);
       expect(controller.lighterEffectsAuto, isTrue);
@@ -1769,7 +1775,7 @@ void main() {
       await tester.ensureVisible(toggle);
       await tester.pumpAndSettle();
       expect(
-        find.text('Turned on because this phone was struggling.'),
+        find.text('On by default on slower phones like this one.'),
         findsOneWidget,
       );
       expect(find.text('60 Hz while Lighter effects is on'), findsOneWidget);

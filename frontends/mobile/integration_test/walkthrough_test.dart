@@ -28,6 +28,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:ui' show FrameTiming, PlatformDispatcher;
 
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ import 'package:habits/data/app_lock.dart';
 import 'package:habits/data/backup.dart';
 import 'package:habits/data/backup_files.dart';
 import 'package:habits/data/local_db.dart';
+import 'package:habits/data/phone_class.dart';
 import 'package:habits/data/reminders.dart';
 import 'package:habits/data/repository.dart';
 import 'package:habits/data/system_channel.dart';
@@ -50,7 +52,6 @@ import 'package:habits/ui/habit_detail_screen.dart';
 import 'package:habits/ui/hp_controls.dart';
 import 'package:habits/ui/hp_icons.dart';
 import 'package:habits/ui/hp_theme.dart';
-import 'package:habits/ui/smoothness_watch.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:integration_test/integration_test.dart';
@@ -129,7 +130,6 @@ void main() {
       ...?binding.reportData,
       'hz': walk.hz,
       'lighter_effects': controller.lighterEffects,
-      ...walk.autoResults,
       'screen_px': [
         tester.view.physicalSize.width,
         tester.view.physicalSize.height,
@@ -356,10 +356,19 @@ class _Walk {
     bench['cpu_bench_ms'] = median(runs) / 1000;
     bench['write_ms'] = median(writes) / 1000;
     bench['write_max_ms'] = writes.reduce((a, b) => a > b ? a : b) / 1000;
+    // The app's own check for Lighter effects' default (main.dart): the
+    // speed test's time and whether this phone counts as weaker than an A15.
+    final phone = await checkPhone();
+    // Timed here too: the check skips it while Power saving is on, as on
+    // the weak profile (tool/weak_phone.ps1).
+    final int speed = phone.speedMicros ?? await Isolate.run(speedTestMicros);
+    bench['phone_speed_us'] = speed.toDouble();
+    bench['phone_weaker'] = phone.verdict == PhoneVerdict.weaker ? 1 : 0;
     // ignore: avoid_print
     print(
       'HP_WALK calibrate cpu_bench_ms ${bench['cpu_bench_ms']} '
-      'write_ms ${bench['write_ms']} write_max_ms ${bench['write_max_ms']}',
+      'write_ms ${bench['write_ms']} write_max_ms ${bench['write_max_ms']} '
+      'phone_speed_us $speed phone ${phone.verdict.name}',
     );
   }
 
@@ -477,10 +486,6 @@ class _Walk {
       await syncRounds();
       await home();
     }
-    if (parts.contains('auto')) {
-      await autoLighter();
-      await home();
-    }
     await measure('tab_switch_all', () async {
       for (final name in ['tiles', 'journal', 'stats', 'settings', 'today']) {
         await tab(name);
@@ -503,35 +508,6 @@ class _Walk {
       await home();
     }
   }
-
-  /// `HP_PARTS=auto`: whether the app would turn Lighter effects on by
-  /// itself here. Clears the choice, starts the same [SmoothnessWatch] as
-  /// `main.dart`, scrolls Today for up to 14 s and reports
-  /// `auto_lighter_<theme>` (seconds until it fired, or -1).
-  Future<void> autoLighter() async {
-    final before = controller.repository.db.meta(
-      AppController.lighterEffectsKey,
-    );
-    controller.repository.db.setMeta(AppController.lighterEffectsKey, null);
-    final started = DateTime.now();
-    double? firedAfter;
-    final watch = SmoothnessWatch(
-      onStruggling: () {
-        firedAfter = DateTime.now().difference(started).inMilliseconds / 1000;
-      },
-      stillWatching: () => firedAfter == null,
-    )..start();
-    for (var i = 0; i < 10 && firedAfter == null; i++) {
-      await flick(i.isEven ? 700 : -700);
-    }
-    watch.stop();
-    // ignore: avoid_print
-    print('HP_WALK $theme/auto_lighter ${firedAfter ?? -1}');
-    autoResults['auto_lighter_$theme'] = firedAfter ?? -1;
-    controller.repository.db.setMeta(AppController.lighterEffectsKey, before);
-  }
-
-  final autoResults = <String, double>{};
 
   Future<void> today() async {
     await measure('today_scroll', () async {

@@ -60,18 +60,38 @@ class SystemChannel {
     } catch (_) {}
   }
 
-  /// Whether Android calls this a low-memory phone (`isLowRamDevice`:
-  /// Android Go and phones with about 1 GB of memory or less). False when it
-  /// can't tell (tests).
-  static Future<bool> isLowRamDevice() async {
+  /// What Android says about this phone, for "is it weaker than a Galaxy
+  /// A15?" ([PhoneFacts]). Null when it can't tell (tests, old app shells).
+  static Future<PhoneFacts?> phoneFacts() async {
     try {
-      return await _invoke('isLowRamDevice') == true;
+      final facts = await _invoke('phoneFacts');
+      if (facts is! Map) return null;
+      return PhoneFacts(
+        lowRam: facts['lowRam'] == true,
+        totalMemory: (facts['totalMemory'] as num?)?.toInt() ?? 0,
+        powerSave: facts['powerSave'] == true,
+      );
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
   /// Opens [url] in the phone's browser. False when there is no browser.
   static Future<bool> openUrl(Uri url) async =>
       await _invoke('openUrl', url.toString()) == true;
+}
+
+/// [SystemChannel.phoneFacts]: Android's low-memory flag
+/// (`ActivityManager.isLowRamDevice`), the memory it can use in bytes
+/// (`MemoryInfo.totalMem`) and whether Power saving is on right now.
+class PhoneFacts {
+  const PhoneFacts({
+    required this.lowRam,
+    required this.totalMemory,
+    required this.powerSave,
+  });
+
+  final bool lowRam;
+  final int totalMemory;
+  final bool powerSave;
 }

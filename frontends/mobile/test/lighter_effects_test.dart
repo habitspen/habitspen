@@ -1,90 +1,57 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:habits/data/phone_class.dart';
+import 'package:habits/data/system_channel.dart';
 import 'package:habits/ui/home_shell.dart';
 import 'package:habits/ui/hp_theme.dart';
-import 'package:habits/ui/smoothness_watch.dart';
 
-/// Lighter effects (owner, 17 Dec 2026): when it turns on by itself, and
-/// what it takes away.
+/// Lighter effects (owner, 17 Dec 2026): on by default on phones weaker
+/// than a Galaxy A15, and what it takes away.
 void main() {
-  group('SmoothnessWatch', () {
-    // 90 Hz: a frame has 11.1 ms.
-    const fast = (4000, 6000);
-    const late = (4000, 16000);
+  group('weaker than a Galaxy A15', () {
+    const a15 = PhoneFacts(
+      lowRam: false,
+      totalMemory: 3757092 * 1024, // what the A15 reports
+      powerSave: false,
+    );
 
-    ({SmoothnessWatch watch, List<int> fired, void Function(Duration) wait})
-    make({bool Function()? stillWatching}) {
-      var now = DateTime(2026, 12, 17, 9);
-      final fired = <int>[];
-      final watch = SmoothnessWatch(
-        onStruggling: () => fired.add(1),
-        stillWatching: stillWatching ?? () => true,
-        refreshRate: () => 90,
-        now: () => now,
+    test('the A15 itself and faster phones keep the full effects', () {
+      expect(judgePhone(a15, a15SpeedMicros), PhoneVerdict.notWeaker);
+      // A busy moment on the A15 is still not "weaker".
+      expect(
+        judgePhone(a15, (a15SpeedMicros * 1.3).round()),
+        PhoneVerdict.notWeaker,
       );
-      watch.addFrames(const []); // starts the clock
-      return (watch: watch, fired: fired, wait: (d) => now = now.add(d));
-    }
-
-    List<(int, int)> window(int lateFrames) => [
-      for (var i = 0; i < SmoothnessWatch.windowFrames; i++)
-        i < lateFrames ? late : fast,
-    ];
-
-    test('a smooth phone never turns it on', () {
-      final w = make()..wait(const Duration(seconds: 5));
-      for (var i = 0; i < 20; i++) {
-        // 10% late: a few slow frames are normal (first opens).
-        expect(w.watch.addFrames(window(9)), isFalse);
-      }
-      expect(w.fired, isEmpty);
+      expect(judgePhone(a15, a15SpeedMicros ~/ 2), PhoneVerdict.notWeaker);
     });
 
-    test('one slow moment is not enough; two windows of three are', () {
-      final w = make()..wait(const Duration(seconds: 5));
-      expect(w.watch.addFrames(window(60)), isFalse);
-      expect(w.watch.addFrames(window(0)), isFalse);
-      expect(w.watch.addFrames(window(0)), isFalse);
-      expect(w.watch.addFrames(window(60)), isFalse); // the first fell out
-      expect(w.fired, isEmpty);
-      expect(w.watch.addFrames(window(30)), isTrue); // 33% late
-      expect(w.fired, [1]);
-      // Once only.
-      expect(w.watch.addFrames(window(90)), isFalse);
-      expect(w.watch.addFrames(window(90)), isFalse);
-      expect(w.fired, [1]);
+    test('a slower processor, little memory or Android Go is weaker', () {
+      expect(judgePhone(a15, a15SpeedMicros * 2), PhoneVerdict.weaker);
+      const threeGb = PhoneFacts(
+        lowRam: false,
+        totalMemory: 2800 * 1024 * 1024,
+        powerSave: false,
+      );
+      expect(judgePhone(threeGb, null), PhoneVerdict.weaker);
+      const go = PhoneFacts(lowRam: true, totalMemory: 0, powerSave: false);
+      expect(judgePhone(go, null), PhoneVerdict.weaker);
     });
 
-    test('a typical frame drawn too slowly counts, even with few late '
-        'builds', () {
-      final w = make()..wait(const Duration(seconds: 5));
-      // Every frame's drawing is just over budget: Liquid Glass on a weak GPU.
-      final slowDraw = [
-        for (var i = 0; i < SmoothnessWatch.windowFrames; i++)
-          i.isEven ? (3000, 11500) : (3000, 12000),
-      ];
-      w.watch.addFrames(slowDraw);
-      expect(w.watch.addFrames(slowDraw), isTrue);
+    test('waits while Power saving slows the phone down, or with no '
+        'answer', () {
+      const saving = PhoneFacts(
+        lowRam: false,
+        totalMemory: 3757092 * 1024,
+        powerSave: true,
+      );
+      expect(judgePhone(saving, a15SpeedMicros * 3), PhoneVerdict.unknown);
+      expect(judgePhone(null, a15SpeedMicros * 3), PhoneVerdict.unknown);
+      expect(judgePhone(a15, null), PhoneVerdict.unknown);
     });
 
-    test('ignores the first seconds after the start', () {
-      final w = make()..wait(const Duration(seconds: 1));
-      for (var i = 0; i < 5; i++) {
-        expect(w.watch.addFrames(window(90)), isFalse);
-      }
-      expect(w.fired, isEmpty);
-    });
-
-    test('stops once the person has chosen', () {
-      var watching = true;
-      final w = make(stillWatching: () => watching)
-        ..wait(const Duration(seconds: 5));
-      w.watch.addFrames(window(90));
-      watching = false;
-      expect(w.watch.addFrames(window(90)), isFalse);
-      watching = true;
-      expect(w.watch.addFrames(window(90)), isFalse);
-      expect(w.fired, isEmpty);
+    test('the speed test runs and returns a time', () {
+      final micros = speedTestMicros(rounds: 2);
+      expect(micros, greaterThan(0));
     });
   });
 

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -231,12 +232,21 @@ class MainActivity : FlutterFragmentActivity() {
                         setSteadyRefreshRate()
                         result.success(null)
                     }
-                    // Android Go and other phones with very little memory:
-                    // Lighter effects turns on from the start there.
-                    "isLowRamDevice" -> result.success(
-                        (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
-                            .isLowRamDevice
-                    )
+                    // Facts for "is this phone weaker than a Galaxy A15?"
+                    // (Lighter effects on by default there, owner 17 Dec 2026).
+                    "phoneFacts" -> {
+                        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                        val memory = ActivityManager.MemoryInfo()
+                        am.getMemoryInfo(memory)
+                        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+                        result.success(
+                            mapOf(
+                                "lowRam" to am.isLowRamDevice,
+                                "totalMemory" to memory.totalMem,
+                                "powerSave" to power.isPowerSaveMode,
+                            )
+                        )
+                    }
                     "openUrl" -> {
                         val url = call.arguments as? String
                         if (url == null) {

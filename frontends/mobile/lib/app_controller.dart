@@ -284,11 +284,13 @@ class AppController extends ChangeNotifier {
 
   /// Settings › Appearance › Lighter effects (owner, 17 Dec 2026): no live
   /// frosted blur (the tab bar, the strip above it, sheets, Liquid Glass's
-  /// frost), 60 Hz, and shorter celebrations, for phones too slow for them.
+  /// frost), 60 Hz, and shorter celebrations. On by default on phones weaker
+  /// than a Galaxy A15 (`data/phone_class.dart`), off on the rest.
   /// Kept on this phone in `meta['lighter_effects']`:
-  /// - unset: automatic and off so far (the app watches its smoothness,
-  ///   `ui/smoothness_watch.dart`, and may turn it on: [autoLighterEffects]);
-  /// - `auto`: turned on by the app;
+  /// - unset: the phone isn't checked yet (off meanwhile);
+  /// - `auto`: on by default, because the phone is weaker
+  ///   ([autoLighterEffects]);
+  /// - `normal`: checked, an A15 or faster: off ([keepFullEffects]);
   /// - `on` / `off`: the person's own choice, which the app never changes.
   static const lighterEffectsKey = 'lighter_effects';
 
@@ -299,7 +301,7 @@ class AppController extends ChangeNotifier {
   /// Whether the app turned Lighter effects on by itself.
   bool get lighterEffectsAuto => _lighterChoice == 'auto';
 
-  /// Whether the app may still turn Lighter effects on by itself.
+  /// Whether the phone still has to be checked (nobody decided yet).
   bool get lighterEffectsUndecided => _lighterChoice == null;
 
   /// Asks Android for the refresh rate: a steady 60 Hz with Lighter
@@ -619,13 +621,20 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The phone can't keep up (`SmoothnessWatch`) or is a low-memory phone:
-  /// turns Lighter effects on, unless the person already chose.
+  /// The phone is weaker than a Galaxy A15 (`checkPhone`): Lighter effects
+  /// on by default, unless the person already chose.
   void autoLighterEffects() {
     if (!lighterEffectsUndecided) return;
     repository.db.setMeta(lighterEffectsKey, 'auto');
     _applyRefreshRate();
     notifyListeners();
+  }
+
+  /// The phone is an A15 or faster: remembers that it was checked, so it
+  /// isn't checked again, and keeps the full effects.
+  void keepFullEffects() {
+    if (!lighterEffectsUndecided) return;
+    repository.db.setMeta(lighterEffectsKey, 'normal');
   }
 
   /// Selects [next] as the device theme.

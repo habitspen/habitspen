@@ -18,7 +18,7 @@ import 'ui/hp_theme.dart';
 import 'ui/launch_intro.dart';
 import 'ui/lock_screen.dart';
 import 'ui/login_screen.dart';
-import 'ui/smoothness_watch.dart';
+import 'data/phone_class.dart';
 import 'ui/welcome_back_screen.dart';
 import 'ui/welcome_screen.dart';
 
@@ -54,7 +54,7 @@ Future<void> main() async {
 
   runApp(HabitsApp(controller: controller, launchIntro: true));
   WidgetsBinding.instance.addPostFrameCallback((_) async {
-    unawaited(_watchSmoothness(controller));
+    unawaited(_checkPhone(controller));
     try {
       await Reminders.preloadTimeZones();
     } catch (error) {
@@ -64,20 +64,23 @@ Future<void> main() async {
   });
 }
 
-/// Lighter effects, automatic (owner, 17 Dec 2026): on at once on a
-/// low-memory phone (Android Go), else when the phone is seen struggling
-/// ([SmoothnessWatch]). Never in debug builds, which are slow everywhere, and
-/// never once the person has chosen in Settings.
-Future<void> _watchSmoothness(AppController controller) async {
+/// Lighter effects is on by default on phones weaker than a Galaxy A15
+/// (owner, 17 Dec 2026). Checked once, a few seconds after start so it
+/// doesn't compete with opening the app, off the UI thread; never in debug
+/// builds (slow everywhere), and never once the person has chosen.
+Future<void> _checkPhone(AppController controller) async {
   if (kDebugMode || !controller.lighterEffectsUndecided) return;
-  if (await SystemChannel.isLowRamDevice()) {
-    controller.autoLighterEffects();
-    return;
+  await Future<void>.delayed(const Duration(seconds: 5));
+  if (!controller.lighterEffectsUndecided) return;
+  final result = await checkPhone();
+  switch (result.verdict) {
+    case PhoneVerdict.weaker:
+      controller.autoLighterEffects();
+    case PhoneVerdict.notWeaker:
+      controller.keepFullEffects();
+    case PhoneVerdict.unknown:
+      break; // Power saving on: next start.
   }
-  SmoothnessWatch(
-    onStruggling: controller.autoLighterEffects,
-    stillWatching: () => controller.lighterEffectsUndecided,
-  ).start();
 }
 
 class HabitsApp extends StatefulWidget {

@@ -6,6 +6,7 @@
 ## 2. Owner decisions (17 Dec 2026)
 - Test and tune the Android app for the weakest ~1% of phones so it never looks laggy, using the connected Galaxy A15, made to behave like a weaker phone.
 - **Lighter effects, automatic + switch:** the app turns Lighter effects on by itself when the phone can't keep up, and Settings › Appearance has a switch to undo it.
+- **Later the same day (replaces the "can't keep up" trigger):** *"Keep lighter effects the default on the phones weaker than the A15."* On the A15 and faster phones the full effects stay, Liquid Glass's frost included. The frame-watching trigger was dropped, because it fired in Liquid Glass even on the A15.
 - Lighter effects may: run at **60 Hz** on slow phones, give **Liquid Glass a plainer look**, drop the **blur in the strip** above the tab bar, and play **simpler celebrations**.
 - Everything else must look the same as before.
 
@@ -24,15 +25,19 @@
   - The Edit layout wobble turns each tile by itself, instead of rebuilding the whole grid on every frame.
 - **Lighter effects** (Settings › Appearance, under High refresh rate):
   - Effects: no live blur on the tab bar, the strip above it, sheets or the confirm overlay. Liquid Glass sheets and the bar get a solid dark fill. The perfect-day burst is shorter (1.3 s) and the flame doesn't flicker. The screen runs at a steady 60 Hz.
-  - Hints: *"Smoother on slower phones."*, or *"Turned on because this phone was struggling."* when the app chose it. High refresh rate then reads *"60 Hz while Lighter effects is on"*.
-  - The app turns it on by itself when 2 of 3 windows of 90 frames run late (over 25% late, or a median draw time over budget). It does this at once on Android's low-RAM phones. It watches only until the person decides, and never in debug builds.
+  - Hints: *"Smoother on slower phones."*, or *"On by default on slower phones like this one."* when the app chose it. High refresh rate then reads *"60 Hz while Lighter effects is on"*.
+  - **On by default on phones weaker than a Galaxy A15** (`lib/data/phone_class.dart`), checked once, 5 s after start, never in debug builds:
+    - Android's low-RAM flag, or under 3.2 GB of memory (the A15 reports 3.75 GB), means weaker.
+    - Otherwise a fixed speed test on a background isolate: the A15 takes 13.6–14.2 ms; slower than 19.6 ms (1.4×) means weaker. The weak profile takes 52–57 ms.
+    - While Power saving is on, the check waits for a later start.
+    - Stored as `auto` (on) or `normal` (off). The person's switch always wins.
   - It is kept across sign-out.
 - **Walk-through additions:**
-  - parts: `HP_PARTS=sync` (a tick and an empty round against a fake server), `auto` (does the automatic switch fire?), `calibrate`;
+  - parts: `HP_PARTS=sync` (a tick and an empty round against a fake server), `calibrate` (speed tests, including the app's phone check);
   - switches: `HP_ONLY`, `HP_LIGHTER=on`, `HP_TRACE=<action>` (timeline, with `--no-dds`).
 
 ## 4. What was checked
-- **Tests:** `flutter analyze` clean. `flutter test` in batches with one worker: **524 passed** (507 before + 17 new), 15 live sync skipped. `scripts/test_live_sync.py`: 15/15 against a real local server, no containers left.
+- **Tests:** `flutter analyze` clean. `flutter test` in batches with one worker: **523 passed** (507 before + 16 new), 15 live sync skipped. `scripts/test_live_sync.py`: 15/15 against a real local server, no containers left.
 - **New tests fail without their fix** (each checked by undoing the fix):
   - quiet sync (`quiet_sync_test.dart`);
   - tick rebuilds one tile (`app_test.dart`);
@@ -64,17 +69,25 @@
   - Untick 12% → 6%.
   - Sync rounds 3% late.
   - Liquid Glass 75% → 69% (unchanged in kind: it is drawing-bound).
-- **Automatic switch:** with `HP_PARTS=auto`, it stays off in Light on both the normal and the weak phone. It turns on in Liquid Glass after 8.1 s on the weak profile, **and after 5.7 s on the normal A15**, because Glass misses most frames there too.
+- **Automatic default:**
+  - The first version watched frame times. It stayed off in Light on both phones, but turned on in Liquid Glass after 8.1 s on the weak profile and **after 5.7 s on the normal A15**. The owner then chose the A15 as the line, so it was replaced by the phone check.
+  - Phone check, measured with `HP_PARTS=calibrate` (profile builds): the A15 takes 13.6, 13.8 and 14.2 ms, verdict *not weaker* every time. The weak profile takes 52 and 57 ms (about 4×), verdict *unknown*, because its Power saving makes the check wait; without Power saving it would be *weaker*.
+  - The first workload was 3× bigger (42–46 ms on the A15) and was cut to keep the check cheap.
 - **Cold start** (release `4.0.9+28`, `am start -W` ×5): 904 ms right after install, then 440–465 ms. About 160 MB in use. A critical memory warning (`am send-trim-memory ... RUNNING_CRITICAL`) left the app running, with no crash.
 - **Phone restored:** `weak_phone.ps1 -Mode off` put back Power saving 0, 2.2 GHz, 90 Hz (`refresh_rate_mode` 2), the screen size and density, the screen timeout and stay-awake, and the battery state. The release build `4.0.9+28` is installed with `install_phone_build.ps1`.
-- **Interruption:** at 08:26 a program on the PC force-stopped and uninstalled `com.habitspen.app` (adb `cmd package uninstall`) halfway through a weak-profile walk. It was none of this work's commands. That walk was rerun in Light and Liquid Glass only.
-- **Release notes** (408 characters):
+- **Interruption (corrected):** at 08:26 a weak-profile walk stopped halfway, and `com.habitspen.app` was uninstalled. The first report blamed another program; the phone's log shows otherwise:
+  - The walk was typing into the login password field, and Samsung Pass autofill woke up (08:26:10).
+  - The app lost its window (08:26:12), the next action recorded 0 frames, and the test failed.
+  - `flutter drive` then did what it does at the end of every run: `am force-stop`, then uninstall.
+
+  No other program or Claude session touched the phone (checked in the session transcripts). The walk was rerun in Light and Liquid Glass only. [mobile-gotchas.md](../../../architecture/mobile-gotchas.md#frame-times-on-a-real-phone) now warns about Samsung Pass.
+- **Release notes** (402 characters):
   ```
   <en-US>
   Smoother on slower phones:
   • No more brief stutter after ticking a habit while signed in.
   • Changing days on a busy Today is quicker, and ticks save faster.
-  • New: Settings › Appearance › Lighter effects. Plainer effects and a steady 60 Hz for slower phones. The app turns it on by itself if your phone struggles, and you can turn it off anytime.
+  • New: Settings › Appearance › Lighter effects. Plainer effects and a steady 60 Hz for slower phones. It's on by default on slower phones, and you can turn it off anytime.
   • Uses less memory when your phone runs low.
   </en-US>
   ```
@@ -95,16 +108,16 @@
 Android app, its tests and tools, and docs. Scoring, the sync protocol, the server and the web app are unchanged. Lighter effects is Android-only, like High refresh rate.
 
 ## 7. Follow-up
-- `docs/trackers/` and `docs/logs/README.md` are linked from `docs/README.md` and `AGENTS.md` but don't exist in this repository, so no tracker rows were added. The decisions above live in this log.
-- **Liquid Glass stays drawing-bound** on Today (normal A15 too). Lighter effects is turned on by itself there, even on the A15. If the owner prefers Glass to keep its frost on mid-range phones, the automatic switch could ignore Glass or require a weaker phone (owner decision).
+- **Trackers:** this repository (`habitspen/habitspen`, history from `b30ca54`, the open-source release) never contained `docs/trackers/` or `docs/logs/README.md`. They live in the private repository (`habit-tracker`), and `docs/README.md` and `AGENTS.md` here still link to them. Nothing was deleted. The decisions above are not yet in a tracker (owner decision where they go).
+- **Liquid Glass stays drawing-bound** on Today (normal A15: about 70% late frames, as before this work). With the owner's rule the A15 keeps the full Glass; making Glass itself cheaper to draw is a separate job.
 - **Edit layout's first frame** (switching into it) is still slow on the weak profile (about 250 ms once); the wobble itself no longer rebuilds the grid.
-- The emulator check on Android 7 (API 24) was not run. The two new Android calls (`Display.supportedModes`, `ActivityManager.isLowRamDevice`) exist since API 23 and 19 and follow the existing High refresh rate code.
+- The emulator check on Android 7 (API 24) was not run. The two new Android calls (`Display.supportedModes`, `ActivityManager.isLowRamDevice`/`getMemoryInfo`, `PowerManager.isPowerSaveMode`) exist since API 23 and earlier and follow the existing High refresh rate code.
 
 ## 8. Files changed
 - **Android app:**
   - data: `lib/data/local_db.dart`, `sync_service.dart`, `api_client.dart` (by hand, not formatted), `repository.dart`, `system_channel.dart`
   - app and theme: `lib/app_controller.dart`, `lib/main.dart`, `lib/core/version.dart`, `pubspec.yaml`
-  - UI: `lib/ui/hp_theme.dart`, `home_shell.dart`, `hp_controls.dart`, `settings_cards.dart`, `today_celebration.dart`, `today_habit_grid.dart`, `today_view.dart`; new `lib/ui/smoothness_watch.dart`
+  - UI: `lib/ui/hp_theme.dart`, `home_shell.dart`, `hp_controls.dart`, `settings_cards.dart`, `today_celebration.dart`, `today_habit_grid.dart`, `today_view.dart`; new `lib/data/phone_class.dart`
   - native: `android/app/src/main/kotlin/com/habitspen/app/MainActivity.kt`, `android/app/build.gradle.kts`, new `android/app/src/profileGles/AndroidManifest.xml`
 - **Tests and tools:** new `test/quiet_sync_test.dart`, `test/lighter_effects_test.dart`; `test/app_test.dart`, `test/hp_screens_test.dart`, `test/welcome_screen_test.dart`; `integration_test/walkthrough_test.dart`, `test_driver/perf_driver.dart`, `tool/screenshots_test.dart` (*Lighter effects*, `50-lighter-*`); new `tool/weak_phone.ps1`.
 - **Docs:** `AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/architecture/mobile-gotchas.md`, `mobile-architecture.md`, `testing.md`, `docs/product/behaviour.md`, `app-overview-for-agents.md`, this log.
