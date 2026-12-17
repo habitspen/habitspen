@@ -500,20 +500,22 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
 }
 
 /// "More options": a row with a one-line summary of what's inside; tapping it
-/// unfolds [child] below.
+/// unfolds [child] (or [builder] lazily) below.
 class HpMoreOptions extends StatelessWidget {
   const HpMoreOptions({
     super.key,
     required this.open,
     required this.summary,
     required this.onToggle,
-    required this.child,
-  });
+    this.child,
+    this.builder,
+  }) : assert(child != null || builder != null);
 
   final bool open;
   final String summary;
   final VoidCallback onToggle;
-  final Widget child;
+  final Widget? child;
+  final WidgetBuilder? builder;
 
   @override
   Widget build(BuildContext context) {
@@ -591,7 +593,7 @@ class HpMoreOptions extends StatelessWidget {
           child: open
               ? Padding(
                   padding: const EdgeInsets.only(top: HpSpace.xl),
-                  child: child,
+                  child: builder != null ? builder!(context) : child!,
                 )
               : const SizedBox(width: double.infinity),
         ),

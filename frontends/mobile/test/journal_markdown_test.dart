@@ -46,83 +46,88 @@ void main() {
     );
   });
 
-  test('mergeEntryTags, legacyTagsNotInBody, and insertHashTag work as expected', () {
-    final merged = mergeEntryTags(
-      'Great run #Fitness #morning #fitness',
-      ['legacy', 'fitness', 'extra'],
-    );
-    expect(merged, ['fitness', 'morning', 'legacy', 'extra']);
+  test(
+    'mergeEntryTags, legacyTagsNotInBody, and insertHashTag work as expected',
+    () {
+      final merged = mergeEntryTags('Great run #Fitness #morning #fitness', [
+        'legacy',
+        'fitness',
+        'extra',
+      ]);
+      expect(merged, ['fitness', 'morning', 'legacy', 'extra']);
 
-    const entry = JournalEntry(
-      id: 'e1',
-      day: '2026-12-08',
-      entryAt: 1000,
-      body: 'Steady work #focus',
-      tags: ['focus', 'legacy_tag'],
-    );
-    expect(legacyTagsNotInBody(entry), ['legacy_tag']);
-    expect(allEntryTags(entry), ['focus', 'legacy_tag']);
+      const entry = JournalEntry(
+        id: 'e1',
+        day: '2026-12-08',
+        entryAt: 1000,
+        body: 'Steady work #focus',
+        tags: ['focus', 'legacy_tag'],
+      );
+      expect(legacyTagsNotInBody(entry), ['legacy_tag']);
+      expect(allEntryTags(entry), ['focus', 'legacy_tag']);
 
-    const afterWord = TextEditingValue(
-      text: 'Hello',
-      selection: TextSelection.collapsed(offset: 5),
-    );
-    final inserted = insertHashTag(afterWord);
-    expect(inserted.text, 'Hello #');
-    expect(inserted.selection, const TextSelection.collapsed(offset: 7));
+      const afterWord = TextEditingValue(
+        text: 'Hello',
+        selection: TextSelection.collapsed(offset: 5),
+      );
+      final inserted = insertHashTag(afterWord);
+      expect(inserted.text, 'Hello #');
+      expect(inserted.selection, const TextSelection.collapsed(offset: 7));
 
-    const afterSpace = TextEditingValue(
-      text: 'Hello ',
-      selection: TextSelection.collapsed(offset: 6),
-    );
-    final insertedSpace = insertHashTag(afterSpace);
-    expect(insertedSpace.text, 'Hello #');
-    expect(insertedSpace.selection, const TextSelection.collapsed(offset: 7));
-  });
+      const afterSpace = TextEditingValue(
+        text: 'Hello ',
+        selection: TextSelection.collapsed(offset: 6),
+      );
+      final insertedSpace = insertHashTag(afterSpace);
+      expect(insertedSpace.text, 'Hello #');
+      expect(insertedSpace.selection, const TextSelection.collapsed(offset: 7));
+    },
+  );
 
-  testWidgets('JournalMarkdownBody renders paragraphs, bullets, maxLines, and onTagTap', (
-    tester,
-  ) async {
-    String? tappedTag;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              JournalMarkdownBody(
-                'Line **one** #work\n- Bullet *two*',
-                onTagTap: (t) => tappedTag = t,
-              ),
-              const JournalMarkdownBody(
-                'Clamped **preview** line\n- Second line',
-                maxLines: 2,
-              ),
-            ],
+  testWidgets(
+    'JournalMarkdownBody renders paragraphs, bullets, maxLines, and onTagTap',
+    (tester) async {
+      String? tappedTag;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                JournalMarkdownBody(
+                  'Line **one** #work\n- Bullet *two*',
+                  onTagTap: (t) => tappedTag = t,
+                ),
+                const JournalMarkdownBody(
+                  'Clamped **preview** line\n- Second line',
+                  maxLines: 2,
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    expect(find.text('•'), findsOneWidget);
-    expect(
-      find.byWidgetPredicate(
-        (w) => w is RichText && w.text.toPlainText().contains('Line one'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is RichText &&
-            w.maxLines == 2 &&
-            w.text.toPlainText().contains('Clamped preview line'),
-      ),
-      findsOneWidget,
-    );
+      );
+      expect(find.text('•'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText().contains('Line one'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is RichText &&
+              w.maxLines == 2 &&
+              w.text.toPlainText().contains('Clamped preview line'),
+        ),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.text('#work'));
-    await tester.pump();
-    expect(tappedTag, 'work');
-  });
+      await tester.tap(find.text('#work'));
+      await tester.pump();
+      expect(tappedTag, 'work');
+    },
+  );
 
   test('composer formatting helpers insert bold, italic, and bullets', () {
     const empty = TextEditingValue(

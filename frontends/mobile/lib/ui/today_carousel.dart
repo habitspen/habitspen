@@ -43,8 +43,12 @@ class TodayRoutineCarousel extends StatefulWidget {
   State<TodayRoutineCarousel> createState() => _TodayRoutineCarouselState();
 }
 
-class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
+class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
+    with AutomaticKeepAliveClientMixin {
   static const _viewportFraction = 0.82;
+
+  @override
+  bool get wantKeepAlive => true;
 
   late PageController _pageCtrl;
   final ScrollController _dotsCtrl = ScrollController();
@@ -62,10 +66,19 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
     return i >= 0 ? i : 0;
   }
 
+  int _defaultIndex(List<TodayRoutineCard> routines) {
+    if (routines.isEmpty) return 0;
+    final current = widget.currentIndex;
+    if (current != null && current >= 0 && current < routines.length) {
+      return current;
+    }
+    return _featuredOrFirst(routines);
+  }
+
   @override
   void initState() {
     super.initState();
-    _activeIdx = _featuredOrFirst(widget.routines);
+    _activeIdx = _defaultIndex(widget.routines);
     _initialized = widget.routines.isNotEmpty;
     _pageCtrl = PageController(
       initialPage: _activeIdx,
@@ -108,16 +121,16 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
     }
     if (!_initialized) {
       _initialized = true;
-      _activeIdx = _featuredOrFirst(widget.routines);
+      _activeIdx = _defaultIndex(widget.routines);
       _jumpToPage(_activeIdx);
       _scrollActiveDotIntoView(animate: false);
       return;
     }
     if (widget.day != old.day) {
-      // Switching to another day centres on that day's featured routine again.
+      // Switching to another day centres on that day's default routine again.
       _openIds.clear();
       _measuredHeights.clear();
-      _activeIdx = _featuredOrFirst(widget.routines);
+      _activeIdx = _defaultIndex(widget.routines);
       _jumpToPage(_activeIdx);
       _scrollActiveDotIntoView(animate: false);
       return;
@@ -217,6 +230,7 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final routines = widget.routines;
     if (routines.isEmpty) return const SizedBox.shrink();
 
@@ -458,19 +472,53 @@ class _RoutineSnapCardState extends State<_RoutineSnapCard>
     final r = widget.card;
     final routineColor = r.palette.color;
     final radius = BorderRadius.circular(24);
-    final fill = Color.lerp(tokens.hsrf, routineColor, 0.13)!;
-    // #52525B on Light tinted surfaces guarantees >= 4.5:1 AA contrast across all 9 colours.
-    final mutedOnCard = tokens.isDark ? tokens.mute : const Color(0xFF52525B);
+    final fill = r.allDone
+        ? switch (tokens.id) {
+            HpThemeId.light => Color.lerp(
+              Color.lerp(tokens.hsrf, routineColor, 0.19)!,
+              const Color(0xFF18181B),
+              0.06,
+            )!,
+            HpThemeId.dark => Color.lerp(
+              const Color(0xFF121215),
+              routineColor,
+              0.22,
+            )!,
+            HpThemeId.black => Color.lerp(
+              const Color(0xFF0A0A0D),
+              routineColor,
+              0.20,
+            )!,
+            HpThemeId.glass => Color.lerp(
+              const Color(0x3608080E),
+              routineColor,
+              0.22,
+            )!,
+          }
+        : Color.lerp(tokens.hsrf, routineColor, 0.13)!;
+    // #52525B (#3F3F46 when shaded done) on Light tinted surfaces guarantees >= 4.5:1 AA contrast.
+    final mutedOnCard = tokens.isDark
+        ? tokens.mute
+        : r.allDone
+        ? const Color(0xFF3F3F46)
+        : const Color(0xFF52525B);
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14.0;
     final noMotion = hpNoMotion(context);
 
     final tintedPill =
         r.statusKind == RoutineStatusKind.countdown ||
         (r.statusKind == RoutineStatusKind.left && r.isFeatured);
+    final isDonePill = r.statusKind == RoutineStatusKind.done;
     final pillBg = tintedPill
         ? routineColor.withValues(alpha: tokens.isDark ? 0.20 : 0.14)
+        : isDonePill
+        ? routineColor.withValues(alpha: tokens.isDark ? 0.20 : 0.15)
         : tokens.tint;
-    final pillFg = tintedPill ? routineColor : mutedOnCard;
+    final pillFg = tintedPill
+        ? routineColor
+        : isDonePill
+        ? (tokens.isDark ? routineColor : const Color(0xFF27272A))
+        : mutedOnCard;
 
     final statusPill = Container(
       key: ValueKey('hp-routine-status-${r.id}'),
@@ -820,15 +868,21 @@ class _RoutineSnapCardState extends State<_RoutineSnapCard>
       borderRadius: radius,
       sigma: tokens.surfaceBlurSigma,
       topHighlight: tokens.hairTopHighlight,
-      child: Container(
+      child: AnimatedContainer(
         key: ValueKey('hp-routine-card-${r.id}'),
+        duration: hpFadeDuration(context, const Duration(milliseconds: 280)),
+        curve: HpCurves.easeSlide,
         constraints: const BoxConstraints(minHeight: hpRoutineCardHeight),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: fill,
           borderRadius: radius,
           border: Border.all(
-            color: r.isFeatured ? routineColor : tokens.hairBorder,
+            color: r.isFeatured
+                ? routineColor
+                : r.allDone
+                ? routineColor.withValues(alpha: tokens.isDark ? 0.34 : 0.28)
+                : tokens.hairBorder,
             width: r.isFeatured ? 2 : 1,
           ),
         ),

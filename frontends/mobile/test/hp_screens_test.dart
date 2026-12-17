@@ -3357,7 +3357,7 @@ void main() {
       // accessible tinted status pill (>= 4.5:1 on Light tinted card).
       final yellow = hpRoutineColor('yellow');
       final card = find.byKey(ValueKey('hp-routine-card-${morning.id}'));
-      final cardContainer = tester.widget<Container>(card);
+      final cardContainer = tester.widget<AnimatedContainer>(card);
       final cardDeco = cardContainer.decoration! as BoxDecoration;
       expect((cardDeco.border! as Border).top.color, yellow.color);
       expect((cardDeco.border! as Border).top.width, 2);

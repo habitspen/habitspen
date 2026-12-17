@@ -128,6 +128,8 @@ void main() {
       final app = _makeApp();
       final r = _routines(app.repository);
       await _pump(tester, app);
+      await tester.tap(find.byKey(const ValueKey('hp-routine-dot-0')));
+      await tester.pumpAndSettle();
 
       final card = find.byKey(ValueKey('hp-routine-card-${r.morning.id}'));
       AnimatedRotation arrow() => tester.widget<AnimatedRotation>(
@@ -218,6 +220,10 @@ void main() {
       _routines(app.repository);
       await _pump(tester, app);
 
+      expect(find.bySemanticsLabel('Routine 2 of 3, Midday'), findsOneWidget);
+      expect(find.bySemanticsLabel('Current routine, shown'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hp-routine-dot-0')));
+      await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Routine 1 of 3, Morning'), findsOneWidget);
       expect(find.bySemanticsLabel('Show the current routine'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hp-routine-current')));

@@ -96,6 +96,8 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
 
   // Layout rects in masonry coordinates (origin = top-left of inner masonry box).
   Map<String, Rect> _tileRects = const {};
+  Map<String, Rect> _incompleteRects = const {};
+  Map<String, Rect> _completedRects = const {};
 
   /// Tiles far from the screen, drawn as an empty box of their last size
   /// (never in Edit layout). A day change then builds, lays out and paints
@@ -103,6 +105,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
   /// A tile is filled in a screen before it scrolls into view.
   Set<String> _farTiles = const {};
   final _masonryKey = GlobalKey();
+  final _incompleteMasonryKey = GlobalKey();
+  final _completedMasonryKey = GlobalKey();
+  final Map<String, GlobalKey> _tileSlotKeys = <String, GlobalKey>{};
   bool _farCheckQueued = false;
   Map<String, Rect> _beforeFlipRects = const {};
   Map<String, Offset> _flipOffsets = const {};
@@ -142,23 +147,38 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     _queueFarCheck();
   }
 
+  void _collectFarTiles(
+    GlobalKey key,
+    Map<String, Rect> rects,
+    double screenH,
+    Set<String> far,
+  ) {
+    final box = key.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final top = box.localToGlobal(Offset.zero).dy;
+    for (final entry in rects.entries) {
+      final margin = screenH * (_farTiles.contains(entry.key) ? 1.0 : 1.5);
+      final r = entry.value.shift(Offset(0, top));
+      if (r.bottom < -margin || r.top > screenH + margin) far.add(entry.key);
+    }
+  }
+
   /// Works out which tiles are far from the screen (see [_farTiles]): more
   /// than a screen away, or a screen and a half for one shown now, so a tile
   /// doesn't flip back and forth at the edge.
   void _checkFarTiles() {
     if (!mounted) return;
-    final box = _masonryKey.currentContext?.findRenderObject();
-    if (_editing || box is! RenderBox || !box.attached || !box.hasSize) {
+    if (_editing) {
       if (_farTiles.isNotEmpty) setState(() => _farTiles = const {});
       return;
     }
-    final top = box.localToGlobal(Offset.zero).dy;
     final screenH = MediaQuery.sizeOf(context).height;
     final far = <String>{};
-    for (final entry in _tileRects.entries) {
-      final margin = screenH * (_farTiles.contains(entry.key) ? 1.0 : 1.5);
-      final r = entry.value.shift(Offset(0, top));
-      if (r.bottom < -margin || r.top > screenH + margin) far.add(entry.key);
+    if (widget.isFuture) {
+      _collectFarTiles(_masonryKey, _tileRects, screenH, far);
+    } else {
+      _collectFarTiles(_incompleteMasonryKey, _incompleteRects, screenH, far);
+      _collectFarTiles(_completedMasonryKey, _completedRects, screenH, far);
     }
     if (far.length == _farTiles.length && far.containsAll(_farTiles)) return;
     setState(() => _farTiles = far);
@@ -193,6 +213,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
         final b = now[id];
         return a == null || b == null || !a.sameAs(b);
       });
+      _tileSlotKeys.removeWhere((id, _) => !now.containsKey(id));
     }
     if (_draggingId != null && !widget.habits.any((t) => t.id == _draggingId)) {
       _cancelDrag();
@@ -208,6 +229,12 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     _editAnim.dispose();
     _flipCtrl.dispose();
     super.dispose();
+  }
+
+  void _enterEditing() {
+    if (_editing) return;
+    DeviceFeedback.tick(enabled: hpHapticsOn(context));
+    _toggleEditing();
   }
 
   void _toggleEditing() {
@@ -509,6 +536,108 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
               onAddHabit: widget.onAddHabit,
             ),
           ),
+        ] else if (!_editing && !widget.isFuture) ...[
+          () {
+            final incomplete = [
+              for (final t in tiles)
+                if (!t.complete) t,
+            ];
+            final completed = [
+              for (final t in tiles)
+                if (t.complete) t,
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (incomplete.isNotEmpty) ...[
+                  const SizedBox(height: _topPad),
+                  _HabitSectionHeader(
+                    key: const ValueKey('hp-habits-section-incomplete'),
+                    title: 'Incomplete',
+                    count: incomplete.length,
+                  ),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: _horizPad),
+                    child: _HpMasonryLayout(
+                      key: _incompleteMasonryKey,
+                      gap: _gridGap,
+                      onLayoutRects: (rects) {
+                        _incompleteRects = rects;
+                        _queueFarCheck();
+                      },
+                      children: [
+                        for (var i = 0; i < incomplete.length; i++)
+                          _MasonryTileEntry(
+                            key: ValueKey('hp-masonry-${incomplete[i].id}'),
+                            tileId: incomplete[i].id,
+                            wide: incomplete[i].wide,
+                            child:
+                                _farTiles.contains(incomplete[i].id) &&
+                                    _incompleteRects[incomplete[i].id] != null
+                                ? SizedBox(
+                                    height: _incompleteRects[incomplete[i].id]!
+                                        .height,
+                                  )
+                                : _wrapTile(
+                                    tile: incomplete[i],
+                                    index: i,
+                                    total: incomplete.length,
+                                    ambientOn: ambientOn,
+                                    flipT: 1.0,
+                                    isDraggingSlot: false,
+                                  ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (completed.isNotEmpty) ...[
+                  SizedBox(height: incomplete.isNotEmpty ? 20 : _topPad),
+                  _HabitSectionHeader(
+                    key: const ValueKey('hp-habits-section-completed'),
+                    title: 'Completed',
+                    count: completed.length,
+                  ),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: _horizPad),
+                    child: _HpMasonryLayout(
+                      key: _completedMasonryKey,
+                      gap: _gridGap,
+                      onLayoutRects: (rects) {
+                        _completedRects = rects;
+                        _queueFarCheck();
+                      },
+                      children: [
+                        for (var i = 0; i < completed.length; i++)
+                          _MasonryTileEntry(
+                            key: ValueKey('hp-masonry-${completed[i].id}'),
+                            tileId: completed[i].id,
+                            wide: completed[i].wide,
+                            child:
+                                _farTiles.contains(completed[i].id) &&
+                                    _completedRects[completed[i].id] != null
+                                ? SizedBox(
+                                    height: _completedRects[completed[i].id]!
+                                        .height,
+                                  )
+                                : _wrapTile(
+                                    tile: completed[i],
+                                    index: i,
+                                    total: completed.length,
+                                    ambientOn: ambientOn,
+                                    flipT: 1.0,
+                                    isDraggingSlot: false,
+                                  ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            );
+          }(),
         ] else
           // Outer Stack includes horizontal & top padding so protruding top-right
           // 32 dp resize badges (with 48×48 tap targets) remain 100% hit-testable.
@@ -691,8 +820,16 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
           if (!widget.isFuture) widget.onSetValue(tile, v);
         },
         onOpenHabit: () => widget.onOpenHabit(tile),
+        onLongPress: _editing ? null : _enterEditing,
       ),
     );
+
+    if (!isDraggingSlot && !_editing) {
+      card = KeyedSubtree(
+        key: _tileSlotKeys.putIfAbsent(tile.id, GlobalKey.new),
+        child: card,
+      );
+    }
 
     if (isDraggingSlot) {
       card = Opacity(opacity: 0.22, child: card);
@@ -933,6 +1070,63 @@ class _RenderMasonry extends RenderBox
       defaultHitTestChildren(result, position: position);
 }
 
+class _HabitSectionHeader extends StatelessWidget {
+  const _HabitSectionHeader({
+    super.key,
+    required this.title,
+    required this.count,
+  });
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: _TodayHabitGridState._horizPad,
+      ),
+      child: Row(
+        children: [
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: HpType.body(
+                14,
+                weight: FontWeight.w700,
+                color: tokens.mute,
+                letterSpacing: 0.2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: tokens.tint,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '$count',
+              style: HpType.body(
+                14,
+                weight: FontWeight.w700,
+                color: tokens.mute,
+                tabular: true,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Container(height: 1, color: tokens.hairBorder)),
+        ],
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------- Resize Badge
 
 class _ResizeBadge extends StatelessWidget {
@@ -951,6 +1145,20 @@ class _ResizeBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final radius = BorderRadius.circular(16);
+    final bg = tokens.isGlass ? const Color(0xF224242E) : tokens.raise;
+    final borderColor = tokens.isGlass
+        ? const Color(0x4DFFFFFF)
+        : tokens.raiseBorder;
+    final shadows = tokens.isGlass
+        ? const [
+            BoxShadow(
+              color: Color(0x99000000),
+              blurRadius: 10,
+              spreadRadius: -2,
+              offset: Offset(0, 3),
+            ),
+          ]
+        : tokens.raiseShadows;
     return HpPress(
       pressedScale: 0.92,
       minTap: 48,
@@ -961,20 +1169,20 @@ class _ResizeBadge extends StatelessWidget {
         // It sits over a tile's corner, so it keeps its frost in Glass.
         sigma: tokens.liftedBlurSigma,
         topHighlight: tokens.raiseTopHighlight,
-        shadows: tokens.raiseShadows,
+        shadows: shadows,
         child: Container(
           width: 32,
           height: 32,
           decoration: BoxDecoration(
-            color: tokens.raise,
+            color: bg,
             shape: BoxShape.circle,
-            border: Border.all(color: tokens.raiseBorder, width: 1),
+            border: Border.all(color: borderColor, width: 1),
           ),
           alignment: Alignment.center,
           child: HpIcon(
             wide ? HpIconName.shrink : HpIconName.grow,
             size: 16,
-            strokeWidth: 1.8,
+            strokeWidth: 2.0,
             color: tokens.on2,
             active: true,
             accentColor: tokens.bacc,
@@ -999,6 +1207,7 @@ class TodayHabitTileCard extends StatefulWidget {
     required this.onTick,
     this.onSetValue,
     this.onOpenHabit,
+    this.onLongPress,
     this.lifted = false,
     this.tickButtonKey,
     this.tickSemanticLabel,
@@ -1017,6 +1226,7 @@ class TodayHabitTileCard extends StatefulWidget {
   final VoidCallback onTick;
   final ValueChanged<int>? onSetValue;
   final VoidCallback? onOpenHabit;
+  final VoidCallback? onLongPress;
 
   /// Optional key placed on the tick circle for measurement/testing.
   final Key? tickButtonKey;
@@ -1201,7 +1411,8 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
       ),
     );
 
-    if (widget.editing || widget.onOpenHabit == null) {
+    if (widget.editing ||
+        (widget.onOpenHabit == null && widget.onLongPress == null)) {
       return surface;
     }
 
@@ -1209,6 +1420,7 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
       key: ValueKey('hp-tile-body-${h.id}'),
       pressedScale: 0.97,
       onTap: widget.onOpenHabit,
+      onLongPress: widget.onLongPress,
       child: surface,
     );
   }

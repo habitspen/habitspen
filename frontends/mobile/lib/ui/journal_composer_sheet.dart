@@ -684,8 +684,7 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
                             height: 1.5,
                           ),
                           decoration: InputDecoration(
-                            hintText:
-                                "What's on your mind?  Type #tag to tag it, - for a list.",
+                            hintText: "What's on your mind?  Type #tag to tag it, - for a list.",
                             hintStyle: HpType.body(
                               19,
                               weight: FontWeight.w400,
@@ -773,7 +772,10 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
 
               // Slide-up Picker Panel
               AnimatedSize(
-                duration: hpDuration(context, const Duration(milliseconds: 220)),
+                duration: hpDuration(
+                  context,
+                  const Duration(milliseconds: 220),
+                ),
                 curve: HpCurves.easeSlide,
                 alignment: Alignment.bottomCenter,
                 child: _panel == _ComposerPanel.none

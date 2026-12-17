@@ -288,154 +288,147 @@ class _AiMcpBodyState extends State<_AiMcpBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SettingsSection(
-                  label: 'Server URL',
-                  description:
-                      'Connect any compatible AI assistant to your Habits Pen account over hosted Streamable HTTP.',
-                  child: HpFrost(
-                    borderRadius: cardRadius,
-                    sigma: tokens.surfaceBlurSigma,
-                    topHighlight: tokens.hairTopHighlight,
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: tokens.card,
-                        borderRadius: cardRadius,
-                        border: Border.all(color: tokens.hairBorder, width: 1),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SelectableText(
-                            _serverUrl,
+          label: 'Server URL',
+          description: 'Connect any compatible AI assistant to your Habits Pen account over hosted Streamable HTTP.',
+          child: HpFrost(
+            borderRadius: cardRadius,
+            sigma: tokens.surfaceBlurSigma,
+            topHighlight: tokens.hairTopHighlight,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: tokens.card,
+                borderRadius: cardRadius,
+                border: Border.all(color: tokens.hairBorder, width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SelectableText(
+                    _serverUrl,
+                    style: HpType.body(
+                      14,
+                      weight: FontWeight.w700,
+                      color: tokens.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _OutlinePillButton(
+                    label: 'Copy URL',
+                    icon: HpIconName.copy,
+                    onTap: () => _copy(_serverUrl, 'Server URL copied'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 26),
+        _SettingsSection(
+          label: 'Quick setup',
+          description: 'Sign in with one-click OAuth where supported, or paste a Personal Access Key.',
+          child: HpFrost(
+            borderRadius: cardRadius,
+            sigma: tokens.surfaceBlurSigma,
+            topHighlight: tokens.hairTopHighlight,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: tokens.card,
+                borderRadius: cardRadius,
+                border: Border.all(color: tokens.hairBorder, width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final item in _mcpGuides)
+                        HpPress(
+                          pressedScale: 0.96,
+                          semanticLabel: item.label,
+                          onTap: () => setState(() => _guideId = item.id),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 40),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: item.id == _guideId
+                                  ? tokens.rev
+                                  : tokens.raise,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: item.id == _guideId
+                                    ? (tokens.isGlass
+                                          ? tokens.raiseBorder
+                                          : Colors.transparent)
+                                    : tokens.hairBorder,
+                              ),
+                            ),
+                            child: Text(
+                              item.label,
+                              style: HpType.body(
+                                14,
+                                weight: FontWeight.w700,
+                                color: item.id == _guideId
+                                    ? tokens.revi
+                                    : tokens.mute,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    guide.summary,
+                    style: HpType.body(
+                      15,
+                      weight: FontWeight.w700,
+                      color: tokens.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < guide.steps.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${i + 1}. ',
+                          style: HpType.body(
+                            14,
+                            weight: FontWeight.w700,
+                            color: tokens.mute,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            guide.steps[i],
                             style: HpType.body(
                               14,
-                              weight: FontWeight.w700,
-                              color: tokens.ink,
+                              weight: FontWeight.w500,
+                              color: tokens.mute,
+                              height: 1.45,
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          _OutlinePillButton(
-                            label: 'Copy URL',
-                            icon: HpIconName.copy,
-                            onTap: () =>
-                                _copy(_serverUrl, 'Server URL copied'),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-                const SizedBox(height: 26),
-                _SettingsSection(
-                  label: 'Quick setup',
-                  description:
-                      'Sign in with one-click OAuth where supported, or paste a Personal Access Key.',
-                  child: HpFrost(
-                    borderRadius: cardRadius,
-                    sigma: tokens.surfaceBlurSigma,
-                    topHighlight: tokens.hairTopHighlight,
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: tokens.card,
-                        borderRadius: cardRadius,
-                        border: Border.all(color: tokens.hairBorder, width: 1),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final item in _mcpGuides)
-                                HpPress(
-                                  pressedScale: 0.96,
-                                  semanticLabel: item.label,
-                                  onTap: () =>
-                                      setState(() => _guideId = item.id),
-                                  child: Container(
-                                    constraints: const BoxConstraints(
-                                      minHeight: 40,
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: item.id == _guideId
-                                          ? tokens.rev
-                                          : tokens.raise,
-                                      borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(
-                                        color: item.id == _guideId
-                                            ? (tokens.isGlass
-                                                  ? tokens.raiseBorder
-                                                  : Colors.transparent)
-                                            : tokens.hairBorder,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      item.label,
-                                      style: HpType.body(
-                                        14,
-                                        weight: FontWeight.w700,
-                                        color: item.id == _guideId
-                                            ? tokens.revi
-                                            : tokens.mute,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            guide.summary,
-                            style: HpType.body(
-                              15,
-                              weight: FontWeight.w700,
-                              color: tokens.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          for (var i = 0; i < guide.steps.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 6),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${i + 1}. ',
-                                  style: HpType.body(
-                                    14,
-                                    weight: FontWeight.w700,
-                                    color: tokens.mute,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    guide.steps[i],
-                                    style: HpType.body(
-                                      14,
-                                      weight: FontWeight.w500,
-                                      color: tokens.mute,
-                                      height: 1.45,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 26),
         _SettingsSection(
           label: 'Connected apps & keys',
-          description:
-              'Manage OAuth apps and personal access keys. Permission changes take effect on the next tool call. Permanent deletion is never allowed.',
+          description: 'Manage OAuth apps and personal access keys. Permission changes take effect on the next tool call. Permanent deletion is never allowed.',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -459,7 +452,8 @@ class _AiMcpBodyState extends State<_AiMcpBody> {
                     enabled:
                         connections == null ||
                         connections.length < _maxConnections,
-                    onTap: connections != null &&
+                    onTap:
+                        connections != null &&
                             connections.length >= _maxConnections
                         ? null
                         : _openCreateKey,

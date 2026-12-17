@@ -561,10 +561,7 @@ void main() {
       for (var i = 0; i < maxCategories; i++) {
         r.addCategory('R$i');
       }
-      expect(
-        () => r.addCategory('Over'),
-        throwsA(isA<QuotaReached>()),
-      );
+      expect(() => r.addCategory('Over'), throwsA(isA<QuotaReached>()));
 
       // Journals: seed main journal, add up to the limit in all, one more fails
       r.db.putJournal(
@@ -580,10 +577,7 @@ void main() {
       for (var i = 1; i < maxJournals; i++) {
         r.addJournal('J$i');
       }
-      expect(
-        () => r.addJournal('Over'),
-        throwsA(isA<QuotaReached>()),
-      );
+      expect(() => r.addJournal('Over'), throwsA(isA<QuotaReached>()));
 
       // Journal entries per day: 32 succeed, 33rd fails
       for (var i = 0; i < maxJournalEntriesPerDay; i++) {

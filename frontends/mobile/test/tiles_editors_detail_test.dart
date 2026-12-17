@@ -89,9 +89,8 @@ AppController _makeApp({
   final reminders = Reminders(platform: reminderPlatform);
   final controller = AppController(
     repository: Repository(LocalDb.inMemory()),
-    api: ApiClient(
-      client: MockClient((_) async => http.Response('{}', 200)),
-    )..baseUrl = 'https://web.habitspen.com',
+    api: ApiClient(client: MockClient((_) async => http.Response('{}', 200)))
+      ..baseUrl = 'https://web.habitspen.com',
     reminders: reminders,
   );
   final db = controller.repository.db;
@@ -213,7 +212,12 @@ void main() {
         await tester.tap(runChip);
         await tester.pumpAndSettle();
         expect(
-          app.repository.dayView(today).items.firstWhere((i) => i.habit.id == run.id).entry?.value,
+          app.repository
+              .dayView(today)
+              .items
+              .firstWhere((i) => i.habit.id == run.id)
+              .entry
+              ?.value,
           100,
         );
 
@@ -362,7 +366,10 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('hp-routine-icon-moon')));
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('hp-routine-end-switch')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('hp-routine-end-switch')),
+          findsNothing,
+        );
         await tester.scrollUntilVisible(
           find.byKey(const ValueKey('hp-more-options')),
           200,
@@ -377,7 +384,10 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey('hp-routine-end-switch')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('hp-routine-end-time')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('hp-routine-end-time')),
+          findsOneWidget,
+        );
 
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
@@ -403,7 +413,10 @@ void main() {
         await tester.pumpAndSettle();
         // With no start time, More options (end time, ringing) is gone.
         expect(find.byKey(const ValueKey('hp-more-options')), findsNothing);
-        expect(find.byKey(const ValueKey('hp-routine-end-switch')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('hp-routine-end-switch')),
+          findsNothing,
+        );
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
 

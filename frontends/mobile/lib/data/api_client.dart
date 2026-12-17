@@ -561,7 +561,8 @@ class ApiClient {
         'limit': '$limit',
       },
     ).query;
-    final result = await _send('GET', '/journal?$query') as Map<String, dynamic>;
+    final result =
+        await _send('GET', '/journal?$query') as Map<String, dynamic>;
     return JournalEntriesPage(
       items: [
         for (final row in result['items'] as List)

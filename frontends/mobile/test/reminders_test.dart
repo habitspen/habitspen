@@ -353,104 +353,101 @@ void main() {
   });
 
   group('Reminders.update with fake platform', () {
-    test(
-      'creates channels, schedules exact dates on matching weekdays, and deduplicates without cancelAll or unsolicited permission prompts',
-      () async {
-        // Monday 2026-03-02 at 06:45 UTC (after 06:30, before 07:00).
-        final platform = _FakeReminderPlatform();
-        final reminders = Reminders(
-          platform: platform,
-          now: () => DateTime.utc(2026, 3, 2, 6, 45),
-        );
-        await reminders.init();
+    test('creates channels, schedules exact dates on matching weekdays, and deduplicates without cancelAll or unsolicited permission prompts', () async {
+      // Monday 2026-03-02 at 06:45 UTC (after 06:30, before 07:00).
+      final platform = _FakeReminderPlatform();
+      final reminders = Reminders(
+        platform: platform,
+        now: () => DateTime.utc(2026, 3, 2, 6, 45),
+      );
+      await reminders.init();
 
-        final r1 = routine(
-          id: 'r1',
-          name: 'Morning',
-          startTime: '06:30',
-          weekdays: 0x05, // Mon (0) + Wed (2)
-          sound: 'sunrise',
-          vibration: 'heartbeat',
-        );
-        final r2 = routine(
-          id: 'r2',
-          name: 'Quiet',
-          startTime: '22:00',
-          weekdays: 0x40, // Sun (6)
-          sound: 'silent',
-          vibration: 'rapid',
-        );
-        final h1 = habit(
-          id: 'h1',
-          name: 'Run',
-          categoryIds: ['r1'],
-          weekdays: 0x05, // Mon (0) + Wed (2)
-          reminderTime: '07:00',
-        );
-        final h2 = habit(id: 'h2', name: 'Stretch', categoryIds: ['r2']);
+      final r1 = routine(
+        id: 'r1',
+        name: 'Morning',
+        startTime: '06:30',
+        weekdays: 0x05, // Mon (0) + Wed (2)
+        sound: 'sunrise',
+        vibration: 'heartbeat',
+      );
+      final r2 = routine(
+        id: 'r2',
+        name: 'Quiet',
+        startTime: '22:00',
+        weekdays: 0x40, // Sun (6)
+        sound: 'silent',
+        vibration: 'rapid',
+      );
+      final h1 = habit(
+        id: 'h1',
+        name: 'Run',
+        categoryIds: ['r1'],
+        weekdays: 0x05, // Mon (0) + Wed (2)
+        reminderTime: '07:00',
+      );
+      final h2 = habit(id: 'h2', name: 'Stretch', categoryIds: ['r2']);
 
-        await reminders.update([h1, h2], [r1, r2]);
-        expect(platform.cancelAllCalls, 0);
-        expect(platform.permissionRequests, 0);
-        expect(
-          platform.createdChannels.map((c) => c.id),
-          unorderedEquals([
-            'routine_v1_sunrise_heartbeat',
-            'routine_v1_silent_rapid',
-            ReminderChannelSpec.habitChannel.id,
-          ]),
-        );
-        expect(platform.scheduled, hasLength(5));
+      await reminders.update([h1, h2], [r1, r2]);
+      expect(platform.cancelAllCalls, 0);
+      expect(platform.permissionRequests, 0);
+      expect(
+        platform.createdChannels.map((c) => c.id),
+        unorderedEquals([
+          'routine_v1_sunrise_heartbeat',
+          'routine_v1_silent_rapid',
+          ReminderChannelSpec.habitChannel.id,
+        ]),
+      );
+      expect(platform.scheduled, hasLength(5));
 
-        // Monday 06:30 already passed (it's 06:45) -> scheduled for next Monday (Mar 9).
-        final monRoutine = platform.scheduled.firstWhere(
-          (c) =>
-              c.item.isRoutine &&
-              c.item.title == 'Morning' &&
-              c.item.weekday == 0,
-        );
-        expect(monRoutine.exact, isTrue);
-        expect(monRoutine.scheduledDate.year, 2026);
-        expect(monRoutine.scheduledDate.month, 3);
-        expect(monRoutine.scheduledDate.day, 9);
-        expect(
-          (monRoutine.scheduledDate.hour, monRoutine.scheduledDate.minute),
-          (6, 30),
-        );
+      // Monday 06:30 already passed (it's 06:45) -> scheduled for next Monday (Mar 9).
+      final monRoutine = platform.scheduled.firstWhere(
+        (c) =>
+            c.item.isRoutine &&
+            c.item.title == 'Morning' &&
+            c.item.weekday == 0,
+      );
+      expect(monRoutine.exact, isTrue);
+      expect(monRoutine.scheduledDate.year, 2026);
+      expect(monRoutine.scheduledDate.month, 3);
+      expect(monRoutine.scheduledDate.day, 9);
+      expect(
+        (monRoutine.scheduledDate.hour, monRoutine.scheduledDate.minute),
+        (6, 30),
+      );
 
-        // Wednesday 06:30 -> this Wednesday (Mar 4).
-        final wedRoutine = platform.scheduled.firstWhere(
-          (c) =>
-              c.item.isRoutine &&
-              c.item.title == 'Morning' &&
-              c.item.weekday == 2,
-        );
-        expect(wedRoutine.scheduledDate.day, 4);
+      // Wednesday 06:30 -> this Wednesday (Mar 4).
+      final wedRoutine = platform.scheduled.firstWhere(
+        (c) =>
+            c.item.isRoutine &&
+            c.item.title == 'Morning' &&
+            c.item.weekday == 2,
+      );
+      expect(wedRoutine.scheduledDate.day, 4);
 
-        // Monday 07:00 is still ahead today -> scheduled for today (Mar 2).
-        final monHabit = platform.scheduled.firstWhere(
-          (c) => !c.item.isRoutine && c.item.weekday == 0,
-        );
-        expect(monHabit.scheduledDate.day, 2);
-        expect(
-          (monHabit.scheduledDate.hour, monHabit.scheduledDate.minute),
-          (7, 0),
-        );
+      // Monday 07:00 is still ahead today -> scheduled for today (Mar 2).
+      final monHabit = platform.scheduled.firstWhere(
+        (c) => !c.item.isRoutine && c.item.weekday == 0,
+      );
+      expect(monHabit.scheduledDate.day, 2);
+      expect(
+        (monHabit.scheduledDate.hour, monHabit.scheduledDate.minute),
+        (7, 0),
+      );
 
-        // Calling update again with unchanged data makes zero platform calls.
-        final checksBefore = platform.exactCheckCalls;
-        final schedulesBefore = platform.scheduleCalls;
-        await reminders.update([h1, h2], [r1, r2]);
-        expect(platform.exactCheckCalls, checksBefore);
-        expect(platform.scheduleCalls, schedulesBefore);
-        expect(platform.cancelAllCalls, 0);
+      // Calling update again with unchanged data makes zero platform calls.
+      final checksBefore = platform.exactCheckCalls;
+      final schedulesBefore = platform.scheduleCalls;
+      await reminders.update([h1, h2], [r1, r2]);
+      expect(platform.exactCheckCalls, checksBefore);
+      expect(platform.scheduleCalls, schedulesBefore);
+      expect(platform.cancelAllCalls, 0);
 
-        // Clearing removes everything via cancelAll.
-        await reminders.clear();
-        expect(platform.cancelAllCalls, 1);
-        expect(platform.scheduled, isEmpty);
-      },
-    );
+      // Clearing removes everything via cancelAll.
+      await reminders.clear();
+      expect(platform.cancelAllCalls, 1);
+      expect(platform.scheduled, isEmpty);
+    });
 
     test(
       'uses inexact mode when exact alarm permission is not granted',
@@ -475,191 +472,184 @@ void main() {
       },
     );
 
-    test(
-      'serializes overlapping update() calls so stale alarms from call #1 never survive',
-      () async {
-        final platform = _FakeReminderPlatform();
-        final gate = Completer<void>();
-        final call1Entered = Completer<void>();
-        var pausedOnce = false;
-        platform.onSchedule = (item) async {
-          if (!pausedOnce) {
-            pausedOnce = true;
-            call1Entered.complete();
-            await gate.future;
-          }
-        };
+    test('serializes overlapping update() calls so stale alarms from call #1 never survive', () async {
+      final platform = _FakeReminderPlatform();
+      final gate = Completer<void>();
+      final call1Entered = Completer<void>();
+      var pausedOnce = false;
+      platform.onSchedule = (item) async {
+        if (!pausedOnce) {
+          pausedOnce = true;
+          call1Entered.complete();
+          await gate.future;
+        }
+      };
 
-        final reminders = Reminders(
-          platform: platform,
-          now: () => DateTime.utc(2026, 3, 2, 5, 0),
-        );
-        await reminders.init();
+      final reminders = Reminders(
+        platform: platform,
+        now: () => DateTime.utc(2026, 3, 2, 5, 0),
+      );
+      await reminders.init();
 
-        final r1 = routine(id: 'r1', name: 'Old Morning', weekdays: 1);
-        final h1 = habit(id: 'h1', name: 'Run', categoryIds: ['r1']);
-        final r2 = routine(id: 'r2', name: 'New Evening', startTime: '20:00', weekdays: 2);
-        final h2 = habit(id: 'h2', name: 'Read', categoryIds: ['r2']);
+      final r1 = routine(id: 'r1', name: 'Old Morning', weekdays: 1);
+      final h1 = habit(id: 'h1', name: 'Run', categoryIds: ['r1']);
+      final r2 = routine(
+        id: 'r2',
+        name: 'New Evening',
+        startTime: '20:00',
+        weekdays: 2,
+      );
+      final h2 = habit(id: 'h2', name: 'Read', categoryIds: ['r2']);
 
-        // Fire call #1 (pauses mid-schedule on `gate`).
-        final f1 = reminders.update([h1], [r1]);
-        await call1Entered.future;
+      // Fire call #1 (pauses mid-schedule on `gate`).
+      final f1 = reminders.update([h1], [r1]);
+      await call1Entered.future;
 
-        // Fire call #2 while call #1 is still in flight.
-        var call2Done = false;
-        final f2 = reminders.update([h2], [r2]).then((_) => call2Done = true);
-        await Future<void>.delayed(Duration.zero);
-        expect(call2Done, isFalse);
+      // Fire call #2 while call #1 is still in flight.
+      var call2Done = false;
+      final f2 = reminders.update([h2], [r2]).then((_) => call2Done = true);
+      await Future<void>.delayed(Duration.zero);
+      expect(call2Done, isFalse);
 
-        // Release call #1; call #2 must run after it and leave strictly r2's alarm.
-        gate.complete();
-        await Future.wait([f1, f2]);
+      // Release call #1; call #2 must run after it and leave strictly r2's alarm.
+      gate.complete();
+      await Future.wait([f1, f2]);
 
-        expect(call2Done, isTrue);
-        expect(platform.scheduled, hasLength(1));
-        expect(platform.scheduled.single.item.title, 'New Evening');
-        expect(platform.scheduled.single.item.payload, 'routine:r2');
-        expect(platform.cancelAllCalls, 0);
-      },
-    );
+      expect(call2Done, isTrue);
+      expect(platform.scheduled, hasLength(1));
+      expect(platform.scheduled.single.item.title, 'New Evening');
+      expect(platform.scheduled.single.item.payload, 'routine:r2');
+      expect(platform.cancelAllCalls, 0);
+    });
 
-    test(
-      'cold-start update preserves unread notifications and avoids cancelAll for unchanged plan',
-      () async {
-        final platform = _FakeReminderPlatform();
-        final r = routine(
-          id: 'r1',
-          name: 'Morning',
-          startTime: '06:30',
-          weekdays: 1,
-        );
-        final h = habit(id: 'h1', name: 'Run', categoryIds: ['r1']);
-        final expectedId = routineNotificationId('r1', 0);
+    test('cold-start update preserves unread notifications and avoids cancelAll for unchanged plan', () async {
+      final platform = _FakeReminderPlatform();
+      final r = routine(
+        id: 'r1',
+        name: 'Morning',
+        startTime: '06:30',
+        weekdays: 1,
+      );
+      final h = habit(id: 'h1', name: 'Run', categoryIds: ['r1']);
+      final expectedId = routineNotificationId('r1', 0);
 
-        // Seed Android's existing pending notification from before cold start.
-        platform.pendingById[expectedId] = PendingReminder(
-          id: expectedId,
-          title: 'Morning',
-          body: 'Run',
-          payload: 'routine:r1',
-        );
+      // Seed Android's existing pending notification from before cold start.
+      platform.pendingById[expectedId] = PendingReminder(
+        id: expectedId,
+        title: 'Morning',
+        body: 'Run',
+        payload: 'routine:r1',
+      );
 
-        final reminders = Reminders(
-          platform: platform,
-          now: () => DateTime.utc(2026, 3, 2, 5, 0),
-        );
-        await reminders.init();
-        await reminders.update([h], [r]);
+      final reminders = Reminders(
+        platform: platform,
+        now: () => DateTime.utc(2026, 3, 2, 5, 0),
+      );
+      await reminders.init();
+      await reminders.update([h], [r]);
 
-        expect(platform.cancelAllCalls, 0);
-        expect(platform.cancelledIds, isEmpty);
-        expect(platform.scheduleCalls, 0);
-        expect(platform.pendingById.containsKey(expectedId), isTrue);
-      },
-    );
+      expect(platform.cancelAllCalls, 0);
+      expect(platform.cancelledIds, isEmpty);
+      expect(platform.scheduleCalls, 0);
+      expect(platform.pendingById.containsKey(expectedId), isTrue);
+    });
 
-    test(
-      'switches routine to vibration "none" with enableVibration=false and prunes orphaned channel',
-      () async {
-        final platform = _FakeReminderPlatform();
-        final reminders = Reminders(
-          platform: platform,
-          now: () => DateTime.utc(2026, 3, 2, 5, 0),
-        );
-        await reminders.init();
+    test('switches routine to vibration "none" with enableVibration=false and prunes orphaned channel', () async {
+      final platform = _FakeReminderPlatform();
+      final reminders = Reminders(
+        platform: platform,
+        now: () => DateTime.utc(2026, 3, 2, 5, 0),
+      );
+      await reminders.init();
 
-        final h = habit(id: 'h1', name: 'Run', categoryIds: ['r1']);
-        final rPulse = routine(
-          id: 'r1',
-          name: 'Morning',
-          weekdays: 1,
-          sound: 'chime',
-          vibration: 'pulse',
-        );
-        await reminders.update([h], [rPulse]);
-        expect(platform.existingChannels, contains('routine_v1_chime_pulse'));
+      final h = habit(id: 'h1', name: 'Run', categoryIds: ['r1']);
+      final rPulse = routine(
+        id: 'r1',
+        name: 'Morning',
+        weekdays: 1,
+        sound: 'chime',
+        vibration: 'pulse',
+      );
+      await reminders.update([h], [rPulse]);
+      expect(platform.existingChannels, contains('routine_v1_chime_pulse'));
 
-        final rNone = routine(
-          id: 'r1',
-          name: 'Morning',
-          weekdays: 1,
-          sound: 'chime',
-          vibration: 'none',
-        );
-        await reminders.update([h], [rNone]);
+      final rNone = routine(
+        id: 'r1',
+        name: 'Morning',
+        weekdays: 1,
+        sound: 'chime',
+        vibration: 'none',
+      );
+      await reminders.update([h], [rNone]);
 
-        final noneSpec = platform.createdChannels.lastWhere(
-          (c) => c.id == 'routine_v1_chime_none',
-        );
-        expect(noneSpec.enableVibration, isFalse);
-        expect(noneSpec.vibrationPattern, isNull);
-        expect(platform.deletedChannels, contains('routine_v1_chime_pulse'));
-        expect(
-          platform.existingChannels,
-          isNot(contains('routine_v1_chime_pulse')),
-        );
-      },
-    );
+      final noneSpec = platform.createdChannels.lastWhere(
+        (c) => c.id == 'routine_v1_chime_none',
+      );
+      expect(noneSpec.enableVibration, isFalse);
+      expect(noneSpec.vibrationPattern, isNull);
+      expect(platform.deletedChannels, contains('routine_v1_chime_pulse'));
+      expect(
+        platform.existingChannels,
+        isNot(contains('routine_v1_chime_pulse')),
+      );
+    });
 
-    test(
-      'caps scheduled alarms at 450, reports truncatedCount, and avoids retry storm on PlatformException',
-      () async {
-        final platform = _FakeReminderPlatform();
-        final reminders = Reminders(
-          platform: platform,
-          now: () => DateTime.utc(2026, 3, 2, 5, 0),
-        );
-        await reminders.init();
+    test('caps scheduled alarms at 450, reports truncatedCount, and avoids retry storm on PlatformException', () async {
+      final platform = _FakeReminderPlatform();
+      final reminders = Reminders(
+        platform: platform,
+        now: () => DateTime.utc(2026, 3, 2, 5, 0),
+      );
+      await reminders.init();
 
-        // 100 daily routines = 700 potential alarms.
-        final routines = [
-          for (var i = 0; i < 100; i++)
-            routine(
-              id: 'r-${i.toString().padLeft(3, '0')}',
-              name: 'Routine $i',
-              startTime:
-                  '${(i % 24).toString().padLeft(2, '0')}:${((i * 5) % 60).toString().padLeft(2, '0')}',
-              weekdays: 127,
-            ),
-        ];
-        final habits = [
-          for (var i = 0; i < 100; i++)
-            habit(
-              id: 'h-$i',
-              name: 'Habit $i',
-              categoryIds: ['r-${i.toString().padLeft(3, '0')}'],
-            ),
-        ];
+      // 100 daily routines = 700 potential alarms.
+      final routines = [
+        for (var i = 0; i < 100; i++)
+          routine(
+            id: 'r-${i.toString().padLeft(3, '0')}',
+            name: 'Routine $i',
+            startTime:
+                '${(i % 24).toString().padLeft(2, '0')}:${((i * 5) % 60).toString().padLeft(2, '0')}',
+            weekdays: 127,
+          ),
+      ];
+      final habits = [
+        for (var i = 0; i < 100; i++)
+          habit(
+            id: 'h-$i',
+            name: 'Habit $i',
+            categoryIds: ['r-${i.toString().padLeft(3, '0')}'],
+          ),
+      ];
 
-        await reminders.update(habits, routines);
-        expect(platform.scheduled.length, lessThanOrEqualTo(450));
-        expect(platform.scheduled.length, maxScheduledReminders);
-        expect(reminders.truncatedCount, 700 - maxScheduledReminders);
-        final status = await reminders.status();
-        expect(status.truncatedCount, 700 - maxScheduledReminders);
+      await reminders.update(habits, routines);
+      expect(platform.scheduled.length, lessThanOrEqualTo(450));
+      expect(platform.scheduled.length, maxScheduledReminders);
+      expect(reminders.truncatedCount, 700 - maxScheduledReminders);
+      final status = await reminders.status();
+      expect(status.truncatedCount, 700 - maxScheduledReminders);
 
-        // Simulate SecurityException / PlatformException on a new plan:
-        // subsequent unchanged update() calls must NOT retry-storm.
-        final platform2 = _FakeReminderPlatform();
-        var throwsCount = 0;
-        platform2.onSchedule = (_) async {
-          throwsCount++;
-          throw PlatformException(code: 'exact_alarms_not_permitted');
-        };
-        final r2 = Reminders(
-          platform: platform2,
-          now: () => DateTime.utc(2026, 3, 2, 5, 0),
-        );
-        await r2.init();
-        await r2.update([habits.first], [routines.first]);
-        expect(throwsCount, 1);
+      // Simulate SecurityException / PlatformException on a new plan:
+      // subsequent unchanged update() calls must NOT retry-storm.
+      final platform2 = _FakeReminderPlatform();
+      var throwsCount = 0;
+      platform2.onSchedule = (_) async {
+        throwsCount++;
+        throw PlatformException(code: 'exact_alarms_not_permitted');
+      };
+      final r2 = Reminders(
+        platform: platform2,
+        now: () => DateTime.utc(2026, 3, 2, 5, 0),
+      );
+      await r2.init();
+      await r2.update([habits.first], [routines.first]);
+      expect(throwsCount, 1);
 
-        // Repeated unchanged updates (e.g. habit ticks) do NOT retry.
-        await r2.update([habits.first], [routines.first]);
-        await r2.update([habits.first], [routines.first]);
-        expect(throwsCount, 1);
-      },
-    );
+      // Repeated unchanged updates (e.g. habit ticks) do NOT retry.
+      await r2.update([habits.first], [routines.first]);
+      await r2.update([habits.first], [routines.first]);
+      expect(throwsCount, 1);
+    });
 
     test(
       'unknown OEM timezone falls back safely so init() still succeeds',
@@ -680,48 +670,48 @@ void main() {
       },
     );
 
-    test(
-      'allowNotifications does not yank to system settings on first denial',
-      () async {
-        final platform = _FakeReminderPlatform()..notificationsAllowed = false;
-        final reminders = Reminders(platform: platform);
-        await reminders.init();
+    test('allowNotifications does not yank to system settings on first denial', () async {
+      final platform = _FakeReminderPlatform()..notificationsAllowed = false;
+      final reminders = Reminders(platform: platform);
+      await reminders.init();
 
-        // First tap: requests Android permission cleanly, does NOT open settings.
-        final first = await reminders.allowNotifications();
-        expect(first, isFalse);
-        expect(platform.permissionRequests, 1);
-        expect(platform.openSettingsCalls, 0);
-        expect(reminders.permissionDeniedOnce, isTrue);
+      // First tap: requests Android permission cleanly, does NOT open settings.
+      final first = await reminders.allowNotifications();
+      expect(first, isFalse);
+      expect(platform.permissionRequests, 1);
+      expect(platform.openSettingsCalls, 0);
+      expect(reminders.permissionDeniedOnce, isTrue);
 
-        // Second tap after denial: opens system notification settings.
-        await reminders.allowNotifications();
-        expect(platform.openSettingsCalls, 1);
-      },
-    );
+      // Second tap after denial: opens system notification settings.
+      await reminders.allowNotifications();
+      expect(platform.openSettingsCalls, 1);
+    });
   });
 
-  test('reminders asked for before init are scheduled once init finishes', () async {
-    // The app starts reminders after its first frame, while the controller
-    // asks for them during its start: nothing may be lost in between.
-    final platform = _FakeReminderPlatform();
-    final reminders = Reminders(
-      platform: platform,
-      now: () => DateTime.utc(2026, 3, 2, 6, 45),
-    );
-    final r1 = routine(
-      id: 'r1',
-      name: 'Morning',
-      startTime: '06:30',
-      weekdays: 0x05,
-      sound: 'sunrise',
-      vibration: 'heartbeat',
-    );
-    final h1 = habit(id: 'h1', name: 'Run', categoryIds: ['r1']);
+  test(
+    'reminders asked for before init are scheduled once init finishes',
+    () async {
+      // The app starts reminders after its first frame, while the controller
+      // asks for them during its start: nothing may be lost in between.
+      final platform = _FakeReminderPlatform();
+      final reminders = Reminders(
+        platform: platform,
+        now: () => DateTime.utc(2026, 3, 2, 6, 45),
+      );
+      final r1 = routine(
+        id: 'r1',
+        name: 'Morning',
+        startTime: '06:30',
+        weekdays: 0x05,
+        sound: 'sunrise',
+        vibration: 'heartbeat',
+      );
+      final h1 = habit(id: 'h1', name: 'Run', categoryIds: ['r1']);
 
-    await reminders.update([h1], [r1]);
-    expect(platform.scheduled, isEmpty);
-    await reminders.init();
-    expect(platform.scheduled, isNotEmpty);
-  });
+      await reminders.update([h1], [r1]);
+      expect(platform.scheduled, isEmpty);
+      await reminders.init();
+      expect(platform.scheduled, isNotEmpty);
+    },
+  );
 }

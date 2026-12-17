@@ -333,14 +333,21 @@ class _TimelineStatusPill extends StatelessWidget {
     final fg = featured ? card.palette.color : tokens.mute;
     final bg = featured
         ? card.palette.color.withValues(alpha: 0.14)
+        : card.allDone
+        ? card.palette.color.withValues(alpha: tokens.isDark ? 0.16 : 0.11)
         : tokens.card;
+    final borderColor = featured
+        ? null
+        : card.allDone
+        ? card.palette.color.withValues(alpha: tokens.isDark ? 0.30 : 0.22)
+        : tokens.hairBorder;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(999),
-        border: featured ? null : Border.all(color: tokens.hairBorder),
+        border: borderColor != null ? Border.all(color: borderColor) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

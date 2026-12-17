@@ -80,18 +80,21 @@ void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   group('Prompt 08 pure Today view helpers', () {
-    test('shortMonthName, monthYearLabel, and monthCalendarCells (Mon-first)', () {
-      expect(shortMonthName('2026-12-08'), 'Dec');
-      expect(shortMonthName('2026-01-01'), 'Jan');
-      expect(monthYearLabel(2026, 12), 'December 2026');
+    test(
+      'shortMonthName, monthYearLabel, and monthCalendarCells (Mon-first)',
+      () {
+        expect(shortMonthName('2026-12-08'), 'Dec');
+        expect(shortMonthName('2026-01-01'), 'Jan');
+        expect(monthYearLabel(2026, 12), 'December 2026');
 
-      // December 2026 starts on Tuesday (weekday index 1 -> 1 leading null).
-      final dec2026 = monthCalendarCells(2026, 12);
-      expect(dec2026.length % 7, 0);
-      expect(dec2026[0], isNull);
-      expect(dec2026[1], '2026-12-01');
-      expect(dec2026[31], '2026-12-31');
-    });
+        // December 2026 starts on Tuesday (weekday index 1 -> 1 leading null).
+        final dec2026 = monthCalendarCells(2026, 12);
+        expect(dec2026.length % 7, 0);
+        expect(dec2026[0], isNull);
+        expect(dec2026[1], '2026-12-01');
+        expect(dec2026[31], '2026-12-31');
+      },
+    );
 
     test('earliestCalendarMonthFor covers at least 11 months back or earliest habit', () {
       final base = earliestCalendarMonthFor('2026-12-08', const []);
@@ -104,29 +107,41 @@ void main() {
         schedule: const [Segment('2024-03-15', 127)],
         startDate: '2024-03-15',
       );
-      expect(
-        earliestCalendarMonthFor('2026-12-08', [oldHabit]),
-        (year: 2024, month: 3),
-      );
+      expect(earliestCalendarMonthFor('2026-12-08', [oldHabit]), (
+        year: 2024,
+        month: 3,
+      ));
     });
 
     test('formatRoutineTimeRange and formatStartsIn match U8 and spec', () {
-      expect(
-        formatRoutineTimeRange('13:00', '17:00'),
-        (start: '1:00', end: '5:00', startAmpm: '', endAmpm: 'PM', isAny: false),
-      );
-      expect(
-        formatRoutineTimeRange('11:00', '13:30'),
-        (start: '11:00', end: '1:30', startAmpm: 'AM', endAmpm: 'PM', isAny: false),
-      );
-      expect(
-        formatRoutineTimeRange('07:00', null),
-        (start: '7:00', end: null, startAmpm: 'AM', endAmpm: '', isAny: false),
-      );
-      expect(
-        formatRoutineTimeRange(null, null),
-        (start: 'Any', end: null, startAmpm: '', endAmpm: '', isAny: true),
-      );
+      expect(formatRoutineTimeRange('13:00', '17:00'), (
+        start: '1:00',
+        end: '5:00',
+        startAmpm: '',
+        endAmpm: 'PM',
+        isAny: false,
+      ));
+      expect(formatRoutineTimeRange('11:00', '13:30'), (
+        start: '11:00',
+        end: '1:30',
+        startAmpm: 'AM',
+        endAmpm: 'PM',
+        isAny: false,
+      ));
+      expect(formatRoutineTimeRange('07:00', null), (
+        start: '7:00',
+        end: null,
+        startAmpm: 'AM',
+        endAmpm: '',
+        isAny: false,
+      ));
+      expect(formatRoutineTimeRange(null, null), (
+        start: 'Any',
+        end: null,
+        startAmpm: '',
+        endAmpm: '',
+        isAny: true,
+      ));
       expect(formatStartsIn(25), 'Starts in 25 min');
       expect(formatStartsIn(120), 'Starts in 2 h');
       expect(formatStartsIn(130), 'Starts in 2 h 10 min');
@@ -143,16 +158,16 @@ void main() {
         ),
         5,
       );
-      expect(
-        liveHabitStreak(HabitKind.check, 5, value: 0, logged: false),
-        (count: 5, lit: false),
-      );
-      expect(
-        liveHabitStreak(HabitKind.check, 5, value: 100, logged: true),
-        (count: 6, lit: true),
-      );
+      expect(liveHabitStreak(HabitKind.check, 5, value: 0, logged: false), (
+        count: 5,
+        lit: false,
+      ));
+      expect(liveHabitStreak(HabitKind.check, 5, value: 100, logged: true), (
+        count: 6,
+        lit: true,
+      ));
 
-      // Percent: 60% keeps streak unlit at before; 100% ignites +1
+      // Percent: any progress > 0 ignites +1; 0/unlogged stays unlit at before
       expect(
         streakBeforeFromStats(
           HabitKind.percent,
@@ -161,28 +176,36 @@ void main() {
         ),
         6,
       );
-      expect(
-        liveHabitStreak(HabitKind.percent, 6, value: 60, logged: true),
-        (count: 6, lit: false),
-      );
-      expect(
-        liveHabitStreak(HabitKind.percent, 6, value: 100, logged: true),
-        (count: 7, lit: true),
-      );
+      expect(liveHabitStreak(HabitKind.percent, 6, value: 0, logged: false), (
+        count: 6,
+        lit: false,
+      ));
+      expect(liveHabitStreak(HabitKind.percent, 6, value: 5, logged: true), (
+        count: 7,
+        lit: true,
+      ));
+      expect(liveHabitStreak(HabitKind.percent, 6, value: 60, logged: true), (
+        count: 7,
+        lit: true,
+      ));
+      expect(liveHabitStreak(HabitKind.percent, 6, value: 100, logged: true), (
+        count: 7,
+        lit: true,
+      ));
 
       // Avoid: Clean +1 lit, Unconfirmed before unlit, Slip 0 unlit
-      expect(
-        liveHabitStreak(HabitKind.avoid, 5, value: 100, logged: true),
-        (count: 6, lit: true),
-      );
-      expect(
-        liveHabitStreak(HabitKind.avoid, 5, value: 0, logged: false),
-        (count: 5, lit: false),
-      );
-      expect(
-        liveHabitStreak(HabitKind.avoid, 5, value: 0, logged: true),
-        (count: 0, lit: false),
-      );
+      expect(liveHabitStreak(HabitKind.avoid, 5, value: 100, logged: true), (
+        count: 6,
+        lit: true,
+      ));
+      expect(liveHabitStreak(HabitKind.avoid, 5, value: 0, logged: false), (
+        count: 5,
+        lit: false,
+      ));
+      expect(liveHabitStreak(HabitKind.avoid, 5, value: 0, logged: true), (
+        count: 0,
+        lit: false,
+      ));
     });
   });
 
@@ -239,7 +262,10 @@ void main() {
         expect(find.text('December 2026'), findsOneWidget);
 
         // Future day Dec 15 in calendar is disabled (not tappable).
-        expect(find.byKey(const ValueKey('hp-cal-day-2026-12-15')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('hp-cal-day-2026-12-15')),
+          findsNothing,
+        );
 
         // Pick past day Dec 5 -> the calendar stays open (owner, 16 Dec
         // 2026), Dec 5 is shown, and the Today pill appears.
@@ -252,7 +278,10 @@ void main() {
               .selectedDay,
           '2026-12-05',
         );
-        expect(find.byKey(const ValueKey('hp-today-jump-pill')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('hp-today-jump-pill')),
+          findsOneWidget,
+        );
 
         // Past day is editable (U2): ticking writes entry to 2026-12-05.
         await tester.tap(find.bySemanticsLabel('Morning run, not done').first);
@@ -358,13 +387,15 @@ void main() {
         );
 
         // Un-ticking noted Morning run on the main grid triggers 6.5 s Undo toast.
+        // Dismiss any 100% celebration toast before tapping the lower tile.
+        ScaffoldMessenger.of(
+          tester.element(find.byKey(ValueKey('hp-check-${run.id}'))),
+        ).hideCurrentSnackBar();
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(ValueKey('hp-check-${run.id}')));
         await tester.pumpAndSettle();
         expect(repo.db.entry(run.id, '2026-12-08')?.deleted, isTrue);
-        expect(
-          find.text('Cleared Morning run and its note'),
-          findsOneWidget,
-        );
+        expect(find.text('Cleared Morning run and its note'), findsOneWidget);
         await tester.tap(find.text('Undo'));
         await tester.pumpAndSettle();
         final restored = repo.db.entry(run.id, '2026-12-08')!;
@@ -441,7 +472,9 @@ void main() {
         expect(repo.db.entry(read.id, '2026-12-08')?.value, 100);
 
         // Tap near left edge -> 0% clears entry keeping 3-day streak intact
-        await tester.tapAt(Offset(rect.left + 1, rect.center.dy));
+        // Re-measure rect because 100% moved the tile into the Completed section.
+        final updatedRect = tester.getRect(bar);
+        await tester.tapAt(Offset(updatedRect.left + 1, updatedRect.center.dy));
         await tester.pumpAndSettle();
         final clearedPct = repo.db.entry(read.id, '2026-12-08');
         expect(clearedPct == null || clearedPct.deleted, isTrue);
@@ -504,10 +537,7 @@ void main() {
 
         await tester.tap(find.text('Edit layout'));
         await tester.pumpAndSettle();
-        expect(
-          find.text('Hold a tile and drag to move it.'),
-          findsOneWidget,
-        );
+        expect(find.text('Hold a tile and drag to move it.'), findsOneWidget);
 
         // Resize Alpha compact -> wide
         await tester.tap(find.byKey(ValueKey('hp-resize-${a.id}')));

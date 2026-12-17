@@ -24,7 +24,6 @@ Future<String?> editHabitSheet(
     context: context,
     tall: true,
     guardedDrag: true,
-    freezeBackground: true,
     builder: (sheetContext) => HabitEditorSheetBody(
       habit: habit,
       showHistoryLink: showHistoryLink,
@@ -543,7 +542,7 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final repo = AppScope.of(context).repository;
+    final repo = AppScope.stableOf(context).repository;
     final orderedRoutines = inDayOrder(repo.categories);
     final selectedRoutines = [
       for (final r in orderedRoutines)
@@ -600,15 +599,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                 onCancel: _requestClose,
               ),
               Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    HpSpace.page,
-                    HpSpace.l,
-                    HpSpace.page,
-                    HpSpace.xxl + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  children: [
-                    _HabitPreview(
+                child: () {
+                  final sections = <WidgetBuilder>[
+                    (_) => _HabitPreview(
                       name: _name.text.trim(),
                       subtitle:
                           '${hpDaysText(_weekdays)} · ${hpWeightLabel(_weight)} importance',
@@ -618,8 +611,8 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                       background: previewBg,
                     ),
                     if (_error != null) ...[
-                      const SizedBox(height: HpSpace.m),
-                      Text(
+                      (_) => const SizedBox(height: HpSpace.m),
+                      (_) => Text(
                         _error!,
                         style: HpType.body(
                           14,
@@ -628,9 +621,8 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpFormSection(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpFormSection(
                       label: 'Name',
                       trailing: HpFieldValue(
                         '$nameLength/$hpHabitNameSoftMax',
@@ -648,10 +640,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                         onChanged: () => setState(() => _error = null),
                       ),
                     ),
-                    const SizedBox(height: HpSpace.xl),
-
+                    (_) => const SizedBox(height: HpSpace.xl),
                     // How it's logged: locked once the habit exists.
-                    HpFormSection(
+                    (_) => HpFormSection(
                       label: 'Type',
                       hint: _isNew
                           ? hpLogHint(_kind)
@@ -670,9 +661,8 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpIconPicker(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpIconPicker(
                       key: const ValueKey('hp-icon-picker'),
                       groups: hpHabitIconGroups,
                       // A habit's automatic icon shows as picked, so picking
@@ -681,24 +671,22 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                       color: palette.color,
                       onChanged: (key) => setState(() => _icon = key),
                     ),
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpColorSwatches(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpColorSwatches(
                       label: 'Colour',
                       value: _color,
                       onChanged: (c) => setState(() => _color = c),
                     ),
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpDaysPicker(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpDaysPicker(
                       label: 'Days',
                       mask: _weekdays,
                       onChanged: (m) => setState(() => _weekdays = m),
                       color: palette.color,
                     ),
                     if (!anyDay) ...[
-                      const SizedBox(height: HpSpace.s),
-                      Text(
+                      (_) => const SizedBox(height: HpSpace.s),
+                      (_) => Text(
                         'Pick at least one day.',
                         style: HpType.body(
                           14,
@@ -707,26 +695,24 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpMoreOptions(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpMoreOptions(
                       open: _moreOpen,
                       summary: moreSummary,
                       onToggle: () => setState(() => _moreOpen = !_moreOpen),
-                      child: _moreOptions(
+                      builder: (_) => _moreOptions(
                         tokens,
                         orderedRoutines,
                         selectedRoutines,
                         ringingSelected,
                       ),
                     ),
-
                     if (!_isNew) ...[
-                      const SizedBox(height: HpSpace.xl),
-                      Divider(height: 1, color: tokens.line),
-                      const SizedBox(height: HpSpace.l),
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => Divider(height: 1, color: tokens.line),
+                      (_) => const SizedBox(height: HpSpace.l),
                       if (widget.showHistoryLink) ...[
-                        _WideButton(
+                        (_) => _WideButton(
                           label: 'View history & stats',
                           icon: HpIconName.stats,
                           color: tokens.on2,
@@ -735,10 +721,10 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                           ),
                           onTap: _openHistory,
                         ),
-                        const SizedBox(height: HpSpace.m),
+                        (_) => const SizedBox(height: HpSpace.m),
                       ],
                       if (!widget.habit!.archived) ...[
-                        _WideButton(
+                        (_) => _WideButton(
                           label: 'Archive habit',
                           icon: HpIconName.archive,
                           color: tokens.ink,
@@ -749,8 +735,8 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                           ),
                           onTap: _archive,
                         ),
-                        const SizedBox(height: HpSpace.s),
-                        Text(
+                        (_) => const SizedBox(height: HpSpace.s),
+                        (_) => Text(
                           'Hides it from Today. History is kept.',
                           textAlign: TextAlign.center,
                           style: HpType.body(
@@ -759,9 +745,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                             color: tokens.mute,
                           ),
                         ),
-                        const SizedBox(height: HpSpace.m),
+                        (_) => const SizedBox(height: HpSpace.m),
                       ],
-                      HpPress(
+                      (_) => HpPress(
                         pressedScale: 0.97,
                         semanticLabel: 'Delete habit',
                         onTap: () => setState(() => _confirmDelete = true),
@@ -779,8 +765,18 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody> {
                         ),
                       ),
                     ],
-                  ],
-                ),
+                  ];
+                  return ListView.builder(
+                    padding: EdgeInsets.fromLTRB(
+                      HpSpace.page,
+                      HpSpace.l,
+                      HpSpace.page,
+                      HpSpace.xxl + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    itemCount: sections.length,
+                    itemBuilder: (context, index) => sections[index](context),
+                  );
+                }(),
               ),
             ],
           ),

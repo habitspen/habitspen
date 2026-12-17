@@ -306,7 +306,8 @@ int streakBeforeFromStats(HabitKind kind, int currentStreak, Entry? dayEntry) {
 }
 
 /// Live Today tile streak display matching Web `streak.ts`:
-/// - Check & Percent: `+1` & lit when `value >= 100`, else `streakBefore` unlit
+/// - Check: `+1` & lit when `value >= 100`, else `streakBefore` unlit
+/// - Percent: `+1` & lit when `logged && value > 0`, else `streakBefore` unlit
 /// - Avoid: Clean (`value >= 100`) -> `+1` & lit; Slip (`logged && value == 0`)
 ///   -> `0` unlit; Unconfirmed -> `streakBefore` unlit.
 ({int count, bool lit}) liveHabitStreak(
@@ -318,6 +319,10 @@ int streakBeforeFromStats(HabitKind kind, int currentStreak, Entry? dayEntry) {
   if (kind == HabitKind.avoid) {
     if (logged && value >= 100) return (count: streakBefore + 1, lit: true);
     if (logged && value == 0) return (count: 0, lit: false);
+    return (count: streakBefore, lit: false);
+  }
+  if (kind == HabitKind.percent) {
+    if (logged && value > 0) return (count: streakBefore + 1, lit: true);
     return (count: streakBefore, lit: false);
   }
   if (logged && value >= 100) return (count: streakBefore + 1, lit: true);

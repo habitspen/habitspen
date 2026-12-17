@@ -1533,17 +1533,14 @@ final _hpThemeDataCache = <(HpThemeId, HpAccentId), ThemeData>{};
 /// Built once per `(theme, accent)` pair and reused: a new [ThemeData] on
 /// every app-level rebuild would make every widget that reads the theme
 /// rebuild with it.
-/// Opening and closing a page on Android (15 December 2026): Flutter's own
-/// transition (the predictive back preview while swiping, otherwise a 450 ms
-/// fade and slide of both pages), with the page that is being covered,
-/// uncovered or closed drawn once as a picture for the animation, as
-/// Flutter's zoom transition does. Fading a live page puts the whole screen
-/// in an offscreen layer on every frame and redoes every blur on it (the
-/// strip above the tab bar). The opening page stays live.
-///
-/// In Liquid Glass, `fallbackColor: Colors.transparent` stops Flutter's
-/// `FadeForwardsPageTransitionsBuilder` from painting a solid `#0B0B10` box
-/// over the root `HpBackdrop` glows while a pushed page opens or closes.
+/// Opening and closing a page on Android:
+/// - Opaque themes (Light, Dark, Black): pure GPU slide of both pages (no
+///   `saveLayer` opacity or synchronous `SnapshotWidget` capture on Frame 1)
+///   plus a light dimming scrim over the outgoing page.
+/// - Liquid Glass: symmetric slide + fade so the transparent surfaces never
+///   overlap awkwardly over the root `HpBackdrop`.
+/// - Predictive back gestures delegate directly to Flutter's predictive back
+///   builder.
 class HpPageTransitionsBuilder extends PageTransitionsBuilder {
   const HpPageTransitionsBuilder();
 
@@ -1553,10 +1550,10 @@ class HpPageTransitionsBuilder extends PageTransitionsBuilder {
   );
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 260);
+  Duration get transitionDuration => const Duration(milliseconds: 320);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
 
   @override
   DelegatedTransitionBuilder? get delegatedTransition =>
@@ -1570,12 +1567,7 @@ class HpPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final snapChild = HpPageSnapshot(
-      route: route,
-      animation: animation,
-      secondaryAnimation: secondaryAnimation,
-      child: child,
-    );
+    final bounded = RepaintBoundary(child: child);
     if (route.popGestureInProgress) {
       final builder = context.hp.isGlass ? _flutterGlass : _flutter;
       return builder.buildTransitions(
@@ -1583,119 +1575,165 @@ class HpPageTransitionsBuilder extends PageTransitionsBuilder {
         context,
         animation,
         secondaryAnimation,
-        snapChild,
+        bounded,
       );
     }
     if (MediaQuery.disableAnimationsOf(context)) {
-      return snapChild;
+      return bounded;
     }
     if (hpNoMotion(context)) {
       return FadeTransition(
         opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
-        child: snapChild,
+        child: bounded,
       );
     }
-    final inSlide = animation.drive(
-      Tween<Offset>(
-        begin: const Offset(0.18, 0.0),
-        end: Offset.zero,
-      ).chain(CurveTween(curve: Curves.easeOutCubic)),
-    );
-    final inFade = animation.drive(
-      CurveTween(curve: const Interval(0.0, 0.65, curve: Curves.easeOut)),
-    );
-    final outParallax = secondaryAnimation.drive(
-      Tween<Offset>(
-        begin: Offset.zero,
-        end: const Offset(-0.06, 0.0),
-      ).chain(CurveTween(curve: Curves.easeOutCubic)),
-    );
-    return SlideTransition(
-      position: outParallax,
-      child: FadeTransition(
-        opacity: inFade,
-        child: SlideTransition(position: inSlide, child: snapChild),
-      ),
+    return _HpPageTransition(
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      isGlass: context.hp.isGlass,
+      child: bounded,
     );
   }
 }
 
-/// Shows [child] as a picture while its page is being covered, uncovered or
-/// closed ([HpPageTransitionsBuilder]); live otherwise, and during a back
-/// swipe on the page itself.
-class HpPageSnapshot extends StatefulWidget {
-  const HpPageSnapshot({
-    super.key,
-    required this.route,
+class _HpPageTransition extends StatefulWidget {
+  const _HpPageTransition({
     required this.animation,
     required this.secondaryAnimation,
+    required this.isGlass,
     required this.child,
   });
 
-  final PageRoute<Object?> route;
   final Animation<double> animation;
   final Animation<double> secondaryAnimation;
+  final bool isGlass;
   final Widget child;
 
   @override
-  State<HpPageSnapshot> createState() => _HpPageSnapshotState();
+  State<_HpPageTransition> createState() => _HpPageTransitionState();
 }
 
-class _HpPageSnapshotState extends State<HpPageSnapshot> {
-  final _controller = SnapshotController();
+class _HpPageTransitionState extends State<_HpPageTransition> {
+  static final _opaqueInTween = Tween<Offset>(
+    begin: const Offset(1.0, 0.0),
+    end: Offset.zero,
+  );
+  static final _opaqueOutTween = Tween<Offset>(
+    begin: Offset.zero,
+    end: const Offset(-0.22, 0.0),
+  );
+  static final _glassInTween = Tween<Offset>(
+    begin: const Offset(0.18, 0.0),
+    end: Offset.zero,
+  );
+  static final _glassOutTween = Tween<Offset>(
+    begin: Offset.zero,
+    end: const Offset(-0.12, 0.0),
+  );
+  static final _reverseOpacityTween = Tween<double>(begin: 1.0, end: 0.0);
+
+  late CurvedAnimation _inCurve;
+  late CurvedAnimation _outCurve;
+  late CurvedAnimation _glassInFade;
+  late CurvedAnimation _glassOutFade;
 
   @override
   void initState() {
     super.initState();
-    _listen(widget);
-    _update();
+    _initCurves();
+  }
+
+  void _initCurves() {
+    _inCurve = CurvedAnimation(
+      parent: widget.animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeOutCubic,
+    );
+    _outCurve = CurvedAnimation(
+      parent: widget.secondaryAnimation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeOutCubic,
+    );
+    _glassInFade = CurvedAnimation(
+      parent: widget.animation,
+      curve: const Interval(0.15, 0.90, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+    );
+    _glassOutFade = CurvedAnimation(
+      parent: widget.secondaryAnimation,
+      curve: const Interval(0.0, 0.50, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.20, 0.85, curve: Curves.easeOut),
+    );
+  }
+
+  void _disposeCurves() {
+    _inCurve.dispose();
+    _outCurve.dispose();
+    _glassInFade.dispose();
+    _glassOutFade.dispose();
   }
 
   @override
-  void didUpdateWidget(HpPageSnapshot oldWidget) {
+  void didUpdateWidget(covariant _HpPageTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.animation != widget.animation ||
         oldWidget.secondaryAnimation != widget.secondaryAnimation) {
-      _unlisten(oldWidget);
-      _listen(widget);
+      _disposeCurves();
+      _initCurves();
     }
-    _update();
   }
 
   @override
   void dispose() {
-    _unlisten(widget);
-    _controller.dispose();
+    _disposeCurves();
     super.dispose();
   }
 
-  void _listen(HpPageSnapshot w) {
-    w.animation.addStatusListener(_onStatus);
-    w.secondaryAnimation.addStatusListener(_onStatus);
-  }
-
-  void _unlisten(HpPageSnapshot w) {
-    w.animation.removeStatusListener(_onStatus);
-    w.secondaryAnimation.removeStatusListener(_onStatus);
-  }
-
-  void _onStatus(AnimationStatus _) => _update();
-
-  void _update() {
-    final route = widget.route;
-    final moving =
-        widget.secondaryAnimation.isAnimating ||
-        widget.animation.status == AnimationStatus.reverse;
-    _controller.allowSnapshotting =
-        moving && route.allowSnapshotting && !route.popGestureInProgress;
-  }
-
   @override
-  Widget build(BuildContext context) => SnapshotWidget(
-    controller: _controller,
-    mode: SnapshotMode.permissive,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) {
+    if (widget.isGlass) {
+      return FadeTransition(
+        opacity: _reverseOpacityTween.animate(_glassOutFade),
+        child: SlideTransition(
+          position: _glassOutTween.animate(_outCurve),
+          child: FadeTransition(
+            opacity: _glassInFade,
+            child: SlideTransition(
+              position: _glassInTween.animate(_inCurve),
+              child: widget.child,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SlideTransition(
+      position: _opaqueOutTween.animate(_outCurve),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          SlideTransition(
+            position: _opaqueInTween.animate(_inCurve),
+            child: widget.child,
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _outCurve,
+                builder: (context, _) {
+                  final a = _outCurve.value;
+                  if (a <= 0.001) return const SizedBox.shrink();
+                  return ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.14 * a),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 ThemeData hpThemeData(

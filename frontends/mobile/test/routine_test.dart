@@ -71,8 +71,7 @@ void main() {
   group('the Current button follows the shared cases', () {
     final cards = [
       for (final c
-          in (file['current_collections'] as List)
-              .cast<Map<String, dynamic>>())
+          in (file['current_collections'] as List).cast<Map<String, dynamic>>())
         HabitCategory(
           id: c['id'] as String,
           name: c['id'] as String,

@@ -220,45 +220,37 @@ void main() {
   );
 
   group('page transitions', () {
-    /// Whether each page on the stack shows as a picture now, bottom first.
-    List<bool> pictures(WidgetTester tester) => [
-      for (final w in tester.widgetList<SnapshotWidget>(
-        find.byType(SnapshotWidget, skipOffstage: false),
-      ))
-        w.controller.allowSnapshotting,
-    ];
+    testWidgets(
+      'opaque theme page transitions use GPU SlideTransition without SnapshotWidget or saveLayer FadeTransition',
+      (tester) async {
+        final navigator = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: navigator,
+            theme: hpThemeData(HpThemeId.light),
+            home: const Text('Home'),
+          ),
+        );
+        expect(find.byType(SnapshotWidget), findsNothing);
 
-    testWidgets('the page being covered, uncovered or closed is a picture '
-        'while it moves; the opening page and pages at rest are live', (
-      tester,
-    ) async {
-      final navigator = GlobalKey<NavigatorState>();
-      await tester.pumpWidget(
-        MaterialApp(
-          navigatorKey: navigator,
-          theme: hpThemeData(HpThemeId.light),
-          home: const Text('Home'),
-        ),
-      );
-      expect(pictures(tester), [false]);
+        navigator.currentState!.push(
+          MaterialPageRoute<void>(builder: (_) => const Text('Page')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byType(SnapshotWidget), findsNothing);
+        expect(find.byType(SlideTransition), findsWidgets);
+        await tester.pumpAndSettle();
+        expect(find.text('Page'), findsOneWidget);
 
-      navigator.currentState!.push(
-        MaterialPageRoute<void>(builder: (_) => const Text('Page')),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(pictures(tester), [true, false], reason: 'opening');
-      await tester.pumpAndSettle();
-      expect(pictures(tester), [false, false], reason: 'at rest');
-
-      navigator.currentState!.pop();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(pictures(tester), [true, true], reason: 'closing');
-      await tester.pumpAndSettle();
-      expect(pictures(tester), [false]);
-      expect(find.text('Home'), findsOneWidget);
-    });
+        navigator.currentState!.pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byType(SnapshotWidget), findsNothing);
+        await tester.pumpAndSettle();
+        expect(find.text('Home'), findsOneWidget);
+      },
+    );
   });
 
   group('system channel', () {

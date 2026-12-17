@@ -6,7 +6,6 @@
 library;
 
 import 'dart:math' as math;
-import 'dart:ui' as ui show Image;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -2913,101 +2912,27 @@ Future<T?> showHpBottomSheet<T>({
       padding: EdgeInsets.only(
         bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
       ),
-      child: sheet,
+      child: RepaintBoundary(child: sheet),
     );
   }
 
-  // Once a frozen sheet is open, the screens under it stop being drawn and a
-  // picture of them shows instead (HpScreenSnapshot).
-  final backdrop = freezeBackground
-      ? HpScreenSnapshot.capture(scale: MediaQuery.devicePixelRatioOf(context))
-      : null;
-  if (backdrop == null) {
-    return showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      enableDrag: !guardedDrag,
-      backgroundColor: Colors.transparent,
-      barrierColor: tokens.scrim,
-      builder: buildSheet,
-    );
-  }
-  final navigator = Navigator.of(context);
-  final localizations = MaterialLocalizations.of(context);
-  return navigator.push(
-    _HpFrozenSheetRoute<T>(
-      backdrop: backdrop,
-      builder: buildSheet,
-      capturedThemes: InheritedTheme.capture(
-        from: context,
-        to: navigator.context,
-      ),
-      isScrollControlled: true,
-      useSafeArea: true,
-      enableDrag: !guardedDrag,
-      backgroundColor: Colors.transparent,
-      modalBarrierColor: tokens.scrim,
-      barrierLabel: localizations.scrimLabel,
-      barrierOnTapHint: localizations.scrimOnTapHint(
-        localizations.bottomSheetLabel,
-      ),
-    ),
-  );
-}
-
-/// A bottom sheet route that, once fully open, counts as covering the whole
-/// screen (so the screens under it are no longer drawn every frame) and shows
-/// [backdrop], the picture taken of them as it opened, under its scrim. While
-/// it opens or closes, the live screens show as usual.
-class _HpFrozenSheetRoute<T> extends ModalBottomSheetRoute<T> {
-  _HpFrozenSheetRoute({
-    required this.backdrop,
-    required super.builder,
-    required super.isScrollControlled,
-    super.capturedThemes,
-    super.useSafeArea,
-    super.enableDrag,
-    super.backgroundColor,
-    super.modalBarrierColor,
-    super.barrierLabel,
-    super.barrierOnTapHint,
-  });
-
-  final ui.Image backdrop;
-
-  @override
-  bool get opaque => true;
-
-  @override
-  Widget buildModalBarrier() {
-    final barrier = super.buildModalBarrier();
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        IgnorePointer(
-          child: AnimatedBuilder(
-            animation: animation!,
-            builder: (context, _) => animation!.isCompleted
-                ? RawImage(
-                    key: const ValueKey('hp-frozen-backdrop'),
-                    image: backdrop,
-                    fit: BoxFit.fill,
-                    filterQuality: FilterQuality.low,
-                  )
-                : const SizedBox.shrink(),
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    enableDrag: !guardedDrag,
+    backgroundColor: Colors.transparent,
+    barrierColor: tokens.scrim,
+    sheetAnimationStyle: hpNoMotion(context)
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 340),
+            reverseDuration: Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeOutCubic,
           ),
-        ),
-        barrier,
-      ],
-    );
-  }
-
-  @override
-  void dispose() {
-    backdrop.dispose();
-    super.dispose();
-  }
+    builder: buildSheet,
+  );
 }
 
 /// The swipe-down of a [showHpBottomSheet] with `guardedDrag`: the sheet

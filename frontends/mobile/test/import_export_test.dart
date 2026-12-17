@@ -11,7 +11,8 @@ import 'package:habits/data/repository.dart';
 
 void main() {
   test('parses shared Habits Pen v2 JSON, Habits CSV, and Journal CSV', () {
-    final v2Bytes = File('../../shared/import-cases/habits-pen-v2.json').readAsBytesSync();
+    final v2Bytes = File('../../shared/import-cases/habits-pen-v2.json')
+        .readAsBytesSync();
     final v2Preview = parseImportBytes(v2Bytes);
     expect(v2Preview.sourceLabel, 'Habits Pen JSON');
     expect(v2Preview.contents.categories, hasLength(1));
@@ -24,14 +25,16 @@ void main() {
       isNot('22222222-2222-4222-8222-222222222222'),
     );
 
-    final hCsvBytes = File('../../shared/import-cases/habits-sample.csv').readAsBytesSync();
+    final hCsvBytes = File('../../shared/import-cases/habits-sample.csv')
+        .readAsBytesSync();
     final hCsvPreview = parseImportBytes(hCsvBytes);
     expect(hCsvPreview.sourceLabel, 'Habits CSV');
     expect(hCsvPreview.contents.categories, hasLength(1));
     expect(hCsvPreview.contents.habits, hasLength(2));
     expect(hCsvPreview.contents.entries, hasLength(3));
 
-    final jCsvBytes = File('../../shared/import-cases/journal-sample.csv').readAsBytesSync();
+    final jCsvBytes = File('../../shared/import-cases/journal-sample.csv')
+        .readAsBytesSync();
     final jCsvPreview = parseImportBytes(jCsvBytes);
     expect(jCsvPreview.sourceLabel, 'Journal CSV');
     expect(jCsvPreview.contents.journals, hasLength(1));

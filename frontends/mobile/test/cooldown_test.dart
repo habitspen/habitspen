@@ -14,10 +14,7 @@ void main() {
       'Too many sign-ups. Try again in 58 seconds.',
     );
     expect(
-      formatRateLimitMessage(
-        'Too many sign-ups. Try again in 1 minute.',
-        0,
-      ),
+      formatRateLimitMessage('Too many sign-ups. Try again in 1 minute.', 0),
       'You can try again now.',
     );
     const dateMsg =

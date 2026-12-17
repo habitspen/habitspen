@@ -25,7 +25,8 @@ Future<void> openImportSheet(BuildContext context) async {
   await showHpBottomSheet<void>(
     context: context,
     tall: false,
-    builder: (_) => _ImportPreviewSheet(preview: preview!, outerContext: context),
+    builder: (_) =>
+        _ImportPreviewSheet(preview: preview!, outerContext: context),
   );
 }
 
@@ -107,7 +108,11 @@ class _ImportPreviewSheetState extends State<_ImportPreviewSheet> {
             const SizedBox(height: 6),
             Text(
               '${widget.preview.warnings.length} row(s) skipped due to missing or invalid fields.',
-              style: HpType.body(13, weight: FontWeight.w500, color: tokens.mute),
+              style: HpType.body(
+                13,
+                weight: FontWeight.w500,
+                color: tokens.mute,
+              ),
             ),
           ],
           const SizedBox(height: 16),

@@ -24,7 +24,6 @@ Future<String?> editCollection(
     context: context,
     tall: true,
     guardedDrag: true,
-    freezeBackground: true,
     builder: (sheetContext) =>
         RoutineEditorSheetBody(category: category, outerContext: context),
   );
@@ -395,7 +394,7 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final use24 = MediaQuery.alwaysUse24HourFormatOf(context);
-    final repo = AppScope.of(context).repository;
+    final repo = AppScope.stableOf(context).repository;
     final activeHabits = [
       for (final h in repo.habits)
         if (!h.archived) h,
@@ -474,18 +473,12 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                 onCancel: _requestClose,
               ),
               Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    HpSpace.page,
-                    HpSpace.l,
-                    HpSpace.page,
-                    HpSpace.xxl + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  children: [
+                child: () {
+                  final sections = <WidgetBuilder>[
                     // Live Snap Card preview
                     // A plain card: a blur here repainted on every scroll
                     // frame and was most of this sheet's frame drops.
-                    RepaintBoundary(
+                    (_) => RepaintBoundary(
                       child: Container(
                         padding: const EdgeInsets.all(HpSpace.l),
                         decoration: BoxDecoration(
@@ -683,10 +676,9 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                         ),
                       ),
                     ),
-
                     if (_error != null) ...[
-                      const SizedBox(height: 14),
-                      Text(
+                      (_) => const SizedBox(height: 14),
+                      (_) => Text(
                         _error!,
                         style: HpType.body(
                           14,
@@ -695,10 +687,8 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                         ),
                       ),
                     ],
-
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpFormSection(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpFormSection(
                       label: 'Name',
                       trailing: HpFieldValue(
                         '${hpTextLength(_name.text)}/$hpRoutineNameSoftMax',
@@ -714,9 +704,8 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                         onChanged: () => setState(() => _error = null),
                       ),
                     ),
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpFormSection(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpFormSection(
                       label: 'Time',
                       child: _SwitchCard(
                         icon: HpIconName.clock,
@@ -742,9 +731,8 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                             : null,
                       ),
                     ),
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpFormSection(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpFormSection(
                       label: 'Habits',
                       trailing: HpFieldValue(
                         '${selectedActive.length} picked',
@@ -768,9 +756,8 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                               }),
                             ),
                     ),
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpIconPicker(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpIconPicker(
                       key: const ValueKey('hp-routine-icon-picker'),
                       groups: [(name: 'Routine', icons: hpRoutineIconChoices)],
                       lead: (key: '', icon: autoIcon, label: 'Auto'),
@@ -779,17 +766,15 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                       keyPrefix: 'hp-routine-icon',
                       onChanged: (key) => setState(() => _icon = key),
                     ),
-                    const SizedBox(height: HpSpace.xl),
-
-                    HpColorSwatches(
+                    (_) => const SizedBox(height: HpSpace.xl),
+                    (_) => HpColorSwatches(
                       label: 'Colour',
                       value: _color,
                       onChanged: (c) => setState(() => _color = c),
                     ),
-
                     if (_hasTime) ...[
-                      const SizedBox(height: HpSpace.xl),
-                      HpMoreOptions(
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => HpMoreOptions(
                         open: _moreOpen,
                         summary: [
                           if (_hasEndTime)
@@ -798,7 +783,7 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                           if (ringing) hpRoutineAlertText(_sound, _vibe),
                         ].join(' · '),
                         onToggle: () => setState(() => _moreOpen = !_moreOpen),
-                        child: _ringOptions(
+                        builder: (_) => _ringOptions(
                           tokens,
                           palette.color,
                           use24,
@@ -808,12 +793,11 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                         ),
                       ),
                     ],
-
                     if (!_isNew) ...[
-                      const SizedBox(height: HpSpace.xl),
-                      Divider(height: 1, color: tokens.line),
-                      const SizedBox(height: HpSpace.s),
-                      HpPress(
+                      (_) => const SizedBox(height: HpSpace.xl),
+                      (_) => Divider(height: 1, color: tokens.line),
+                      (_) => const SizedBox(height: HpSpace.s),
+                      (_) => HpPress(
                         pressedScale: 0.97,
                         semanticLabel: 'Delete routine',
                         onTap: () => setState(() => _confirmDelete = true),
@@ -831,8 +815,18 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                         ),
                       ),
                     ],
-                  ],
-                ),
+                  ];
+                  return ListView.builder(
+                    padding: EdgeInsets.fromLTRB(
+                      HpSpace.page,
+                      HpSpace.l,
+                      HpSpace.page,
+                      HpSpace.xxl + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    itemCount: sections.length,
+                    itemBuilder: (context, index) => sections[index](context),
+                  );
+                }(),
               ),
             ],
           ),

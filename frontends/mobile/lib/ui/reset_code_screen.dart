@@ -306,7 +306,9 @@ class _ResetCodeScreenState extends State<ResetCodeScreen> {
                     ? 'Resend in ${formatCountdown(_cooldown.seconds)}'
                     : 'Resend code',
                 enabled:
-                    !_resending && !_cooldown.active && _phase == CodePhase.idle,
+                    !_resending &&
+                    !_cooldown.active &&
+                    _phase == CodePhase.idle,
                 onTap: _resend,
               ),
             ],
