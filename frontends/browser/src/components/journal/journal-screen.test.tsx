@@ -743,4 +743,79 @@ describe("Quiet JournalScreen flows", () => {
     expect(container.querySelectorAll(".hp-qe")).toHaveLength(1);
     expect(container.textContent).toContain("Beta title");
   });
+
+  it("shows single right-side jump button only when > 20 entries exist and flips cleanly between top and bottom", async () => {
+    const makeEntries = (n: number): JournalEntry[] =>
+      Array.from({ length: n }, (_, i) => ({
+        ...baseEntry,
+        id: `e-${i + 1}`,
+        journal_id: "j-main",
+        body: `Entry number ${i + 1}`,
+        entry_at: new Date(2026, 11, 8, 9, 0).getTime() - i * 60_000,
+      }));
+
+    // Simulate a tall scrollable document
+    let currentY = 0;
+    const scrollToSpy = vi.fn((arg: ScrollToOptions | number) => {
+      if (
+        typeof arg === "object" &&
+        arg !== null &&
+        typeof arg.top === "number"
+      ) {
+        currentY = arg.top;
+      }
+    });
+    vi.stubGlobal("scrollTo", scrollToSpy);
+    Object.defineProperty(window, "innerHeight", {
+      value: 800,
+      configurable: true,
+    });
+    Object.defineProperty(window, "scrollY", {
+      get: () => currentY,
+      configurable: true,
+    });
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      value: 3200,
+      configurable: true,
+    });
+
+    // 20 entries: jump button stays hidden
+    vi.stubGlobal("fetch", makeFetchMock({ entries: makeEntries(20) }));
+    const c20 = mountScreen(<JournalScreen />);
+    await flush();
+    expect(c20.querySelector(".hp-j-jump")).toBeNull();
+
+    // 21 entries: single right-side jump button appears pointing down ("Scroll to bottom")
+    vi.stubGlobal("fetch", makeFetchMock({ entries: makeEntries(21) }));
+    const c21 = mountScreen(<JournalScreen />);
+    await flush();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    const jumpBtn = () => c21.querySelector<HTMLButtonElement>(".hp-j-jump");
+    expect(jumpBtn()).not.toBeNull();
+    expect(jumpBtn()!.getAttribute("aria-label")).toBe("Scroll to bottom");
+    expect(c21.querySelectorAll(".hp-j-jump")).toHaveLength(1);
+
+    // Click -> smoothly scrolls to bottom and flips to "Scroll to top"
+    await act(async () => {
+      jumpBtn()!.click();
+    });
+    expect(scrollToSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ top: 2400 }),
+    );
+    expect(jumpBtn()!.getAttribute("aria-label")).toBe("Scroll to top");
+    expect(
+      jumpBtn()!.querySelector(".hp-j-jump__ic")?.classList.contains("is-up"),
+    ).toBe(true);
+
+    // Click again -> scrolls back to top (0) and flips back to "Scroll to bottom"
+    await act(async () => {
+      jumpBtn()!.click();
+    });
+    expect(scrollToSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ top: 0 }),
+    );
+    expect(jumpBtn()!.getAttribute("aria-label")).toBe("Scroll to bottom");
+  });
 });

@@ -47,7 +47,13 @@ export function RoutineCarousel({
   const motionPref = useMotionChoice();
   const count = routines.length;
   const featuredIdx = routines.findIndex((r) => r.state === "next");
-  const startIdx = featuredIdx >= 0 ? featuredIdx : 0;
+  const startIdx =
+    currentIndex !== null && currentIndex >= 0 && currentIndex < count
+      ? currentIndex
+      : featuredIdx >= 0
+        ? featuredIdx
+        : 0;
+  const hasDue = routines.some((r) => r.total > 0);
 
   const [activeIdx, setActiveIdx] = useState(startIdx);
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
@@ -55,14 +61,43 @@ export function RoutineCarousel({
 
   const carRef = useRef<HTMLDivElement | null>(null);
   const centeredKeyRef = useRef<string>("");
+  const programmaticTimerRef = useRef<number | null>(null);
 
-  // Re-sync activeIdx only when the selected day changes or routines first load
-  // (never jump away while the user ticks habits inside a card).
+  const markProgrammaticScroll = useCallback((ms: number) => {
+    if (programmaticTimerRef.current !== null) {
+      window.clearTimeout(programmaticTimerRef.current);
+    }
+    programmaticTimerRef.current = window.setTimeout(() => {
+      programmaticTimerRef.current = null;
+    }, ms);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (programmaticTimerRef.current !== null) {
+        window.clearTimeout(programmaticTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Re-sync activeIdx only when the selected day changes, routines first load,
+  // or due habits arrive after routines before the user picks a card
+  // (never jump away while scrolling, ticking habits, or across minute ticks).
   const daySyncKey = `${day}|${count > 0 ? "ready" : "empty"}`;
-  const [syncedDayKey, setSyncedDayKey] = useState(daySyncKey);
-  if (daySyncKey !== syncedDayKey) {
-    setSyncedDayKey(daySyncKey);
+  const [syncState, setSyncState] = useState<{
+    key: string;
+    hadDue: boolean;
+    userPicked: boolean;
+  }>({ key: daySyncKey, hadDue: hasDue, userPicked: false });
+
+  if (syncState.key !== daySyncKey) {
+    setSyncState({ key: daySyncKey, hadDue: hasDue, userPicked: false });
     setActiveIdx(startIdx);
+  } else if (!syncState.userPicked && !syncState.hadDue && hasDue) {
+    setSyncState({ key: daySyncKey, hadDue: true, userPicked: false });
+    setActiveIdx(startIdx);
+  } else if (hasDue && !syncState.hadDue) {
+    setSyncState((prev) => ({ ...prev, hadDue: true }));
   }
 
   useEffect(() => {
@@ -74,6 +109,7 @@ export function RoutineCarousel({
   const syncCentered = useCallback(() => {
     const el = carRef.current;
     if (!el || el.children.length === 0) return;
+    if (el.scrollWidth <= el.clientWidth + 4) return;
     const cr = el.getBoundingClientRect();
     if (cr.width <= 0) return;
     const mid = cr.left + cr.width / 2;
@@ -87,26 +123,40 @@ export function RoutineCarousel({
         best = idx;
       }
     });
+    if (programmaticTimerRef.current === null) {
+      setSyncState((prev) =>
+        prev.userPicked ? prev : { ...prev, userPicked: true },
+      );
+    }
     setActiveIdx((prev) => (prev === best ? prev : best));
   }, []);
 
-  // Scroll the featured routine into the centre on initial mount and day change.
+  // Scroll the default routine into the centre on initial mount, day change,
+  // or once due habits land before the user picks a card.
+  const centerToken = `${daySyncKey}|${syncState.hadDue ? "due" : "nodue"}`;
   useLayoutEffect(() => {
-    if (count === 0) return;
-    if (centeredKeyRef.current === daySyncKey) return;
-    centeredKeyRef.current = daySyncKey;
+    if (count === 0 || syncState.userPicked) return;
+    if (centeredKeyRef.current === centerToken) return;
+    centeredKeyRef.current = centerToken;
 
     const el = carRef.current;
     if (!el) return;
     const target = el.children[startIdx] as HTMLElement | undefined;
     const first = el.firstElementChild as HTMLElement | undefined;
     if (target && first && el.clientWidth > 0) {
+      markProgrammaticScroll(250);
       el.scrollLeft =
         target.offsetLeft -
         first.offsetLeft -
         (el.clientWidth - target.clientWidth) / 2;
     }
-  }, [count, daySyncKey, startIdx]);
+  }, [
+    centerToken,
+    count,
+    markProgrammaticScroll,
+    startIdx,
+    syncState.userPicked,
+  ]);
 
   // Keep active card dim/dot state in sync when viewport resizes.
   useEffect(() => {
@@ -123,6 +173,9 @@ export function RoutineCarousel({
 
   const scrollToCard = (index: number) => {
     const clamped = Math.max(0, Math.min(count - 1, index));
+    setSyncState((prev) =>
+      prev.userPicked ? prev : { ...prev, userPicked: true },
+    );
     setActiveIdx(clamped);
     const el = carRef.current;
     const target = el?.children[clamped] as HTMLElement | undefined;
@@ -135,6 +188,7 @@ export function RoutineCarousel({
     const instant =
       motionPref === "reduce" ||
       (typeof document !== "undefined" && motionReduced());
+    markProgrammaticScroll(instant ? 150 : 500);
     if (typeof el.scrollTo === "function") {
       el.scrollTo({ left, behavior: instant ? "auto" : "smooth" });
     } else {

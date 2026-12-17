@@ -16,10 +16,13 @@ import {
 } from "react";
 import type { TileSize } from "@/lib/api";
 import { motionReduced, useMotionChoice } from "@/lib/appearance";
+import { vibrate } from "@/lib/browser";
 import { HpIcon as Icon } from "@/lib/icons";
 import { longWeekdayMonthDay, type TodayHabitTile } from "@/lib/today-view";
 
 const EASE_SLIDE = "cubic-bezier(0.3, 0.8, 0.25, 1)";
+const HOLD_EDIT_MS = 420;
+const HOLD_MOVE_SLOP_PX = 8;
 
 /** Where a habit tile's body leads: its page, with Back returning to Today. */
 export function habitPageHref(habitId: string): string {
@@ -100,10 +103,21 @@ export function HabitGrid({
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
 
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const incompleteGridRef = useRef<HTMLDivElement | null>(null);
+  const completedGridRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const dragOrderRef = useRef<string[] | null>(null);
   const flipBeforeRef = useRef<Map<string, DOMRect> | null>(null);
   const dropSettleRef = useRef<{ id: string; rect: DOMRect } | null>(null);
+  const holdCleanupRef = useRef<(() => void) | null>(null);
+  const suppressClickUntilRef = useRef(0);
+
+  const cancelHold = useCallback(() => {
+    holdCleanupRef.current?.();
+    holdCleanupRef.current = null;
+  }, []);
+
+  useEffect(() => cancelHold, [cancelHold]);
 
   useEffect(() => {
     dragOrderRef.current = dragOrder;
@@ -114,6 +128,8 @@ export function HabitGrid({
     const id = window.setTimeout(() => setEditTilting(false), 450);
     return () => window.clearTimeout(id);
   }, [editTilting, editTiltSeq]);
+
+  const splitSections = !editing && !isFuture;
 
   const displayHabits = useMemo<TodayHabitTile[]>(() => {
     if (!dragOrder) return habits;
@@ -126,18 +142,33 @@ export function HabitGrid({
     ];
   }, [dragOrder, habits]);
 
+  const incompleteHabits = useMemo<TodayHabitTile[]>(
+    () => (splitSections ? habits.filter((h) => !h.complete) : []),
+    [habits, splitSections],
+  );
+  const completedHabits = useMemo<TodayHabitTile[]>(
+    () => (splitSections ? habits.filter((h) => h.complete) : []),
+    [habits, splitSections],
+  );
+
   const packMasonry = useCallback(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    const unit = Number.parseFloat(getComputedStyle(grid).gridAutoRows) || 2;
-    Array.from(grid.children).forEach((child) => {
-      const item = child as HTMLElement;
-      const card = item.querySelector<HTMLElement>(".hp-hcard");
-      const h = card ? card.offsetHeight : item.offsetHeight;
-      if (h > 0) {
-        item.style.gridRowEnd = `span ${Math.max(1, Math.ceil((h + 10) / unit))}`;
-      }
-    });
+    const grids = [
+      gridRef.current,
+      incompleteGridRef.current,
+      completedGridRef.current,
+    ];
+    for (const grid of grids) {
+      if (!grid) continue;
+      const unit = Number.parseFloat(getComputedStyle(grid).gridAutoRows) || 2;
+      Array.from(grid.children).forEach((child) => {
+        const item = child as HTMLElement;
+        const card = item.querySelector<HTMLElement>(".hp-hcard");
+        const h = card ? card.offsetHeight : item.offsetHeight;
+        if (h > 0) {
+          item.style.gridRowEnd = `span ${Math.max(1, Math.ceil((h + 10) / unit))}`;
+        }
+      });
+    }
   }, []);
 
   const snapshotRects = useCallback(() => {
@@ -233,17 +264,23 @@ export function HabitGrid({
 
   // Re-pack on ResizeObserver and once web fonts finish loading.
   useEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
+    const grids = [
+      gridRef.current,
+      incompleteGridRef.current,
+      completedGridRef.current,
+    ].filter((g): g is HTMLDivElement => Boolean(g));
+    if (grids.length === 0) return;
     packMasonry();
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(packMasonry);
-      ro.observe(grid);
-      Array.from(grid.querySelectorAll<HTMLElement>(".hp-hcard")).forEach(
-        (card) => ro!.observe(card),
-      );
+      for (const grid of grids) {
+        ro.observe(grid);
+        Array.from(grid.querySelectorAll<HTMLElement>(".hp-hcard")).forEach(
+          (card) => ro!.observe(card),
+        );
+      }
     }
     let cancelled = false;
     if (typeof document !== "undefined" && document.fonts?.ready) {
@@ -255,7 +292,14 @@ export function HabitGrid({
       cancelled = true;
       ro?.disconnect();
     };
-  }, [habits.length, editing, packMasonry]);
+  }, [
+    habits.length,
+    incompleteHabits.length,
+    completedHabits.length,
+    editing,
+    isFuture,
+    packMasonry,
+  ]);
 
   // Pointer drag reorder engine (starts after 6px movement; FLIP + auto-scroll).
   useEffect(() => {
@@ -363,7 +407,17 @@ export function HabitGrid({
     };
   }, [editing, habits, onReorder, positionDragged, snapshotRects]);
 
+  const enterEditing = useCallback(() => {
+    setEditing((prev) => {
+      if (prev) return prev;
+      return true;
+    });
+    setEditTilting(true);
+    setEditTiltSeq((n) => n + 1);
+  }, []);
+
   const toggleEdit = () => {
+    cancelHold();
     const next = !editing;
     setEditing(next);
     if (next) {
@@ -387,11 +441,57 @@ export function HabitGrid({
     onMove(habit, delta);
   };
 
+  const startHoldToEdit = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (editing || isFuture || e.button > 0) return;
+    const target = e.target as Element;
+    if (
+      target.closest("button, input, [role='slider'], .hp-fb, .hp-sw, .hp-ck")
+    ) {
+      return;
+    }
+    cancelHold();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const pointerId = e.pointerId;
+    const onMoveWin = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > HOLD_MOVE_SLOP_PX) {
+        cancelHold();
+      }
+    };
+    const onEndWin = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      cancelHold();
+    };
+    const onScrollWin = () => cancelHold();
+    const timer = window.setTimeout(() => {
+      cancelHold();
+      suppressClickUntilRef.current = Date.now() + 500;
+      vibrate(10);
+      enterEditing();
+    }, HOLD_EDIT_MS);
+    window.addEventListener("pointermove", onMoveWin);
+    window.addEventListener("pointerup", onEndWin);
+    window.addEventListener("pointercancel", onEndWin);
+    window.addEventListener("scroll", onScrollWin, true);
+    holdCleanupRef.current = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointermove", onMoveWin);
+      window.removeEventListener("pointerup", onEndWin);
+      window.removeEventListener("pointercancel", onEndWin);
+      window.removeEventListener("scroll", onScrollWin, true);
+    };
+  };
+
   const startItemPointerDown = (
     e: ReactPointerEvent<HTMLDivElement>,
     habitId: string,
   ) => {
-    if (!editing || !onReorder || e.button > 0) return;
+    if (!editing) {
+      startHoldToEdit(e);
+      return;
+    }
+    if (!onReorder || e.button > 0) return;
     const target = e.target as Element;
     if (target.closest(".hp-rs, .hp-move-sr")) return;
     const el = e.currentTarget;
@@ -430,6 +530,108 @@ export function HabitGrid({
       e.stopPropagation();
       if (index < displayHabits.length - 1) handleStepMove(habit, 1);
     }
+  };
+
+  const isClickSuppressed = useCallback(
+    () => Date.now() < suppressClickUntilRef.current,
+    [],
+  );
+
+  const renderTileItem = (
+    h: TodayHabitTile,
+    index: number,
+    listLength: number,
+  ) => {
+    const wide = h.tileSize === "wide";
+    const isDragging = draggingId === h.id;
+    const isFirst = index === 0;
+    const isLast = index === listLength - 1;
+
+    return (
+      <div
+        key={h.id}
+        data-habit-id={h.id}
+        data-size={wide ? "wide" : "compact"}
+        tabIndex={editing && onMove ? 0 : undefined}
+        aria-roledescription={
+          editing && onMove ? "reorderable habit" : undefined
+        }
+        aria-label={
+          editing && onMove
+            ? `${h.name}. Use left or right arrow keys to reorder, or drag.`
+            : undefined
+        }
+        className={`hp-hpi${wide ? " is-full" : " is-half"}${isDragging ? " is-drg" : ""}`}
+        onPointerDown={(e) => startItemPointerDown(e, h.id)}
+        onContextMenu={(e) => {
+          if (isClickSuppressed()) e.preventDefault();
+        }}
+        onKeyDown={(e) => handleItemKeyDown(e, h, index)}
+      >
+        <HabitCard
+          h={h}
+          wide={wide}
+          selectedDay={selectedDay}
+          editing={editing}
+          isFuture={isFuture}
+          isClickSuppressed={isClickSuppressed}
+          onTick={() => {
+            if (!isFuture && !editing) onTick(h);
+          }}
+          onSet={(val) => {
+            if (!isFuture && !editing) onSetValue(h, val);
+          }}
+          onOpen={() => router.push(habitPageHref(h.id))}
+        />
+
+        {editing && (
+          <>
+            <button
+              type="button"
+              className="hp-rs hp-hit"
+              data-resize=""
+              aria-label={`Make ${h.name} ${wide ? "compact" : "wide"}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleSize(h);
+              }}
+            >
+              <Icon name={wide ? "shrink" : "grow"} size={16} />
+            </button>
+
+            {onMove && (
+              <span className="hp-move-sr" data-move="">
+                <button
+                  type="button"
+                  aria-label={`Move ${h.name} earlier`}
+                  aria-disabled={isFirst}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isFirst) handleStepMove(h, -1);
+                  }}
+                >
+                  Move earlier
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move ${h.name} later`}
+                  aria-disabled={isLast}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isLast) handleStepMove(h, 1);
+                  }}
+                >
+                  Move later
+                </button>
+              </span>
+            )}
+          </>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -481,99 +683,50 @@ export function HabitGrid({
             New habit
           </button>
         </div>
+      ) : splitSections ? (
+        <div className="hp-hsec-groups">
+          {incompleteHabits.length > 0 && (
+            <div className="hp-hsec-group" data-habit-section="incomplete">
+              <div className="hp-hsec-hd">
+                <h3 className="hp-hsec-hd__title">Incomplete</h3>
+                <span className="hp-hsec-hd__count">
+                  {incompleteHabits.length}
+                </span>
+                <span className="hp-hsec-hd__line" aria-hidden="true" />
+              </div>
+              <div ref={incompleteGridRef} className="hp-hpg">
+                {incompleteHabits.map((h, index) =>
+                  renderTileItem(h, index, incompleteHabits.length),
+                )}
+              </div>
+            </div>
+          )}
+
+          {completedHabits.length > 0 && (
+            <div className="hp-hsec-group" data-habit-section="completed">
+              <div className="hp-hsec-hd">
+                <h3 className="hp-hsec-hd__title">Completed</h3>
+                <span className="hp-hsec-hd__count">
+                  {completedHabits.length}
+                </span>
+                <span className="hp-hsec-hd__line" aria-hidden="true" />
+              </div>
+              <div ref={completedGridRef} className="hp-hpg">
+                {completedHabits.map((h, index) =>
+                  renderTileItem(h, index, completedHabits.length),
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       ) : (
         <div
           ref={gridRef}
           className={`hp-hpg${editing ? " is-jig" : ""}${isFuture ? " is-ro" : ""}`}
         >
-          {displayHabits.map((h, index) => {
-            const wide = h.tileSize === "wide";
-            const isDragging = draggingId === h.id;
-            const isFirst = index === 0;
-            const isLast = index === displayHabits.length - 1;
-
-            return (
-              <div
-                key={h.id}
-                data-habit-id={h.id}
-                data-size={wide ? "wide" : "compact"}
-                tabIndex={editing && onMove ? 0 : undefined}
-                aria-roledescription={
-                  editing && onMove ? "reorderable habit" : undefined
-                }
-                aria-label={
-                  editing && onMove
-                    ? `${h.name}. Use left or right arrow keys to reorder, or drag.`
-                    : undefined
-                }
-                className={`hp-hpi${wide ? " is-full" : " is-half"}${isDragging ? " is-drg" : ""}`}
-                onPointerDown={(e) => startItemPointerDown(e, h.id)}
-                onKeyDown={(e) => handleItemKeyDown(e, h, index)}
-              >
-                <HabitCard
-                  h={h}
-                  wide={wide}
-                  selectedDay={selectedDay}
-                  editing={editing}
-                  isFuture={isFuture}
-                  onTick={() => {
-                    if (!isFuture && !editing) onTick(h);
-                  }}
-                  onSet={(val) => {
-                    if (!isFuture && !editing) onSetValue(h, val);
-                  }}
-                  onOpen={() => router.push(habitPageHref(h.id))}
-                />
-
-                {editing && (
-                  <>
-                    <button
-                      type="button"
-                      className="hp-rs hp-hit"
-                      data-resize=""
-                      aria-label={`Make ${h.name} ${wide ? "compact" : "wide"}`}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleSize(h);
-                      }}
-                    >
-                      <Icon name={wide ? "shrink" : "grow"} size={16} />
-                    </button>
-
-                    {onMove && (
-                      <span className="hp-move-sr" data-move="">
-                        <button
-                          type="button"
-                          aria-label={`Move ${h.name} earlier`}
-                          aria-disabled={isFirst}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (!isFirst) handleStepMove(h, -1);
-                          }}
-                        >
-                          Move earlier
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Move ${h.name} later`}
-                          aria-disabled={isLast}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (!isLast) handleStepMove(h, 1);
-                          }}
-                        >
-                          Move later
-                        </button>
-                      </span>
-                    )}
-                  </>
-                )}
-              </div>
-            );
-          })}
+          {displayHabits.map((h, index) =>
+            renderTileItem(h, index, displayHabits.length),
+          )}
         </div>
       )}
     </section>
@@ -930,6 +1083,7 @@ function HabitCard({
   selectedDay,
   editing,
   isFuture,
+  isClickSuppressed,
   onTick,
   onSet,
   onOpen,
@@ -939,6 +1093,7 @@ function HabitCard({
   selectedDay: string;
   editing: boolean;
   isFuture: boolean;
+  isClickSuppressed: () => boolean;
   onTick: () => void;
   onSet: (value: number) => void;
   onOpen: () => void;
@@ -948,7 +1103,7 @@ function HabitCard({
   const pct = !locked && draggingPct !== null ? draggingPct : h.value;
 
   const openFromBody = (e: MouseEvent<HTMLDivElement>) => {
-    if (editing) return;
+    if (editing || isClickSuppressed()) return;
     const target = e.target as Element;
     if (target.closest("button, input, a, [role=slider], .hp-sw, .hp-fb")) {
       return;
@@ -962,7 +1117,7 @@ function HabitCard({
       className="hp-nm hp-tile__name"
       tabIndex={editing ? -1 : undefined}
       onClick={(e) => {
-        if (editing) e.preventDefault();
+        if (editing || isClickSuppressed()) e.preventDefault();
       }}
     >
       {h.name}
@@ -986,11 +1141,14 @@ function HabitCard({
         : pct >= 100;
   const isSlip = h.kind === "avoid" && avoidState === "slip";
 
-  // Live streak while dragging a percent slider across 100%
-  const displayStreakLit = h.kind === "percent" ? pct >= 100 : h.streakLit;
+  // Live streak while dragging a percent slider across 0% <-> > 0%
+  const wasLit = h.kind === "percent" ? h.logged && h.value > 0 : h.streakLit;
+  const dragLit = pct > 0;
+  const displayStreakLit =
+    h.kind === "percent" && draggingPct !== null ? dragLit : h.streakLit;
   const displayStreakCount =
     h.kind === "percent" && draggingPct !== null
-      ? h.streak + (pct >= 100 ? 1 : 0) - (h.complete ? 1 : 0)
+      ? h.streak + (dragLit ? 1 : 0) - (wasLit ? 1 : 0)
       : h.streak;
 
   const style: CSSProperties = {

@@ -462,345 +462,349 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
       ),
     );
 
-    return Stack(
-      key: _stageKey,
-      clipBehavior: Clip.none,
-      children: [
-        // Reserve top room for the floating "Perfect day" pill (centred on the
-        // card's top edge) and bottom room for the two depth cards peeking out.
-        Padding(
-          padding: EdgeInsets.only(
-            top: widget.compact ? 14 : 18,
-            bottom: widget.compact ? 14 : 20,
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Furthest back stacked card (~50% opacity, peeks out ~20 dp)
-              Positioned(
-                left: 28,
-                right: 28,
-                top: widget.compact ? 18 : 24,
-                bottom: widget.compact ? -14 : -20,
-                child: ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: _DepthCard(
-                      radius: 26,
-                      fill: _depthCardFill(tokens, 0.50),
-                      border: _depthCardBorder(tokens, 0.50),
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.25,
+      child: Stack(
+        key: _stageKey,
+        clipBehavior: Clip.none,
+        children: [
+          // Reserve top room for the floating "Perfect day" pill (centred on the
+          // card's top edge) and bottom room for the two depth cards peeking out.
+          Padding(
+            padding: EdgeInsets.only(
+              top: widget.compact ? 14 : 18,
+              bottom: widget.compact ? 14 : 20,
+            ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // Furthest back stacked card (~50% opacity, peeks out ~20 dp)
+                Positioned(
+                  left: 28,
+                  right: 28,
+                  top: widget.compact ? 18 : 24,
+                  bottom: widget.compact ? -14 : -20,
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: _DepthCard(
+                        radius: 26,
+                        fill: _depthCardFill(tokens, 0.50),
+                        border: _depthCardBorder(tokens, 0.50),
+                      ),
                     ),
                   ),
                 ),
-              ),
 
-              // Middle stacked card (~80% opacity, peeks out ~10 dp)
-              Positioned(
-                left: 14,
-                right: 14,
-                top: widget.compact ? 9 : 12,
-                bottom: widget.compact ? -7 : -10,
-                child: ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: _DepthCard(
-                      radius: 28,
-                      fill: _depthCardFill(tokens, 0.80),
-                      border: _depthCardBorder(tokens, 0.80),
-                      shadows: tokens.isDark || tokens.isGlass
-                          ? const []
-                          : const [
-                              BoxShadow(
-                                color: Color(0x0D0A0A0A),
-                                blurRadius: 16,
-                                spreadRadius: -4,
-                                offset: Offset(0, 8),
-                              ),
-                            ],
-                    ),
-                  ),
-                ),
-              ),
-
-              // Main interactive Today preview card
-              HpFrost(
-                borderRadius: mainRadius,
-                sigma: tokens.surfaceBlurSigma,
-                topHighlight: tokens.hairTopHighlight,
-                shadows: mainShadows,
-                child: Container(
-                  key: const ValueKey('hp-welcome-preview-card'),
-                  decoration: BoxDecoration(
-                    color: cardFill,
-                    borderRadius: mainRadius,
-                    border: Border.all(color: cardBorder, width: 1),
-                  ),
-                  padding: widget.compact
-                      ? const EdgeInsets.fromLTRB(16, 16, 16, 14)
-                      : const EdgeInsets.fromLTRB(18, 22, 18, 18),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Header: "Today" / "Dec." + 60 dp Score ring with pulse
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'Today',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: HpType.body(
-                                    14,
-                                    weight: FontWeight.w500,
-                                    color: tokens.mute,
-                                    height: 1.15,
-                                  ),
-                                ),
-                                const SizedBox(height: 1),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: HpPageTitle(
-                                    shortMonthName(today),
-                                    fontSize: widget.compact ? 30 : 34,
-                                    letterSpacing: -0.7,
-                                    maxLines: 1,
-                                  ),
+                // Middle stacked card (~80% opacity, peeks out ~10 dp)
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  top: widget.compact ? 9 : 12,
+                  bottom: widget.compact ? -7 : -10,
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: _DepthCard(
+                        radius: 28,
+                        fill: _depthCardFill(tokens, 0.80),
+                        border: _depthCardBorder(tokens, 0.80),
+                        shadows: tokens.isDark || tokens.isGlass
+                            ? const []
+                            : const [
+                                BoxShadow(
+                                  color: Color(0x0D0A0A0A),
+                                  blurRadius: 16,
+                                  spreadRadius: -4,
+                                  offset: Offset(0, 8),
                                 ),
                               ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Main interactive Today preview card
+                HpFrost(
+                  borderRadius: mainRadius,
+                  sigma: tokens.surfaceBlurSigma,
+                  topHighlight: tokens.hairTopHighlight,
+                  shadows: mainShadows,
+                  child: Container(
+                    key: const ValueKey('hp-welcome-preview-card'),
+                    decoration: BoxDecoration(
+                      color: cardFill,
+                      borderRadius: mainRadius,
+                      border: Border.all(color: cardBorder, width: 1),
+                    ),
+                    padding: widget.compact
+                        ? const EdgeInsets.fromLTRB(16, 16, 16, 14)
+                        : const EdgeInsets.fromLTRB(18, 22, 18, 18),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Header: "Today" / "Dec." + 60 dp Score ring with pulse
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Today',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: HpType.body(
+                                      14,
+                                      weight: FontWeight.w500,
+                                      color: tokens.mute,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: HpPageTitle(
+                                      shortMonthName(today),
+                                      fontSize: widget.compact ? 30 : 34,
+                                      letterSpacing: -0.7,
+                                      maxLines: 1,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Stack(
-                            clipBehavior: Clip.none,
-                            alignment: Alignment.center,
-                            children: [
-                              if (!noMotion)
-                                Positioned.fill(
-                                  child: ExcludeSemantics(
-                                    child: IgnorePointer(
-                                      child: RepaintBoundary(
-                                        child: AnimatedBuilder(
-                                          animation: _pulseCtrl,
-                                          builder: (context, _) {
-                                            if (_pulseCtrl.value >= 0.999) {
-                                              return const SizedBox.shrink();
-                                            }
-                                            return CustomPaint(
-                                              painter: _ScorePulsePainter(
-                                                progress: _pulseCtrl.value,
-                                                color: tokens.acc,
-                                              ),
-                                            );
-                                          },
+                            const SizedBox(width: 8),
+                            Stack(
+                              clipBehavior: Clip.none,
+                              alignment: Alignment.center,
+                              children: [
+                                if (!noMotion)
+                                  Positioned.fill(
+                                    child: ExcludeSemantics(
+                                      child: IgnorePointer(
+                                        child: RepaintBoundary(
+                                          child: AnimatedBuilder(
+                                            animation: _pulseCtrl,
+                                            builder: (context, _) {
+                                              if (_pulseCtrl.value >= 0.999) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              return CustomPaint(
+                                                painter: _ScorePulsePainter(
+                                                  progress: _pulseCtrl.value,
+                                                  color: tokens.acc,
+                                                ),
+                                              );
+                                            },
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
+                                HpScoreRing(
+                                  key: const ValueKey('hp-welcome-score-ring'),
+                                  score: score,
+                                  size: widget.compact ? 54 : 60,
+                                  strokeWidth: 5,
+                                  duration: _userTookOver
+                                      ? const Duration(milliseconds: 700)
+                                      : const Duration(milliseconds: 900),
+                                  semanticLabel: 'Daily score ${score.round()}',
                                 ),
-                              HpScoreRing(
-                                key: const ValueKey('hp-welcome-score-ring'),
-                                score: score,
-                                size: widget.compact ? 54 : 60,
-                                strokeWidth: 5,
-                                duration: _userTookOver
-                                    ? const Duration(milliseconds: 700)
-                                    : const Duration(milliseconds: 900),
-                                semanticLabel: 'Daily score ${score.round()}',
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-
-                      SizedBox(height: widget.compact ? 8 : 12),
-
-                      // Real Today week strip (Mon–Sun, today selected, gold crown)
-                      TodayWeekStripRow(
-                        key: const ValueKey('hp-welcome-week-strip'),
-                        bars: bars,
-                        selectedIndex: todayIndex,
-                      ),
-
-                      SizedBox(height: widget.compact ? 10 : 14),
-
-                      // Two real Today habit tiles side by side
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: TodayHabitTileCard(
-                                key: const ValueKey('hp-welcome-tile-water'),
-                                tile: tiles[0],
-                                tickPressedScale: 0.90,
-                                tickSemanticLabel: 'Tick Drink water',
-                                onTick: () => _onUserToggleHabit(true),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TodayHabitTileCard(
-                                key: const ValueKey('hp-welcome-tile-read'),
-                                tile: tiles[1],
-                                tickButtonKey: _readTickKey,
-                                tickPressedScale: 0.90,
-                                tickForcedPressed: _demoPressing,
-                                tickUnderlay: demoRipple,
-                                tickSemanticLabel: 'Tick Read 10 pages',
-                                onTick: () => _onUserToggleHabit(false),
-                              ),
+                              ],
                             ),
                           ],
                         ),
-                      ),
-                    ],
+
+                        SizedBox(height: widget.compact ? 8 : 12),
+
+                        // Real Today week strip (Mon–Sun, today selected, gold crown)
+                        TodayWeekStripRow(
+                          key: const ValueKey('hp-welcome-week-strip'),
+                          bars: bars,
+                          selectedIndex: todayIndex,
+                        ),
+
+                        SizedBox(height: widget.compact ? 10 : 14),
+
+                        // Two real Today habit tiles side by side
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: TodayHabitTileCard(
+                                  key: const ValueKey('hp-welcome-tile-water'),
+                                  tile: tiles[0],
+                                  tickPressedScale: 0.90,
+                                  tickSemanticLabel: 'Tick Drink water',
+                                  onTick: () => _onUserToggleHabit(true),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TodayHabitTileCard(
+                                  key: const ValueKey('hp-welcome-tile-read'),
+                                  tile: tiles[1],
+                                  tickButtonKey: _readTickKey,
+                                  tickPressedScale: 0.90,
+                                  tickForcedPressed: _demoPressing,
+                                  tickUnderlay: demoRipple,
+                                  tickSemanticLabel: 'Tick Read 10 pages',
+                                  onTick: () => _onUserToggleHabit(false),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-
-        // Floating "Perfect day" pill centred on the main card's top edge.
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                excluding: !showPerfectDecor,
-                child: AnimatedBuilder(
-                  animation: _pillCtrl,
-                  builder: (context, child) {
-                    final v = _pillCtrl.value;
-                    if (v <= 0.001) return const SizedBox.shrink();
-                    final forward = _pillCtrl.status != AnimationStatus.reverse;
-                    final curved = noMotion
-                        ? v
-                        : (forward
-                              ? HpCurves.springSoft.transform(v)
-                              : Curves.easeInCubic.transform(v));
-                    final scale = (0.78 + 0.22 * curved).clamp(0.0, 1.15);
-                    final dy = 10.0 * (1.0 - curved.clamp(0.0, 1.15));
-                    final opacity = (v * 1.4).clamp(0.0, 1.0);
-                    return Opacity(
-                      opacity: opacity,
-                      child: Transform.translate(
-                        offset: Offset(0, dy),
-                        child: Transform.scale(scale: scale, child: child),
-                      ),
-                    );
-                  },
-                  child: _PerfectDayPill(tokens: tokens),
-                ),
-              ),
+              ],
             ),
           ),
-        ),
 
-        // Demo touch indicator overlay (purely decorative, excluded from semantics).
-        if (!noMotion)
-          Positioned.fill(
-            child: ExcludeSemantics(
+          // Floating "Perfect day" pill centred on the main card's top edge.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Center(
               child: IgnorePointer(
-                child: RepaintBoundary(
+                child: ExcludeSemantics(
+                  excluding: !showPerfectDecor,
                   child: AnimatedBuilder(
-                    animation: _demoCtrl,
-                    builder: (context, _) {
-                      if (_userTookOver || !_demoCtrl.isAnimating) {
-                        return const SizedBox.shrink();
-                      }
-                      final ms = _demoCtrl.value * _cycleMs;
-                      if (ms < _glideStartMs || ms > _driftEndMs) {
-                        return const SizedBox.shrink();
-                      }
-                      return LayoutBuilder(
-                        builder: (context, constraints) {
-                          final target =
-                              _measureReadTickCenter() ??
-                              Offset(
-                                constraints.maxWidth * 0.78,
-                                constraints.maxHeight * 0.72,
-                              );
-                          final start = target + const Offset(72, 92);
-                          final end = target + const Offset(48, 62);
-
-                          late Offset pos;
-                          var scale = 1.0;
-                          var opacity = 1.0;
-                          var pressStrength = 0.0;
-
-                          if (ms < _glideEndMs) {
-                            final t = _seg(
-                              ms,
-                              _glideStartMs,
-                              _glideEndMs,
-                              Curves.easeOutCubic,
-                            );
-                            pos = Offset.lerp(start, target, t)!;
-                            opacity = _seg(
-                              ms,
-                              _glideStartMs,
-                              _glideStartMs + 220.0,
-                              Curves.easeOut,
-                            );
-                          } else if (ms < _pressStartMs) {
-                            pos = target;
-                          } else if (ms < _releaseMs) {
-                            pos = target;
-                            final t = _seg(
-                              ms,
-                              _pressStartMs,
-                              _pressStartMs + 110.0,
-                              Curves.easeOut,
-                            );
-                            scale = 1.0 - 0.22 * t; // shrinks to 0.78
-                            pressStrength = t;
-                          } else if (ms < _driftStartMs) {
-                            pos = target;
-                            final t = _seg(
-                              ms,
-                              _releaseMs,
-                              _releaseMs + 150.0,
-                              Curves.easeOut,
-                            );
-                            scale = 0.78 + 0.22 * t;
-                            pressStrength = 1.0 - t;
-                          } else {
-                            final t = _seg(
-                              ms,
-                              _driftStartMs,
-                              _driftEndMs,
-                              Curves.easeInCubic,
-                            );
-                            pos = Offset.lerp(target, end, t)!;
-                            opacity = 1.0 - t;
-                          }
-
-                          return CustomPaint(
-                            painter: _TouchIndicatorPainter(
-                              center: pos,
-                              scale: scale,
-                              opacity: opacity,
-                              pressStrength: pressStrength,
-                              isDark: tokens.isDark,
-                            ),
-                          );
-                        },
+                    animation: _pillCtrl,
+                    builder: (context, child) {
+                      final v = _pillCtrl.value;
+                      if (v <= 0.001) return const SizedBox.shrink();
+                      final forward =
+                          _pillCtrl.status != AnimationStatus.reverse;
+                      final curved = noMotion
+                          ? v
+                          : (forward
+                                ? HpCurves.springSoft.transform(v)
+                                : Curves.easeInCubic.transform(v));
+                      final scale = (0.78 + 0.22 * curved).clamp(0.0, 1.15);
+                      final dy = 10.0 * (1.0 - curved.clamp(0.0, 1.15));
+                      final opacity = (v * 1.4).clamp(0.0, 1.0);
+                      return Opacity(
+                        opacity: opacity,
+                        child: Transform.translate(
+                          offset: Offset(0, dy),
+                          child: Transform.scale(scale: scale, child: child),
+                        ),
                       );
                     },
+                    child: _PerfectDayPill(tokens: tokens),
                   ),
                 ),
               ),
             ),
           ),
-      ],
+
+          // Demo touch indicator overlay (purely decorative, excluded from semantics).
+          if (!noMotion)
+            Positioned.fill(
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _demoCtrl,
+                      builder: (context, _) {
+                        if (_userTookOver || !_demoCtrl.isAnimating) {
+                          return const SizedBox.shrink();
+                        }
+                        final ms = _demoCtrl.value * _cycleMs;
+                        if (ms < _glideStartMs || ms > _driftEndMs) {
+                          return const SizedBox.shrink();
+                        }
+                        return LayoutBuilder(
+                          builder: (context, constraints) {
+                            final target =
+                                _measureReadTickCenter() ??
+                                Offset(
+                                  constraints.maxWidth * 0.78,
+                                  constraints.maxHeight * 0.72,
+                                );
+                            final start = target + const Offset(72, 92);
+                            final end = target + const Offset(48, 62);
+
+                            late Offset pos;
+                            var scale = 1.0;
+                            var opacity = 1.0;
+                            var pressStrength = 0.0;
+
+                            if (ms < _glideEndMs) {
+                              final t = _seg(
+                                ms,
+                                _glideStartMs,
+                                _glideEndMs,
+                                Curves.easeOutCubic,
+                              );
+                              pos = Offset.lerp(start, target, t)!;
+                              opacity = _seg(
+                                ms,
+                                _glideStartMs,
+                                _glideStartMs + 220.0,
+                                Curves.easeOut,
+                              );
+                            } else if (ms < _pressStartMs) {
+                              pos = target;
+                            } else if (ms < _releaseMs) {
+                              pos = target;
+                              final t = _seg(
+                                ms,
+                                _pressStartMs,
+                                _pressStartMs + 110.0,
+                                Curves.easeOut,
+                              );
+                              scale = 1.0 - 0.22 * t; // shrinks to 0.78
+                              pressStrength = t;
+                            } else if (ms < _driftStartMs) {
+                              pos = target;
+                              final t = _seg(
+                                ms,
+                                _releaseMs,
+                                _releaseMs + 150.0,
+                                Curves.easeOut,
+                              );
+                              scale = 0.78 + 0.22 * t;
+                              pressStrength = 1.0 - t;
+                            } else {
+                              final t = _seg(
+                                ms,
+                                _driftStartMs,
+                                _driftEndMs,
+                                Curves.easeInCubic,
+                              );
+                              pos = Offset.lerp(target, end, t)!;
+                              opacity = 1.0 - t;
+                            }
+
+                            return CustomPaint(
+                              painter: _TouchIndicatorPainter(
+                                center: pos,
+                                scale: scale,
+                                opacity: opacity,
+                                pressStrength: pressStrength,
+                                isDark: tokens.isDark,
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 

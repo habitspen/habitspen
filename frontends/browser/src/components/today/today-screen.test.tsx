@@ -692,12 +692,24 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     expect(fold.classList.contains("is-open")).toBe(false);
     expect(fold.hasAttribute("inert")).toBe(true);
 
-    // Current: Midday is centred, so the button offers to slide to Morning.
+    // Current: at 07:30 Morning (07:00-09:00) is the current routine, so the
+    // carousel defaults to Morning and Current shows "Current routine, shown".
     const current = () =>
       container.querySelector<HTMLButtonElement>(".hp-sn-cur")!;
+    expect(current().getAttribute("aria-label")).toBe("Current routine, shown");
+    expect(current().classList.contains("is-here")).toBe(true);
+
+    // Switching to Midday makes Current offer to slide back to Morning.
+    const middayDot = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Show Midday"]',
+    )!;
+    act(() => middayDot.click());
+    await flush();
     expect(current().getAttribute("aria-label")).toBe(
       "Show the current routine",
     );
+    expect(current().classList.contains("is-here")).toBe(false);
+
     act(() => current().click());
     await flush();
     expect(current().getAttribute("aria-label")).toBe("Current routine, shown");
@@ -761,20 +773,18 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     const { container, unmount } = mountToday(server);
     await flush();
 
-    const avoidTile = container.querySelector<HTMLElement>(
-      '[data-habit-id="h-avoid"]',
-    )!;
-    const pctTile = container.querySelector<HTMLElement>(
-      '[data-habit-id="h-pct"]',
-    )!;
-    // Initial mount: no animation classes; Avoid unconfirmed = 4 unlit, Percent 60% = 6 unlit
-    expect(avoidTile.querySelector(".hp-stk")?.textContent).toContain("4");
-    expect(avoidTile.querySelector(".hp-stk.is-lit")).toBeNull();
-    expect(avoidTile.querySelector(".hp-stk.is-nu")).toBeNull();
-    expect(pctTile.querySelector(".hp-stk")?.textContent).toContain("6");
-    expect(pctTile.querySelector(".hp-stk.is-lit")).toBeNull();
+    const avoidTile = () =>
+      container.querySelector<HTMLElement>('[data-habit-id="h-avoid"]')!;
+    const pctTile = () =>
+      container.querySelector<HTMLElement>('[data-habit-id="h-pct"]')!;
+    // Initial mount: no animation classes; Avoid unconfirmed = 4 unlit, Percent 60% = 7 lit (> 0%)
+    expect(avoidTile().querySelector(".hp-stk")?.textContent).toContain("4");
+    expect(avoidTile().querySelector(".hp-stk.is-lit")).toBeNull();
+    expect(avoidTile().querySelector(".hp-stk.is-nu")).toBeNull();
+    expect(pctTile().querySelector(".hp-stk")?.textContent).toContain("7");
+    expect(pctTile().querySelector(".hp-stk.is-lit")).toBeTruthy();
 
-    // Tap Clean -> PUT 100, streak rolls 4 -> 5 lit
+    // Tap Clean -> PUT 100, moves to Completed section and streak rolls 4 -> 5 lit
     const cleanBtn = () =>
       container.querySelector<HTMLButtonElement>(
         'button[aria-label="No sugar, stayed clean"]',
@@ -786,11 +796,14 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
       path: "/api/entries/h-avoid/2026-11-18",
       body: { value: 100 },
     });
-    expect(avoidTile.querySelector(".hp-stk.is-lit")?.textContent).toContain(
+    expect(avoidTile().querySelector(".hp-stk.is-lit")?.textContent).toContain(
       "5",
     );
+    expect(
+      avoidTile().closest('[data-habit-section="completed"]'),
+    ).toBeTruthy();
 
-    // Tap Clean again -> DELETE (clears to unconfirmed, 4 unlit)
+    // Tap Clean again -> DELETE (clears to unconfirmed, 4 unlit, back in Incomplete)
     act(() => cleanBtn().click());
     await flush();
     expect(server.mutations[1]).toEqual({
@@ -799,6 +812,9 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
       body: undefined,
     });
     expect(server.entries.has("h-avoid:2026-11-18")).toBe(false);
+    expect(
+      avoidTile().closest('[data-habit-section="incomplete"]'),
+    ).toBeTruthy();
 
     // Tap Slip -> PUT 0 (streak becomes 0 unlit), then tap Slip again -> DELETE
     const slipBtn = () =>
@@ -812,8 +828,8 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
       path: "/api/entries/h-avoid/2026-11-18",
       body: { value: 0 },
     });
-    expect(avoidTile.querySelector(".hp-stk")?.textContent).toContain("0");
-    expect(avoidTile.querySelector(".hp-hcard.is-slip")).toBeTruthy();
+    expect(avoidTile().querySelector(".hp-stk")?.textContent).toContain("0");
+    expect(avoidTile().querySelector(".hp-hcard.is-slip")).toBeTruthy();
 
     act(() => slipBtn().click());
     await flush();
@@ -837,6 +853,9 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
       }
     });
     expect(server.mutations).toHaveLength(0);
+    // Mid-drag at 0%: flame dims and decrements from 7 -> 6 before release
+    expect(pctTile().querySelector(".hp-stk")?.textContent).toContain("6");
+    expect(pctTile().querySelector(".hp-stk.is-lit")).toBeNull();
 
     // Release pointer -> EXACTLY 1 request (DELETE for 0%)
     act(() => {
@@ -1376,6 +1395,138 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     });
     await flush();
     expect(selectedDayInWeek(container)).toBe("2026-11-15");
+    unmount();
+  });
+
+  it("splits Today into Incomplete and Completed sections (outside Edit layout & Future) and supports hold-to-edit-layout", async () => {
+    vi.setSystemTime(new Date(2026, 10, 18, 14, 0, 0)); // Wed Nov 18, 2:00 PM
+    const server: MockServer = {
+      habits: [
+        makeHabit({ id: "h1", name: "Read", kind: "check", position: 0 }),
+        makeHabit({ id: "h2", name: "Study", kind: "percent", position: 1 }),
+        makeHabit({ id: "h3", name: "Stretch", kind: "check", position: 2 }),
+      ],
+      categories: [
+        {
+          id: "r1",
+          name: "Morning",
+          color: "orange",
+          position: 0,
+          start_time: "07:00",
+          end_time: "09:00",
+          icon: "sunrise",
+        },
+        {
+          id: "r2",
+          name: "Afternoon",
+          color: "aqua",
+          position: 1,
+          start_time: "13:00",
+          end_time: "17:00",
+          icon: "sun",
+        },
+      ],
+      entries: new Map([
+        ["h1:2026-11-18", { value: 100, note: "" }],
+        ["h2:2026-11-18", { value: 45, note: "" }],
+      ]),
+      mutations: [],
+      dayRequests: [],
+      stats: [],
+    };
+    server.habits[0].category_ids = ["r1"];
+    server.habits[1].category_ids = ["r2"];
+    server.habits[2].category_ids = ["r2"];
+
+    const { container, unmount } = mountToday(server);
+    await flush();
+
+    // Routine carousel defaults to Afternoon (currentIndex = 1, not index 0), and Morning is shaded done
+    const dots = container.querySelectorAll<HTMLButtonElement>(".hp-sn-dot");
+    expect(dots[0].getAttribute("aria-selected")).toBe("false");
+    expect(dots[1].getAttribute("aria-selected")).toBe("true");
+    const morningCard = container.querySelector<HTMLElement>(
+      '[data-routine-id="r1"]',
+    )!;
+    expect(morningCard.classList.contains("is-full")).toBe(true);
+    expect(morningCard.querySelector(".hp-sn-st--done")).toBeTruthy();
+
+    // Incomplete has Study (45% < 100%) and Stretch (0%); Completed has Read (100%)
+    const incSec = () =>
+      container.querySelector<HTMLElement>('[data-habit-section="incomplete"]');
+    const compSec = () =>
+      container.querySelector<HTMLElement>('[data-habit-section="completed"]');
+    expect(incSec()?.querySelector(".hp-hsec-hd__title")?.textContent).toBe(
+      "Incomplete",
+    );
+    expect(incSec()?.querySelector(".hp-hsec-hd__count")?.textContent).toBe(
+      "2",
+    );
+    expect(compSec()?.querySelector(".hp-hsec-hd__title")?.textContent).toBe(
+      "Completed",
+    );
+    expect(compSec()?.querySelector(".hp-hsec-hd__count")?.textContent).toBe(
+      "1",
+    );
+
+    // Holding a slider or tick button does NOT enter Edit layout
+    const slider = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Study progress"]',
+    )!;
+    act(() => {
+      slider.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          pointerId: 1,
+          clientX: 40,
+          clientY: 40,
+        }),
+      );
+      vi.advanceTimersByTime(500);
+      window.dispatchEvent(
+        new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }),
+      );
+    });
+    expect(container.querySelector(".hp-hpg.is-jig")).toBeNull();
+
+    // Holding a tile body for 420ms enters Edit layout, hides sections, and suppresses tile open
+    const tileCard = container.querySelector<HTMLElement>(
+      '[data-habit-id="h3"] .hp-hcard',
+    )!;
+    act(() => {
+      tileCard.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          pointerId: 2,
+          clientX: 60,
+          clientY: 60,
+        }),
+      );
+      vi.advanceTimersByTime(450);
+      window.dispatchEvent(
+        new PointerEvent("pointerup", { bubbles: true, pointerId: 2 }),
+      );
+      tileCard.click();
+    });
+    await flush();
+    expect(container.querySelector(".hp-hpg.is-jig")).toBeTruthy();
+    expect(incSec()).toBeNull();
+    expect(compSec()).toBeNull();
+    expect(pushSpy).not.toHaveBeenCalled();
+
+    // Future preview also shows unsplit grid
+    const doneBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Done"),
+    )!;
+    act(() => doneBtn.click());
+    await flush();
+    const futureBtn = container.querySelector<HTMLButtonElement>(
+      'button[data-day="2026-11-20"]',
+    )!;
+    act(() => futureBtn.click());
+    await flush();
+    expect(incSec()).toBeNull();
+    expect(compSec()).toBeNull();
     unmount();
   });
 });

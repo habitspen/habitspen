@@ -63,7 +63,7 @@ export function TodayTimeline({
                 <div className="hp-tv-h">
                   <b className="hp-tv-name">{r.name}</b>
                   <span
-                    className={`hp-sn-st${r.pillKind === "next" ? " hp-sn-st--next" : ""}`}
+                    className={`hp-sn-st${r.pillKind === "next" ? " hp-sn-st--next" : r.pillKind === "done" ? " hp-sn-st--done" : ""}`}
                   >
                     {r.pillKind === "done" && (
                       <HpIcon name="check" size={14} width={2.2} />

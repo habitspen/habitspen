@@ -148,6 +148,10 @@ export function HabitsScreen({
       ),
     [dayQuery.data?.items, categories, habits, nowMins],
   );
+  const completedRoutineIds = useMemo(
+    () => new Set(todayRoutines.filter((r) => r.allDone).map((r) => r.id)),
+    [todayRoutines],
+  );
 
   const entriesByHabit = useMemo(() => {
     const map = new Map<string, Entry>();
@@ -605,14 +609,16 @@ export function HabitsScreen({
             ? "Muted"
             : "Won’t ring without habits";
         const rIcon = resolveRoutineIcon(r.icon, r.start_time);
+        const allDone = completedRoutineIds.has(r.id);
         return (
           <button
             key={r.id}
             type="button"
-            className="hp-arow hp-tinted hp-press"
+            className={`hp-arow hp-tinted hp-press${allDone ? " is-full" : ""}`}
+            data-completed={allDone ? "true" : undefined}
             onClick={() => openRoutine(r)}
             aria-current={selected("routine", r.id) || undefined}
-            aria-label={`Edit ${r.name}, ${timePart}, ${countPart}${hasTime ? `, ${ringLabel}` : ""}`}
+            aria-label={`Edit ${r.name}, ${timePart}, ${countPart}${hasTime ? `, ${ringLabel}` : ""}${allDone ? ", completed today" : ""}`}
             style={
               {
                 "--hcl": col.light,
@@ -635,6 +641,11 @@ export function HabitsScreen({
                 )}
               </span>
             </span>
+            {allDone && (
+              <span className="hp-arow__done" aria-hidden="true">
+                <Icon name="check" size={14} width={2.3} />
+              </span>
+            )}
             <Icon name="right" size={18} width={2.2} color="var(--mute)" />
           </button>
         );

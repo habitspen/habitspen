@@ -674,7 +674,7 @@ export function buildTodayHabitTiles(
     } else if (view.day < today) {
       const slipped = habit.kind === "avoid" && logged && value === 0;
       streakCount = slipped ? 0 : serverStreak;
-      streakLit = complete;
+      streakLit = habit.kind === "percent" ? logged && value > 0 : complete;
     } else {
       streakCount = serverStreak;
       streakLit = false;

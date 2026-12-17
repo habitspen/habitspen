@@ -17,6 +17,7 @@ import type {
   JournalEntry,
   JournalMood,
 } from "@/lib/api";
+import { motionReduced, useMotionChoice } from "@/lib/appearance";
 import { useBrowserOnly } from "@/lib/browser";
 import { isDayString } from "@/lib/dates";
 import { paletteEntry } from "@/lib/hp-days";
@@ -142,6 +143,7 @@ export function QuietEntryRow({
 export function JournalScreen() {
   useBrowserOnly();
   const today = useToday();
+  const motionPref = useMotionChoice();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState("");
@@ -370,6 +372,102 @@ export function JournalScreen() {
     () => groupJournalEntries(visibleEntries),
     [visibleEntries],
   );
+
+  // Single right-side jump button shown only when > 20 entries exist and the
+  // page scrolls, flipping cleanly between Scroll to bottom and Scroll to top.
+  const hasEnoughEntries = visibleEntries.length > 20;
+  const [scrollNav, setScrollNav] = useState<{
+    visible: boolean;
+    goUp: boolean;
+  }>({ visible: false, goUp: false });
+  const scrollStateRef = useRef<{
+    lastY: number | null;
+    dirDelta: number;
+    programmaticUntil: number;
+  }>({ lastY: null, dirDelta: 0, programmaticUntil: 0 });
+
+  useEffect(() => {
+    if (!hasEnoughEntries) {
+      scrollStateRef.current.lastY = null;
+      scrollStateRef.current.dirDelta = 0;
+      const frame = window.requestAnimationFrame(() => {
+        setScrollNav((prev) =>
+          prev.visible || prev.goUp ? { visible: false, goUp: false } : prev,
+        );
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+
+    const syncScroll = () => {
+      const doc = document.documentElement;
+      const maxScroll = Math.max(0, doc.scrollHeight - window.innerHeight);
+      const scrollable = maxScroll > 24;
+      const y = Math.max(0, window.scrollY);
+      const st = scrollStateRef.current;
+
+      setScrollNav((prev) => {
+        let goUp = prev.goUp;
+        if (y <= 8) {
+          goUp = false;
+          st.dirDelta = 0;
+        } else if (y >= maxScroll - 8) {
+          goUp = true;
+          st.dirDelta = 0;
+        } else if (Date.now() > st.programmaticUntil && st.lastY !== null) {
+          const delta = y - st.lastY;
+          if (delta !== 0) {
+            if (
+              (st.dirDelta > 0 && delta < 0) ||
+              (st.dirDelta < 0 && delta > 0)
+            ) {
+              st.dirDelta = 0;
+            }
+            st.dirDelta += delta;
+            if (st.dirDelta >= 6) {
+              goUp = false;
+              st.dirDelta = 0;
+            } else if (st.dirDelta <= -6) {
+              goUp = true;
+              st.dirDelta = 0;
+            }
+          }
+        }
+        st.lastY = y;
+        const visible = hasEnoughEntries && scrollable;
+        if (prev.visible === visible && prev.goUp === goUp) return prev;
+        return { visible, goUp };
+      });
+    };
+
+    const rafId = window.requestAnimationFrame(syncScroll);
+    window.addEventListener("scroll", syncScroll, { passive: true });
+    window.addEventListener("resize", syncScroll, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", syncScroll);
+      window.removeEventListener("resize", syncScroll);
+    };
+  }, [hasEnoughEntries, visibleEntries.length]);
+
+  const handleJumpEdge = () => {
+    const toTop = scrollNav.goUp;
+    const doc = document.documentElement;
+    const targetTop = toTop
+      ? 0
+      : Math.max(0, doc.scrollHeight - window.innerHeight);
+    const instant =
+      motionPref === "reduce" ||
+      (typeof document !== "undefined" && motionReduced());
+    scrollStateRef.current.programmaticUntil =
+      Date.now() + (instant ? 120 : 650);
+    scrollStateRef.current.dirDelta = 0;
+    scrollStateRef.current.lastY = targetTop;
+    setScrollNav((prev) => ({ ...prev, goUp: !toTop }));
+    window.scrollTo({
+      top: targetTop,
+      behavior: instant ? "auto" : "smooth",
+    });
+  };
 
   const viewingEntry = useMemo(
     () =>
@@ -681,6 +779,23 @@ export function JournalScreen() {
           </div>
         )}
       </div>
+
+      {scrollNav.visible && (
+        <button
+          type="button"
+          className="hp-j-jump hp-press-btn"
+          aria-label={scrollNav.goUp ? "Scroll to top" : "Scroll to bottom"}
+          title={scrollNav.goUp ? "Scroll to top" : "Scroll to bottom"}
+          onClick={handleJumpEdge}
+        >
+          <span
+            className={`hp-j-jump__ic${scrollNav.goUp ? " is-up" : ""}`}
+            aria-hidden="true"
+          >
+            <Icon name="down" size={20} width={2.2} />
+          </span>
+        </button>
+      )}
 
       <button
         type="button"

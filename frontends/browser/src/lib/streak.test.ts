@@ -198,14 +198,22 @@ describe("live habit tile streaks", () => {
       count: 0,
       lit: false,
     });
-    // Percent: < 100% stays base unlit; 100% becomes +1 lit
+    // Percent: any logged progress > 0% becomes +1 lit; 0% / unlogged stays base unlit
+    expect(liveHabitStreak(6, "percent", true, 5)).toEqual({
+      count: 7,
+      lit: true,
+    });
     expect(liveHabitStreak(6, "percent", true, 60)).toEqual({
-      count: 6,
-      lit: false,
+      count: 7,
+      lit: true,
     });
     expect(liveHabitStreak(6, "percent", true, 100)).toEqual({
       count: 7,
       lit: true,
+    });
+    expect(liveHabitStreak(6, "percent", true, 0)).toEqual({
+      count: 6,
+      lit: false,
     });
     expect(liveHabitStreak(6, "percent", false, 0)).toEqual({
       count: 6,

@@ -1845,6 +1845,72 @@ void main() {
       }
     }
   });
+
+  testWidgets(
+    'Step 4 visual audit: Glass Edit layout, Journal >20 jump & 360x640 2.0x Welcome',
+    (tester) async {
+      clock = () => DateTime(2026, 12, 8, 12, 30);
+      addTearDown(() => clock = DateTime.now);
+
+      // 1. Today Edit layout in Liquid Glass (verify >=96% opaque resize badge)
+      final glassCtrl = await _controller();
+      glassCtrl.selectTheme(HpThemeId.glass);
+      await _show(tester, glassCtrl);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-edit-layout-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 300));
+      await _shot(tester, '20-today-edit-layout-glass', settle: false);
+      await tester.tap(find.byKey(const ValueKey('hp-edit-layout-btn')));
+      await tester.pumpAndSettle();
+
+      // 2. Journal with 25 entries in Light & Liquid Glass (single right-side jump button above Pen FAB)
+      for (final theme in const [HpThemeId.light, HpThemeId.glass]) {
+        final ctrl = await _controller();
+        ctrl.selectTheme(theme);
+        final mainJ = ctrl.repository.journals.first;
+        for (var i = 0; i < 22; i++) {
+          ctrl.repository.addJournalEntry(
+            day: '2026-12-0${(i % 5) + 1}',
+            title: 'Reflection ${i + 1}',
+            body: 'Steady progress note #${i + 1} for visual audit.',
+            journalId: mainJ.id,
+          );
+        }
+        await _show(tester, ctrl);
+        await _tab(tester, 'Journal');
+        await tester.pumpAndSettle();
+        await _shot(tester, '22-journal-jump-${theme.name}');
+      }
+
+      // 3. Welcome screen at 360x640 @ 2.0x text scale in Light & Liquid Glass (zero scroll/clip)
+      for (final theme in const [HpThemeId.light, HpThemeId.glass]) {
+        final signedOut = await _controller(signedIn: false);
+        signedOut.repository.db.setMeta(AppController.themeMetaKey, theme.name);
+        await signedOut.start();
+        tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+        tester.view.devicePixelRatio = 3.0;
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(() {
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+          tester.view.reset();
+        });
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: _boundary,
+            child: HabitsApp(
+              key: ValueKey('welcome-2x-${theme.name}'),
+              controller: signedOut,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        await _shot(tester, '23-welcome-small2x-${theme.name}', settle: false);
+      }
+    },
+  );
 }
 
 class _FoundationShowcase extends StatelessWidget {

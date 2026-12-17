@@ -333,6 +333,23 @@ html[data-theme="glass"] .hp-sn-c {
   -webkit-backdrop-filter: blur(18px) saturate(1.6);
   backdrop-filter: blur(18px) saturate(1.6);
 }
+/* Completed routine card: subtle darker shade across all 4 themes matching Android. */
+.hp-sn-c.is-full {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--c) 19%, var(--hsrf)) 94%,
+    #18181b
+  );
+}
+html[data-theme="dark"] .hp-sn-c.is-full {
+  background: color-mix(in srgb, var(--c) 22%, #121215);
+}
+html[data-theme="black"] .hp-sn-c.is-full {
+  background: color-mix(in srgb, var(--c) 20%, #0a0a0d);
+}
+html[data-theme="glass"] .hp-sn-c.is-full {
+  background: color-mix(in srgb, var(--c) 22%, rgba(8, 8, 14, 0.21));
+}
 .hp-sn-c.is-dim {
   transform: scale(0.96);
   opacity: 0.72;
@@ -401,9 +418,27 @@ html[data-theme="light"] .hp-hcard.is-on .hp-stk:not(.is-lit),
 html[data-theme="light"] .hp-hcard.is-on .hp-num small {
   color: #52525b;
 }
+html[data-theme="light"] .hp-sn-c.is-full .hp-sn-cb,
+html[data-theme="light"] .hp-sn-c.is-full .hp-sn-dur,
+html[data-theme="light"] .hp-sn-c.is-full .hp-sn-clock small,
+html[data-theme="light"] .hp-sn-c.is-full .hp-sn-tm {
+  color: #3f3f46;
+}
 .hp-sn-st--next {
   background: color-mix(in srgb, var(--c) 16%, transparent);
   color: var(--c);
+}
+.hp-sn-st--done {
+  background: color-mix(in srgb, var(--c) 15%, transparent);
+  color: #27272a;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 28%, transparent);
+}
+html[data-theme="dark"] .hp-sn-st--done,
+html[data-theme="black"] .hp-sn-st--done,
+html[data-theme="glass"] .hp-sn-st--done {
+  background: color-mix(in srgb, var(--c) 20%, transparent);
+  color: var(--c);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 34%, transparent);
 }
 .hp-sn-tm {
   display: flex;
@@ -691,6 +726,49 @@ html[data-theme="glass"] .hp-sn-cur {
   background: var(--card);
   border-radius: 14px;
   padding: 10px 14px;
+}
+
+.hp-hsec-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.hp-hsec-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hp-hsec-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hp-hsec-hd__title {
+  margin: 0;
+  font-family: var(--hp-font-body);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  line-height: 1.2;
+  color: var(--mute);
+}
+.hp-hsec-hd__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.hp-hsec-hd__line {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
 }
 
 .hp-hpg {
@@ -1265,9 +1343,20 @@ html[data-theme="glass"] .hp-hcard {
 .hp-rs svg.hp-nv .os {
   stroke: var(--bacc);
 }
-html[data-theme="glass"] .hp-rs {
+html[data-theme="black"] .hp-hpi .hp-rs,
+html[data-theme="black"] .hp-rs.hp-hit {
+  background: #18181b;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+html[data-theme="glass"] .hp-hpi .hp-rs,
+html[data-theme="glass"] .hp-rs.hp-hit {
+  background: rgba(36, 36, 46, 0.97);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
+  box-shadow:
+    0 3px 10px -2px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.36);
 }
 .hp-move-sr {
   position: absolute;
