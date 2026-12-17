@@ -314,8 +314,10 @@ class _HabitsAppState extends State<HabitsApp>
                           : 0.985 + 0.015 * reveal;
                       return Transform.scale(scale: scale, child: inner);
                     },
-                    child: HpBackdrop(
-                      child: LockGate(controller: controller, child: child!),
+                    child: RepaintBoundary(
+                      child: HpBackdrop(
+                        child: LockGate(controller: controller, child: child!),
+                      ),
                     ),
                   ),
                   if (_themeSnapshot != null)
@@ -361,46 +363,10 @@ class _HabitsAppState extends State<HabitsApp>
                   MediaQuery.disableAnimationsOf(context)) {
                 return child;
               }
-              if (child.key == const ValueKey('home') &&
-                  animation.status != AnimationStatus.reverse) {
-                final fade = CurvedAnimation(
-                  parent: animation,
-                  curve: const Interval(0.10, 1.0, curve: Curves.easeOutCubic),
-                );
-                final slide =
-                    Tween<Offset>(
-                      begin: const Offset(0, 0.035),
-                      end: Offset.zero,
-                    ).animate(
-                      CurvedAnimation(
-                        parent: animation,
-                        curve: HpCurves.easeOut,
-                      ),
-                    );
-                final scale = Tween<double>(begin: 0.975, end: 1.0).animate(
-                  CurvedAnimation(parent: animation, curve: HpCurves.easeOut),
-                );
-                return RepaintBoundary(
-                  child: FadeTransition(
-                    opacity: fade,
-                    child: SlideTransition(
-                      position: slide,
-                      child: ScaleTransition(scale: scale, child: child),
-                    ),
-                  ),
-                );
-              }
-              final scale = Tween<double>(begin: 0.96, end: 1.0).animate(
-                CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeInOutCubic,
-                ),
-              );
-              return RepaintBoundary(
-                child: FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(scale: scale, child: child),
-                ),
+              return _RootSwitchTransition(
+                animation: animation,
+                homeEntrance: child.key == const ValueKey('home'),
+                child: child,
               );
             },
             child: !controller.inApp
@@ -416,6 +382,107 @@ class _HabitsAppState extends State<HabitsApp>
                   )
                 : const HomeShell(key: ValueKey('home')),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Owns and disposes the [CurvedAnimation]s used by [HabitsApp]'s root
+/// [AnimatedSwitcher], so unrelated [AppController] rebuilds never allocate or
+/// leak fresh animation listeners.
+class _RootSwitchTransition extends StatefulWidget {
+  const _RootSwitchTransition({
+    required this.animation,
+    required this.homeEntrance,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final bool homeEntrance;
+  final Widget child;
+
+  @override
+  State<_RootSwitchTransition> createState() => _RootSwitchTransitionState();
+}
+
+class _RootSwitchTransitionState extends State<_RootSwitchTransition> {
+  static final _homeSlideTween = Tween<Offset>(
+    begin: const Offset(0, 0.035),
+    end: Offset.zero,
+  );
+  static final _homeScaleTween = Tween<double>(begin: 0.975, end: 1.0);
+  static final _defaultScaleTween = Tween<double>(begin: 0.96, end: 1.0);
+
+  late CurvedAnimation _homeFade;
+  late CurvedAnimation _homeMotion;
+  late CurvedAnimation _defaultScaleCurve;
+
+  @override
+  void initState() {
+    super.initState();
+    _initCurves();
+  }
+
+  void _initCurves() {
+    _homeFade = CurvedAnimation(
+      parent: widget.animation,
+      curve: const Interval(0.10, 1.0, curve: Curves.easeOutCubic),
+    );
+    _homeMotion = CurvedAnimation(
+      parent: widget.animation,
+      curve: HpCurves.easeOut,
+    );
+    _defaultScaleCurve = CurvedAnimation(
+      parent: widget.animation,
+      curve: Curves.easeInOutCubic,
+    );
+  }
+
+  void _disposeCurves() {
+    _homeFade.dispose();
+    _homeMotion.dispose();
+    _defaultScaleCurve.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RootSwitchTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      _disposeCurves();
+      _initCurves();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeCurves();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.homeEntrance &&
+        widget.animation.status != AnimationStatus.reverse) {
+      return RepaintBoundary(
+        child: FadeTransition(
+          opacity: _homeFade,
+          child: SlideTransition(
+            position: _homeSlideTween.animate(_homeMotion),
+            child: ScaleTransition(
+              scale: _homeScaleTween.animate(_homeMotion),
+              child: widget.child,
+            ),
+          ),
+        ),
+      );
+    }
+    return RepaintBoundary(
+      child: FadeTransition(
+        opacity: widget.animation,
+        child: ScaleTransition(
+          scale: _defaultScaleTween.animate(_defaultScaleCurve),
+          child: widget.child,
         ),
       ),
     );

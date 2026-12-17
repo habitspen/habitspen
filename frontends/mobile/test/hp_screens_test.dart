@@ -1150,7 +1150,7 @@ void main() {
     );
 
     testWidgets(
-      'switching between Log in and Sign up applies motion blur and clears on settle',
+      'switching between Log in and Sign up uses GPU slide and fade with zero live blur',
       (tester) async {
         final app = _makeApp(signedIn: false);
         await _pump(tester, app);
@@ -1162,14 +1162,21 @@ void main() {
         await tester.tap(find.text('Sign up'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 120));
-        expect(find.byType(ImageFiltered), findsWidgets);
+        expect(find.byType(ImageFiltered), findsNothing);
+        expect(
+          tester
+              .widgetList<FadeTransition>(find.byType(FadeTransition))
+              .any((f) => f.opacity.value > 0 && f.opacity.value < 1),
+          isTrue,
+          reason: 'GPU FadeTransition runs mid-swap',
+        );
 
-        // Once settled, all motion blur clears cleanly and Sign up is sharp.
+        // Once settled, Sign up is sharp with zero blur.
         await tester.pumpAndSettle();
         expect(find.byType(ImageFiltered), findsNothing);
         expect(find.text('Start fresh.'), findsOneWidget);
 
-        // With reduced motion, switching skips motion blur entirely.
+        // With OS animations disabled, switching completes immediately with no blur.
         await _pump(tester, app, disableAnimations: true);
         await tester.tap(find.text('Sign up'));
         await tester.pump();
@@ -4417,12 +4424,12 @@ void main() {
         await tester.tap(find.text('Sign up').first);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 40));
-        // Mid-swap: an Opacity is running, and no blur filter or sliding.
+        // Mid-swap: a GPU FadeTransition is running, and no blur filter or sliding.
         expect(find.byType(ImageFiltered), findsNothing);
         expect(
           tester
-              .widgetList<Opacity>(find.byType(Opacity))
-              .any((o) => o.opacity > 0 && o.opacity < 1),
+              .widgetList<FadeTransition>(find.byType(FadeTransition))
+              .any((f) => f.opacity.value > 0 && f.opacity.value < 1),
           isTrue,
           reason: 'a fade is running',
         );

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -967,10 +966,10 @@ class _ToggleTab extends StatelessWidget {
   }
 }
 
-/// Directional slide + motion blur swap matching the web app's `Swap` /
-/// `slotStyle` (`frontends/browser/src/lib/motion.ts`): the leaving copy exits
-/// quickly (180 ms, blurring 0 → 6 px), while the arriving copy follows after
-/// [delayMs] and clears from 6 px blur into focus over 420 ms.
+/// Directional slide + fade swap matching the web app's `Swap` / `slotStyle`
+/// (`frontends/browser/src/lib/motion.ts`) without live blur passes: the
+/// leaving copy exits quickly (190 ms), while the arriving copy follows after
+/// [delayMs] with a pure GPU slide and fade.
 class _ModeSwap extends StatefulWidget {
   const _ModeSwap({
     required this.isLogin,
@@ -996,7 +995,6 @@ class _ModeSwapState extends State<_ModeSwap> with TickerProviderStateMixin {
   static const _leaveMs = 190;
   static const _fadeInMs = 420;
   static const _moveInMs = 560;
-  static const _maxBlur = 6.0;
 
   late final AnimationController _loginCtrl = AnimationController(
     vsync: this,
@@ -1057,57 +1055,43 @@ class _ModeSwapState extends State<_ModeSwap> with TickerProviderStateMixin {
   }) {
     final v = ctrl.value;
     if (noMotion || (v == 1.0 && !ctrl.isAnimating)) return child;
-    if (fadeOnly) return Opacity(opacity: v.clamp(0.0, 1.0), child: child);
+    if (fadeOnly) {
+      return FadeTransition(opacity: ctrl, child: child);
+    }
 
     final leaving = ctrl.status == AnimationStatus.reverse || v == 0.0;
     final double opacity;
-    final double blur;
     final double moveT;
 
     if (leaving) {
-      // Leaving: 1 -> 0 over 190 ms with ease-in (fast, soft blur out).
+      // Leaving: 1 -> 0 over 190 ms with ease-in.
       final p = (1.0 - v).clamp(0.0, 1.0);
       final eased = HpCurves.easeIn.transform(p);
       opacity = (1.0 - eased).clamp(0.0, 1.0);
-      blur = _maxBlur * eased;
       moveT = 1.0 - eased;
     } else {
-      // Arriving: wait delayMs, then fade & clear blur over 420 ms, slide 560 ms.
+      // Arriving: wait delayMs, then fade over 420 ms and slide over 560 ms.
       final totalMs = widget.delayMs + _moveInMs;
       final elapsedMs = v * totalMs;
       if (elapsedMs <= widget.delayMs) {
         opacity = 0.0;
-        blur = _maxBlur;
         moveT = 0.0;
       } else {
         final after = elapsedMs - widget.delayMs;
         final fadeLinear = (after / _fadeInMs).clamp(0.0, 1.0);
         final moveLinear = (after / _moveInMs).clamp(0.0, 1.0);
-        final fadeEased = HpCurves.easeOut.transform(fadeLinear);
-        opacity = fadeEased.clamp(0.0, 1.0);
-        blur = _maxBlur * (1.0 - fadeEased);
+        opacity = HpCurves.easeOut.transform(fadeLinear).clamp(0.0, 1.0);
         moveT = HpCurves.easeOut.transform(moveLinear);
       }
     }
 
-    Widget painted = Opacity(
-      opacity: opacity,
+    return FadeTransition(
+      opacity: AlwaysStoppedAnimation<double>(opacity),
       child: Transform.translate(
         offset: Offset(restDx * (1.0 - moveT), 0),
         child: child,
       ),
     );
-    if (blur > 0.05) {
-      painted = ImageFiltered(
-        imageFilter: ImageFilter.blur(
-          sigmaX: blur,
-          sigmaY: blur,
-          tileMode: TileMode.decal,
-        ),
-        child: painted,
-      );
-    }
-    return painted;
   }
 
   @override
@@ -1164,7 +1148,7 @@ class _ModeSwapState extends State<_ModeSwap> with TickerProviderStateMixin {
 }
 
 /// Reveals or hides a sign-up-only slot (Name box, Terms) with vertical slide,
-/// gentle scale, and motion blur matching the web app's `slotStyle`.
+/// gentle scale, and GPU fade (no live blur passes).
 class _BlurReveal extends StatefulWidget {
   const _BlurReveal({
     required this.visible,
@@ -1188,7 +1172,6 @@ class _BlurRevealState extends State<_BlurReveal>
     with SingleTickerProviderStateMixin {
   static const _leaveMs = 300;
   static const _enterMs = 420;
-  static const _maxBlur = 6.0;
 
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
@@ -1244,7 +1227,7 @@ class _BlurRevealState extends State<_BlurReveal>
           return child!;
         }
         if (fadeOnly) {
-          final faded = Opacity(opacity: v.clamp(0.0, 1.0), child: child!);
+          final faded = FadeTransition(opacity: _ctrl, child: child!);
           return widget.visible
               ? faded
               : IgnorePointer(child: ExcludeSemantics(child: faded));
@@ -1254,13 +1237,13 @@ class _BlurRevealState extends State<_BlurReveal>
         final double heightFactor;
         final double eased;
         if (leaving) {
-          // Collapse height smoothly over 300 ms while blurring out in the first 180 ms.
+          // Collapse height smoothly over 300 ms while fading out in the first 180 ms.
           final p = (1.0 - v).clamp(0.0, 1.0);
           heightFactor = (1.0 - HpCurves.easeOut.transform(p)).clamp(0.0, 1.0);
           final fadeP = (p / 0.6).clamp(0.0, 1.0);
           eased = (1.0 - HpCurves.easeIn.transform(fadeP)).clamp(0.0, 1.0);
         } else {
-          // Open height smoothly from 0 ms while blur/opacity enters after delayMs.
+          // Open height smoothly from 0 ms while fade/slide enters after delayMs.
           heightFactor = HpCurves.easeOut.transform(v.clamp(0.0, 1.0));
           final totalMs = widget.delayMs + _enterMs;
           final elapsedMs = v * totalMs;
@@ -1275,10 +1258,9 @@ class _BlurRevealState extends State<_BlurReveal>
           }
         }
 
-        final blur = _maxBlur * (1.0 - eased);
         final scale = widget.scale + (1.0 - widget.scale) * eased;
-        Widget painted = Opacity(
-          opacity: eased.clamp(0.0, 1.0),
+        Widget painted = FadeTransition(
+          opacity: AlwaysStoppedAnimation<double>(eased.clamp(0.0, 1.0)),
           child: Transform.translate(
             offset: Offset(0, widget.dy * (1.0 - eased)),
             child: scale == 1.0
@@ -1286,16 +1268,6 @@ class _BlurRevealState extends State<_BlurReveal>
                 : Transform.scale(scale: scale, child: child!),
           ),
         );
-        if (blur > 0.05) {
-          painted = ImageFiltered(
-            imageFilter: ImageFilter.blur(
-              sigmaX: blur,
-              sigmaY: blur,
-              tileMode: TileMode.decal,
-            ),
-            child: painted,
-          );
-        }
         if (!widget.visible) {
           painted = IgnorePointer(child: ExcludeSemantics(child: painted));
         }

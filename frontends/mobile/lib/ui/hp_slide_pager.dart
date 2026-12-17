@@ -777,16 +777,18 @@ class _HpSlideLabelState<T extends Object> extends State<HpSlideLabel<T>> {
     page,
     () => KeyedSubtree(
       key: ValueKey<T>(page),
-      child: widget.builder(context, page),
+      child: RepaintBoundary(child: widget.builder(context, page)),
     ),
   );
 
-  Widget _place(Widget child, double opacity, double dx) {
-    Widget out = child;
-    if (dx != 0) out = Transform.translate(offset: Offset(dx, 0), child: out);
-    if (opacity < 1) out = Opacity(opacity: opacity, child: out);
-    return out;
-  }
+  // Always keeps the same FadeTransition + Transform wrapper around the cached
+  // RepaintBoundary label so Drag Frame 1 never unmounts/remounts the label
+  // and at rest (opacity 1.0) RenderAnimatedOpacity paints directly with zero
+  // offscreen layer overhead.
+  Widget _place(Widget child, double opacity, double dx) => FadeTransition(
+    opacity: AlwaysStoppedAnimation<double>(opacity),
+    child: Transform.translate(offset: Offset(dx, 0), child: child),
+  );
 
   @override
   Widget build(BuildContext context) {

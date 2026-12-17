@@ -107,6 +107,10 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
     duration: const Duration(milliseconds: 360),
     value: 0.0,
   );
+  late final CurvedAnimation _calRevealCurve = CurvedAnimation(
+    parent: _calReveal,
+    curve: const Interval(60 / 360, 1.0, curve: HpCurves.easeSlide),
+  );
 
   /// Unfolds / folds the height between the strip and the calendar.
   late final AnimationController _calResize = AnimationController(
@@ -147,6 +151,7 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
 
   @override
   void dispose() {
+    _calRevealCurve.dispose();
     _calReveal.dispose();
     _calResize.dispose();
     _monthSlide.dispose();
@@ -420,137 +425,137 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
     final canPrev = _prevMonth(_viewMonth) != null;
     final canNext = _nextMonth(_viewMonth) != null;
 
-    return AnimatedBuilder(
-      animation: _calReveal,
-      builder: (context, child) {
-        // 60 ms delay + 300 ms fade/slide inside the 360 ms reveal controller.
-        final t = noMotion
-            ? 1.0
-            : HpCurves.easeSlide.transform(
-                ((_calReveal.value - (60 / 360)) / (300 / 360)).clamp(0.0, 1.0),
-              );
-        // Always the same wrappers, so the calendar keeps its state once
-        // the fade ends (at full opacity they draw nothing extra).
-        return Opacity(
-          opacity: t,
-          child: Transform.translate(
+    // FadeTransition + RepaintBoundary composites the unfolding calendar as
+    // one GPU texture instead of allocating a full-calendar Opacity saveLayer
+    // on every frame.
+    return FadeTransition(
+      opacity: noMotion
+          ? const AlwaysStoppedAnimation<double>(1.0)
+          : _calRevealCurve,
+      child: AnimatedBuilder(
+        animation: _calRevealCurve,
+        builder: (context, child) {
+          final t = noMotion ? 1.0 : _calRevealCurve.value;
+          return Transform.translate(
             offset: Offset(0, 8.0 * (1.0 - t)),
             child: child,
-          ),
-        );
-      },
-      child: Column(
-        key: const ValueKey('hp-month-calendar'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Prev / Month Year / Next
-          Row(
+          );
+        },
+        child: RepaintBoundary(
+          child: Column(
+            key: const ValueKey('hp-month-calendar'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              HpCircleButton(
-                key: const ValueKey('hp-cal-prev'),
-                icon: HpIconName.cl,
-                size: 40,
-                iconSize: 18,
-                raised: true,
-                nudge: HpCircleNudge.left,
-                enabled: canPrev,
-                semanticLabel: 'Previous month',
-                onTap: canPrev ? () => _stepMonth(-1) : null,
-              ),
-              Expanded(
-                child: HpSlideLabel<HpYearMonth>(
-                  controller: _monthSlide,
-                  fallback: _viewMonth,
-                  builder: (context, m) => Text(
-                    monthYearLabel(m.year, m.month),
-                    key: ValueKey('cal-${m.year}-${m.month}'),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: HpType.display(
-                      18,
-                      weight: FontWeight.w600,
-                      color: tokens.ink,
-                    ),
+              // Prev / Month Year / Next
+              Row(
+                children: [
+                  HpCircleButton(
+                    key: const ValueKey('hp-cal-prev'),
+                    icon: HpIconName.cl,
+                    size: 40,
+                    iconSize: 18,
+                    raised: true,
+                    nudge: HpCircleNudge.left,
+                    enabled: canPrev,
+                    semanticLabel: 'Previous month',
+                    onTap: canPrev ? () => _stepMonth(-1) : null,
                   ),
-                ),
-              ),
-              HpCircleButton(
-                key: const ValueKey('hp-cal-next'),
-                icon: HpIconName.cr,
-                size: 40,
-                iconSize: 18,
-                raised: true,
-                nudge: HpCircleNudge.right,
-                enabled: canNext,
-                semanticLabel: 'Next month',
-                onTap: canNext ? () => _stepMonth(1) : null,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // Mon–Sun column headers
-          Row(
-            children: [
-              for (final initial in hpDayInitials)
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      initial,
-                      style: HpType.body(
-                        14,
-                        weight: FontWeight.w500,
-                        color: tokens.mute,
+                  Expanded(
+                    child: HpSlideLabel<HpYearMonth>(
+                      controller: _monthSlide,
+                      fallback: _viewMonth,
+                      builder: (context, m) => Text(
+                        monthYearLabel(m.year, m.month),
+                        key: ValueKey('cal-${m.year}-${m.month}'),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: HpType.display(
+                          18,
+                          weight: FontWeight.w600,
+                          color: tokens.ink,
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
+                  HpCircleButton(
+                    key: const ValueKey('hp-cal-next'),
+                    icon: HpIconName.cr,
+                    size: 40,
+                    iconSize: 18,
+                    raised: true,
+                    nudge: HpCircleNudge.right,
+                    enabled: canNext,
+                    semanticLabel: 'Next month',
+                    onTap: canNext ? () => _stepMonth(1) : null,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
 
-          // The days: they follow the finger, and the next month slides in
-          // beside them.
-          HpSlidePager<HpYearMonth>(
-            key: const ValueKey('hp-month-pager'),
-            controller: _monthSlide,
-            current: _viewMonth,
-            prev: _prevMonth,
-            next: _nextMonth,
-            compare: compareYearMonth,
-            onSettled: (m) => setState(() => _viewMonth = m),
-            pageGap: hpMonthPageGap,
-            pageBuilder: (context, m) {
-              final cells = monthCalendarCells(m.year, m.month);
-              // Always 6 rows so every month has identical height and swipes
-              // stay on RenderSlidePager's paint-only fast path.
-              const displayRows = 6;
-              return Column(
-                key: ValueKey('cal-grid-${m.year}-${m.month}'),
-                mainAxisSize: MainAxisSize.min,
+              // Mon–Sun column headers
+              Row(
                 children: [
-                  for (var r = 0; r < displayRows; r++)
-                    Row(
-                      children: [
-                        for (var c = 0; c < 7; c++)
-                          Expanded(
-                            child: _MonthDayCell(
-                              day: r * 7 + c < cells.length
-                                  ? cells[r * 7 + c]
-                                  : null,
-                              today: widget.today,
-                              selectedDay: widget.selectedDay,
-                              onPick: widget.onPickDate,
-                            ),
+                  for (final initial in hpDayInitials)
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          initial,
+                          style: HpType.body(
+                            14,
+                            weight: FontWeight.w500,
+                            color: tokens.mute,
                           ),
-                      ],
+                        ),
+                      ),
                     ),
                 ],
-              );
-            },
+              ),
+              const SizedBox(height: 6),
+
+              // The days: they follow the finger, and the next month slides in
+              // beside them.
+              HpSlidePager<HpYearMonth>(
+                key: const ValueKey('hp-month-pager'),
+                controller: _monthSlide,
+                current: _viewMonth,
+                prev: _prevMonth,
+                next: _nextMonth,
+                compare: compareYearMonth,
+                onSettled: (m) => setState(() => _viewMonth = m),
+                pageGap: hpMonthPageGap,
+                pageBuilder: (context, m) {
+                  final cells = monthCalendarCells(m.year, m.month);
+                  // Always 6 rows so every month has identical height and swipes
+                  // stay on RenderSlidePager's paint-only fast path.
+                  const displayRows = 6;
+                  return Column(
+                    key: ValueKey('cal-grid-${m.year}-${m.month}'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var r = 0; r < displayRows; r++)
+                        Row(
+                          children: [
+                            for (var c = 0; c < 7; c++)
+                              Expanded(
+                                child: _MonthDayCell(
+                                  day: r * 7 + c < cells.length
+                                      ? cells[r * 7 + c]
+                                      : null,
+                                  today: widget.today,
+                                  selectedDay: widget.selectedDay,
+                                  onPick: widget.onPickDate,
+                                ),
+                              ),
+                          ],
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -815,7 +820,12 @@ class _MonthDayCell extends StatelessWidget {
         color: isSelected ? tokens.rev : Colors.transparent,
         shape: BoxShape.circle,
         border: !isSelected && isToday
-            ? Border.all(color: tokens.acc, width: 1.5)
+            ? Border.all(
+                color: isFuture
+                    ? tokens.acc.withValues(alpha: 0.45)
+                    : tokens.acc,
+                width: 1.5,
+              )
             : null,
       ),
       alignment: Alignment.center,
@@ -830,7 +840,11 @@ class _MonthDayCell extends StatelessWidget {
               15,
               weight: isSelected || isToday ? FontWeight.w700 : FontWeight.w600,
               tabular: true,
-              color: isSelected ? tokens.revi : tokens.ink,
+              color: isSelected
+                  ? tokens.revi
+                  : isFuture
+                  ? tokens.ink.withValues(alpha: 0.45)
+                  : tokens.ink,
               height: 1.0,
             ),
           ),
@@ -843,10 +857,7 @@ class _MonthDayCell extends StatelessWidget {
         label: label,
         enabled: false,
         excludeSemantics: true,
-        child: SizedBox(
-          height: 48,
-          child: Center(child: Opacity(opacity: 0.45, child: circle)),
-        ),
+        child: SizedBox(height: 48, child: Center(child: circle)),
       );
     }
 

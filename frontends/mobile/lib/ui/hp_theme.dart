@@ -1556,8 +1556,7 @@ class HpPageTransitionsBuilder extends PageTransitionsBuilder {
   Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
 
   @override
-  DelegatedTransitionBuilder? get delegatedTransition =>
-      _flutter.delegatedTransition;
+  DelegatedTransitionBuilder? get delegatedTransition => null;
 
   @override
   Widget buildTransitions<T>(
@@ -1647,22 +1646,22 @@ class _HpPageTransitionState extends State<_HpPageTransition> {
     _inCurve = CurvedAnimation(
       parent: widget.animation,
       curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeOutCubic.flipped,
     );
     _outCurve = CurvedAnimation(
       parent: widget.secondaryAnimation,
       curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeOutCubic.flipped,
     );
     _glassInFade = CurvedAnimation(
       parent: widget.animation,
       curve: const Interval(0.15, 0.90, curve: Curves.easeOut),
-      reverseCurve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeIn),
     );
     _glassOutFade = CurvedAnimation(
       parent: widget.secondaryAnimation,
       curve: const Interval(0.0, 0.50, curve: Curves.easeOut),
-      reverseCurve: const Interval(0.20, 0.85, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.20, 0.85, curve: Curves.easeIn),
     );
   }
 

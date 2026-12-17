@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../app_controller.dart';
 import '../core/dates.dart';
@@ -71,6 +74,11 @@ class HabitDetailScreen extends StatefulWidget {
     this.fromLabel = 'Tiles',
   });
 
+  /// Counts synchronous `buildHabitMonthGrid` computations for adjacent-month
+  /// memoization and pre-warming tests.
+  @visibleForTesting
+  static int debugMonthGridComputes = 0;
+
   final String habitId;
 
   /// Label shown in the Back pill ("Stats", "Tiles", or "Today").
@@ -98,9 +106,11 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   List<JournalEntry> _linkedJournal = const [];
   String _earliestDay = '';
 
-  // Memoized month grid per (repo.revision, habitId, today, year, month)
-  (int, String, String, int, int)? _gridKey;
-  HabitMonthGrid? _monthGrid;
+  // Memoized month grids & calendar view-models per (repo.revision, habitId, today)
+  final Map<HpYearMonth, HabitMonthGrid> _monthGridCache = {};
+  final Map<HpYearMonth, _DetailCalendarMonth> _calendarMonthCache = {};
+  Timer? _monthWarmTimer;
+  (int, String, String, int, int)? _warmedAdjacentMonth;
 
   @override
   void initState() {
@@ -144,9 +154,123 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
 
   @override
   void dispose() {
+    _monthWarmTimer?.cancel();
     _routeAnim?.removeStatusListener(_onRouteStatus);
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  HabitMonthGrid _monthGridFor(
+    Habit habit,
+    Map<String, Entry> entries,
+    String today,
+    String earliestDay,
+    HpYearMonth month,
+  ) {
+    final cached = _monthGridCache[month];
+    if (cached != null) return cached;
+    if (_monthGridCache.length >= 16) {
+      _monthGridCache.clear();
+      _calendarMonthCache.clear();
+    }
+    HabitDetailScreen.debugMonthGridComputes++;
+    final built = buildHabitMonthGrid(
+      habit,
+      entries,
+      month.year,
+      month.month,
+      today,
+      earliestDay,
+    );
+    _monthGridCache[month] = built;
+    return built;
+  }
+
+  _DetailCalendarMonth _calendarMonthFor(
+    Habit habit,
+    Map<String, Entry> entries,
+    String today,
+    String earliestDay,
+    HpYearMonth month,
+  ) {
+    final cached = _calendarMonthCache[month];
+    if (cached != null) return cached;
+    final grid = _monthGridFor(habit, entries, today, earliestDay, month);
+    final isPercent = habit.kind == HabitKind.percent;
+    final built = _DetailCalendarMonth(
+      name: grid.name,
+      subtitle: grid.dueDays == 0
+          ? 'No due days yet'
+          : '${grid.doneDays} of ${grid.dueDays} due day${grid.dueDays == 1 ? '' : 's'} ${isPercent ? 'with progress' : 'done'}',
+      lead: grid.lead,
+      cells: [
+        for (final cell in grid.cells)
+          _DetailCalendarCellData(
+            day: cell.day,
+            dayOfMonth: cell.dayOfMonth,
+            interactive:
+                cell.status != HabitDayStatus.before &&
+                cell.status != HabitDayStatus.future,
+            isToday: cell.isToday,
+            shade: cell.shade,
+            outlined: cell.shade < 0,
+            semanticLabel:
+                '${longDateLabel(cell.day, today)}'
+                '${cell.isToday ? ' (today)' : ''}: '
+                '${habitDayStatusText(cell).toLowerCase()}'
+                '${cell.note.isNotEmpty ? ', note: ${cell.note}' : ''}',
+          ),
+      ],
+    );
+    _calendarMonthCache[month] = built;
+    return built;
+  }
+
+  /// Pre-warms previous and next month calendar data when idle so Drag Frame 1
+  /// of swiping the habit calendar hits memory cache.
+  void _warmAdjacentMonths(
+    Repository repo,
+    Habit habit,
+    Map<String, Entry> entries,
+    String today,
+    String earliestDay,
+    HpYearMonth shownMonth,
+    HpYearMonth firstMonth,
+    HpYearMonth lastMonth,
+  ) {
+    final key = (
+      repo.revision,
+      habit.id,
+      today,
+      shownMonth.year,
+      shownMonth.month,
+    );
+    if (_warmedAdjacentMonth == key) return;
+    _warmedAdjacentMonth = key;
+    _monthWarmTimer?.cancel();
+    void warm(int attempts) {
+      _monthWarmTimer = Timer(
+        Duration(milliseconds: attempts == 0 ? 48 : 64),
+        () {
+          _monthWarmTimer = null;
+          if (!mounted || repo.revision != key.$1) return;
+          if (SchedulerBinding.instance.transientCallbackCount != 0) {
+            if (attempts < 12) warm(attempts + 1);
+            return;
+          }
+          final prev = shiftYearMonth(shownMonth.year, shownMonth.month, -1);
+          if (compareYearMonth(prev, firstMonth) >= 0) {
+            _calendarMonthFor(habit, entries, today, earliestDay, prev);
+          }
+          final next = shiftYearMonth(shownMonth.year, shownMonth.month, 1);
+          if (compareYearMonth(next, lastMonth) <= 0) {
+            _calendarMonthFor(habit, entries, today, earliestDay, next);
+          }
+        },
+      );
+    }
+
+    warm(0);
   }
 
   /// Picks [day] on this page's calendar (its month) and brings the calendar
@@ -277,7 +401,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                       ..sort((a, b) => b.day.compareTo(a.day));
                 _linkedJournal = repo.journalEntriesForHabit(habit.id);
                 _earliestDay = earliestHabitDay(habit, _entries, today);
-                _gridKey = null;
+                _monthGridCache.clear();
+                _calendarMonthCache.clear();
+                _warmedAdjacentMonth = null;
               }
               final entries = _entries;
               final notes = _notes;
@@ -331,25 +457,31 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               } else {
                 shownMonth = activeMonth;
               }
-              final gridKey = (
-                repo.revision,
-                habit.id,
+              final monthGrid = _monthGridFor(
+                habit,
+                entries,
                 today,
-                shownMonth.year,
-                shownMonth.month,
+                earliestDay,
+                shownMonth,
               );
-              if (_gridKey != gridKey || _monthGrid == null) {
-                _gridKey = gridKey;
-                _monthGrid = buildHabitMonthGrid(
-                  habit,
-                  entries,
-                  shownMonth.year,
-                  shownMonth.month,
-                  today,
-                  earliestDay,
-                );
-              }
-              final monthGrid = _monthGrid!;
+              final firstMonth = (
+                year: earliestParts.year,
+                month: earliestParts.month,
+              );
+              final lastMonth = (
+                year: todayParts.year,
+                month: todayParts.month,
+              );
+              _warmAdjacentMonths(
+                repo,
+                habit,
+                entries,
+                today,
+                earliestDay,
+                shownMonth,
+                firstMonth,
+                lastMonth,
+              );
 
               HabitMonthCell? pickedCell;
               if (_pickedDay != null) {
@@ -365,48 +497,11 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
               final effectivePickedDay = pickedCell?.day;
 
               final isPercent = habit.kind == HabitKind.percent;
-              _DetailCalendarMonth calendarMonth(
-                HabitMonthGrid grid,
-              ) => _DetailCalendarMonth(
-                name: grid.name,
-                subtitle: grid.dueDays == 0
-                    ? 'No due days yet'
-                    : '${grid.doneDays} of ${grid.dueDays} due day${grid.dueDays == 1 ? '' : 's'} ${isPercent ? 'with progress' : 'done'}',
-                lead: grid.lead,
-                cells: [
-                  for (final cell in grid.cells)
-                    _DetailCalendarCellData(
-                      day: cell.day,
-                      dayOfMonth: cell.dayOfMonth,
-                      interactive:
-                          cell.status != HabitDayStatus.before &&
-                          cell.status != HabitDayStatus.future,
-                      isToday: cell.isToday,
-                      shade: cell.shade,
-                      outlined: cell.shade < 0,
-                      semanticLabel:
-                          '${longDateLabel(cell.day, today)}'
-                          '${cell.isToday ? ' (today)' : ''}: '
-                          '${habitDayStatusText(cell).toLowerCase()}'
-                          '${cell.note.isNotEmpty ? ', note: ${cell.note}' : ''}',
-                    ),
-                ],
-              );
 
-              // Any month the calendar can slide to (a neighbour is drawn
-              // while it slides in).
-              _DetailCalendarMonth monthData(HpYearMonth m) => m == shownMonth
-                  ? calendarMonth(monthGrid)
-                  : calendarMonth(
-                      buildHabitMonthGrid(
-                        habit,
-                        entries,
-                        m.year,
-                        m.month,
-                        today,
-                        earliestDay,
-                      ),
-                    );
+              // Any month the calendar can slide to (memoized per revision,
+              // habit, today, year, month; neighbours pre-warmed when idle).
+              _DetailCalendarMonth monthData(HpYearMonth m) =>
+                  _calendarMonthFor(habit, entries, today, earliestDay, m);
 
               final currentStreak = stats?.currentStreak ?? 0;
               final bestStreak = stats?.bestStreak ?? 0;
@@ -1161,17 +1256,33 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
     _DetailCalendarCellData cell,
   ) {
     final picked = widget.pickedDay == cell.day;
+    final alphaScale = cell.interactive ? 1.0 : 0.45;
     final fill = cell.outlined
         ? Colors.transparent
-        : tokens.calShade(cell.shade);
-    final fg = cell.outlined ? tokens.mute : tokens.calShadeText(cell.shade);
-    final border = picked
-        ? Border.all(color: tokens.ink, width: 2.2)
+        : tokens
+              .calShade(cell.shade)
+              .withValues(alpha: tokens.calShade(cell.shade).a * alphaScale);
+    final fgBase = cell.outlined
+        ? tokens.mute
+        : tokens.calShadeText(cell.shade);
+    final fg = fgBase.withValues(alpha: fgBase.a * alphaScale);
+    final borderColor = picked
+        ? tokens.ink
         : cell.isToday
-        ? Border.all(color: tokens.acc, width: 1.8)
+        ? tokens.acc
         : cell.outlined
-        ? Border.all(color: tokens.line2, width: 1.5)
+        ? tokens.line2
         : null;
+    final border = borderColor == null
+        ? null
+        : Border.all(
+            color: borderColor.withValues(alpha: borderColor.a * alphaScale),
+            width: picked
+                ? 2.2
+                : cell.isToday
+                ? 1.8
+                : 1.5,
+          );
 
     return Semantics(
       button: cell.interactive,
@@ -1182,23 +1293,20 @@ class _DetailMonthCalendarCardState extends State<_DetailMonthCalendarCard> {
         key: ValueKey('hp-habit-day-${cell.day}'),
         behavior: HitTestBehavior.opaque,
         onTap: cell.interactive ? () => widget.onPick(cell.day) : null,
-        child: Opacity(
-          opacity: cell.interactive ? 1.0 : 0.45,
-          child: Container(
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(11),
-              border: border,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              '${cell.dayOfMonth}',
-              style: HpType.body(
-                14,
-                weight: FontWeight.w700,
-                color: fg,
-                tabular: true,
-              ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(11),
+            border: border,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            '${cell.dayOfMonth}',
+            style: HpType.body(
+              14,
+              weight: FontWeight.w700,
+              color: fg,
+              tabular: true,
             ),
           ),
         ),

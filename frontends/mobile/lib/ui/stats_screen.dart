@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../app_controller.dart';
 import '../core/dates.dart';
@@ -11,6 +14,7 @@ import 'hp_slide_pager.dart';
 import 'hp_theme.dart';
 import 'stats_charts.dart';
 import 'stats_view.dart';
+import 'today_view.dart' show compareYearMonth, shiftYearMonth;
 
 String _moodLabel(JournalMood mood) => switch (mood) {
   JournalMood.great => 'Great',
@@ -49,6 +53,12 @@ class _StatsScreenState extends State<StatsScreen> {
   String? _pickedDay;
   late final AppLifecycleListener _lifecycle;
 
+  // Memoized calendar months per (repo.revision, today, earliestDay).
+  (int, String, String)? _monthCacheKey;
+  final Map<HpYearMonth, HpCalendarMonth> _monthCache = {};
+  Timer? _monthWarmTimer;
+  (int, String, int, int)? _warmedAdjacentMonth;
+
   @override
   void initState() {
     super.initState();
@@ -67,8 +77,130 @@ class _StatsScreenState extends State<StatsScreen> {
 
   @override
   void dispose() {
+    _monthWarmTimer?.cancel();
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  HpCalendarMonth _buildStatsCalendarMonth(
+    HpYearMonth m,
+    StatsMonthGrid grid,
+    String today,
+    HpYearMonth todayMonth,
+  ) {
+    final isCurrent = m.year == todayMonth.year && m.month == todayMonth.month;
+    return HpCalendarMonth(
+      name: grid.name,
+      subtitle: isCurrent || grid.average == null
+          ? 'Tap a day to open it'
+          : 'avg ${grid.average}%',
+      lead: grid.lead,
+      cells: [
+        for (final cell in grid.cells)
+          HpCalendarCellData(
+            day: cell.day,
+            dayOfMonth: cell.dayOfMonth,
+            interactive:
+                cell.kind != StatsDayKind.before &&
+                cell.kind != StatsDayKind.future,
+            isToday: cell.isToday,
+            shade: cell.shade,
+            score: cell.kind == StatsDayKind.scored ? cell.score : null,
+            isFuture: cell.kind == StatsDayKind.future,
+            outlined: cell.kind == StatsDayKind.nothingDue,
+            semanticLabel:
+                '${longDateLabel(cell.day, today)}'
+                '${cell.isToday ? ' (today, in progress)' : ''}: '
+                '${cell.kind == StatsDayKind.before
+                    ? 'before you started'
+                    : cell.kind == StatsDayKind.future
+                    ? 'still to come'
+                    : cell.score == null
+                    ? 'nothing due'
+                    : '${cell.score}%, ${cell.complete} of ${cell.due} done'}',
+          ),
+      ],
+    );
+  }
+
+  HpCalendarMonth _statsMonthFor(
+    Repository repo,
+    String today,
+    HpYearMonth todayMonth,
+    String earliestDay,
+    HpYearMonth m, {
+    StatsMonthGrid? prebuilt,
+  }) {
+    final cacheKey = (repo.revision, today, earliestDay);
+    if (_monthCacheKey != cacheKey) {
+      _monthCacheKey = cacheKey;
+      _monthCache.clear();
+    }
+    final cached = _monthCache[m];
+    if (cached != null) return cached;
+    if (_monthCache.length >= 16) {
+      _monthCache.clear();
+    }
+    final StatsMonthGrid grid;
+    if (prebuilt != null) {
+      grid = prebuilt;
+    } else {
+      final start = makeDay(m.year, m.month, 1);
+      final after = shiftMonth(m.year, m.month, 1);
+      final lastDay = addDays(makeDay(after.year, after.month, 1), -1);
+      final end = lastDay.compareTo(today) < 0 ? lastDay : today;
+      final monthScores = start.compareTo(end) > 0
+          ? const <String, ScorePoint>{}
+          : {for (final p in repo.scores(start, end)) p.day: p};
+      grid = buildStatsMonthGrid(
+        m.year,
+        m.month,
+        today,
+        earliestDay,
+        monthScores,
+      );
+    }
+    final built = _buildStatsCalendarMonth(m, grid, today, todayMonth);
+    _monthCache[m] = built;
+    return built;
+  }
+
+  void _warmAdjacentMonths(
+    Repository repo,
+    String today,
+    HpYearMonth todayMonth,
+    String earliestDay,
+    HpYearMonth shownMonth,
+    HpYearMonth firstMonth,
+    HpYearMonth lastMonth,
+  ) {
+    final key = (repo.revision, today, shownMonth.year, shownMonth.month);
+    if (_warmedAdjacentMonth == key) return;
+    _warmedAdjacentMonth = key;
+    _monthWarmTimer?.cancel();
+    void warm(int attempts) {
+      _monthWarmTimer = Timer(
+        Duration(milliseconds: attempts == 0 ? 48 : 64),
+        () {
+          _monthWarmTimer = null;
+          if (!mounted || repo.revision != key.$1) return;
+          if (SchedulerBinding.instance.transientCallbackCount != 0) {
+            if (attempts < 12) warm(attempts + 1);
+            return;
+          }
+          final prev = shiftYearMonth(shownMonth.year, shownMonth.month, -1);
+          if (compareYearMonth(prev, firstMonth) >= 0) {
+            _statsMonthFor(repo, today, todayMonth, earliestDay, prev);
+          }
+          final next = shiftYearMonth(shownMonth.year, shownMonth.month, 1);
+          if (compareYearMonth(next, lastMonth) <= 0) {
+            _statsMonthFor(repo, today, todayMonth, earliestDay, next);
+          }
+        },
+      );
+    }
+
+    warm(0);
   }
 
   void _reconcileToday(String today) {
@@ -272,73 +404,34 @@ class _StatsScreenState extends State<StatsScreen> {
                   ? scoresByDay[effectivePickedDay]
                   : null;
 
-              HpCalendarMonth calendarMonth(
-                HpYearMonth m,
-                StatsMonthGrid grid,
-              ) {
-                final isCurrent =
-                    m.year == todayParts.year && m.month == todayParts.month;
-                return HpCalendarMonth(
-                  name: grid.name,
-                  subtitle: isCurrent || grid.average == null
-                      ? 'Tap a day to open it'
-                      : 'avg ${grid.average}%',
-                  lead: grid.lead,
-                  cells: [
-                    for (final cell in grid.cells)
-                      HpCalendarCellData(
-                        day: cell.day,
-                        dayOfMonth: cell.dayOfMonth,
-                        interactive:
-                            cell.kind != StatsDayKind.before &&
-                            cell.kind != StatsDayKind.future,
-                        isToday: cell.isToday,
-                        shade: cell.shade,
-                        score: cell.kind == StatsDayKind.scored
-                            ? cell.score
-                            : null,
-                        isFuture: cell.kind == StatsDayKind.future,
-                        outlined: cell.kind == StatsDayKind.nothingDue,
-                        semanticLabel:
-                            '${longDateLabel(cell.day, today)}'
-                            '${cell.isToday ? ' (today, in progress)' : ''}: '
-                            '${cell.kind == StatsDayKind.before
-                                ? 'before you started'
-                                : cell.kind == StatsDayKind.future
-                                ? 'still to come'
-                                : cell.score == null
-                                ? 'nothing due'
-                                : '${cell.score}%, ${cell.complete} of ${cell.due} done'}',
-                      ),
-                  ],
-                );
-              }
+              final firstMonth = (
+                year: earliestParts.year,
+                month: earliestParts.month,
+              );
+              final lastMonth = (
+                year: todayParts.year,
+                month: todayParts.month,
+              );
+              _warmAdjacentMonths(
+                repo,
+                today,
+                lastMonth,
+                earliestDay,
+                shownMonth,
+                firstMonth,
+                lastMonth,
+              );
 
-              // Any month the calendar can slide to: the shown one from the
-              // scores above, a neighbour from its own (cached) range.
-              HpCalendarMonth monthData(HpYearMonth m) {
-                if (m == shownMonth) return calendarMonth(m, monthGrid);
-                final start = makeDay(m.year, m.month, 1);
-                final after = shiftMonth(m.year, m.month, 1);
-                final lastDay = addDays(
-                  makeDay(after.year, after.month, 1),
-                  -1,
-                );
-                final end = lastDay.compareTo(today) < 0 ? lastDay : today;
-                final monthScores = start.compareTo(end) > 0
-                    ? const <String, ScorePoint>{}
-                    : {for (final p in repo.scores(start, end)) p.day: p};
-                return calendarMonth(
-                  m,
-                  buildStatsMonthGrid(
-                    m.year,
-                    m.month,
-                    today,
-                    earliestDay,
-                    monthScores,
-                  ),
-                );
-              }
+              // Any month the calendar can slide to (memoized per revision,
+              // today, year, month; neighbours pre-warmed when idle).
+              HpCalendarMonth monthData(HpYearMonth m) => _statsMonthFor(
+                repo,
+                today,
+                lastMonth,
+                earliestDay,
+                m,
+                prebuilt: m == shownMonth ? monthGrid : null,
+              );
 
               void showMonth(HpYearMonth next) => setState(() {
                 _viewedMonth = next;

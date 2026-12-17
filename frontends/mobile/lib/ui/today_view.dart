@@ -857,7 +857,8 @@ List<WeekBarData> buildWeekBars(
   DayView? selectedDayView,
   List<Habit> allHabits,
 ) {
-  final plans = [for (final h in allHabits) Plan(h)];
+  List<Plan>? plans;
+  final todayYear = parseDay(today).year;
   return [
     for (var i = 0; i < days.length; i++)
       () {
@@ -874,7 +875,8 @@ List<WeekBarData> buildWeekBars(
         var perfect = false;
 
         if (isFuture) {
-          due = plans.where((p) => p.scheduled(day)).length;
+          plans ??= [for (final h in allHabits) Plan(h)];
+          due = plans!.where((p) => p.scheduled(day)).length;
         } else if (live != null) {
           exactScore = live.score;
           due = live.due;
@@ -891,7 +893,6 @@ List<WeekBarData> buildWeekBars(
             ? 0
             : exactScore.round();
 
-        final todayYear = parseDay(today).year;
         final yearSuffix = date.year != todayYear ? ', ${date.year}' : '';
         final label =
             '${hpDayNames[i]} ${hpMonthNames[date.month - 1]} ${date.day}$yearSuffix'

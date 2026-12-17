@@ -4,6 +4,7 @@ import 'package:habits/data/system_channel.dart';
 import 'package:habits/ui/frame_stats.dart';
 import 'package:habits/ui/home_shell.dart';
 import 'package:habits/ui/hp_theme.dart';
+import 'package:habits/ui/launch_intro.dart';
 import 'package:habits/ui/links.dart';
 import 'package:habits/ui/today_celebration.dart';
 
@@ -220,6 +221,11 @@ void main() {
   );
 
   group('page transitions', () {
+    test('HpPageTransitionsBuilder does not delegate non-gesture outgoing transitions', () {
+      const builder = HpPageTransitionsBuilder();
+      expect(builder.delegatedTransition, isNull);
+    });
+
     testWidgets(
       'opaque theme page transitions use GPU SlideTransition without SnapshotWidget or saveLayer FadeTransition',
       (tester) async {
@@ -240,6 +246,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.byType(SnapshotWidget), findsNothing);
         expect(find.byType(SlideTransition), findsWidgets);
+        expect(find.byType(FadeTransition), findsNothing);
         await tester.pumpAndSettle();
         expect(find.text('Page'), findsOneWidget);
 
@@ -247,8 +254,42 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.byType(SnapshotWidget), findsNothing);
+        expect(find.byType(SlideTransition), findsWidgets);
         await tester.pumpAndSettle();
         expect(find.text('Home'), findsOneWidget);
+      },
+    );
+  });
+
+  group('launch intro', () {
+    testWidgets(
+      'uses GPU FadeTransition over a cached RepaintBoundary with zero Opacity widgets',
+      (tester) async {
+        for (final reduceMotion in [false, true]) {
+          var done = false;
+          final reveals = <double>[];
+          await tester.pumpWidget(
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: HpLaunchIntro(
+                key: ValueKey('intro-$reduceMotion'),
+                reduceMotion: reduceMotion,
+                onRevealProgress: reveals.add,
+                onDone: () => done = true,
+              ),
+            ),
+          );
+          expect(find.byType(Opacity), findsNothing);
+          expect(find.byType(FadeTransition), findsWidgets);
+          expect(find.byType(RepaintBoundary), findsWidgets);
+
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.byType(Opacity), findsNothing);
+
+          await tester.pumpAndSettle();
+          expect(done, isTrue, reason: 'reduceMotion=$reduceMotion');
+          expect(reveals.last, 1.0);
+        }
       },
     );
   });

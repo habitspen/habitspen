@@ -522,10 +522,15 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
     );
   }
 
+  // Fixed 48 dp cell height in every state (empty, disabled, regular, today,
+  // picked) so every 6-row month has identical height and RenderSlidePager
+  // always stays on its paint-only fast path with zero mid-swipe relayouts.
+  static const double _slotHeight = 48.0;
+
   Widget _buildSlot(BuildContext context, HpCalendarMonth data, int cellIndex) {
     final tokens = context.hp;
     if (cellIndex < 0 || cellIndex >= data.cells.length) {
-      return const SizedBox(height: 44);
+      return const SizedBox(height: _slotHeight);
     }
     final cell = data.cells[cellIndex];
     if (!cell.interactive) {
@@ -533,24 +538,29 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
         label: cell.semanticLabel,
         enabled: false,
         excludeSemantics: true,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: cell.isFuture
-                ? Border.all(color: tokens.line, width: 1.5)
-                : null,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            '${cell.dayOfMonth}',
-            style: HpType.body(
-              14,
-              weight: FontWeight.w600,
-              color: cell.isFuture
-                  ? tokens.mute
-                  : tokens.mute.withValues(alpha: 0.65),
-              tabular: true,
+        child: SizedBox(
+          height: _slotHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: cell.isFuture
+                    ? Border.all(color: tokens.line, width: 1.5)
+                    : null,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '${cell.dayOfMonth}',
+                style: HpType.body(
+                  14,
+                  weight: FontWeight.w600,
+                  color: cell.isFuture
+                      ? tokens.mute
+                      : tokens.mute.withValues(alpha: 0.65),
+                  tabular: true,
+                ),
+              ),
             ),
           ),
         ),
@@ -572,11 +582,10 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
       fg = tokens.ink;
     }
 
-    Widget cellBox = Container(
-      constraints: const BoxConstraints(minHeight: 44),
+    final innerBox = Container(
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(cell.isToday ? 8 : 10),
+        borderRadius: BorderRadius.circular(cell.isToday || selected ? 8 : 10),
         border: cell.outlined && !cell.isToday && !selected
             ? Border.all(color: tokens.line2, width: 1.5)
             : null,
@@ -596,30 +605,39 @@ class _HpMonthCalendarCardState extends State<HpMonthCalendarCard> {
       ),
     );
 
-    if (cell.isToday || selected) {
-      cellBox = Container(
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? tokens.acc : tokens.ink,
-            width: 2.0,
-          ),
-        ),
-        child: cellBox,
-      );
-    }
+    final Widget cellBox = cell.isToday || selected
+        ? Container(
+            height: _slotHeight,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected ? tokens.acc : tokens.ink,
+                width: 2.0,
+              ),
+            ),
+            child: innerBox,
+          )
+        : SizedBox(
+            height: _slotHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: innerBox,
+            ),
+          );
 
-    return HpPress(
-      key: ValueKey('hp-stats-day-${cell.day}'),
-      pressedScale: 0.94,
-      semanticLabel: cell.semanticLabel,
+    // Lightweight Semantics + GestureDetector avoids creating 62 per-cell
+    // AnimationControllers on Drag Frame 1 of swiping the Stats calendar.
+    return Semantics(
+      container: true,
+      button: true,
       selected: selected,
-      onTap: () => widget.onPick(cell.day),
-      child: AnimatedScale(
-        scale: selected && !hpNoMotion(context) ? 1.05 : 1.0,
-        duration: hpDuration(context, const Duration(milliseconds: 180)),
-        curve: HpCurves.spring,
+      label: cell.semanticLabel,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: ValueKey('hp-stats-day-${cell.day}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => widget.onPick(cell.day),
         child: cellBox,
       ),
     );

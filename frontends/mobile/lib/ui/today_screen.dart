@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui show Image;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -32,8 +31,8 @@ import 'today_week_header.dart';
 /// - `PageView` Routine Snap Cards with live countdown & in-place habit ticks
 /// - 2-column masonry Habit Tiles with streaks, Check/Avoid/Percent controls &
 ///   Edit Layout drag/resize
-/// - Dashed `"Write about today"` row & floating Create FAB + blurred scrim +
-///   staggered 2-row menu (`U1`: Routine & Habit)
+/// - Dashed `"Write about today"` row & floating Create FAB + translucent
+///   scrim + staggered 2-row menu (`U1`: Routine & Habit)
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
@@ -41,6 +40,11 @@ class TodayScreen extends StatefulWidget {
     required this.onDayChanged,
     this.onEditingChanged,
   });
+
+  /// Counts synchronous `buildWeekBars` computations for adjacent-week
+  /// pre-warming tests.
+  @visibleForTesting
+  static int debugWeekBarsComputes = 0;
 
   /// The day to show, or null for today.
   final String? day;
@@ -77,16 +81,6 @@ class _TodayScreenState extends State<TodayScreen>
     value: 0.0,
   );
 
-  /// The screen as it was when the menu opened, sharp and blurred: drawn
-  /// instead of blurring the live screen on every frame.
-  ({ui.Image sharp, ui.Image blurred})? _menuBackdrop;
-
-  void _disposeMenuBackdrop() {
-    _menuBackdrop?.sharp.dispose();
-    _menuBackdrop?.blurred.dispose();
-    _menuBackdrop = null;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -119,41 +113,111 @@ class _TodayScreenState extends State<TodayScreen>
     _celebrationTimer?.cancel();
     _warmTimer?.cancel();
     _weekWarmTimer?.cancel();
+    _weekWarmFarTimer?.cancel();
     _lifecycle.dispose();
     _scrollController.dispose();
     _menuAnim.dispose();
-    _disposeMenuBackdrop();
     super.dispose();
   }
 
   int _warmedRevision = -1;
   Timer? _warmTimer;
   Timer? _weekWarmTimer;
+  Timer? _weekWarmFarTimer;
   (String, int, int)? _warmedAdjacentWeek;
+  (int, String)? _weekBarsCacheKey;
+  final Map<int, List<WeekBarData>> _weekBarsCache = {};
+  (int, String, int, String)? _currentWeekBarsKey;
+  List<WeekBarData>? _currentWeekBars;
 
-  /// Pre-warms adjacent week scores (`weekOffset - 1` and `weekOffset + 1`)
-  /// when idle so the first drag frame of the week strip hits memory cache.
+  void _ensureWeekBarsCacheValid(int revision, String today) {
+    final key = (revision, today);
+    if (_weekBarsCacheKey != key) {
+      _weekBarsCacheKey = key;
+      _weekBarsCache.clear();
+      _currentWeekBarsKey = null;
+      _currentWeekBars = null;
+    }
+  }
+
+  /// Memoized week bars per `(repo.revision, today, weekOffset)` so swiping
+  /// the week strip never rebuilds `Plan(h)` across all habits on Drag Frame 1.
+  List<WeekBarData> _weekBarsFor(
+    Repository repo,
+    String today,
+    int offset,
+    List<Habit> allHabits,
+  ) {
+    _ensureWeekBarsCacheValid(repo.revision, today);
+    final cached = _weekBarsCache[offset];
+    if (cached != null) return cached;
+    if (_weekBarsCache.length >= 16) {
+      _weekBarsCache.clear();
+    }
+    final wd = weekDates(today, offset);
+    final scoresByDay = {
+      for (final s in repo.scores(wd.first, wd.last)) s.day: s,
+    };
+    TodayScreen.debugWeekBarsComputes++;
+    final built = buildWeekBars(wd, today, scoresByDay, null, allHabits);
+    _weekBarsCache[offset] = built;
+    return built;
+  }
+
+  /// Pre-warms adjacent week bars (`±1`, then `±2` when idle) so Drag Frame 1
+  /// of the week strip always hits memory cache. Retries up to a bounded limit
+  /// while an animation is in flight so a mid-transition build never skips
+  /// pre-warming permanently.
   void _warmAdjacentWeeks(
     Repository repo,
     String today,
     int weekOffset,
     int minOffset,
+    List<Habit> allHabits,
   ) {
     final key = (today, weekOffset, repo.revision);
     if (_warmedAdjacentWeek == key) return;
     _warmedAdjacentWeek = key;
     _weekWarmTimer?.cancel();
-    _weekWarmTimer = Timer(const Duration(milliseconds: 48), () {
-      _weekWarmTimer = null;
-      if (!mounted || repo.revision != key.$3) return;
-      if (SchedulerBinding.instance.transientCallbackCount != 0) return;
-      for (final o in [weekOffset - 1, weekOffset + 1]) {
-        if (o >= minOffset && o <= maxWeekOffset) {
-          final wd = weekDates(today, o);
-          repo.scores(wd.first, wd.last);
+    _weekWarmFarTimer?.cancel();
+
+    void warmFar(int attempts) {
+      _weekWarmFarTimer = Timer(const Duration(milliseconds: 64), () {
+        _weekWarmFarTimer = null;
+        if (!mounted || repo.revision != key.$3) return;
+        if (SchedulerBinding.instance.transientCallbackCount != 0) {
+          if (attempts < 12) warmFar(attempts + 1);
+          return;
         }
-      }
-    });
+        for (final o in [weekOffset - 2, weekOffset + 2]) {
+          if (o >= minOffset && o <= maxWeekOffset) {
+            _weekBarsFor(repo, today, o, allHabits);
+          }
+        }
+      });
+    }
+
+    void warmNear(int attempts) {
+      _weekWarmTimer = Timer(
+        Duration(milliseconds: attempts == 0 ? 48 : 64),
+        () {
+          _weekWarmTimer = null;
+          if (!mounted || repo.revision != key.$3) return;
+          if (SchedulerBinding.instance.transientCallbackCount != 0) {
+            if (attempts < 12) warmNear(attempts + 1);
+            return;
+          }
+          for (final o in [weekOffset - 1, weekOffset + 1]) {
+            if (o >= minOffset && o <= maxWeekOffset) {
+              _weekBarsFor(repo, today, o, allHabits);
+            }
+          }
+          warmFar(0);
+        },
+      );
+    }
+
+    warmNear(0);
   }
 
   /// Builds each habit's streak table (Repository.streakStats) a few habits
@@ -491,22 +555,6 @@ class _TodayScreenState extends State<TodayScreen>
   void _openCreateMenu() {
     if (_menuOpen) return;
     DeviceFeedback.tick(enabled: hpHapticsOn(context));
-    _disposeMenuBackdrop();
-    final sharp = HpScreenSnapshot.capture(
-      scale: MediaQuery.devicePixelRatioOf(context),
-    );
-    // A quarter of the pixels is plenty for a blur, and cheap to make.
-    final small = sharp == null ? null : HpScreenSnapshot.capture(scale: 0.5);
-    if (sharp != null && small != null) {
-      _menuBackdrop = (
-        sharp: sharp,
-        blurred: HpScreenSnapshot.blurred(small, hpCreateScrimBlur * 0.5),
-      );
-      small.dispose();
-    } else {
-      sharp?.dispose();
-      small?.dispose();
-    }
     setState(() => _menuOpen = true);
     _menuOverlay.show();
     if (hpNoMotion(context)) {
@@ -522,13 +570,11 @@ class _TodayScreenState extends State<TodayScreen>
     if (immediate || hpNoMotion(context)) {
       _menuAnim.value = 0.0;
       if (_menuOverlay.isShowing) _menuOverlay.hide();
-      _disposeMenuBackdrop();
       return;
     }
     _menuAnim.reverse().then((_) {
       if (mounted && !_menuOpen && _menuOverlay.isShowing) {
         _menuOverlay.hide();
-        setState(_disposeMenuBackdrop);
       }
     });
   }
@@ -556,7 +602,6 @@ class _TodayScreenState extends State<TodayScreen>
             controller: _menuOverlay,
             overlayChildBuilder: (overlayCtx) => _CreateMenuOverlay(
               animation: _menuAnim,
-              backdrop: _menuBackdrop,
               bottomInset: bottomPad,
               onClose: _closeCreateMenu,
               // The editor opens a frame later, once Today is drawn again
@@ -577,292 +622,288 @@ class _TodayScreenState extends State<TodayScreen>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Under the open menu's picture of it, Today isn't drawn.
-                Visibility(
-                  visible: _menuBackdrop == null,
-                  maintainState: true,
-                  maintainAnimation: true,
-                  maintainSize: true,
-                  child: SafeArea(
-                    bottom: false,
-                    child: HpActiveListenableBuilder(
-                      listenable: Listenable.merge([
+                SafeArea(
+                  bottom: false,
+                  child: HpActiveListenableBuilder(
+                    listenable: Listenable.merge([
+                      repo,
+                      sync.initialSyncListenable,
+                    ]),
+                    builder: (context, _) {
+                      final today = todayString();
+                      _reconcileToday(today);
+                      final allHabits = repo.habits;
+                      final categories = repo.categories;
+                      final initialSync = sync.isInitialSync;
+                      final showSkeleton = initialSync && allHabits.isEmpty;
+
+                      final selectedDay = _followingToday
+                          ? today
+                          : _selectedDay;
+                      final weekOffset = weekOffsetFor(today, selectedDay);
+                      final minOffset = minWeekOffsetFor(
+                        today,
+                        allHabits,
+                        selectedDay: selectedDay,
+                      );
+                      final earliestMonth = earliestCalendarMonthFor(
+                        today,
+                        allHabits,
+                        selectedDay: selectedDay,
+                        earliestDataDay: repo.earliestDataDay(today),
+                      );
+                      final days = weekDates(today, weekOffset);
+                      final selIdx = weekdayIndex(selectedDay);
+                      final isToday = selectedDay == today;
+                      final isFuture = selectedDay.compareTo(today) > 0;
+
+                      final view = isFuture
+                          ? buildFutureDayView(selectedDay, allHabits)
+                          : repo.dayView(selectedDay);
+                      // Another day than today needs only its streaks,
+                      // read from tables kept warm while the phone idles.
+                      final statsByHabit = isFuture || isToday
+                          ? repo.habitStats(today)
+                          : repo.streakStats(selectedDay);
+                      _warmStreakTables(repo);
+                      _warmAdjacentWeeks(
                         repo,
-                        sync.initialSyncListenable,
-                      ]),
-                      builder: (context, _) {
-                        final today = todayString();
-                        _reconcileToday(today);
-                        final allHabits = repo.habits;
-                        final categories = repo.categories;
-                        final initialSync = sync.isInitialSync;
-                        final showSkeleton = initialSync && allHabits.isEmpty;
+                        today,
+                        weekOffset,
+                        minOffset,
+                        allHabits,
+                      );
 
-                        final selectedDay = _followingToday
-                            ? today
-                            : _selectedDay;
-                        final weekOffset = weekOffsetFor(today, selectedDay);
-                        final minOffset = minWeekOffsetFor(
-                          today,
-                          allHabits,
-                          selectedDay: selectedDay,
-                        );
-                        final earliestMonth = earliestCalendarMonthFor(
-                          today,
-                          allHabits,
-                          selectedDay: selectedDay,
-                          earliestDataDay: repo.earliestDataDay(today),
-                        );
-                        final days = weekDates(today, weekOffset);
-                        final selIdx = weekdayIndex(selectedDay);
-                        final isToday = selectedDay == today;
-                        final isFuture = selectedDay.compareTo(today) > 0;
+                      _ensureWeekBarsCacheValid(repo.revision, today);
+                      final weekViews = [
+                        for (final d in days)
+                          d.compareTo(today) > 0 ? null : repo.dayView(d),
+                      ];
 
-                        final view = isFuture
-                            ? buildFutureDayView(selectedDay, allHabits)
-                            : repo.dayView(selectedDay);
-                        // Another day than today needs only its streaks,
-                        // read from tables kept warm while the phone idles.
-                        final statsByHabit = isFuture || isToday
-                            ? repo.habitStats(today)
-                            : repo.streakStats(selectedDay);
-                        _warmStreakTables(repo);
-                        _warmAdjacentWeeks(repo, today, weekOffset, minOffset);
-
+                      final currentBarsKey = (
+                        repo.revision,
+                        today,
+                        weekOffset,
+                        selectedDay,
+                      );
+                      final List<WeekBarData> bars;
+                      if (_currentWeekBarsKey == currentBarsKey &&
+                          _currentWeekBars != null) {
+                        bars = _currentWeekBars!;
+                      } else {
                         final weekScores = repo.scores(days.first, days.last);
                         final scoresByDay = {
                           for (final s in weekScores) s.day: s,
                         };
-
-                        final weekViews = [
-                          for (final d in days)
-                            d.compareTo(today) > 0 ? null : repo.dayView(d),
-                        ];
-
-                        final bars = buildWeekBars(
+                        TodayScreen.debugWeekBarsComputes++;
+                        bars = buildWeekBars(
                           days,
                           today,
                           scoresByDay,
                           isFuture ? null : view,
                           allHabits,
                         );
+                        _currentWeekBarsKey = currentBarsKey;
+                        _currentWeekBars = bars;
+                        _weekBarsCache[weekOffset] = bars;
+                      }
 
-                        final now = clock();
-                        final minute = isToday
-                            ? now.hour * 60 + now.minute
-                            : null;
-                        final routines = buildTodayRoutines(
-                          view.items,
-                          categories,
-                          allHabits,
-                          minute,
-                          isFuture: isFuture,
-                          use24Hour: MediaQuery.alwaysUse24HourFormatOf(
-                            outerContext,
-                          ),
-                          isDark: tokens.isDark,
-                        );
-                        final currentRoutine = minute == null
-                            ? null
-                            : todayCurrentRoutine(routines, minute);
+                      final now = clock();
+                      final minute = isToday
+                          ? now.hour * 60 + now.minute
+                          : null;
+                      final routines = buildTodayRoutines(
+                        view.items,
+                        categories,
+                        allHabits,
+                        minute,
+                        isFuture: isFuture,
+                        use24Hour: MediaQuery.alwaysUse24HourFormatOf(
+                          outerContext,
+                        ),
+                        isDark: tokens.isDark,
+                      );
+                      final currentRoutine = minute == null
+                          ? null
+                          : todayCurrentRoutine(routines, minute);
 
-                        final tiles = buildTodayHabitTiles(
-                          view,
-                          statsByHabit,
-                          weekViews,
-                          today: today,
-                          isDark: tokens.isDark,
-                          isFuture: isFuture,
-                        );
-                        final exactScore = isFuture ? null : view.score;
-                        final scoreEmpty = isFuture || exactScore == null;
-                        final displayScore = exactScore ?? 0.0;
-                        final perfect = !isFuture && view.isPerfect;
+                      final tiles = buildTodayHabitTiles(
+                        view,
+                        statsByHabit,
+                        weekViews,
+                        today: today,
+                        isDark: tokens.isDark,
+                        isFuture: isFuture,
+                      );
+                      final exactScore = isFuture ? null : view.score;
+                      final scoreEmpty = isFuture || exactScore == null;
+                      final displayScore = exactScore ?? 0.0;
+                      final perfect = !isFuture && view.isPerfect;
 
-                        final streak = isToday && perfect
-                            ? perfectStreakForDay(
-                                view,
-                                repo.perfectRunBefore(today),
-                              )
-                            : 0;
+                      final streak = isToday && perfect
+                          ? perfectStreakForDay(
+                              view,
+                              repo.perfectRunBefore(today),
+                            )
+                          : 0;
 
-                        final hasAnyActiveHabits = allHabits.any(
-                          (h) => !h.archived,
-                        );
+                      final hasAnyActiveHabits = allHabits.any(
+                        (h) => !h.archived,
+                      );
 
-                        return ListView(
-                          controller: _scrollController,
-                          padding: EdgeInsets.only(
-                            top: hpTabTopPadding,
-                            bottom: 164 + bottomPad,
-                          ),
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const HpUpdateRequiredCard(),
-                                  TodayWeekHeader(
-                                    today: today,
-                                    selectedDay: selectedDay,
-                                    weekOffset: weekOffset,
-                                    minOffset: minOffset,
-                                    bars: bars,
-                                    barsForWeek: (offset) {
-                                      final wd = weekDates(today, offset);
-                                      return buildWeekBars(
-                                        wd,
-                                        today,
-                                        {
-                                          for (final s in repo.scores(
-                                            wd.first,
-                                            wd.last,
-                                          ))
-                                            s.day: s,
-                                        },
-                                        null,
-                                        allHabits,
-                                      );
-                                    },
-                                    selectedIndex: selIdx,
-                                    earliestMonth: earliestMonth,
-                                    score: displayScore,
-                                    scoreEmpty: scoreEmpty,
-                                    perfect: perfect,
-                                    isToday: isToday,
-                                    isFuture: isFuture,
-                                    celebrations: _celebrations,
-                                    celebrateLive: _celebrateLive,
-                                    celebrationsEnabled: celebrations,
-                                    streak: streak,
-                                    onSelectDay: (i) =>
-                                        _selectDay(days, today, i),
-                                    onPickDate: (d) => _selectDate(d, today),
-                                    onChangeWeek: (next) =>
-                                        _changeWeek(today, minOffset, next),
-                                    onJumpToday: () =>
-                                        _selectDate(today, today),
+                      return ListView(
+                        controller: _scrollController,
+                        padding: EdgeInsets.only(
+                          top: hpTabTopPadding,
+                          bottom: 164 + bottomPad,
+                        ),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const HpUpdateRequiredCard(),
+                                TodayWeekHeader(
+                                  today: today,
+                                  selectedDay: selectedDay,
+                                  weekOffset: weekOffset,
+                                  minOffset: minOffset,
+                                  bars: bars,
+                                  barsForWeek: (offset) => _weekBarsFor(
+                                    repo,
+                                    today,
+                                    offset,
+                                    allHabits,
                                   ),
-                                ],
+                                  selectedIndex: selIdx,
+                                  earliestMonth: earliestMonth,
+                                  score: displayScore,
+                                  scoreEmpty: scoreEmpty,
+                                  perfect: perfect,
+                                  isToday: isToday,
+                                  isFuture: isFuture,
+                                  celebrations: _celebrations,
+                                  celebrateLive: _celebrateLive,
+                                  celebrationsEnabled: celebrations,
+                                  streak: streak,
+                                  onSelectDay: (i) =>
+                                      _selectDay(days, today, i),
+                                  onPickDate: (d) => _selectDate(d, today),
+                                  onChangeWeek: (next) =>
+                                      _changeWeek(today, minOffset, next),
+                                  onJumpToday: () => _selectDate(today, today),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          // Initial download on a fresh login: show a live
+                          // progress banner and (until habits arrive) card
+                          // skeletons instead of a misleading empty screen.
+                          if (showSkeleton) ...[
+                            const HpSyncingBanner(
+                              margin: EdgeInsets.fromLTRB(
+                                18,
+                                HpSpace.l,
+                                18,
+                                HpSpace.xl,
                               ),
                             ),
-
-                            // Initial download on a fresh login: show a live
-                            // progress banner and (until habits arrive) card
-                            // skeletons instead of a misleading empty screen.
-                            if (showSkeleton) ...[
+                            const TodaySyncSkeleton(),
+                          ] else ...[
+                            if (initialSync)
                               const HpSyncingBanner(
+                                title: 'Downloading your history…',
                                 margin: EdgeInsets.fromLTRB(
                                   18,
                                   HpSpace.l,
                                   18,
-                                  HpSpace.xl,
+                                  0,
                                 ),
                               ),
-                              const TodaySyncSkeleton(),
-                            ] else ...[
-                              if (initialSync)
-                                const HpSyncingBanner(
-                                  title: 'Downloading your history…',
-                                  margin: EdgeInsets.fromLTRB(
-                                    18,
-                                    HpSpace.l,
-                                    18,
-                                    0,
-                                  ),
-                                ),
 
-                              // One gap between every section of the page.
-                              if (routines.isNotEmpty) ...[
-                                const SizedBox(height: HpSpace.xl),
-                                TodayRoutineCarousel(
-                                  routines: routines,
-                                  day: selectedDay,
-                                  isFuture: isFuture,
-                                  currentIndex: currentRoutine,
-                                  onTickHabit: (habit) => _tickRoutineHabit(
-                                    context,
-                                    habit,
-                                    view,
-                                    selectedDay,
-                                    isToday,
-                                  ),
-                                ),
-                              ],
-
+                            // One gap between every section of the page.
+                            if (routines.isNotEmpty) ...[
                               const SizedBox(height: HpSpace.xl),
-
-                              TodayHabitGrid(
-                                habits: tiles,
-                                hasAnyHabits: hasAnyActiveHabits,
-                                selectedDay: selectedDay,
+                              TodayRoutineCarousel(
+                                routines: routines,
+                                day: selectedDay,
                                 isFuture: isFuture,
-                                scrollController: _scrollController,
-                                onEditingChanged: widget.onEditingChanged,
-                                onTick: (tile) => _tickHabit(
+                                currentIndex: currentRoutine,
+                                onTickHabit: (habit) => _tickRoutineHabit(
                                   context,
-                                  tile,
+                                  habit,
+                                  view,
                                   selectedDay,
                                   isToday,
                                 ),
-                                onSetValue: (tile, value) => _setHabitValue(
-                                  context,
-                                  tile,
-                                  value,
-                                  selectedDay,
-                                  isToday,
-                                ),
-                                onSetTileSize: (tile, size) =>
-                                    repo.setTileSize(tile.habit, size),
-                                onOpenHabit: (tile) =>
-                                    _openHabitDetail(context, tile),
-                                onAddHabit: () => _openAddHabit(context),
-                                onReorder: isFuture
-                                    ? null
-                                    : (ordered) => _reorderVisibleHabits(
-                                        context,
-                                        ordered,
-                                      ),
-                                onMove: isFuture
-                                    ? null
-                                    : (tile, delta) => _moveHabit(
-                                        context,
-                                        tiles,
-                                        tile,
-                                        delta,
-                                      ),
                               ),
+                            ],
 
-                              if (!isFuture) ...[
-                                const SizedBox(height: HpSpace.xl),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 18,
-                                  ),
-                                  child: _WriteAboutTodayRow(
-                                    day: selectedDay,
-                                    entryCount: repo
-                                        .journalEntriesOn(selectedDay)
-                                        .length,
-                                    onTap: () => openJournalComposer(
-                                      context,
-                                      initialDay: selectedDay,
-                                    ),
+                            const SizedBox(height: HpSpace.xl),
+
+                            TodayHabitGrid(
+                              habits: tiles,
+                              hasAnyHabits: hasAnyActiveHabits,
+                              selectedDay: selectedDay,
+                              isFuture: isFuture,
+                              scrollController: _scrollController,
+                              onEditingChanged: widget.onEditingChanged,
+                              onTick: (tile) => _tickHabit(
+                                context,
+                                tile,
+                                selectedDay,
+                                isToday,
+                              ),
+                              onSetValue: (tile, value) => _setHabitValue(
+                                context,
+                                tile,
+                                value,
+                                selectedDay,
+                                isToday,
+                              ),
+                              onSetTileSize: (tile, size) =>
+                                  repo.setTileSize(tile.habit, size),
+                              onOpenHabit: (tile) =>
+                                  _openHabitDetail(context, tile),
+                              onAddHabit: () => _openAddHabit(context),
+                              onReorder: isFuture
+                                  ? null
+                                  : (ordered) =>
+                                        _reorderVisibleHabits(context, ordered),
+                              onMove: isFuture
+                                  ? null
+                                  : (tile, delta) =>
+                                        _moveHabit(context, tiles, tile, delta),
+                            ),
+
+                            if (!isFuture) ...[
+                              const SizedBox(height: HpSpace.xl),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
+                                child: _WriteAboutTodayRow(
+                                  day: selectedDay,
+                                  entryCount: repo
+                                      .journalEntriesOn(selectedDay)
+                                      .length,
+                                  onTap: () => openJournalComposer(
+                                    context,
+                                    initialDay: selectedDay,
                                   ),
                                 ),
-                              ],
+                              ),
                             ],
                           ],
-                        );
-                      },
-                    ),
+                        ],
+                      );
+                    },
                   ),
                 ),
 
-                // Floating 56×56 Create FAB (hidden while open FAB sits above blurred scrim)
+                // Floating 56×56 Create FAB (hidden while open FAB sits above scrim)
                 if (!_menuOpen)
                   Positioned(
                     right: 14,
@@ -1011,10 +1052,6 @@ class _DashedRRectBorderPainter extends CustomPainter {
 /// into a cross.
 const hpCreateFabTurn = math.pi / 4;
 
-/// Blur behind the open Create menu: half the old 8 (owner, 16 Dec 2026),
-/// as the full-screen blur made 2 in 5 frames late on a Galaxy A15.
-const hpCreateScrimBlur = 4.0;
-
 /// The Create menu opens in 260 ms and closes in 200 ms.
 const _menuOpenDuration = Duration(milliseconds: 260);
 
@@ -1139,7 +1176,6 @@ class _CreateFab extends StatelessWidget {
 class _CreateMenuOverlay extends StatelessWidget {
   const _CreateMenuOverlay({
     required this.animation,
-    required this.backdrop,
     required this.bottomInset,
     required this.onClose,
     required this.onNewRoutine,
@@ -1147,7 +1183,6 @@ class _CreateMenuOverlay extends StatelessWidget {
   });
 
   final Animation<double> animation;
-  final ({ui.Image sharp, ui.Image blurred})? backdrop;
   final double bottomInset;
   final VoidCallback onClose;
   final VoidCallback onNewRoutine;
@@ -1169,6 +1204,36 @@ class _CreateMenuOverlay extends StatelessWidget {
       HpThemeId.black => tokens.card,
       HpThemeId.glass => tokens.sheetBg,
     };
+
+    // Cache static menu header and row subtrees in RepaintBoundaries once so
+    // the 260 ms open/close animation runs purely on GPU transforms/alpha.
+    final menuHeader = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Text(
+        'Create',
+        style: HpType.body(14, weight: FontWeight.w700, color: tokens.mute),
+      ),
+    );
+    final routineRow = RepaintBoundary(
+      child: _CreateMenuRow(
+        key: const ValueKey('hp-create-routine'),
+        icon: HpIconName.bell,
+        tint: violet,
+        title: 'Routine',
+        subtitle: 'Timed group of habits',
+        onTap: onNewRoutine,
+      ),
+    );
+    final habitRow = RepaintBoundary(
+      child: _CreateMenuRow(
+        key: const ValueKey('hp-create-habit'),
+        icon: HpIconName.plus,
+        tint: orange,
+        title: 'Habit',
+        subtitle: 'Something to do or avoid',
+        onTap: onNewHabit,
+      ),
+    );
 
     return AnimatedBuilder(
       animation: animation,
@@ -1221,39 +1286,14 @@ class _CreateMenuOverlay extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Full-screen blurred scrim (blurs bottom bar too, matching
-              // reference). The blur and the tint grow with the animation
-              // themselves: an Opacity around a full-screen blur would add
-              // an offscreen copy of the whole screen to every frame.
+              // Lightweight translucent scrim over the live screen: zero
+              // synchronous screen snapshot and zero live blur passes.
               Positioned.fill(
                 child: GestureDetector(
                   key: const ValueKey('hp-create-scrim'),
                   behavior: HitTestBehavior.opaque,
                   onTap: onClose,
-                  child: backdrop == null
-                      ? tint
-                      // A picture of the screen, blurred once when the menu
-                      // opened, fades in over a sharp one: no live blur.
-                      : Stack(
-                          key: const ValueKey('hp-create-backdrop'),
-                          fit: StackFit.expand,
-                          children: [
-                            RawImage(
-                              image: backdrop!.sharp,
-                              fit: BoxFit.fill,
-                              filterQuality: FilterQuality.low,
-                            ),
-                            RawImage(
-                              image: backdrop!.blurred,
-                              fit: BoxFit.fill,
-                              filterQuality: FilterQuality.medium,
-                              opacity: AlwaysStoppedAnimation(
-                                scrimT.clamp(0.0, 1.0),
-                              ),
-                            ),
-                            tint,
-                          ],
-                        ),
+                  child: tint,
                 ),
               ),
 
@@ -1262,82 +1302,66 @@ class _CreateMenuOverlay extends StatelessWidget {
                 right: 14,
                 bottom: 164 + bottomInset,
                 width: menuW,
-                child: Opacity(
-                  opacity: menuOpacity,
+                child: FadeTransition(
+                  opacity: AlwaysStoppedAnimation<double>(
+                    menuOpacity.clamp(0.0, 1.0),
+                  ),
                   child: Transform.scale(
                     scale: menuScale,
                     alignment: Alignment.bottomRight,
-                    child: HpFrost(
-                      borderRadius: menuRadius,
-                      sigma: tokens.isGlass ? 24.0 : 0.0,
-                      topHighlight: tokens.raiseTopHighlight,
-                      shadows: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: tokens.isDark ? 0.65 : 0.20,
+                    child: RepaintBoundary(
+                      child: HpFrost(
+                        borderRadius: menuRadius,
+                        sigma: tokens.sheetBlurSigma,
+                        topHighlight: tokens.raiseTopHighlight,
+                        shadows: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: tokens.isDark ? 0.65 : 0.20,
+                            ),
+                            blurRadius: 24,
+                            spreadRadius: -6,
+                            offset: const Offset(0, 10),
                           ),
-                          blurRadius: 32,
-                          spreadRadius: -8,
-                          offset: const Offset(0, 14),
-                        ),
-                      ],
-                      child: Container(
-                        key: const ValueKey('hp-create-menu'),
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: menuBg,
-                          borderRadius: menuRadius,
-                          border: Border.all(
-                            color: tokens.isDark
-                                ? tokens.raiseBorder
-                                : tokens.hairBorder,
-                            width: 1,
+                        ],
+                        child: Container(
+                          key: const ValueKey('hp-create-menu'),
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: menuBg,
+                            borderRadius: menuRadius,
+                            border: Border.all(
+                              color: tokens.isDark
+                                  ? tokens.raiseBorder
+                                  : tokens.hairBorder,
+                              width: 1,
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                              child: Text(
-                                'Create',
-                                style: HpType.body(
-                                  14,
-                                  weight: FontWeight.w700,
-                                  color: tokens.mute,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              menuHeader,
+                              FadeTransition(
+                                opacity: AlwaysStoppedAnimation<double>(
+                                  routineRowT.clamp(0.0, 1.0),
+                                ),
+                                child: Transform.translate(
+                                  offset: Offset(0, 8.0 * (1.0 - routineRowT)),
+                                  child: routineRow,
                                 ),
                               ),
-                            ),
-                            Opacity(
-                              opacity: routineRowT.clamp(0.0, 1.0),
-                              child: Transform.translate(
-                                offset: Offset(0, 8.0 * (1.0 - routineRowT)),
-                                child: _CreateMenuRow(
-                                  key: const ValueKey('hp-create-routine'),
-                                  icon: HpIconName.bell,
-                                  tint: violet,
-                                  title: 'Routine',
-                                  subtitle: 'Timed group of habits',
-                                  onTap: onNewRoutine,
+                              FadeTransition(
+                                opacity: AlwaysStoppedAnimation<double>(
+                                  habitRowT.clamp(0.0, 1.0),
+                                ),
+                                child: Transform.translate(
+                                  offset: Offset(0, 8.0 * (1.0 - habitRowT)),
+                                  child: habitRow,
                                 ),
                               ),
-                            ),
-                            Opacity(
-                              opacity: habitRowT.clamp(0.0, 1.0),
-                              child: Transform.translate(
-                                offset: Offset(0, 8.0 * (1.0 - habitRowT)),
-                                child: _CreateMenuRow(
-                                  key: const ValueKey('hp-create-habit'),
-                                  icon: HpIconName.plus,
-                                  tint: orange,
-                                  title: 'Habit',
-                                  subtitle: 'Something to do or avoid',
-                                  onTap: onNewHabit,
-                                ),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1345,7 +1369,7 @@ class _CreateMenuOverlay extends StatelessWidget {
                 ),
               ),
 
-              // Open orange FAB sitting sharp above the blurred scrim
+              // Open orange FAB sitting sharp above the scrim
               Positioned(
                 right: 14,
                 bottom: 96 + bottomInset,

@@ -19,8 +19,7 @@ import 'package:habits/main.dart';
 import 'package:habits/ui/habit_detail_screen.dart';
 import 'package:habits/ui/hp_controls.dart';
 import 'package:habits/ui/hp_icons.dart';
-import 'package:habits/ui/today_screen.dart'
-    show hpCreateFabTurn, hpCreateScrimBlur;
+import 'package:habits/ui/today_screen.dart' show TodayScreen, hpCreateFabTurn;
 import 'package:habits/ui/today_week_header.dart';
 import 'package:habits/ui/hp_theme.dart';
 import 'package:http/http.dart' as http;
@@ -356,6 +355,74 @@ void main() {
       expect(_key('hp-habit-day-2026-12-10'), findsNothing);
       expect(find.text('November 2026'), findsOneWidget);
     });
+    testWidgets(
+      'week strip swipe hits memoized pre-warmed week bars on Drag Frame 1',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+        // Let the 48 ms + 64 ms idle pre-warm timers warm adjacent weeks.
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final before = TodayScreen.debugWeekBarsComputes;
+        final g = await _holdDrag(
+          tester,
+          _key('hp-week-strip'),
+          const Offset(180, 0),
+        );
+        expect(
+          TodayScreen.debugWeekBarsComputes,
+          before,
+          reason: 'Drag Frame 1 must reuse pre-warmed week bars',
+        );
+        await g.up();
+        await tester.pumpAndSettle();
+        expect(_weekOffset(tester), -1);
+      },
+    );
+
+    testWidgets(
+      'habit detail month swipe hits memoized pre-warmed month grid on Drag Frame 1',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        final id = app.repository.habits.first.id;
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          AppScope(
+            controller: app,
+            child: MaterialApp(
+              theme: hpThemeData(HpThemeId.light),
+              home: HabitDetailScreen(habitId: id, fromLabel: 'Tiles'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(_key('hp-habit-day-2026-12-10'));
+        await tester.pumpAndSettle();
+        // Let the 48 ms idle pre-warm timer warm previous/next month grids.
+        await tester.pump(const Duration(milliseconds: 120));
+
+        final before = HabitDetailScreen.debugMonthGridComputes;
+        final g = await _holdDrag(
+          tester,
+          _key('hp-habit-day-2026-12-10'),
+          const Offset(170, 0),
+        );
+        expect(
+          HabitDetailScreen.debugMonthGridComputes,
+          before,
+          reason: 'Drag Frame 1 must reuse pre-warmed habit month grid',
+        );
+        await g.up();
+        await tester.pumpAndSettle();
+        expect(find.text('November 2026'), findsOneWidget);
+      },
+    );
   });
 
   testWidgets('the Create button turns at most 45 degrees, with no overshoot', (
@@ -381,9 +448,8 @@ void main() {
       most = math.max(most, maxAngle());
     }
     expect(_key('hp-create-menu'), findsOneWidget);
-    // The lighter blur behind the open menu (owner, 16 Dec 2026), drawn from
-    // a picture of the screen blurred once, not a live BackdropFilter.
-    expect(hpCreateScrimBlur, 4.0);
+    // Lightweight translucent scrim with zero BackdropFilter and zero
+    // synchronous RawImage screen snapshots on Frame 1.
     expect(
       find.descendant(
         of: _key('hp-create-scrim'),
@@ -393,16 +459,43 @@ void main() {
     );
     expect(
       find.descendant(
-        of: _key('hp-create-backdrop'),
+        of: _key('hp-create-scrim'),
         matching: find.byType(RawImage),
       ),
-      findsNWidgets(2),
+      findsNothing,
     );
     expect(most, lessThanOrEqualTo(math.pi / 4 + 1e-6));
     expect(most, greaterThan(math.pi / 4 - 0.01), reason: 'it reaches ×');
     await tester.tap(_key('hp-create-scrim'), warnIfMissed: false);
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+    'Create menu opens and closes cleanly across all 4 themes with zero blur or snapshot',
+    (tester) async {
+      _pinClock(DateTime(2026, 12, 16, 12));
+      for (final theme in HpThemeId.values) {
+        final app = _makeApp(theme: theme);
+        await _pumpPhone(tester, app);
+        await tester.tap(_key('hp-today-fab'));
+        await tester.pumpAndSettle();
+        expect(_key('hp-create-menu'), findsOneWidget, reason: theme.name);
+        expect(find.byType(BackdropFilter), findsNothing, reason: theme.name);
+        expect(find.byType(ImageFiltered), findsNothing, reason: theme.name);
+        expect(
+          find.descendant(
+            of: _key('hp-create-scrim'),
+            matching: find.byType(RawImage),
+          ),
+          findsNothing,
+          reason: theme.name,
+        );
+        await tester.tap(_key('hp-create-scrim'), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(_key('hp-create-menu'), findsNothing, reason: theme.name);
+      }
+    },
+  );
 
   group('Settings sticky header, Motion toggle exception & 4 accents', () {
     testWidgets('Settings sub-page header stays pinned while scrolling', (

@@ -39,12 +39,17 @@ class HpLaunchIntro extends StatefulWidget {
 class _HpLaunchIntroState extends State<HpLaunchIntro>
     with SingleTickerProviderStateMixin {
   late final int _moveMs = widget.reduceMotion ? 200 : 780;
+  late final int _totalMs = hpLaunchIntroHold.inMilliseconds + _moveMs;
   late final AnimationController _t = AnimationController(
     vsync: this,
-    duration: Duration(
-      milliseconds: hpLaunchIntroHold.inMilliseconds + _moveMs,
-    ),
+    duration: Duration(milliseconds: _totalMs),
   );
+
+  CurvedAnimation? _settleCurve;
+  CurvedAnimation? _wordCurve;
+  late final CurvedAnimation _outCurve;
+  late final Animation<double> _fadeOut;
+  late final Animation<double> _cardScale;
 
   // Cached once in RepaintBoundaries so the GPU scales/translates textures
   // instead of re-rasterizing vector paths on every frame.
@@ -90,14 +95,45 @@ class _HpLaunchIntroState extends State<HpLaunchIntro>
 
   /// The animation's progress after the hold (0 until it ends).
   double get _moved {
-    final total = hpLaunchIntroHold.inMilliseconds + _moveMs;
-    final elapsed = _t.value * total - hpLaunchIntroHold.inMilliseconds;
+    final elapsed = _t.value * _totalMs - hpLaunchIntroHold.inMilliseconds;
     return (elapsed / _moveMs).clamp(0.0, 1.0);
   }
 
   @override
   void initState() {
     super.initState();
+    final holdFrac = hpLaunchIntroHold.inMilliseconds / _totalMs;
+    if (widget.reduceMotion) {
+      _outCurve = CurvedAnimation(
+        parent: _t,
+        curve: Interval(holdFrac, 1.0, curve: Curves.linear),
+      );
+      _fadeOut = Tween<double>(begin: 1.0, end: 0.0).animate(_outCurve);
+      _cardScale = const AlwaysStoppedAnimation<double>(1.0);
+    } else {
+      // 0–52% after hold: logo settles and wordmark arrives;
+      // 52–100% after hold: single cached RepaintBoundary fades out & scales.
+      final settleEndFrac =
+          (hpLaunchIntroHold.inMilliseconds + 0.52 * _moveMs) / _totalMs;
+      final wordStartFrac =
+          (hpLaunchIntroHold.inMilliseconds + 0.16 * _moveMs) / _totalMs;
+      final wordEndFrac =
+          (hpLaunchIntroHold.inMilliseconds + 0.54 * _moveMs) / _totalMs;
+      _settleCurve = CurvedAnimation(
+        parent: _t,
+        curve: Interval(holdFrac, settleEndFrac, curve: Curves.easeOutCubic),
+      );
+      _wordCurve = CurvedAnimation(
+        parent: _t,
+        curve: Interval(wordStartFrac, wordEndFrac, curve: Curves.easeOutCubic),
+      );
+      _outCurve = CurvedAnimation(
+        parent: _t,
+        curve: Interval(settleEndFrac, 1.0, curve: Curves.easeInOutCubic),
+      );
+      _fadeOut = Tween<double>(begin: 1.0, end: 0.0).animate(_outCurve);
+      _cardScale = Tween<double>(begin: 1.0, end: 1.05).animate(_outCurve);
+    }
     _t.addListener(_notifyReveal);
     _t.forward().whenCompleteOrCancel(() {
       if (mounted) {
@@ -122,6 +158,9 @@ class _HpLaunchIntroState extends State<HpLaunchIntro>
   @override
   void dispose() {
     _t.removeListener(_notifyReveal);
+    _settleCurve?.dispose();
+    _wordCurve?.dispose();
+    _outCurve.dispose();
     _t.dispose();
     super.dispose();
   }
@@ -130,45 +169,24 @@ class _HpLaunchIntroState extends State<HpLaunchIntro>
   Widget build(BuildContext context) {
     return IgnorePointer(
       key: const ValueKey('hp-launch-intro'),
-      child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: _t,
-          builder: (context, _) {
-            final v = _moved;
-            if (widget.reduceMotion) {
-              return Opacity(
-                opacity: 1 - v,
-                child: _IntroCard(
-                  settle: 0,
-                  word: 0,
-                  scale: 1,
-                  markChild: _cachedMark,
-                  wordmarkChild: _cachedWordmark,
-                ),
-              );
-            }
-            // 0–52%: the logo settles and the wordmark arrives;
-            // 52–100%: the card fades out as it grows a touch.
-            final settle = Curves.easeOutCubic.transform(
-              (v / 0.52).clamp(0.0, 1.0),
-            );
-            final word = Curves.easeOutCubic.transform(
-              ((v - 0.16) / 0.38).clamp(0.0, 1.0),
-            );
-            final out = Curves.easeInOutCubic.transform(
-              ((v - 0.52) / 0.48).clamp(0.0, 1.0),
-            );
-            return Opacity(
-              opacity: 1 - out,
-              child: _IntroCard(
-                settle: settle,
-                word: word,
-                scale: 1 + 0.05 * out,
-                markChild: _cachedMark,
-                wordmarkChild: _cachedWordmark,
-              ),
-            );
-          },
+      child: FadeTransition(
+        opacity: _fadeOut,
+        child: ScaleTransition(
+          scale: _cardScale,
+          child: RepaintBoundary(
+            child: widget.reduceMotion
+                ? ColoredBox(
+                    // Android's splash is white in every theme, so the intro is too.
+                    color: Colors.white,
+                    child: Center(child: _cachedMark),
+                  )
+                : _IntroCard(
+                    settle: _settleCurve!,
+                    word: _wordCurve!,
+                    markChild: _cachedMark,
+                    wordmarkChild: _cachedWordmark,
+                  ),
+          ),
         ),
       ),
     );
@@ -179,18 +197,16 @@ class _IntroCard extends StatelessWidget {
   const _IntroCard({
     required this.settle,
     required this.word,
-    required this.scale,
     required this.markChild,
     required this.wordmarkChild,
   });
 
   /// 0 = the logo as Android's splash drew it, 1 = settled above the name.
-  final double settle;
+  final Animation<double> settle;
 
   /// How far the wordmark has come in (0–1).
-  final double word;
+  final Animation<double> word;
 
-  final double scale;
   final Widget markChild;
   final Widget wordmarkChild;
 
@@ -200,33 +216,44 @@ class _IntroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final markScale = 1.0 + ((_settledSize / hpSplashMarkSize) - 1.0) * settle;
     return ColoredBox(
       // Android's splash is white in every theme, so the intro is too.
       color: Colors.white,
-      child: Transform.scale(
-        scale: scale,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Transform.translate(
-              offset: Offset(0, -_lift * settle),
-              child: Transform.scale(scale: markScale, child: markChild),
-            ),
-            if (word > 0)
-              Transform.translate(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          AnimatedBuilder(
+            animation: settle,
+            child: markChild,
+            builder: (context, child) {
+              final s = settle.value;
+              final markScale =
+                  1.0 + ((_settledSize / hpSplashMarkSize) - 1.0) * s;
+              return Transform.translate(
+                offset: Offset(0, -_lift * s),
+                child: Transform.scale(scale: markScale, child: child),
+              );
+            },
+          ),
+          FadeTransition(
+            opacity: word,
+            child: AnimatedBuilder(
+              animation: word,
+              child: wordmarkChild,
+              builder: (context, child) => Transform.translate(
                 offset: Offset(
                   0,
                   _settledSize / 2 -
                       _lift +
                       18 +
                       _wordSize / 2 +
-                      10 * (1 - word),
+                      10 * (1 - word.value),
                 ),
-                child: Opacity(opacity: word, child: wordmarkChild),
+                child: child,
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
