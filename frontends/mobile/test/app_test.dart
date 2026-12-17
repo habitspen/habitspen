@@ -1908,7 +1908,7 @@ void main() {
         expect(find.text('Start without an account'), findsOneWidget);
         expect(find.text('Log in or sign up'), findsOneWidget);
         expect(tester.getSize(guest).width, tester.getSize(login).width);
-        expect(find.text('Free, no ads, open source.'), findsOneWidget);
+        expect(find.text('Free, no ads, open source.'), findsNothing);
         expect(server.requests, isEmpty);
 
         // "Log in or sign up" opens the usual screen, with a way back.

@@ -24,12 +24,19 @@ import 'today_week_header.dart';
 /// habits ("Drink water" and "Read 10 pages"). Never reads from or writes to
 /// SQLite, [Repository], or sync.
 class WelcomeTodayPreview extends StatefulWidget {
-  const WelcomeTodayPreview({super.key, this.autoplayOverride});
+  const WelcomeTodayPreview({
+    super.key,
+    this.autoplayOverride,
+    this.compact = false,
+  });
 
   /// Test hook: forces the 6-second demo loop on (`true`) or off (`false`)
   /// regardless of `FLUTTER_TEST` (still respects [hpNoMotion]).
   @visibleForTesting
   final bool? autoplayOverride;
+
+  /// Slightly tighter vertical spacing for short phone screens.
+  final bool compact;
 
   @override
   State<WelcomeTodayPreview> createState() => _WelcomeTodayPreviewState();
@@ -275,10 +282,10 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
     final tickObj = _readTickKey.currentContext?.findRenderObject();
     if (stageObj is! RenderBox || !stageObj.hasSize) return null;
     if (tickObj is! RenderBox || !tickObj.hasSize) return null;
-    final globalCenter = tickObj.localToGlobal(
+    return tickObj.localToGlobal(
       tickObj.size.center(Offset.zero),
+      ancestor: stageObj,
     );
-    return stageObj.globalToLocal(globalCenter);
   }
 
   static double _seg(double ms, double from, double to, Curve curve) {
@@ -454,7 +461,10 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
         // Reserve top room for the floating "Perfect day" pill (centred on the
         // card's top edge) and bottom room for the two depth cards peeking out.
         Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 20),
+          padding: EdgeInsets.only(
+            top: widget.compact ? 14 : 18,
+            bottom: widget.compact ? 14 : 20,
+          ),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -462,8 +472,8 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
               Positioned(
                 left: 28,
                 right: 28,
-                top: 24,
-                bottom: -20,
+                top: widget.compact ? 18 : 24,
+                bottom: widget.compact ? -14 : -20,
                 child: ExcludeSemantics(
                   child: IgnorePointer(
                     child: _DepthCard(
@@ -479,8 +489,8 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
               Positioned(
                 left: 14,
                 right: 14,
-                top: 12,
-                bottom: -10,
+                top: widget.compact ? 9 : 12,
+                bottom: widget.compact ? -7 : -10,
                 child: ExcludeSemantics(
                   child: IgnorePointer(
                     child: _DepthCard(
@@ -515,7 +525,9 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
                     borderRadius: mainRadius,
                     border: Border.all(color: cardBorder, width: 1),
                   ),
-                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+                  padding: widget.compact
+                      ? const EdgeInsets.fromLTRB(16, 16, 16, 14)
+                      : const EdgeInsets.fromLTRB(18, 22, 18, 18),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -546,7 +558,7 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
                                   alignment: Alignment.centerLeft,
                                   child: HpPageTitle(
                                     shortMonthName(today),
-                                    fontSize: 34,
+                                    fontSize: widget.compact ? 30 : 34,
                                     letterSpacing: -0.7,
                                     maxLines: 1,
                                   ),
@@ -585,7 +597,7 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
                               HpScoreRing(
                                 key: const ValueKey('hp-welcome-score-ring'),
                                 score: score,
-                                size: 60,
+                                size: widget.compact ? 54 : 60,
                                 strokeWidth: 5,
                                 duration: _userTookOver
                                     ? const Duration(milliseconds: 700)
@@ -597,7 +609,7 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
                         ],
                       ),
 
-                      const SizedBox(height: 12),
+                      SizedBox(height: widget.compact ? 8 : 12),
 
                       // Real Today week strip (Mon–Sun, today selected, gold crown)
                       TodayWeekStripRow(
@@ -606,7 +618,7 @@ class _WelcomeTodayPreviewState extends State<WelcomeTodayPreview>
                         selectedIndex: todayIndex,
                       ),
 
-                      const SizedBox(height: 14),
+                      SizedBox(height: widget.compact ? 10 : 14),
 
                       // Two real Today habit tiles side by side
                       IntrinsicHeight(

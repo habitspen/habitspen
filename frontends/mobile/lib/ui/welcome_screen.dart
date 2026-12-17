@@ -25,7 +25,6 @@ class WelcomeScreen extends StatefulWidget {
   static const headline = 'One small habit\na day.';
   static const subLine =
       'Tick it off, watch your day fill up, and write a line about how it went.';
-  static const footerLine = 'Free, no ads, open source.';
 
   /// Test hook forwarded to [WelcomeTodayPreview.autoplayOverride].
   @visibleForTesting
@@ -84,113 +83,99 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             bottom: false,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final bottomPad = math.max(18.0, bottomInset + 14.0);
-                final minContentHeight = math.max(
-                  0.0,
-                  constraints.maxHeight - 12.0 - bottomPad,
-                );
-                return SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(20, 12, 20, bottomPad),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: minContentHeight),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: 420,
-                          minHeight: minContentHeight,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Top: centred brand lockup + live Today preview
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const SizedBox(height: 6),
-                                const Center(
+                final bottomPad = math.max(14.0, bottomInset + 10.0);
+                final availH = math.max(0.0, constraints.maxHeight - bottomPad);
+                final compact = availH < 680;
+                final topPad = compact ? 6.0 : 12.0;
+
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(20, topPad, 20, bottomPad),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, upperConstraints) {
+                                final colWidth = upperConstraints.maxWidth;
+                                return Center(
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
-                                    child: HpBrandLockup(
-                                      markSize: 34,
-                                      fontSize: 21,
-                                      gap: 9,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                                WelcomeTodayPreview(
-                                  autoplayOverride: widget.autoplayDemoForTest,
-                                ),
-                              ],
-                            ),
-
-                            // Middle: headline + sub-line + optional notice
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 20),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const HpPageTitle(
-                                    WelcomeScreen.headline,
-                                    fontSize: 36,
-                                    letterSpacing: -0.7,
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                    ),
-                                    child: Text(
-                                      WelcomeScreen.subLine,
-                                      textAlign: TextAlign.center,
-                                      style: HpType.body(
-                                        16,
-                                        weight: FontWeight.w400,
-                                        color: tokens.mute,
-                                        height: 1.4,
+                                    alignment: Alignment.center,
+                                    child: SizedBox(
+                                      width: colWidth,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Center(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: HpBrandLockup(
+                                                markSize: compact ? 30 : 34,
+                                                fontSize: compact ? 20 : 21,
+                                                gap: 9,
+                                              ),
+                                            ),
+                                          ),
+                                          SizedBox(height: compact ? 8 : 14),
+                                          WelcomeTodayPreview(
+                                            autoplayOverride:
+                                                widget.autoplayDemoForTest,
+                                            compact: compact,
+                                          ),
+                                          SizedBox(height: compact ? 10 : 18),
+                                          HpPageTitle(
+                                            WelcomeScreen.headline,
+                                            fontSize: compact ? 31 : 35,
+                                            letterSpacing: -0.7,
+                                            textAlign: TextAlign.center,
+                                          ),
+                                          SizedBox(height: compact ? 6 : 10),
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                            child: Text(
+                                              WelcomeScreen.subLine,
+                                              textAlign: TextAlign.center,
+                                              style: HpType.body(
+                                                compact ? 15 : 16,
+                                                weight: FontWeight.w400,
+                                                color: tokens.mute,
+                                                height: 1.38,
+                                              ),
+                                            ),
+                                          ),
+                                          HpAuthMessage(note: notice),
+                                        ],
                                       ),
                                     ),
                                   ),
-                                  HpAuthMessage(note: notice),
-                                ],
-                              ),
+                                );
+                              },
                             ),
-
-                            // Bottom-pinned entry buttons + footer
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _WelcomePrimaryButton(
-                                  key: const ValueKey('hp-welcome-guest'),
-                                  label: WelcomeScreen.guestLabel,
-                                  loading: _startingGuest,
-                                  onPressed: () => _handleStartGuest(app),
-                                ),
-                                const SizedBox(height: 6),
-                                _WelcomeSecondaryButton(
-                                  key: const ValueKey('hp-welcome-login'),
-                                  label: WelcomeScreen.accountLabel,
-                                  enabled: !_startingGuest,
-                                  onPressed: _handleOpenLogin,
-                                ),
-                                const SizedBox(height: 14),
-                                Text(
-                                  WelcomeScreen.footerLine,
-                                  textAlign: TextAlign.center,
-                                  style: HpType.body(
-                                    14,
-                                    weight: FontWeight.w500,
-                                    color: tokens.mute,
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                          ),
+                          SizedBox(height: compact ? 10 : 14),
+                          _WelcomePrimaryButton(
+                            key: const ValueKey('hp-welcome-guest'),
+                            label: WelcomeScreen.guestLabel,
+                            loading: _startingGuest,
+                            minHeight: compact ? 52 : 56,
+                            onPressed: () => _handleStartGuest(app),
+                          ),
+                          SizedBox(height: compact ? 6 : 8),
+                          _WelcomeSecondaryButton(
+                            key: const ValueKey('hp-welcome-login'),
+                            label: WelcomeScreen.accountLabel,
+                            enabled: !_startingGuest,
+                            minHeight: compact ? 48 : 52,
+                            onPressed: _handleOpenLogin,
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -216,11 +201,13 @@ class _WelcomePrimaryButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.loading = false,
+    this.minHeight = 56,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool loading;
+  final double minHeight;
 
   @override
   State<_WelcomePrimaryButton> createState() => _WelcomePrimaryButtonState();
@@ -351,7 +338,9 @@ class _WelcomePrimaryButtonState extends State<_WelcomePrimaryButton>
                       shadows: shadows,
                       child: Container(
                         width: double.infinity,
-                        constraints: const BoxConstraints(minHeight: 56),
+                        constraints: BoxConstraints(
+                          minHeight: widget.minHeight,
+                        ),
                         padding: EdgeInsets.fromLTRB(
                           balanceLeft ? 56 : 20,
                           8,
@@ -398,14 +387,18 @@ class _WelcomePrimaryButtonState extends State<_WelcomePrimaryButton>
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
                                   Expanded(
-                                    child: Text(
-                                      widget.label,
-                                      textAlign: TextAlign.center,
-                                      style: HpType.display(
-                                        17,
-                                        weight: FontWeight.w500,
-                                        color: tokens.revi,
-                                        height: 1.15,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        widget.label,
+                                        maxLines: 1,
+                                        textAlign: TextAlign.center,
+                                        style: HpType.display(
+                                          17,
+                                          weight: FontWeight.w500,
+                                          color: tokens.revi,
+                                          height: 1.15,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -472,11 +465,13 @@ class _WelcomeSecondaryButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.enabled = true,
+    this.minHeight = 52,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool enabled;
+  final double minHeight;
 
   @override
   State<_WelcomeSecondaryButton> createState() =>
@@ -594,7 +589,9 @@ class _WelcomeSecondaryButtonState extends State<_WelcomeSecondaryButton>
                       topHighlight: tokens.hairTopHighlight,
                       child: Container(
                         width: double.infinity,
-                        constraints: const BoxConstraints(minHeight: 52),
+                        constraints: BoxConstraints(
+                          minHeight: widget.minHeight,
+                        ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,
                           vertical: 10,
@@ -611,14 +608,18 @@ class _WelcomeSecondaryButtonState extends State<_WelcomeSecondaryButton>
                   ),
                 );
               },
-              child: Text(
-                widget.label,
-                textAlign: TextAlign.center,
-                style: HpType.body(
-                  16,
-                  weight: FontWeight.w600,
-                  color: tokens.ink,
-                  height: 1.15,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: HpType.body(
+                    16,
+                    weight: FontWeight.w600,
+                    color: tokens.ink,
+                    height: 1.15,
+                  ),
                 ),
               ),
             ),

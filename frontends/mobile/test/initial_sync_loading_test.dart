@@ -13,6 +13,7 @@ import 'package:habits/data/repository.dart';
 import 'package:habits/data/sync_service.dart';
 import 'package:habits/main.dart';
 import 'package:habits/ui/hp_skeleton.dart';
+import 'package:habits/ui/hp_theme.dart';
 import 'package:habits/ui/welcome_back_screen.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -352,6 +353,60 @@ void main() {
       expect(app.sync.isInitialSync, isFalse);
       await tester.pumpAndSettle();
       app.sync.stop();
+    },
+  );
+
+  testWidgets(
+    'HpAnimatedCountText smoothly interpolates intermediate counts and snaps when Reduce motion is on',
+    (tester) async {
+      final count = ValueNotifier<int>(0);
+      final reduce = ValueNotifier<bool>(false);
+      addTearDown(count.dispose);
+      addTearDown(reduce.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<bool>(
+          valueListenable: reduce,
+          builder: (context, reduceMotion, _) => MaterialApp(
+            theme: hpThemeData(HpThemeId.light),
+            home: HpMotionScope(
+              reduceMotion: reduceMotion,
+              celebrations: true,
+              haptics: false,
+              child: Scaffold(
+                body: ValueListenableBuilder<int>(
+                  valueListenable: count,
+                  builder: (context, value, _) => HpAnimatedCountText(
+                    count: value,
+                    format: (n) => '$n items loaded so far',
+                    zeroText: 'Downloading…',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Downloading…'), findsOneWidget);
+
+      count.value = 1000;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      final midText = tester.widget<Text>(find.byType(Text).first).data!;
+      final midVal = int.parse(midText.split(' ').first);
+      expect(midVal, greaterThan(1));
+      expect(midVal, lessThan(1000));
+
+      await tester.pumpAndSettle();
+      expect(find.text('1000 items loaded so far'), findsOneWidget);
+
+      // Reduce motion snaps immediately.
+      reduce.value = true;
+      count.value = 0;
+      await tester.pump();
+      count.value = 500;
+      await tester.pump();
+      expect(find.text('500 items loaded so far'), findsOneWidget);
     },
   );
 }

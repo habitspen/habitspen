@@ -12,6 +12,7 @@ import 'package:habits/data/reminders.dart';
 import 'package:habits/data/repository.dart';
 import 'package:habits/main.dart';
 import 'package:habits/ui/habit_detail_screen.dart';
+import 'package:habits/ui/hp_icons.dart';
 import 'package:habits/ui/hp_theme.dart';
 import 'package:habits/ui/lock_screen.dart';
 import 'package:habits/ui/login_screen.dart';
@@ -528,6 +529,87 @@ void main() {
           errors.map((e) => e.exceptionAsString()),
           isEmpty,
           reason: 'Zero overflow allowed at 360x640 @ 2.0x',
+        );
+      },
+    );
+  });
+
+  group('Login self-hosted icon & acceptance micro-animation', () {
+    testWidgets(
+      'LoginScreen places the server icon in the lower-right corner without text and toggles URL input',
+      (tester) async {
+        final app = _makeApp(signedIn: false);
+        await _pumpApp(tester, app, size: const Size(390, 844));
+        await tester.tap(find.byKey(const ValueKey('hp-welcome-login')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Self-hosted server'), findsNothing);
+        final toggle = find.byKey(const ValueKey('hp-selfhost-toggle'));
+        expect(toggle, findsOneWidget);
+        final icon = tester.widget<HpIcon>(
+          find.descendant(of: toggle, matching: find.byType(HpIcon)),
+        );
+        expect(icon.name, HpIconName.server);
+
+        final rect = tester.getRect(toggle);
+        expect(rect.center.dx, greaterThan(390 / 2));
+        expect(rect.center.dy, greaterThan(844 / 2));
+        expect(find.bySemanticsLabel('Self-hosted server'), findsOneWidget);
+
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('hp-selfhost-url')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'HpAuthSuccessBurst renders on WelcomeBackScreen and CheckEmailStep cleanly across themes and Reduce motion',
+      (tester) async {
+        for (final theme in [HpThemeId.light, HpThemeId.glass]) {
+          final app = _makeApp(signedIn: false);
+          await tester.pumpWidget(
+            AppScope(
+              controller: app,
+              child: MaterialApp(
+                theme: hpThemeData(theme),
+                home: HpMotionScope(
+                  reduceMotion: false,
+                  celebrations: true,
+                  haptics: false,
+                  child: WelcomeBackScreen(displayName: 'Alex', onDone: () {}),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 220));
+          expect(
+            find.byKey(const ValueKey('hp-auth-success-burst')),
+            findsOneWidget,
+          );
+          await tester.pumpAndSettle();
+        }
+
+        // Reduce motion renders burst cleanly at rest.
+        final app = _makeApp(signedIn: false);
+        await tester.pumpWidget(
+          AppScope(
+            controller: app,
+            child: MaterialApp(
+              theme: hpThemeData(HpThemeId.dark),
+              home: HpMotionScope(
+                reduceMotion: true,
+                celebrations: true,
+                haptics: false,
+                child: WelcomeBackScreen(displayName: 'Alex', onDone: () {}),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('hp-auth-success-burst')),
+          findsOneWidget,
         );
       },
     );

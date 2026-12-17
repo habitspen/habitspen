@@ -147,7 +147,8 @@ void main() {
       );
       expect(find.text('Start without an account'), findsOneWidget);
       expect(find.text('Log in or sign up'), findsOneWidget);
-      expect(find.text('Free, no ads, open source.'), findsOneWidget);
+      expect(find.text('Free, no ads, open source.'), findsNothing);
+      expect(find.byType(Scrollable), findsNothing);
 
       // Semantics on ticks and score ring.
       expect(find.bySemanticsLabel('Tick Drink water'), findsOneWidget);
@@ -343,15 +344,20 @@ void main() {
         await tester.pump();
         expect(starts, 1);
 
-        // End-to-end through real HabitsApp: starts guest mode & opens HomeShell.
+        // End-to-end through real HabitsApp: starts guest mode & smoothly
+        // transitions into HomeShell (Today).
         final liveApp = makeController();
         addTearDown(liveApp.sync.stop);
         await tester.pumpWidget(HabitsApp(controller: liveApp));
         await tester.pumpAndSettle();
         expect(find.byType(WelcomeScreen), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('hp-welcome-guest')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
         expect(liveApp.isGuest, isTrue);
+        expect(find.byType(HomeShell), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(find.byType(WelcomeScreen), findsNothing);
         expect(find.byType(HomeShell), findsOneWidget);
       },
     );
@@ -389,14 +395,13 @@ void main() {
                 size: const Size(360, 640),
                 textScale: scale,
               );
+              expect(find.byType(Scrollable), findsNothing);
               final guest = find.byKey(const ValueKey('hp-welcome-guest'));
-              await tester.ensureVisible(guest);
-              await tester.pumpAndSettle();
               expect(guest, findsOneWidget);
+              expect(tester.getRect(guest).bottom, lessThanOrEqualTo(640.0));
               final login = find.byKey(const ValueKey('hp-welcome-login'));
-              await tester.ensureVisible(login);
-              await tester.pumpAndSettle();
               expect(login, findsOneWidget);
+              expect(tester.getRect(login).bottom, lessThanOrEqualTo(640.0));
             }
           }
         } finally {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
@@ -192,7 +194,7 @@ class HpSyncingBanner extends StatelessWidget {
         if (!sync.isInitialSync) return const SizedBox.shrink();
         final tokens = context.hp;
         final rows = sync.downloadedRows;
-        final subtitle = rows > 0
+        final targetText = rows > 0
             ? '${groupDigits(rows)} items loaded so far'
             : 'Bringing your habits, routines and journal onto this phone.';
         final br = BorderRadius.circular(18);
@@ -200,7 +202,7 @@ class HpSyncingBanner extends StatelessWidget {
           padding: margin,
           child: Semantics(
             liveRegion: true,
-            label: '$title $subtitle',
+            label: '$title $targetText',
             child: HpFrost(
               key: const ValueKey('hp-sync-downloading-banner'),
               borderRadius: br,
@@ -254,8 +256,11 @@ class HpSyncingBanner extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            subtitle,
+                          HpAnimatedCountText(
+                            count: rows,
+                            format: (n) =>
+                                '${groupDigits(n)} items loaded so far',
+                            zeroText: 'Bringing your habits, routines and journal onto this phone.',
                             style: HpType.body(
                               14,
                               weight: FontWeight.w500,
@@ -486,6 +491,110 @@ class TilesHabitsSyncSkeleton extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Smoothly counts up displayed item numbers as sync pages arrive, respecting
+/// Reduce motion and snapping cleanly for tiny deltas.
+class HpAnimatedCountText extends StatefulWidget {
+  const HpAnimatedCountText({
+    super.key,
+    required this.count,
+    required this.format,
+    this.zeroText,
+    this.style,
+    this.textAlign,
+    this.animateInitial = false,
+  });
+
+  final int count;
+  final String Function(int value) format;
+  final String? zeroText;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  final bool animateInitial;
+
+  @override
+  State<HpAnimatedCountText> createState() => _HpAnimatedCountTextState();
+}
+
+class _HpAnimatedCountTextState extends State<HpAnimatedCountText>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late double _from;
+  late double _to;
+  bool _didInitial = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, value: 1.0);
+    _from = widget.count.toDouble();
+    _to = widget.count.toDouble();
+  }
+
+  double get _current =>
+      _from + (_to - _from) * Curves.easeOutCubic.transform(_ctrl.value);
+
+  void _animateTo(double start, int target) {
+    final delta = (target - start).abs();
+    final ms = delta <= 10
+        ? (70 + delta * 12).round()
+        : (360 + math.min(280, delta * 0.45)).round();
+    _from = start;
+    _to = target.toDouble();
+    _ctrl.duration = Duration(milliseconds: ms);
+    _ctrl.forward(from: 0.0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didInitial) return;
+    _didInitial = true;
+    if (widget.animateInitial && widget.count > 0 && !hpNoMotion(context)) {
+      _animateTo(0.0, widget.count);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant HpAnimatedCountText old) {
+    super.didUpdateWidget(old);
+    if (widget.count == old.count) return;
+    if (hpNoMotion(context) || widget.count <= 0 || widget.count < _to) {
+      _from = _to = widget.count.toDouble();
+      _ctrl.value = 1.0;
+      return;
+    }
+    _animateTo(_current, widget.count);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final targetText = widget.count <= 0
+        ? (widget.zeroText ?? widget.format(0))
+        : widget.format(widget.count);
+    return Semantics(
+      label: targetText,
+      excludeSemantics: true,
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, _) {
+          final text = widget.count <= 0
+              ? (widget.zeroText ?? widget.format(0))
+              : widget.format(
+                  math.max(1, _current.round().clamp(1, widget.count)),
+                );
+          return Text(text, textAlign: widget.textAlign, style: widget.style);
+        },
       ),
     );
   }

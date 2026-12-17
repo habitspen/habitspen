@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
+import '../data/device_feedback.dart';
 import '../data/repository.dart';
 import '../data/sync_service.dart';
+import 'account_screens.dart';
 import 'hp_icons.dart';
 import 'hp_skeleton.dart';
 import 'hp_theme.dart';
@@ -40,7 +42,11 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1400),
+    duration: const Duration(milliseconds: 1550),
+  );
+  late final CurvedAnimation _burstAnim = CurvedAnimation(
+    parent: _controller,
+    curve: const Interval(0.0, 0.72),
   );
   SyncService? _sync;
   Repository? _repo;
@@ -73,6 +79,7 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
     }
     if (_started) return;
     _started = true;
+    DeviceFeedback.tick(enabled: hpHapticsOn(context));
     if (hpNoMotion(context)) {
       _controller.duration = const Duration(milliseconds: 550);
     }
@@ -115,6 +122,7 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
     _capTimer?.cancel();
     _sync?.removeListener(_onSyncChanged);
     _repo?.removeListener(_onRepoChanged);
+    _burstAnim.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -170,115 +178,143 @@ class _WelcomeBackScreenState extends State<WelcomeBackScreen>
                       padding: const EdgeInsets.symmetric(horizontal: 28),
                       child: AnimatedBuilder(
                         animation: _controller,
-                        builder: (context, child) {
+                        builder: (context, _) {
                           final v = _controller.value;
-                          final double opacity;
-                          final double dy;
-                          final double scale;
-                          if (noMotion || _waitingForSync) {
-                            opacity = 1.0;
-                            dy = 0.0;
-                            scale = 1.0;
-                          } else if (v < 0.30) {
-                            final t = HpCurves.easeOut.transform(
-                              (v / 0.30).clamp(0.0, 1.0),
-                            );
-                            opacity = t;
-                            dy = 14.0 * (1.0 - t);
-                            scale = 0.92 + 0.08 * t;
-                          } else if (v > 0.84 &&
-                              (_sync == null || !_sync!.syncing)) {
-                            final t = HpCurves.easeIn.transform(
-                              ((v - 0.84) / 0.16).clamp(0.0, 1.0),
-                            );
-                            opacity = (1.0 - t).clamp(0.0, 1.0);
-                            dy = -8.0 * t;
-                            scale = 1.0;
-                          } else {
-                            opacity = 1.0;
-                            dy = 0.0;
-                            scale = 1.0;
-                          }
+                          final leaving =
+                              !noMotion &&
+                              !_waitingForSync &&
+                              v > 0.84 &&
+                              (_sync == null || !_sync!.syncing);
+                          final leaveT = leaving
+                              ? HpCurves.easeIn.transform(
+                                  ((v - 0.84) / 0.16).clamp(0.0, 1.0),
+                                )
+                              : 0.0;
+                          final double outerOpacity = (1.0 - leaveT).clamp(
+                            0.0,
+                            1.0,
+                          );
+                          final double outerDy = -8.0 * leaveT;
+                          final double outerScale = 1.0 + 0.03 * leaveT;
+
+                          final titleT = noMotion || _waitingForSync
+                              ? 1.0
+                              : HpCurves.easeOut.transform(
+                                  ((v - 0.14) / 0.30).clamp(0.0, 1.0),
+                                );
+                          final subT = noMotion || _waitingForSync
+                              ? 1.0
+                              : HpCurves.easeOut.transform(
+                                  ((v - 0.22) / 0.28).clamp(0.0, 1.0),
+                                );
+
                           return Opacity(
-                            opacity: opacity,
+                            opacity: outerOpacity,
                             child: Transform.translate(
-                              offset: Offset(0, dy),
+                              offset: Offset(0, outerDy),
                               child: Transform.scale(
-                                scale: scale,
-                                child: child,
+                                scale: outerScale,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    HpAuthSuccessBurst(
+                                      progress: _burstAnim,
+                                      emblem: const HpBrandMark(size: 84),
+                                      emblemSize: 84,
+                                      cornerRadius: 21,
+                                      noMotion: noMotion,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Opacity(
+                                      opacity: titleT,
+                                      child: Transform.translate(
+                                        offset: Offset(
+                                          0,
+                                          14.0 * (1.0 - titleT),
+                                        ),
+                                        child: HpPageTitle(
+                                          title,
+                                          fontSize: widget.moving ? 30 : 38,
+                                          letterSpacing: -1.1,
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Opacity(
+                                      opacity: subT,
+                                      child: Transform.translate(
+                                        offset: Offset(0, 10.0 * (1.0 - subT)),
+                                        child: Text(
+                                          subtitle,
+                                          textAlign: TextAlign.center,
+                                          style: HpType.body(
+                                            16,
+                                            weight: FontWeight.w500,
+                                            color: tokens.mute,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (syncing) ...[
+                                      const SizedBox(height: 24),
+                                      Row(
+                                        key: const ValueKey(
+                                          'hp-welcome-sync-spinner',
+                                        ),
+                                        mainAxisSize: MainAxisSize.min,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          HpSpinner(
+                                            size: 18,
+                                            strokeWidth: 2.2,
+                                            color: tokens.acc,
+                                          ),
+                                          if (rows > 0 || _waitingForSync) ...[
+                                            const SizedBox(width: 10),
+                                            Flexible(
+                                              child: HpAnimatedCountText(
+                                                count: rows,
+                                                animateInitial: true,
+                                                format: (n) =>
+                                                    '${groupDigits(n)} items downloaded',
+                                                zeroText: widget.moving
+                                                    ? 'Moving your data…'
+                                                    : 'Downloading your data…',
+                                                textAlign: TextAlign.center,
+                                                style: HpType.body(
+                                                  14,
+                                                  weight: FontWeight.w600,
+                                                  color: tokens.mute,
+                                                  tabular: true,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      if (_waitingForSync) ...[
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          'Tap anywhere to open while it finishes',
+                                          textAlign: TextAlign.center,
+                                          style: HpType.body(
+                                            14,
+                                            weight: FontWeight.w500,
+                                            color: tokens.mute.withValues(
+                                              alpha: 0.78,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ],
+                                ),
                               ),
                             ),
                           );
                         },
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const HpBrandMark(size: 84),
-                            const SizedBox(height: 24),
-                            HpPageTitle(
-                              title,
-                              fontSize: widget.moving ? 30 : 38,
-                              letterSpacing: -1.1,
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              subtitle,
-                              textAlign: TextAlign.center,
-                              style: HpType.body(
-                                16,
-                                weight: FontWeight.w500,
-                                color: tokens.mute,
-                              ),
-                            ),
-                            if (syncing) ...[
-                              const SizedBox(height: 24),
-                              Row(
-                                key: const ValueKey('hp-welcome-sync-spinner'),
-                                mainAxisSize: MainAxisSize.min,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  HpSpinner(
-                                    size: 18,
-                                    strokeWidth: 2.2,
-                                    color: tokens.acc,
-                                  ),
-                                  if (rows > 0 || _waitingForSync) ...[
-                                    const SizedBox(width: 10),
-                                    Flexible(
-                                      child: Text(
-                                        rows > 0
-                                            ? '${groupDigits(rows)} items downloaded'
-                                            : widget.moving
-                                            ? 'Moving your data…'
-                                            : 'Downloading your data…',
-                                        textAlign: TextAlign.center,
-                                        style: HpType.body(
-                                          14,
-                                          weight: FontWeight.w600,
-                                          color: tokens.mute,
-                                          tabular: true,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              if (_waitingForSync) ...[
-                                const SizedBox(height: 10),
-                                Text(
-                                  'Tap anywhere to open while it finishes',
-                                  textAlign: TextAlign.center,
-                                  style: HpType.body(
-                                    14,
-                                    weight: FontWeight.w500,
-                                    color: tokens.mute.withValues(alpha: 0.78),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ],
-                        ),
                       ),
                     ),
                   ),

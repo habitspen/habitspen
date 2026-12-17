@@ -31,10 +31,16 @@ bool isLoginRoute(Route<dynamic> route) =>
     route.isFirst || route.settings.name == loginRouteName;
 
 class HpAuthScaffold extends StatelessWidget {
-  const HpAuthScaffold({super.key, required this.child, this.showBack = false});
+  const HpAuthScaffold({
+    super.key,
+    required this.child,
+    this.showBack = false,
+    this.footer,
+  });
 
   final Widget child;
   final bool showBack;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +54,12 @@ class HpAuthScaffold extends StatelessWidget {
             bottom: false,
             child: LayoutBuilder(
               builder: (context, constraints) {
+                final minHeight = math.max(
+                  0.0,
+                  constraints.maxHeight -
+                      16.0 -
+                      math.max(20.0, bottomPad + 16.0),
+                );
                 return SingleChildScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
@@ -58,51 +70,61 @@ class HpAuthScaffold extends StatelessWidget {
                     math.max(20.0, bottomPad + 16.0),
                   ),
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: math.max(
-                        0,
-                        constraints.maxHeight -
-                            16.0 -
-                            math.max(20.0, bottomPad + 16.0),
-                      ),
-                    ),
+                    constraints: BoxConstraints(minHeight: minHeight),
                     child: Align(
                       alignment: Alignment.topCenter,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 420),
+                        constraints: BoxConstraints(
+                          maxWidth: 420,
+                          minHeight: minHeight,
+                        ),
                         child: AutofillGroup(
                           child: Column(
+                            mainAxisAlignment: footer != null
+                                ? MainAxisAlignment.spaceBetween
+                                : MainAxisAlignment.start,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const SizedBox(height: 8),
-                              Row(
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  if (showBack) ...[
-                                    Tooltip(
-                                      message: 'Back',
-                                      child: HpCircleButton(
-                                        icon: HpIconName.left,
-                                        size: 44,
-                                        iconSize: 20,
-                                        raised: false,
-                                        semanticLabel: 'Back',
-                                        onTap: () =>
-                                            Navigator.of(context).maybePop(),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      if (showBack) ...[
+                                        Tooltip(
+                                          message: 'Back',
+                                          child: HpCircleButton(
+                                            icon: HpIconName.left,
+                                            size: 44,
+                                            iconSize: 20,
+                                            raised: false,
+                                            semanticLabel: 'Back',
+                                            onTap: () =>
+                                                Navigator.of(context)
+                                                    .maybePop(),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                      ],
+                                      const Flexible(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: HpBrandLockup(markSize: 52),
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                  ],
-                                  const Flexible(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: HpBrandLockup(markSize: 52),
-                                    ),
+                                    ],
                                   ),
+                                  const SizedBox(height: 36),
+                                  child,
                                 ],
                               ),
-                              const SizedBox(height: 36),
-                              child,
+                              if (footer != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 20),
+                                  child: footer!,
+                                ),
                             ],
                           ),
                         ),
@@ -897,3 +919,296 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
 /// The words under a new-password box, the same as the web app's.
 const newPasswordHelp = 'At least 8 characters.';
+
+/// Premium, GPU-light acceptance burst shown when login or sign-up succeeds:
+/// radial accent aura, two staggered expanding rings, six geometric glints,
+/// emblem spring-pop with a single diagonal sheen sweep, and a corner verified
+/// checkmark badge.
+class HpAuthSuccessBurst extends StatelessWidget {
+  const HpAuthSuccessBurst({
+    super.key = const ValueKey('hp-auth-success-burst'),
+    required this.progress,
+    required this.emblem,
+    this.emblemSize = 84,
+    this.cornerRadius = 22,
+    this.noMotion = false,
+  });
+
+  final Animation<double> progress;
+  final Widget emblem;
+  final double emblemSize;
+  final double cornerRadius;
+  final bool noMotion;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final stageSize = emblemSize * 1.9;
+    final badgeSize = (emblemSize * 0.31).clamp(24.0, 28.0);
+
+    return SizedBox(
+      width: stageSize,
+      height: stageSize,
+      child: AnimatedBuilder(
+        animation: progress,
+        builder: (context, _) {
+          final p = noMotion ? 1.0 : progress.value.clamp(0.0, 1.0);
+          final popT = noMotion
+              ? 1.0
+              : HpCurves.springPop.transform((p / 0.44).clamp(0.0, 1.0));
+          final emblemScale = noMotion ? 1.0 : 0.74 + 0.26 * popT;
+          final tiltRad = noMotion
+              ? 0.0
+              : (-3.5 * math.pi / 180.0) * (1.0 - popT);
+          final sheenT = noMotion ? -1.0 : ((p - 0.18) / 0.34).clamp(0.0, 1.0);
+          final badgePop = noMotion
+              ? 1.0
+              : HpCurves.springPop.transform(
+                  ((p - 0.16) / 0.26).clamp(0.0, 1.0),
+                );
+          final checkDraw = noMotion
+              ? 1.0
+              : Curves.easeOut.transform(((p - 0.22) / 0.30).clamp(0.0, 1.0));
+
+          return Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              RepaintBoundary(
+                child: CustomPaint(
+                  size: Size.square(stageSize),
+                  painter: _AuthBurstPainter(
+                    progress: p,
+                    emblemSize: emblemSize,
+                    accent: tokens.acc,
+                    gold: tokens.gold,
+                    isDark: tokens.isDark,
+                    noMotion: noMotion,
+                  ),
+                ),
+              ),
+              Transform.rotate(
+                angle: tiltRad,
+                child: Transform.scale(
+                  scale: emblemScale,
+                  child: SizedBox(
+                    width: emblemSize,
+                    height: emblemSize,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(child: emblem),
+                        if (!noMotion && sheenT > 0.0 && sheenT < 1.0)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  cornerRadius,
+                                ),
+                                child: CustomPaint(
+                                  painter: _SheenPainter(progress: sheenT),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Positioned(
+                          right: -badgeSize * 0.16,
+                          bottom: -badgeSize * 0.16,
+                          child: Transform.scale(
+                            scale: badgePop.clamp(0.0, 1.25),
+                            child: Container(
+                              width: badgeSize,
+                              height: badgeSize,
+                              decoration: BoxDecoration(
+                                color: tokens.acc,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: tokens.bg,
+                                  width: 2.0,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: HpIcon(
+                                HpIconName.check,
+                                size: badgeSize * 0.56,
+                                strokeWidth: 2.5,
+                                color: tokens.sxk,
+                                active: true,
+                                accentColor: tokens.sxk,
+                                motionState: HpIconMotionState(
+                                  koDraw: checkDraw,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AuthBurstPainter extends CustomPainter {
+  const _AuthBurstPainter({
+    required this.progress,
+    required this.emblemSize,
+    required this.accent,
+    required this.gold,
+    required this.isDark,
+    required this.noMotion,
+  });
+
+  final double progress;
+  final double emblemSize;
+  final Color accent;
+  final Color gold;
+  final bool isDark;
+  final bool noMotion;
+
+  static const _glints =
+      <({double angle, bool diamond, bool useGold, double size})>[
+        (angle: -2.42, diamond: true, useGold: false, size: 5.5),
+        (angle: -1.35, diamond: false, useGold: true, size: 3.0),
+        (angle: -0.45, diamond: true, useGold: true, size: 5.0),
+        (angle: 0.42, diamond: false, useGold: false, size: 3.0),
+        (angle: 1.92, diamond: true, useGold: false, size: 4.8),
+        (angle: 2.68, diamond: false, useGold: true, size: 2.8),
+      ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+
+    // 1. Soft radial aura behind the emblem
+    final auraPeak = isDark ? 0.26 : 0.18;
+    final auraAlpha = noMotion
+        ? 0.10
+        : progress < 0.34
+        ? Curves.easeOut.transform(((progress - 0.04) / 0.30).clamp(0.0, 1.0)) *
+              auraPeak
+        : auraPeak -
+              ((progress - 0.34) / 0.66).clamp(0.0, 1.0) * (auraPeak - 0.10);
+    if (auraAlpha > 0.005) {
+      final auraR = emblemSize * 0.92;
+      canvas.drawCircle(
+        center,
+        auraR,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              accent.withValues(alpha: auraAlpha),
+              accent.withValues(alpha: 0.0),
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: auraR)),
+      );
+    }
+
+    if (noMotion) return;
+
+    // 2. Two staggered expanding accent rings
+    const ringCurve = Cubic(0.2, 0.7, 0.3, 1.0);
+    for (var i = 0; i < 2; i++) {
+      final start = i == 0 ? 0.06 : 0.18;
+      const dur = 0.48;
+      if (progress >= start && progress <= start + dur) {
+        final t = ringCurve.transform(
+          ((progress - start) / dur).clamp(0.0, 1.0),
+        );
+        final r = emblemSize * (0.52 + 0.46 * t);
+        final alpha = (i == 0 ? 0.52 : 0.38) * (1.0 - t);
+        if (alpha > 0.005) {
+          canvas.drawCircle(
+            center,
+            r,
+            Paint()
+              ..color = accent.withValues(alpha: alpha)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.4 - 1.6 * t,
+          );
+        }
+      }
+    }
+
+    // 3. Six crisp geometric micro-glints radiating outward
+    if (progress >= 0.08 && progress <= 0.62) {
+      final t = Curves.easeOutCubic.transform(
+        ((progress - 0.08) / 0.54).clamp(0.0, 1.0),
+      );
+      final alpha = t < 0.22
+          ? t / 0.22
+          : (1.0 - (t - 0.22) / 0.78).clamp(0.0, 1.0);
+      if (alpha > 0.01) {
+        final r = emblemSize * (0.52 + 0.34 * t);
+        for (final g in _glints) {
+          final pos = Offset(
+            center.dx + math.cos(g.angle) * r,
+            center.dy + math.sin(g.angle) * r,
+          );
+          final color = (g.useGold ? gold : accent).withValues(
+            alpha: alpha * 0.92,
+          );
+          final s = g.size * (0.6 + 0.4 * (1.0 - t * 0.4));
+          if (g.diamond) {
+            final path = Path()
+              ..moveTo(pos.dx, pos.dy - s)
+              ..quadraticBezierTo(pos.dx, pos.dy, pos.dx + s, pos.dy)
+              ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy + s)
+              ..quadraticBezierTo(pos.dx, pos.dy, pos.dx - s, pos.dy)
+              ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy - s)
+              ..close();
+            canvas.drawPath(path, Paint()..color = color);
+          } else {
+            canvas.drawCircle(pos, s, Paint()..color = color);
+          }
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AuthBurstPainter old) =>
+      old.progress != progress ||
+      old.emblemSize != emblemSize ||
+      old.accent != accent ||
+      old.gold != gold ||
+      old.isDark != isDark ||
+      old.noMotion != noMotion;
+}
+
+class _SheenPainter extends CustomPainter {
+  const _SheenPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dx = -size.width * 0.7 + size.width * 2.4 * progress;
+    final rect = Offset.zero & size;
+    final band = Rect.fromLTWH(
+      dx - size.width * 0.35,
+      0,
+      size.width * 0.7,
+      size.height,
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment(-0.8, -0.6),
+          end: Alignment(0.8, 0.6),
+          colors: [Color(0x00FFFFFF), Color(0x3DFFFFFF), Color(0x00FFFFFF)],
+          stops: [0.0, 0.5, 1.0],
+        ).createShader(band),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SheenPainter old) => old.progress != progress;
+}

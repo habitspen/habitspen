@@ -6,7 +6,7 @@ Personal habit tracker (**Habits Pen**), live at <https://habitspen.com> (main w
 |---|---|---|
 | `backend/` | API and database | Python 3.14, FastAPI, SQLAlchemy, PostgreSQL 18 (psycopg 3), Alembic, uv |
 | `frontends/browser/` | Web app & marketing site | Next.js 16, React 19, Tailwind 4 (preflight), TanStack Query, pnpm |
-| `frontends/mobile/` | Offline-first Android app (`4.0.12+31`, `com.habitspen.app`) | Flutter 3.47.9, SQLite, local notifications |
+| `frontends/mobile/` | Offline-first Android app (`4.0.13+32`, `com.habitspen.app`) | Flutter 3.47.9, SQLite, local notifications |
 | `deploy/` | Blue/green Compose, nginx, root-owned deploy scripts, WAL-G PG image | Bash (LF, shellcheck-clean), Python (stdlib) |
 | `scripts/` | Test runners (E2E, live sync, deploy rehearsal, flood, nginx, alerts, k6 load, attacks, Trivy scan, blocking) | Python, Bash, JS (k6) |
 | `shared/` | Cross-platform test fixtures: `scoring-cases.json` (105 cases, generated), `routine-cases.json` (hand-written), `journal-prompts.json` (24 prompts), `import-cases/` | JSON |

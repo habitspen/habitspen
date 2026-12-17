@@ -755,6 +755,60 @@ void main() {
     );
 
     testWidgets(
+      'single continuous drag crosses multiple main tabs (Today -> Tiles -> Journal -> Stats)',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        // Drag from Today's title across 3 full page widths (360 * 3 = 1080)
+        // in one unbroken gesture.
+        final g = await tester.startGesture(
+          tester.getCenter(find.text('Dec.')),
+        );
+        for (var i = 0; i < 27; i++) {
+          await g.moveBy(const Offset(-40, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await g.up();
+        await tester.pumpAndSettle();
+        expect(find.text('Stats.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'two-finger relay drag crosses multiple tabs seamlessly without stopping at Tiles',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        _addHabit(app, 'Read');
+        await _pumpPhone(tester, app);
+
+        // Finger 1 drags Today -> past Tiles (~420 px).
+        final g1 = await tester.startGesture(const Offset(320, 90));
+        for (var i = 0; i < 12; i++) {
+          await g1.moveBy(const Offset(-35, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        // Finger 2 touches down while Finger 1 is still down, then Finger 1 lifts.
+        final g2 = await tester.startGesture(const Offset(330, 120));
+        await tester.pump(const Duration(milliseconds: 16));
+        await g1.up();
+        await tester.pump(const Duration(milliseconds: 16));
+
+        // Finger 2 continues dragging across Journal -> Stats (~720 px).
+        for (var i = 0; i < 20; i++) {
+          await g2.moveBy(const Offset(-36, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await g2.up();
+        await tester.pumpAndSettle();
+        expect(find.text('Stats.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'Settings sub-page back button renders as a high-contrast surface pill',
       (tester) async {
         _pinClock(DateTime(2026, 12, 16, 12));

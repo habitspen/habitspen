@@ -348,9 +348,61 @@ class _HabitsAppState extends State<HabitsApp>
           home: AnimatedSwitcher(
             duration: controller.reduceMotion
                 ? Duration.zero
-                : const Duration(milliseconds: 240),
-            switchInCurve: HpCurves.easeOut,
-            switchOutCurve: HpCurves.easeIn,
+                : const Duration(milliseconds: 420),
+            reverseDuration: controller.reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 260),
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              fit: StackFit.expand,
+              children: [...previousChildren, ?currentChild],
+            ),
+            transitionBuilder: (child, animation) {
+              if (controller.reduceMotion ||
+                  MediaQuery.disableAnimationsOf(context)) {
+                return child;
+              }
+              if (child.key == const ValueKey('home') &&
+                  animation.status != AnimationStatus.reverse) {
+                final fade = CurvedAnimation(
+                  parent: animation,
+                  curve: const Interval(0.10, 1.0, curve: Curves.easeOutCubic),
+                );
+                final slide =
+                    Tween<Offset>(
+                      begin: const Offset(0, 0.035),
+                      end: Offset.zero,
+                    ).animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: HpCurves.easeOut,
+                      ),
+                    );
+                final scale = Tween<double>(begin: 0.975, end: 1.0).animate(
+                  CurvedAnimation(parent: animation, curve: HpCurves.easeOut),
+                );
+                return RepaintBoundary(
+                  child: FadeTransition(
+                    opacity: fade,
+                    child: SlideTransition(
+                      position: slide,
+                      child: ScaleTransition(scale: scale, child: child),
+                    ),
+                  ),
+                );
+              }
+              final scale = Tween<double>(begin: 0.96, end: 1.0).animate(
+                CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeInOutCubic,
+                ),
+              );
+              return RepaintBoundary(
+                child: FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(scale: scale, child: child),
+                ),
+              );
+            },
             child: !controller.inApp
                 ? controller.showWelcome
                       ? const WelcomeScreen(key: ValueKey('start'))

@@ -216,25 +216,42 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
       return;
     }
     final count = HpBottomBar.destinations.length;
+    var tab = _tab;
     var t = _drag.value;
-    var dt = -d.delta.dx / _viewportWidth;
-    final heading = (t + dt).sign.toInt();
-    final atEdge =
-        (heading < 0 && _tab == 0) || (heading > 0 && _tab == count - 1);
-    if (atEdge) {
-      dt *= 0.25;
-      t = (t + dt).clamp(-0.08, 0.08);
+    final dt = -d.delta.dx / _viewportWidth;
+    final atOuterEdge =
+        (tab == 0 && t + dt < 0) || (tab == count - 1 && t + dt > 0);
+    if (atOuterEdge) {
+      t = (t + dt * 0.25).clamp(-0.08, 0.08);
     } else {
-      t = (t + dt).clamp(-1.0, 1.0);
+      t += dt;
+      while (t >= 1.0 && tab < count - 1) {
+        tab++;
+        t -= 1.0;
+      }
+      while (t <= -1.0 && tab > 0) {
+        tab--;
+        t += 1.0;
+      }
+      if (tab == 0 && t < 0) {
+        t = (t * 0.25).clamp(-0.08, 0.0);
+      } else if (tab == count - 1 && t > 0) {
+        t = (t * 0.25).clamp(0.0, 0.08);
+      }
     }
-    final dir = t > 0 ? 1 : (t < 0 ? -1 : _dragDir);
-    final candidate = dir == 0 ? null : _tab + dir;
+    final dir = t > 0 ? 1 : (t < 0 ? -1 : 0);
+    final candidate = dir == 0 ? null : tab + dir;
     final incoming = candidate != null && candidate >= 0 && candidate < count
         ? candidate
         : null;
     final nextDir = incoming == null ? 0 : dir;
-    if (incoming != _dragIncoming || nextDir != _dragDir) {
+    final crossed = tab != _tab;
+    if (crossed) {
+      DeviceFeedback.tick(enabled: hpHapticsOn(context));
+    }
+    if (crossed || incoming != _dragIncoming || nextDir != _dragDir) {
       setState(() {
+        _tab = tab;
         _dragIncoming = incoming;
         _dragDir = nextDir;
       });

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../app_controller.dart';
 import '../core/cooldown.dart';
 import '../data/api_client.dart';
+import '../data/device_feedback.dart';
 import 'account_screens.dart';
 import 'guest_login_sheet.dart';
 import 'hp_icons.dart';
@@ -61,6 +62,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _server = TextEditingController();
+  final _serverFocus = FocusNode();
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -103,6 +105,9 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    _serverFocus.addListener(() {
+      if (!_serverFocus.hasFocus && mounted) _askServer();
+    });
     _lifecycle = AppLifecycleListener(
       onResume: () {
         if (_features == null && mounted) _askServer();
@@ -136,6 +141,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _lifecycle.dispose();
     _resendCooldown.dispose();
     _submitCooldown.dispose();
+    _serverFocus.dispose();
     _server.dispose();
     _name.dispose();
     _email.dispose();
@@ -240,6 +246,7 @@ class _LoginScreenState extends State<LoginScreen> {
         }
         TextInput.finishAutofillContext();
         if (mounted) {
+          DeviceFeedback.tick(enabled: hpHapticsOn(context));
           setState(() {
             _sentTo = email;
             _password.clear();
@@ -357,77 +364,25 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildCheckEmailStep(String sentTo) {
-    final tokens = context.hp;
-    return HpAuthScaffold(
+    return _CheckEmailStep(
+      sentTo: sentTo,
       showBack: widget.showBack,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const HpPageTitle('Check your email.', fontSize: 40),
-          const SizedBox(height: 10),
-          Text.rich(
-            TextSpan(
-              text: 'We sent a confirmation link to ',
-              style: HpType.body(
-                17,
-                weight: FontWeight.w400,
-                color: tokens.mute,
-                height: 1.4,
-              ),
-              children: [
-                TextSpan(
-                  text: sentTo,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: tokens.ink,
-                  ),
-                ),
-                TextSpan(
-                  text: widget.guest
-                      ? ". Open it to confirm your address, then log in here to move this phone's data into your account."
-                      : '. Open it to confirm your address, then log in here or on the web.',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'The link works for 24 hours. Nothing there? Check your spam folder, or send it again.',
-            style: HpType.body(
-              15,
-              weight: FontWeight.w500,
-              color: tokens.mute,
-              height: 1.45,
-            ),
-          ),
-          HpAuthMessage(error: _error, note: _resentMessage),
-          const SizedBox(height: 32),
-          HpMainButton(
-            label: 'Back to log in',
-            onPressed: () {
-              _resendCooldown.clear();
-              setState(() {
-                _sentTo = null;
-                _signup = false;
-                _email.text = sentTo;
-                _error = null;
-                _resentMessage = null;
-              });
-            },
-          ),
-          const SizedBox(height: 12),
-          HpSecondaryButton(
-            label: _busy
-                ? 'Sending…'
-                : _resendCooldown.active
-                ? 'Send it again in ${formatCountdown(_resendCooldown.seconds)}'
-                : 'Send it again',
-            onPressed: _busy || _resendCooldown.active
-                ? null
-                : () => _resendVerification(sentTo),
-          ),
-        ],
-      ),
+      guest: widget.guest,
+      busy: _busy,
+      resendSeconds: _resendCooldown.active ? _resendCooldown.seconds : 0,
+      error: _error,
+      resentMessage: _resentMessage,
+      onBackToLogin: () {
+        _resendCooldown.clear();
+        setState(() {
+          _sentTo = null;
+          _signup = false;
+          _email.text = sentTo;
+          _error = null;
+          _resentMessage = null;
+        });
+      },
+      onResend: () => _resendVerification(sentTo),
     );
   }
 
@@ -488,8 +443,84 @@ class _LoginScreenState extends State<LoginScreen> {
           'emailed link, then log in.';
     }
 
+    final hasCustomServer =
+        _server.text.trim().isNotEmpty &&
+        ApiClient.normalizeUrl(_server.text) !=
+            ApiClient.normalizeUrl(AppController.defaultServer);
+    final serverActive = _showSelfHost || hasCustomServer;
+
     return HpAuthScaffold(
       showBack: widget.showBack,
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _BlurReveal(
+            visible: _showSelfHost,
+            dy: 8,
+            delayMs: 0,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: HpAuthField(
+                key: const ValueKey('hp-selfhost-url'),
+                controller: _server,
+                focusNode: _serverFocus,
+                label: 'Server URL (HTTPS)',
+                hint: AppController.defaultServer,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => _clearFeedback(),
+                onSubmitted: (_) => _askServer(),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Tooltip(
+              message: 'Self-hosted server',
+              child: HpPress(
+                key: const ValueKey('hp-selfhost-toggle'),
+                pressedScale: 0.94,
+                minTap: 48,
+                semanticLabel: _showSelfHost
+                    ? 'Hide self-hosted server'
+                    : 'Self-hosted server',
+                toggled: _showSelfHost,
+                onTap: () => setState(() => _showSelfHost = !_showSelfHost),
+                child: HpFrost(
+                  borderRadius: BorderRadius.circular(22),
+                  sigma: tokens.surfaceBlurSigma,
+                  topHighlight: tokens.hairTopHighlight,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: tokens.isDark ? tokens.card : tokens.srf,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: serverActive
+                            ? tokens.acc.withValues(alpha: 0.55)
+                            : tokens.hairBorder,
+                        width: 1,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: HpIcon(
+                      HpIconName.server,
+                      size: 20,
+                      strokeWidth: 1.8,
+                      color: serverActive ? tokens.ink : tokens.mute,
+                      active: serverActive,
+                      fillColor: tokens.navFill,
+                      accentColor: tokens.acc,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -809,64 +840,6 @@ class _LoginScreenState extends State<LoginScreen> {
               key: const ValueKey('hp-login-guest'),
               label: 'Start without an account',
               onPressed: _busy ? null : app.startGuest,
-            ),
-            const SizedBox(height: 8),
-          ],
-          Center(
-            child: HpPress(
-              key: const ValueKey('hp-selfhost-toggle'),
-              pressedScale: 0.97,
-              minTap: 48,
-              semanticLabel: 'Self-hosted server',
-              onTap: () => setState(() => _showSelfHost = !_showSelfHost),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: Text(
-                  _showSelfHost
-                      ? 'Hide self-hosted server'
-                      : 'Self-hosted server',
-                  style: HpType.body(
-                    14,
-                    weight: FontWeight.w600,
-                    color: tokens.mute,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (_showSelfHost) ...[
-            const SizedBox(height: 6),
-            TextField(
-              key: const ValueKey('hp-selfhost-url'),
-              controller: _server,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.done,
-              onChanged: (_) => _clearFeedback(),
-              onEditingComplete: _askServer,
-              style: HpType.body(
-                15,
-                weight: FontWeight.w500,
-                color: tokens.ink,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Server URL (HTTPS)',
-                hintText: AppController.defaultServer,
-                filled: true,
-                fillColor: tokens.srf,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: tokens.hairBorder),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: tokens.hairBorder),
-                ),
-              ),
             ),
           ],
         ],
@@ -1334,6 +1307,195 @@ class _BlurRevealState extends State<_BlurReveal>
           ),
         );
       },
+    );
+  }
+}
+
+/// Post-signup confirmation screen with [HpAuthSuccessBurst] and staggered
+/// entrance under 1 second so resend cooldown stays responsive.
+class _CheckEmailStep extends StatefulWidget {
+  const _CheckEmailStep({
+    required this.sentTo,
+    required this.showBack,
+    required this.guest,
+    required this.busy,
+    required this.resendSeconds,
+    required this.error,
+    required this.resentMessage,
+    required this.onBackToLogin,
+    required this.onResend,
+  });
+
+  final String sentTo;
+  final bool showBack;
+  final bool guest;
+  final bool busy;
+  final int resendSeconds;
+  final String? error;
+  final String? resentMessage;
+  final VoidCallback onBackToLogin;
+  final VoidCallback onResend;
+
+  @override
+  State<_CheckEmailStep> createState() => _CheckEmailStepState();
+}
+
+class _CheckEmailStepState extends State<_CheckEmailStep>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 760),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (hpNoMotion(context)) {
+      _ctrl.value = 1.0;
+    } else {
+      _ctrl.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Widget _stagger(double start, double end, Widget child, bool noMotion) {
+    if (noMotion) return child;
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, inner) {
+        final t = HpCurves.easeOut.transform(
+          ((_ctrl.value - start) / (end - start)).clamp(0.0, 1.0),
+        );
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, 12.0 * (1.0 - t)),
+            child: inner,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final noMotion = hpNoMotion(context);
+    final emblem = Container(
+      decoration: BoxDecoration(
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: tokens.hairBorder, width: 1),
+      ),
+      alignment: Alignment.center,
+      child: HpIcon(HpIconName.mail, size: 32, color: tokens.ink),
+    );
+
+    return HpAuthScaffold(
+      showBack: widget.showBack,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: HpAuthSuccessBurst(
+              progress: _ctrl,
+              emblem: emblem,
+              emblemSize: 76,
+              cornerRadius: 20,
+              noMotion: noMotion,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _stagger(
+            0.16,
+            0.54,
+            const HpPageTitle('Check your email.', fontSize: 40),
+            noMotion,
+          ),
+          const SizedBox(height: 10),
+          _stagger(
+            0.24,
+            0.66,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    text: 'We sent a confirmation link to ',
+                    style: HpType.body(
+                      17,
+                      weight: FontWeight.w400,
+                      color: tokens.mute,
+                      height: 1.4,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: widget.sentTo,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: tokens.ink,
+                        ),
+                      ),
+                      TextSpan(
+                        text: widget.guest
+                            ? ". Open it to confirm your address, then log in here to move this phone's data into your account."
+                            : '. Open it to confirm your address, then log in here or on the web.',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'The link works for 24 hours. Nothing there? Check your spam folder, or send it again.',
+                  style: HpType.body(
+                    15,
+                    weight: FontWeight.w500,
+                    color: tokens.mute,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+            noMotion,
+          ),
+          HpAuthMessage(error: widget.error, note: widget.resentMessage),
+          const SizedBox(height: 32),
+          _stagger(
+            0.34,
+            0.78,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                HpMainButton(
+                  label: 'Back to log in',
+                  onPressed: widget.onBackToLogin,
+                ),
+                const SizedBox(height: 12),
+                HpSecondaryButton(
+                  label: widget.busy
+                      ? 'Sending…'
+                      : widget.resendSeconds > 0
+                      ? 'Send it again in ${formatCountdown(widget.resendSeconds)}'
+                      : 'Send it again',
+                  onPressed: widget.busy || widget.resendSeconds > 0
+                      ? null
+                      : widget.onResend,
+                ),
+              ],
+            ),
+            noMotion,
+          ),
+        ],
+      ),
     );
   }
 }

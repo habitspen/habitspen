@@ -155,6 +155,7 @@ enum HpIconName {
   ban,
   smoking,
   tv,
+  server,
 }
 
 /// The 81 habit icon names accepted by the server (`backend/app/models.py`
@@ -728,6 +729,13 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     ),
   ],
   HpIconName.hash: [_PartSpec.path('M4 9h16M4 15h16M10 3L8 21M16 3l-2 18')],
+  HpIconName.server: [
+    _PartSpec.rect(3.5, 4, 17, 6.5, 2.2, role: HpIconRole.f),
+    _PartSpec.rect(3.5, 13.5, 17, 6.5, 2.2, role: HpIconRole.f),
+    _PartSpec.circle(7.25, 7.25, 1.0, role: HpIconRole.o),
+    _PartSpec.circle(7.25, 16.75, 1.0, role: HpIconRole.o),
+    _PartSpec.path('M11.5 7.25h5M11.5 16.75h5'),
+  ],
 
   // ---- Verbatim Prototype Habit Icons (HPI) + Avoid Slip ----
   HpIconName.run: [

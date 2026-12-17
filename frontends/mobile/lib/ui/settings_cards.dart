@@ -1416,14 +1416,28 @@ class _SyncCard extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 3),
-                                Text(
-                                  waiting,
-                                  style: HpType.body(
-                                    14,
-                                    weight: FontWeight.w500,
-                                    color: tokens.mute,
+                                if (sync.syncing && isDownloading)
+                                  HpAnimatedCountText(
+                                    count: sync.downloadedRows,
+                                    format: (n) =>
+                                        '${groupDigits(n)} items loaded so far',
+                                    zeroText: 'Downloading from your account…',
+                                    style: HpType.body(
+                                      14,
+                                      weight: FontWeight.w500,
+                                      color: tokens.mute,
+                                      tabular: true,
+                                    ),
+                                  )
+                                else
+                                  Text(
+                                    waiting,
+                                    style: HpType.body(
+                                      14,
+                                      weight: FontWeight.w500,
+                                      color: tokens.mute,
+                                    ),
                                   ),
-                                ),
                                 if (sync.rejectedNote != null) ...[
                                   const SizedBox(height: 6),
                                   Text(
