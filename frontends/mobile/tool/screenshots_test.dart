@@ -1261,7 +1261,8 @@ void main() {
       final scale = small ? 1.0 : 1.05;
       final frames = <ui.Image>[];
       var at = 0;
-      for (final ms in [0, 280, 520, 680]) {
+      // After the intro's 160 ms hold (hpLaunchIntroHold).
+      for (final ms in [0, 440, 680, 840]) {
         await tester.pump(Duration(milliseconds: ms - at));
         at = ms;
         frames.add(await _grab(tester, scale));
@@ -1313,7 +1314,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
         bubbles.add(await _grab(tester, scale));
         await tester.pump(const Duration(seconds: 2));
-        await tester.ensureVisible(find.byKey(const ValueKey('hp-icon-group-3')));
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('hp-icon-group-3')),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('hp-icon-group-3')));
         await tester.pumpAndSettle();

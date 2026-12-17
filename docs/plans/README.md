@@ -8,6 +8,6 @@ Each wave's progress log lives in `docs/logs/work/YYYY-MM/` and is named in its 
 
 | Wave | Started | Status | Prompts |
 |---|---|---|---|
-| [mobile-smoothness/](mobile-smoothness/README.md) | 16 Dec 2026 | Open: run prompts 1 → 3, one at a time | Android verify & finish · Web & backend verify + editor parity · Phone timing, final review & release hand-off |
+| [mobile-smoothness/](mobile-smoothness/README.md) | 16 Dec 2026 | Done 17 Dec 2026 (log: [2026-12-16-mobile-smoothness-icons-create-forms.md](../logs/work/2026-12/2026-12-16-mobile-smoothness-icons-create-forms.md)) | Android verify & finish · Web & backend verify + editor parity · Phone timing, final review & release hand-off |
 
 Older waves listed in [docs/README.md](../README.md) (`journal-and-mcp/`, `bug-fixes/`, `frontend-redesign/`, `backend-hardening/`) are not in this repository.

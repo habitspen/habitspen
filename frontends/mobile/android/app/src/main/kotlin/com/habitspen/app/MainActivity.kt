@@ -7,6 +7,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
@@ -353,6 +354,17 @@ class MainActivity : FlutterFragmentActivity() {
             }
         } catch (e: Exception) {
             Log.w("Habits", "Could not vibrate pattern", e)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android 12+ fades its splash out over the app's first frame.
+            // That frame (lib/ui/launch_intro.dart) draws the same logo at
+            // the same place, so the fade only dimmed the logo for a moment:
+            // drop the splash at once instead (seen on a Galaxy A15).
+            splashScreen.setOnExitAnimationListener { view -> view.remove() }
         }
     }
 

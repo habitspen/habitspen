@@ -9,10 +9,16 @@ import 'hp_theme.dart';
 /// the same logo at the same place, so the hand-over doesn't jump.
 const double hpSplashMarkSize = 288 * 68.8 / 108;
 
+/// How long the intro holds Android's splash picture before anything moves.
+/// Android 12 and later fade their splash out over the app's first frames;
+/// when the logo already shrank under that fade, it showed twice for a few
+/// frames (seen on a Galaxy A15, 17 Dec 2026).
+const Duration hpLaunchIntroHold = Duration(milliseconds: 160);
+
 /// The short animation after Android's splash screen on a cold start: the
 /// logo settles, the wordmark slides in under it, then the whole card fades
 /// into the app, which has been building underneath all along. About 0.8 s;
-/// a 0.2 s fade with Reduce motion on.
+/// a 0.2 s fade with Reduce motion on; both after [hpLaunchIntroHold].
 class HpLaunchIntro extends StatefulWidget {
   const HpLaunchIntro({
     super.key,
@@ -29,10 +35,20 @@ class HpLaunchIntro extends StatefulWidget {
 
 class _HpLaunchIntroState extends State<HpLaunchIntro>
     with SingleTickerProviderStateMixin {
+  late final int _moveMs = widget.reduceMotion ? 200 : 820;
   late final AnimationController _t = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: widget.reduceMotion ? 200 : 820),
+    duration: Duration(
+      milliseconds: hpLaunchIntroHold.inMilliseconds + _moveMs,
+    ),
   );
+
+  /// The animation's progress after the hold (0 until it ends).
+  double get _moved {
+    final total = hpLaunchIntroHold.inMilliseconds + _moveMs;
+    final elapsed = _t.value * total - hpLaunchIntroHold.inMilliseconds;
+    return (elapsed / _moveMs).clamp(0.0, 1.0);
+  }
 
   @override
   void initState() {
@@ -56,7 +72,7 @@ class _HpLaunchIntroState extends State<HpLaunchIntro>
         child: AnimatedBuilder(
           animation: _t,
           builder: (context, _) {
-            final v = _t.value;
+            final v = _moved;
             if (widget.reduceMotion) {
               return Opacity(
                 opacity: 1 - v,

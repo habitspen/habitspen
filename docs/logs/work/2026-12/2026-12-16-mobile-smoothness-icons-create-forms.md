@@ -1,7 +1,7 @@
-# Smoother Android app, 81 grouped icons, simpler editors, splash (handed over)
+# Smoother Android app, 81 grouped icons, simpler editors, splash (done)
 
 ## 1. Branch, date and status
-16 December 2026, branch `perf/mobile-smoothness-and-create-screens` (from `main` at `7ef8fa6`). Not committed. **Unfinished:** prompts 1 (Android review, tests, screenshots, spacing) and 2 (backend and web checks, web editors matched to Android) are done; prompt 3 is not. The rest is split into three prompts in [docs/plans/mobile-smoothness/](../../../plans/mobile-smoothness/README.md), to run one after another. Release version: **`4.0.8+27`** (already bumped in `pubspec.yaml` and `lib/core/version.dart`).
+16–17 December 2026, started on branch `perf/mobile-smoothness-and-create-screens` (from `main` at `7ef8fa6`). The owner committed prompts 1 and 2 on `main` (`cfb0d82`, `2b2a403`, `26a1a81` pushed; `749557a` not yet pushed). Prompt 3's changes (splash hand-over, this log, docs) are in the working tree on `main`, not committed. **Done:** all three prompts in [docs/plans/mobile-smoothness/](../../../plans/mobile-smoothness/README.md). Release version: **`4.0.8+27`** (`pubspec.yaml` and `lib/core/version.dart`).
 
 ## 2. Owner decisions (16 Dec 2026)
 - Fix frame drops on Android, especially the Today month calendar opened in full, day changes, the + (create) menu and the habit and routine editors. Use caching so busy accounts stay fast.
@@ -51,6 +51,7 @@
   - Android's own splash shows the logo on white on every version: `launch_background.xml` (both copies) and `values-night-v31/styles.xml` are new or changed.
   - `lib/ui/launch_intro.dart` then animates for about 0.8 s on a cold start: the logo shrinks, "Habits Pen" slides in, then the intro fades into the app. With Reduce motion on, it is a 0.2 s fade.
   - It is only shown when `HabitsApp(launchIntro: true)` (from `main()`), so tests don't see it.
+  - **Hand-over fixed in prompt 3 (seen in screen recordings of cold starts on the A15):** Android 12+ faded its splash out while the intro's logo was already shrinking, so two logos showed for about 40 ms. The intro now holds its first picture (the same as Android's splash) for 160 ms (`hpLaunchIntroHold`), and `MainActivity.onCreate` removes Android's splash at once instead of fading it (`splashScreen.setOnExitAnimationListener { it.remove() }`, Android 12+), which also stops a 2-frame dimming of the logo. Now the hand-over can't be seen: same size, same place, no flash.
 - **Sizes and spacing:**
   - Habit and routine icons are about 10% bigger on Today tiles (22→24 in a 44 box), on routine rows and the timeline (16→18), and in the Tiles list and habit page.
   - Today uses one 24 dp gap between sections and a 12 dp gap between tiles.
@@ -89,17 +90,60 @@
   - Web: the 3 `journal-screen.test.tsx` failures were not real: the file passes alone (8/8) and in the full run.
   - First E2E run (before any web change) stopped at step 7: it pressed "Make Read 20 pages wide", which no longer exists because new habits start wide. Step 7 now checks that the 3 new habits start wide, makes Study compact, and checks both sizes after a reload.
   - After the web editor changes: `pnpm lint` clean, `tsc` clean, vitest (`--maxWorkers=2`) **477 passed in 52 files**, `pnpm build` passed, E2E `--built` **213 of 213 passed, no console errors**. New checks: both editors fold their settings with the right summary, 11 icon groups with one group shown, the name bubble shows on keyboard focus, Type locked with the new hint, "2 picked". Screenshots `e2e/shots/02a`–`02c` (desktop folded and unfolded, phone sheet). Looking at them found one fault, now fixed: a picked icon lost its accent strokes (the sun's rays), which were painted in the habit's colour on a background of the same colour. The old web grid had the same fault. Picked icons now draw every part in the contrast colour.
-- **Not done (prompt 3):** the A15 after-run and installing the release build.
+- **Prompt 3 (17 Dec 2026, one heavy job at a time, free memory 4.1–4.9 GB):**
+  - `flutter analyze`: no issues (before and after the splash change).
+  - Android tests after the splash change, `flutter test -j 1` in 12 batches of 3 files (all 35 files, `version_test.dart` included): **507 passed, 15 skipped (live sync), 0 failed**; free memory stayed at 2.8–3.0 GB (three release builds' Gradle and Kotlin daemons were still running; stopped afterwards, back to 6.2 GB). `tool/screenshots_test.dart --plain-name "launch intro"` passed with the intro frames moved by the hold.
+  - Final review of the wave (`7ef8fa6..HEAD` plus the working tree): repository caches (day views, streak tables, every write path patches or drops them), habit save (new habits `wide`, existing keep size and day history), Today's timers and frozen menu picture (cancelled and disposed), web save payloads, migration `0023` (same pattern as `0014`), models (only new allowed icon names). `scoring.py`, `scoring.dart`, `habits.ts` and `scoring-cases.json` are unchanged. No bugs found.
+  - **CI/CD:** the last pushed run (`26a1a81`, run 49868185735) failed only in *Web app in a real browser*: step 7 pressed "Make Read 20 pages wide", which no longer exists because new habits start wide. Every other job passed, including *Android app checks* on the same Android code as now. The unpushed `749557a` already rewrote that step (prompt 2: E2E 213/213). Run again in prompt 3 on the current tree: `scripts/test_web_e2e.py --built` **213 of 213 passed, no console errors** (incl. "new habits start as wide tiles"), no containers left behind.
+  - **A15 after-run** (`HP_SAMPLE=heavy`, `HP_PARTS=today,tiles`, all 4 themes, `build\perf\after-heavy.json` against `before-heavy.json`; late frames before → after, 90 Hz budget 11.1 ms):
+
+    | Action | Light | Dark | Black | Liquid Glass |
+    |---|---|---|---|---|
+    | + menu | 37% → 6% | 39% → 3% | 37% → 2% | 100% → 99% |
+    | New-habit editor | 31% → 2% | 77% → 6% | 40% → 4% | 100% → 100% (raster p50 33.5 → 22.8 ms) |
+    | New-routine editor | 34% → 4% | 75% → 5% | 41% → 2% | 100% → 99% (raster p50 34.0 → 22.9 ms) |
+    | Week swipe | 15% → 12% | 14% → 14% | 9% → 9% | 95% → 91% |
+    | Week strip tap | 10% → 12% | 11% → 8% | 10% → 9% | 92% → 87% |
+    | Month calendar pick | 12% → 19% (13% on a second run) | 16% → 16% | 6% → 7% | 92% → 91% |
+    | Month calendar swipe | 5% → 8% (6% on a second run) | 6% → 7% | 2% → 2% | 96% → 95% |
+
+    - Worst frame on a day change (build max): 63–78 ms → 40–60 ms. The editors' and menu's raster p90 fell from 13–18 ms to about 10 ms.
+    - **Where the day-change frame goes:** a temporary timer around Today's data step (day view, streaks, week scores, tiles) measured 2–8 ms per day change, so the remaining 40–55 ms frame is building, laying out and painting all ~50 habit tiles at once (Today's masonry grid isn't lazy). A timeline capture from inside the walk-through can't reach the VM service on the phone (`traceAction`: "Failed to connect to VM Service"), so the split between build, layout and paint wasn't taken. See §7.
+    - Month swipes stay at 2–8% late frames with raster p90 about 10.5–10.8 ms, close to the budget, as before this work. Liquid Glass stays raster-bound (known, §7).
+  - **Splash:** 9 cold starts recorded with `adb shell screenrecord` (`force-stop`, then `am start -W`: 0.54–0.72 s to the first frame) and checked frame by frame. The fault found and fixed is in §3; after the fix, 3 more recordings showed no flash or jump.
+  - **Release build on the phone:** `tool/install_phone_build.ps1 -Serial RF8WC04AAZY` installed `4.0.8+27` (release, phone-test key) after the last change.
 - **A15 baseline before this work** (heavy sample, 90 Hz, late frames / all frames):
   - New-habit editor: Light 211/671, Dark 448/579, Black 272/676 (raster p50 10.4–14.3 ms).
   - New-routine editor: Light 236/688, Dark 440/584, Black 278/679.
   - + menu: about 37% late in every theme, raster p90 about 18 ms.
   - Day changes (week swipe, week strip, month pick): build max 63–78 ms. Month swipes: 5–6% late, build max 27 ms.
-  - The raw baseline log is `C:\Users\sharjeel\dev\walk-before.log`, outside the repo. Delete it once the comparison is done.
+  - The raw baseline log (`walk-before.log`, outside the repo) was deleted after the comparison; the numbers are kept here and in `build\perf\before-heavy.json`.
 
 ## 5. Owner actions
-- Run the three prompts in [docs/plans/mobile-smoothness/](../../../plans/mobile-smoothness/README.md) **one at a time**, in order.
-- On release, migration `0023` deploys with the push and needs nothing extra. No root-owned deploy scripts changed.
+- Commit prompt 3's changes, then push `main`. The push runs CI/CD again: the browser test that failed on `26a1a81` is fixed by `749557a`.
+- Migration `0023` deploys with the push and needs nothing extra. No root-owned deploy scripts changed.
+- **Order:** let the push's deploy finish before `4.0.8` reaches phones. A server without `0023` refuses the new icon names that `4.0.8` can send.
+- Older apps (Android before `4.0.8`, web before this release) show their automatic icon for the new icon names, until they update.
+- Build and upload `4.0.8+27` to Google Play (commands in [play-store-release.md](../../../product/play-store-release.md)):
+  ```powershell
+  cd frontends\mobile
+  flutter analyze
+  flutter test
+  flutter build appbundle --release   # build\app\outputs\bundle\release\app-release.aab (Google Play internal testing)
+  flutter build apk --release         # build\app\outputs\flutter-apk\app-release.apk (direct install)
+  ```
+  Release notes (403 characters):
+  ```
+  <en-US>
+  Smoother and simpler:
+  • Today, the + menu and the habit and routine editors run much more smoothly, even with lots of habits.
+  • 81 habit icons in groups, plus 20 routine icons. Hold an icon to see its name.
+  • Simpler habit and routine editors: extra settings sit under More options.
+  • New habits start as full-width tiles.
+  • A short logo animation when the app opens.
+  • Shorter hints and tidier spacing.
+  </en-US>
+  ```
 
 ## 6. Scope
 Android app, web app (icons, hints, tile default, icon sizes), backend (icon lists, migration `0023`), shared icon list, and docs. Scoring is unchanged. No sync protocol change: new icon names are only new allowed values.
@@ -107,7 +151,9 @@ Android app, web app (icons, hints, tile default, icon sizes), backend (icon lis
 ## 7. Follow-up
 - ~~Prompt 1: verify and finish the Android part~~ (done 16 Dec 2026, see §3 and §4).
 - ~~Prompt 2: verify the web and backend, and simplify the web editors for parity~~ (done 16 Dec 2026, see §3 and §4).
-- Prompt 3: on-phone timings against the baseline, release build, final review, and the release hand-off (notes, build commands, commit message).
+- ~~Prompt 3: on-phone timings against the baseline, release build, final review, and the release hand-off~~ (done 17 Dec 2026, see §3 and §4).
+- **Day changes on a busy Today:** one 40–55 ms frame per day change remains with ~50 habits, because Today builds and lays out every habit tile, on screen or not. Building only the tiles on screen (a lazy masonry grid, keeping Edit layout's drag and resize) is the next step; it is a bigger change than this wave. Measure build, layout and paint first with DevTools on a `flutter run --profile` build.
+- **Liquid Glass** stays raster-bound on the A15 (raster p50 13.5–15 ms on Today, about 23 ms in the editors): known and accepted; improve only if it can be done cheaply.
 
 ## 8. Files changed
 - **Backend:** `backend/app/models.py`, `backend/app/schemas.py`, `backend/tests/test_habits.py`, `backend/alembic/versions/0023_more_icons.py` (new).
@@ -125,4 +171,5 @@ Android app, web app (icons, hints, tile default, icon sizes), backend (icon lis
   - `integration_test/sample_data.dart`, `integration_test/walkthrough_test.dart`, `pubspec.yaml`
   - tests and tools: `test/hp_foundation_test.dart`, `test/hp_screens_test.dart`, `test/today_view_test.dart`; new: `test/streak_table_test.dart`, `tool/icon_sheet_test.dart`
   - prompt 1 added: `lib/ui/journal_screen.dart`, `stats_screen.dart`, `settings_screen.dart`, `settings_cards.dart` (spacing); `test/app_test.dart`, `test/smooth_ui_test.dart`, `test/tiles_editors_detail_test.dart`; `tool/screenshots_test.dart` (new case *editors, icon picker & launch intro*, 4 themes at 360×640 with 2× text and at phone size)
+- **Prompt 3 (17 Dec 2026, not committed):** `frontends/mobile/lib/ui/launch_intro.dart`, `frontends/mobile/android/app/src/main/kotlin/com/habitspen/app/MainActivity.kt`, `frontends/mobile/tool/screenshots_test.dart` (intro frames after the hold), this log, `docs/plans/README.md`, `docs/architecture/mobile-gotchas.md`.
 - **Docs:** `AGENTS.md`, `backend/AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/README.md`, `docs/architecture/backend-data-and-sync.md`, `docs/architecture/mobile-architecture.md`, `docs/architecture/mobile-gotchas.md`, `docs/architecture/testing.md`, `docs/architecture/web-architecture.md`, `docs/product/app-overview-for-agents.md`, `docs/product/behaviour.md`, `docs/product/ui-ux-brief.md`, this log, `docs/plans/README.md`, `docs/plans/mobile-smoothness/` (new). Prompt 2 also changed `frontends/browser/AGENTS.md`, `docs/architecture/web-verification-and-gotchas.md` (test counts).
