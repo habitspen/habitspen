@@ -28,7 +28,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FrameTiming, PlatformDispatcher;
+import 'dart:ui' show FramePhase, FrameTiming, PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -46,10 +46,13 @@ import 'package:habits/data/repository.dart';
 import 'package:habits/data/system_channel.dart';
 import 'package:habits/main.dart' as app;
 import 'package:habits/ui/account_screens.dart';
+import 'package:habits/ui/frame_stats.dart';
 import 'package:habits/ui/habit_detail_screen.dart';
 import 'package:habits/ui/hp_controls.dart';
 import 'package:habits/ui/hp_icons.dart';
+import 'package:habits/ui/hp_slide_pager.dart';
 import 'package:habits/ui/hp_theme.dart';
+import 'package:habits/ui/today_carousel.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:integration_test/integration_test.dart';
@@ -112,6 +115,9 @@ void main() {
     ];
     for (final theme in themes) {
       if (_parts.trim() == 'calibrate') break;
+      if (controller.isGuest) await controller.deleteGuestData();
+      controller.repository.db.setMeta(AppController.welcomeSeenKey, null);
+      controller.repository.db.setMeta('user_email', null);
       walk.theme = theme.name;
       controller.selectTheme(theme);
       await walk.idle(600);
@@ -121,7 +127,8 @@ void main() {
     controller.sync.stop();
     binding.reportData = {
       ...?binding.reportData,
-      'hz': walk.hz,
+      'hz': walk.effectiveHz,
+      'display_hz': walk.displayHz,
       'screen_px': [
         tester.view.physicalSize.width,
         tester.view.physicalSize.height,
@@ -140,13 +147,16 @@ class _Walk {
   final AppController controller;
   final results = <String, Object?>{};
   final bench = <String, Object?>{};
+  final _allVsyncStarts = <int>[];
   String theme = 'light';
 
-  double get hz {
+  double get displayHz {
     final views = PlatformDispatcher.instance.views;
     final rate = views.isEmpty ? 60.0 : views.first.display.refreshRate;
     return rate.isFinite && rate >= 30 ? rate : 60.0;
   }
+
+  double get effectiveHz => effectiveRefreshRate(_allVsyncStarts, displayHz);
 
   Repository get repo => controller.repository;
 
@@ -154,10 +164,102 @@ class _Walk {
 
   Future<void> idle(int ms) => binding.delayed(Duration(milliseconds: ms));
 
+  static final _onlySet = _only.isEmpty
+      ? const <String>{}
+      : _only
+            .split(',')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toSet();
+
+  bool wants(String name) => _onlySet.isEmpty || _onlySet.contains(name);
+
+  bool wantsAny(Iterable<String> names) =>
+      _onlySet.isEmpty || names.any(_onlySet.contains);
+
+  Finder verticalScrollable({Finder? of}) {
+    final base = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    );
+    return of == null ? base : find.descendant(of: of, matching: base);
+  }
+
+  Future<void> jumpScrollTop({Finder? of}) async {
+    final f = verticalScrollable(of: of);
+    if (f.evaluate().isEmpty) return;
+    final pos = tester.state<ScrollableState>(f.first).position;
+    if (pos.hasContentDimensions && pos.pixels > 0) {
+      pos.jumpTo(0);
+      await idle(250);
+    }
+  }
+
+  bool isCompleteToday(String id) {
+    final items = repo.dayView(todayString()).items;
+    for (final item in items) {
+      if (item.habit.id == id) return (item.entry?.value ?? 0) >= 100;
+    }
+    return false;
+  }
+
+  int? activeRoutineIndex(int count) {
+    int? best;
+    var bestWidth = 0.0;
+    for (var i = 0; i < count; i++) {
+      final dot = find.byKey(ValueKey('hp-routine-dot-$i'));
+      if (dot.evaluate().isEmpty) continue;
+      final w = tester.getSize(dot.first).width;
+      if (w > bestWidth) {
+        bestWidth = w;
+        best = i;
+      }
+    }
+    return bestWidth >= 18.0 ? best : null;
+  }
+
+  /// Runs a continuous multi-tab drag across all 5 tabs using overlapping
+  /// two-finger relays so finger coordinates stay on-screen and the relay
+  /// exercises landing directly on nested pagers (such as Tiles).
+  Future<void> relaySwipeTabs({required bool forward}) async {
+    final w = screen.width;
+    final topPad = tester.view.padding.top / tester.view.devicePixelRatio;
+    final startX = forward ? w * 0.88 : w * 0.12;
+    const relays = 5;
+    const stepsPerRelay = 20;
+    final stepDx = (forward ? -1 : 1) * (w * 0.042);
+
+    TestGesture? current;
+    try {
+      for (var r = 0; r < relays; r++) {
+        final y = (r == 0 || r.isEven) ? topPad + 36.0 : screen.height * 0.44;
+        final next = await tester.startGesture(Offset(startX, y));
+        await idle(16);
+        if (current != null) {
+          await current.up();
+          await idle(16);
+        }
+        current = next;
+        for (var s = 0; s < stepsPerRelay; s++) {
+          await current.moveBy(Offset(stepDx, 0));
+          await idle(16);
+        }
+      }
+      if (current != null) {
+        await current.up();
+        current = null;
+      }
+    } finally {
+      if (current != null) {
+        await current.cancel();
+      }
+    }
+    await idle(900);
+  }
+
   /// Runs [action] while collecting frame timings; only frames the app asks
   /// for are drawn meanwhile (the test's own pumps just wait).
   Future<void> measure(String name, Future<void> Function() action) async {
-    if (_only.isNotEmpty && !_only.split(',').contains(name)) return;
+    if (!wants(name)) return;
     await idle(400);
     final frames = <FrameTiming>[];
     void add(List<FrameTiming> timings) => frames.addAll(timings);
@@ -201,7 +303,15 @@ class _Walk {
   }
 
   Map<String, Object?> _summarize(List<FrameTiming> frames, String? problem) {
-    final budget = (1000000 / hz).floor();
+    final vsyncs = [
+      for (final f in frames) f.timestampInMicroseconds(FramePhase.vsyncStart),
+    ];
+    _allVsyncStarts.addAll(vsyncs);
+    final hz = effectiveRefreshRate(
+      vsyncs.length >= 10 ? vsyncs : _allVsyncStarts,
+      displayHz,
+    );
+    final budget = frameBudgetMicros(hz);
     final build = [for (final f in frames) f.buildDuration.inMicroseconds]
       ..sort();
     final raster = [for (final f in frames) f.rasterDuration.inMicroseconds]
@@ -377,8 +487,15 @@ class _Walk {
       );
       await idle(600);
       await measure('sync_tick_and_round', () async {
-        await tapKey('hp-check-${habitId(name)}', wait: 2500);
-        await tapKey('hp-check-${habitId(name)}', wait: 2500);
+        final check = find.byKey(ValueKey('hp-check-${habitId(name)}'));
+        await tap(check, wait: 2500);
+        await tester.scrollUntilVisible(
+          check,
+          250,
+          scrollable: verticalScrollable().first,
+        );
+        await idle(200);
+        await tap(check, wait: 2500);
       });
       await measure('sync_empty_round', () async {
         for (var i = 0; i < 3; i++) {
@@ -394,72 +511,102 @@ class _Walk {
   // ---------------------------------------------------------------- signed out
 
   Future<void> signedOut() async {
-    if (controller.isGuest) await controller.deleteGuestData();
+    if (controller.isGuest) {
+      await controller.deleteGuestData();
+      repo.db.setMeta(AppController.welcomeSeenKey, null);
+      repo.db.setMeta('user_email', null);
+    }
     await idle(900);
-    if (find.byKey(const ValueKey('hp-welcome-login')).evaluate().isNotEmpty) {
-      await measure('welcome_to_login', () async {
-        await tapKey('hp-welcome-login', wait: 900);
+    if (wantsAny(const [
+      'welcome_to_login',
+      'login_mode_switch',
+      'login_typing',
+      'forgot_password_open_close',
+    ])) {
+      if (find
+          .byKey(const ValueKey('hp-welcome-login'))
+          .evaluate()
+          .isNotEmpty) {
+        if (wants('welcome_to_login')) {
+          await measure('welcome_to_login', () async {
+            await tapKey('hp-welcome-login', wait: 900);
+          });
+        } else {
+          await tapKey('hp-welcome-login', wait: 900);
+        }
+      }
+      await measure('login_mode_switch', () async {
+        for (var i = 0; i < 2; i++) {
+          await tap(find.text('Sign up'), wait: 900);
+          await tap(find.text('Log in'), wait: 900);
+        }
+      });
+      await measure('login_typing', () async {
+        final email = find.descendant(
+          of: find.widgetWithText(HpAuthField, 'Email'),
+          matching: find.byType(TextField),
+        );
+        await tap(email, wait: 900);
+        for (final text in ['m', 'me@', 'me@exam', 'me@example.com']) {
+          tester.testTextInput.updateEditingValue(
+            TextEditingValue(
+              text: text,
+              selection: TextSelection.collapsed(offset: text.length),
+            ),
+          );
+          await idle(150);
+        }
+        final password = find.descendant(
+          of: find.byType(HpPasswordField),
+          matching: find.byType(TextField),
+        );
+        await tap(password, wait: 600);
+        for (final text in ['s', 'sec', 'secret12']) {
+          tester.testTextInput.updateEditingValue(
+            TextEditingValue(
+              text: text,
+              selection: TextSelection.collapsed(offset: text.length),
+            ),
+          );
+          await idle(150);
+        }
+        final eye = find.ancestor(
+          of: find.byType(HpEyeIcon),
+          matching: find.byType(HpPress),
+        );
+        await tap(eye, wait: 500);
+        await tap(eye, wait: 500);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await idle(900);
+      });
+      await measure('forgot_password_open_close', () async {
+        await tap(find.text('Forgot password?'), wait: 900);
+        await back(wait: 900);
       });
     }
-    await measure('login_mode_switch', () async {
-      for (var i = 0; i < 2; i++) {
-        await tap(find.text('Sign up'), wait: 900);
-        await tap(find.text('Log in'), wait: 900);
-      }
-    });
-    await measure('login_typing', () async {
-      final email = find.descendant(
-        of: find.widgetWithText(HpAuthField, 'Email'),
-        matching: find.byType(TextField),
-      );
-      await tap(email, wait: 900);
-      for (final text in ['m', 'me@', 'me@exam', 'me@example.com']) {
-        tester.testTextInput.updateEditingValue(
-          TextEditingValue(
-            text: text,
-            selection: TextSelection.collapsed(offset: text.length),
-          ),
-        );
-        await idle(150);
-      }
-      final password = find.descendant(
-        of: find.byType(HpPasswordField),
-        matching: find.byType(TextField),
-      );
-      await tap(password, wait: 600);
-      for (final text in ['s', 'sec', 'secret12']) {
-        tester.testTextInput.updateEditingValue(
-          TextEditingValue(
-            text: text,
-            selection: TextSelection.collapsed(offset: text.length),
-          ),
-        );
-        await idle(150);
-      }
-      final eye = find.ancestor(
-        of: find.byType(HpEyeIcon),
-        matching: find.byType(HpPress),
-      );
-      await tap(eye, wait: 500);
-      await tap(eye, wait: 500);
-      FocusManager.instance.primaryFocus?.unfocus();
-      await idle(900);
-    });
-    await measure('forgot_password_open_close', () async {
-      await tap(find.text('Forgot password?'), wait: 900);
+    // Return to Welcome so we can start without an account from there.
+    while (_root.canPop() &&
+        find.byKey(const ValueKey('hp-welcome-guest')).evaluate().isEmpty) {
       await back(wait: 900);
-    });
+    }
     // Start without an account, then fill the phone.
     if (find.byKey(const ValueKey('hp-welcome-guest')).evaluate().isNotEmpty) {
-      await back(wait: 900);
-      await tapKey('hp-welcome-guest', wait: 1200);
+      if (wants('welcome_to_today')) {
+        await measure('welcome_to_today', () async {
+          await tapKey('hp-welcome-guest', wait: 1200);
+          if (!controller.isGuest ||
+              find.byKey(const ValueKey('hp-nav-today')).evaluate().isEmpty) {
+            throw StateError('welcome_to_today did not reach Today');
+          }
+        });
+      } else {
+        await tapKey('hp-welcome-guest', wait: 1200);
+      }
     } else if (find
         .byKey(const ValueKey('hp-login-guest'))
         .evaluate()
         .isNotEmpty) {
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('hp-login-guest')),
-      );
+      await tester.ensureVisible(find.byKey(const ValueKey('hp-login-guest')));
       await idle(300);
       await tapKey('hp-login-guest', wait: 1200);
     }
@@ -474,11 +621,31 @@ class _Walk {
   Future<void> guest() async {
     final parts = _parts.split(',').map((p) => p.trim()).toSet();
     await home();
-    if (parts.contains('today')) {
+    if (parts.contains('today') &&
+        wantsAny(const [
+          'today_scroll',
+          'today_week_strip',
+          'today_month_calendar',
+          'today_week_swipe',
+          'today_month_swipe',
+          'today_month_pick',
+          'today_carousel',
+          'today_create_menu',
+          'today_new_habit_form',
+          'today_new_routine_form',
+          'today_tick_split_move',
+          'today_tick_to_perfect_day',
+          'today_untick',
+          'today_edit_layout',
+          'habit_detail_open_close',
+          'habit_detail_calendar_swipe',
+          'habit_page_open_scroll_close',
+        ])) {
       await today();
       await home();
     }
-    if (parts.contains('sync')) {
+    if (parts.contains('sync') &&
+        wantsAny(const ['sync_tick_and_round', 'sync_empty_round'])) {
       await syncRounds();
       await home();
     }
@@ -487,19 +654,69 @@ class _Walk {
         await tab(name);
       }
     });
-    if (parts.contains('tiles')) {
+    if (wants('multi_tab_swipe')) {
+      await home();
+      await jumpScrollTop();
+      await measure('multi_tab_swipe', () async {
+        await relaySwipeTabs(forward: true);
+        if (find.text('Settings.').evaluate().isEmpty) {
+          throw StateError('multi_tab_swipe forward did not reach Settings');
+        }
+        await relaySwipeTabs(forward: false);
+        if (find.byKey(const ValueKey('hp-week-strip')).evaluate().isEmpty) {
+          throw StateError('multi_tab_swipe back did not return to Today');
+        }
+      });
+      await home();
+    }
+    if (parts.contains('tiles') &&
+        wantsAny(const [
+          'tiles_scroll',
+          'tiles_routines_pane',
+          'habit_form_open_close',
+          'tiles_edit_habit_sheet',
+          'new_habit_open_close',
+          'routine_sheet_open_close',
+          'tiles_edit_routine_sheet',
+        ])) {
       await tiles();
       await home();
     }
-    if (parts.contains('journal')) {
+    if (parts.contains('journal') &&
+        wantsAny(const [
+          'journal_scroll_year',
+          'journal_jump_bottom',
+          'journal_jump_top',
+          'journal_jump_bottom_top',
+          'journal_search_typing',
+          'journal_entry_open_close',
+          'journal_composer_open_close',
+          'journal_filter_sheet',
+        ])) {
       await journal();
       await home();
     }
-    if (parts.contains('stats')) {
+    if (parts.contains('stats') &&
+        wantsAny(const [
+          'stats_scroll',
+          'stats_calendar_months',
+          'stats_calendar_swipe',
+        ])) {
       await stats();
       await home();
     }
-    if (parts.contains('settings')) {
+    if (parts.contains('settings') &&
+        wantsAny(const [
+          'settings_scroll',
+          'settings_account',
+          'settings_appearance',
+          'settings_notifications',
+          'settings_privacy_security',
+          'settings_data_sync',
+          'settings_ai_mcp',
+          'settings_about',
+          'import_sheet_open_close',
+        ])) {
       await settings();
       await home();
     }
@@ -512,6 +729,7 @@ class _Walk {
       await flick(-700);
       await flick(-700);
     });
+    await jumpScrollTop();
     await measure('today_week_strip', () async {
       final strip = find.byKey(const ValueKey('hp-week-strip'));
       final rect = tester.getRect(strip.first);
@@ -571,13 +789,22 @@ class _Walk {
         await tapKey('hp-today-cal-toggle', wait: 900);
       }
     });
-    await measure('today_carousel', () async {
-      final carousel = find.byKey(const ValueKey('hp-routine-carousel'));
-      await swipeSideways(carousel, -260);
-      await swipeSideways(carousel, -260);
-      await swipeSideways(carousel, 260);
-      await swipeSideways(carousel, 260);
-    });
+    if (wants('today_carousel')) {
+      await jumpScrollTop();
+      if (find
+          .byKey(const ValueKey('hp-routine-dot-2'))
+          .evaluate()
+          .isNotEmpty) {
+        await tapKey('hp-routine-dot-2', wait: 700);
+      }
+      await measure('today_carousel', () async {
+        final carousel = find.byKey(const ValueKey('hp-routine-carousel'));
+        await swipeSideways(carousel, -260);
+        await swipeSideways(carousel, -260);
+        await swipeSideways(carousel, 260);
+        await swipeSideways(carousel, 260);
+      });
+    }
     await measure('today_create_menu', () async {
       await tapKey('hp-today-fab', wait: 900);
       await tapKey('hp-create-scrim', wait: 900);
@@ -598,6 +825,71 @@ class _Walk {
       });
       await home();
     }
+    // Tick an incomplete habit moving it into Completed, then scroll far down
+    // and back up to verify the routine carousel stays on its active routine.
+    if (wants('today_tick_split_move')) {
+      await jumpScrollTop();
+      final carouselWidget = tester.widget<TodayRoutineCarousel>(
+        find.byType(TodayRoutineCarousel).first,
+      );
+      final routineCount = carouselWidget.routines.length;
+      final defaultIdx = carouselWidget.currentIndex;
+      var targetIdx = (defaultIdx != null && defaultIdx > 0)
+          ? defaultIdx
+          : (routineCount > 3 ? 3 : (routineCount > 1 ? 1 : 0));
+      if (activeRoutineIndex(routineCount) != targetIdx &&
+          find
+              .byKey(ValueKey('hp-routine-dot-$targetIdx'))
+              .evaluate()
+              .isNotEmpty) {
+        await tapKey('hp-routine-dot-$targetIdx', wait: 800);
+      }
+      targetIdx = activeRoutineIndex(routineCount) ?? targetIdx;
+      final id = habitId(sampleOpenToday.first);
+      final check = find.byKey(ValueKey('hp-check-$id'));
+      await tester.scrollUntilVisible(
+        check,
+        220,
+        scrollable: verticalScrollable().first,
+      );
+      await idle(300);
+      await measure('today_tick_split_move', () async {
+        if (find
+            .byKey(const ValueKey('hp-habits-section-incomplete'))
+            .evaluate()
+            .isEmpty) {
+          throw StateError('Incomplete section missing before tick');
+        }
+        await tap(check, wait: 700);
+        if (!isCompleteToday(id)) {
+          throw StateError('Ticked habit did not complete');
+        }
+        for (var i = 0; i < 3; i++) {
+          await flick(800, wait: 700);
+        }
+        for (var i = 0; i < 4; i++) {
+          await flick(-900, wait: 700);
+        }
+        await jumpScrollTop();
+        final afterIdx = activeRoutineIndex(routineCount);
+        if (afterIdx != targetIdx) {
+          throw StateError(
+            'Routine carousel jumped from $targetIdx to $afterIdx after scroll',
+          );
+        }
+      });
+      // Restore the habit to incomplete so later steps still start open.
+      if (isCompleteToday(id)) {
+        await tester.scrollUntilVisible(
+          check,
+          250,
+          scrollable: verticalScrollable().first,
+        );
+        await idle(200);
+        await tap(check, wait: 600);
+        await jumpScrollTop();
+      }
+    }
     // Scroll the open habits into view, then tick them: the last one makes
     // a perfect day (celebration).
     await measure('today_tick_to_perfect_day', () async {
@@ -606,7 +898,7 @@ class _Walk {
         await tester.scrollUntilVisible(
           check,
           200,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: verticalScrollable().first,
         );
         await idle(300);
         await tap(check, wait: 700);
@@ -614,8 +906,17 @@ class _Walk {
       await idle(3000);
     });
     await measure('today_untick', () async {
+      await jumpScrollTop();
       for (final name in sampleOpenToday) {
-        await tapKey('hp-check-${habitId(name)}', wait: 700);
+        final check = find.byKey(ValueKey('hp-check-${habitId(name)}'));
+        await tester.scrollUntilVisible(
+          check,
+          250,
+          scrollable: verticalScrollable().first,
+        );
+        await idle(200);
+        await tap(check, wait: 700);
+        await jumpScrollTop();
       }
     });
     await home();
@@ -632,26 +933,89 @@ class _Walk {
       await tapKey('hp-edit-layout-btn', wait: 900);
     });
     await home();
-    await measure('habit_page_open_scroll_close', () async {
-      await tapKey('hp-tile-body-${habitId('Morning run')}', wait: 1000);
-      // The month calendar sits below the charts: the list builds it only
-      // once it scrolls near.
+    await jumpScrollTop();
+    if (wants('habit_detail_open_close')) {
+      final tile = find.byKey(
+        ValueKey('hp-tile-body-${habitId('Morning run')}'),
+      );
       await tester.scrollUntilVisible(
-        monthArrow('Previous month').first,
+        tile,
         250,
-        scrollable: find
-            .descendant(
-              of: find.byType(HabitDetailScreen),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+        scrollable: verticalScrollable().first,
       );
       await idle(400);
-      await tap(monthArrow('Previous month'), wait: 600);
-      await tap(monthArrow('Previous month'), wait: 600);
-      await flick(-700);
-      await back(wait: 1000);
-    });
+      await measure('habit_detail_open_close', () async {
+        await tap(tile, wait: 1000);
+        if (find.byType(HabitDetailScreen).evaluate().isEmpty) {
+          throw StateError('HabitDetailScreen did not open');
+        }
+        await back(wait: 1000);
+      });
+    }
+    if (wants('habit_detail_calendar_swipe')) {
+      final tile = find.byKey(
+        ValueKey('hp-tile-body-${habitId('Morning run')}'),
+      );
+      await tester.scrollUntilVisible(
+        tile,
+        250,
+        scrollable: verticalScrollable().first,
+      );
+      await idle(200);
+      await tap(tile, wait: 1000);
+      final pager = find.descendant(
+        of: find.byType(HabitDetailScreen),
+        matching: find.byWidgetPredicate((w) => w is HpSlidePager),
+      );
+      await tester.scrollUntilVisible(
+        pager.first,
+        250,
+        scrollable: verticalScrollable(of: find.byType(HabitDetailScreen))
+            .first,
+      );
+      await idle(500);
+      await measure('habit_detail_calendar_swipe', () async {
+        final rect = tester.getRect(pager.first);
+        final from = rect.center;
+        for (final dx in const [220.0, 220.0, -220.0, -220.0]) {
+          await tester.timedDragFrom(
+            from,
+            Offset(dx, 0),
+            const Duration(milliseconds: 260),
+          );
+          await idle(900);
+        }
+      });
+      await back(wait: 900);
+    }
+    if (wants('habit_page_open_scroll_close')) {
+      await jumpScrollTop();
+      final tile = find.byKey(
+        ValueKey('hp-tile-body-${habitId('Morning run')}'),
+      );
+      await tester.scrollUntilVisible(
+        tile,
+        250,
+        scrollable: verticalScrollable().first,
+      );
+      await idle(300);
+      await measure('habit_page_open_scroll_close', () async {
+        await tap(tile, wait: 1000);
+        // The month calendar sits below the charts: the list builds it only
+        // once it scrolls near.
+        await tester.scrollUntilVisible(
+          monthArrow('Previous month').first,
+          250,
+          scrollable: verticalScrollable(of: find.byType(HabitDetailScreen))
+              .first,
+        );
+        await idle(400);
+        await tap(monthArrow('Previous month'), wait: 600);
+        await tap(monthArrow('Previous month'), wait: 600);
+        await flick(-700);
+        await back(wait: 1000);
+      });
+    }
   }
 
   Future<void> tiles() async {
@@ -670,6 +1034,16 @@ class _Walk {
       await tapKey('hp-habit-row-${habitId('Meditate')}', wait: 1000);
       await back(wait: 1000);
     });
+    if (wants('tiles_edit_habit_sheet')) {
+      await jumpScrollTop();
+      await measure('tiles_edit_habit_sheet', () async {
+        await tapKey('hp-habit-row-${habitId('Meditate')}', wait: 1100);
+        for (final dy in const [500.0, 500.0, -500.0, -500.0]) {
+          await flick(dy, wait: 900);
+        }
+        await back(wait: 1000);
+      });
+    }
     await measure('new_habit_open_close', () async {
       await tapKey('hp-tiles-add', wait: 1000);
       await back(wait: 1000);
@@ -681,6 +1055,18 @@ class _Walk {
       await back(wait: 1000);
       await tap(pane('Habits'), wait: 900);
     });
+    if (wants('tiles_edit_routine_sheet')) {
+      await tap(pane('Routines'), wait: 900);
+      final routine = repo.categories.first;
+      await measure('tiles_edit_routine_sheet', () async {
+        await tapKey('hp-routine-row-${routine.id}', wait: 1100);
+        for (final dy in const [500.0, 500.0, -500.0, -500.0]) {
+          await flick(dy, wait: 900);
+        }
+        await back(wait: 1000);
+      });
+      await tap(pane('Habits'), wait: 900);
+    }
   }
 
   Future<void> journal() async {
@@ -694,11 +1080,51 @@ class _Walk {
       }
     });
     await measure('journal_jump_bottom', () async {
-      await tapKey('hp-journal-scroll-btn', wait: 1000);
+      await jumpScrollTop();
+      await tapKey('hp-journal-scroll-btn', wait: 1800);
     });
     await measure('journal_jump_top', () async {
-      await tapKey('hp-journal-scroll-btn', wait: 1000);
+      await tapKey('hp-journal-scroll-btn', wait: 1600);
     });
+    if (wants('journal_jump_bottom_top')) {
+      await jumpScrollTop();
+      await idle(400);
+      await measure('journal_jump_bottom_top', () async {
+        final btn = find.byKey(const ValueKey('hp-journal-scroll-btn'));
+        if (btn.evaluate().isEmpty) {
+          throw StateError('Journal jump button missing');
+        }
+        await tap(btn, wait: 2000);
+        final posBottom = tester
+            .state<ScrollableState>(verticalScrollable().first)
+            .position;
+        if (posBottom.maxScrollExtent < 2000 ||
+            (posBottom.maxScrollExtent - posBottom.pixels).abs() > 24) {
+          throw StateError(
+            'Journal did not reach bottom: '
+            '${posBottom.pixels.toStringAsFixed(0)} / '
+            '${posBottom.maxScrollExtent.toStringAsFixed(0)}',
+          );
+        }
+        final labelBottom = tester.widget<HpPress>(btn.first).semanticLabel;
+        if (labelBottom != 'Scroll to top') {
+          throw StateError('Expected Scroll to top label, got $labelBottom');
+        }
+        await tap(btn, wait: 1800);
+        final posTop = tester
+            .state<ScrollableState>(verticalScrollable().first)
+            .position;
+        if (posTop.pixels > 4.0) {
+          throw StateError(
+            'Journal did not return to top: ${posTop.pixels.toStringAsFixed(0)}',
+          );
+        }
+        final labelTop = tester.widget<HpPress>(btn.first).semanticLabel;
+        if (labelTop != 'Scroll to bottom') {
+          throw StateError('Expected Scroll to bottom label, got $labelTop');
+        }
+      });
+    }
     await measure('journal_search_typing', () async {
       await tapKey('hp-journal-search-toggle', wait: 900);
       final field = find.byKey(const ValueKey('hp-journal-search'));
@@ -771,18 +1197,26 @@ class _Walk {
       await tap(monthArrow('Next month'), wait: 600);
     });
     // Swipes the calendar's days two months back and two forward.
-    await measure('stats_calendar_swipe', () async {
-      final arrow = tester.getCenter(monthArrow('Previous month').first);
-      final from = Offset(screen.width / 2, arrow.dy + 170);
-      for (final dx in [220.0, 220.0, -220.0, -220.0]) {
-        await tester.timedDragFrom(
-          from,
-          Offset(dx, 0),
-          const Duration(milliseconds: 260),
-        );
-        await idle(900);
-      }
-    });
+    if (wants('stats_calendar_swipe')) {
+      final pager = find.byWidgetPredicate((w) => w is HpSlidePager);
+      await tester.scrollUntilVisible(
+        pager.first,
+        250,
+        scrollable: verticalScrollable().first,
+      );
+      await idle(500);
+      await measure('stats_calendar_swipe', () async {
+        final from = tester.getRect(pager.first).center;
+        for (final dx in const [220.0, 220.0, -220.0, -220.0]) {
+          await tester.timedDragFrom(
+            from,
+            Offset(dx, 0),
+            const Duration(milliseconds: 260),
+          );
+          await idle(900);
+        }
+      });
+    }
   }
 
   Future<void> settings() async {

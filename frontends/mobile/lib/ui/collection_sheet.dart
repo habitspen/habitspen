@@ -24,6 +24,7 @@ Future<String?> editCollection(
     context: context,
     tall: true,
     guardedDrag: true,
+    freezeBackground: true,
     builder: (sheetContext) =>
         RoutineEditorSheetBody(category: category, outerContext: context),
   );

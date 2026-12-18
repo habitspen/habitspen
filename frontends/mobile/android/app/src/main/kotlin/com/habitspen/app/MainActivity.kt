@@ -16,7 +16,13 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import kotlin.math.abs
 import androidx.activity.result.contract.ActivityResultContracts
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -33,6 +39,16 @@ class MainActivity : FlutterFragmentActivity() {
     private var hideInRecents = false
 
     private var previewPlayer: MediaPlayer? = null
+    private var rateSurfaceView: SurfaceView? = null
+    private val rateSurfaceCallback = object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) {
+            applySurfaceFrameRate(holder.surface)
+        }
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+            applySurfaceFrameRate(holder.surface)
+        }
+        override fun surfaceDestroyed(holder: SurfaceHolder) {}
+    }
 
     // The guest's backup file (lib/data/backup_files.dart): Android's own
     // document picker, so no storage permission is needed. One request at a
@@ -61,8 +77,49 @@ class MainActivity : FlutterFragmentActivity() {
             if (uri == null) result.success(null) else readBackup(uri, maxBytes, result)
         }
 
-    /// Steady 60 Hz (the mode nearest 60 at the screen's resolution), so
-    /// every phone shows even motion instead of adaptive-rate cadence hitching.
+    private fun findSurfaceView(view: View?): SurfaceView? {
+        if (view is SurfaceView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findSurfaceView(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun applySurfaceFrameRate(surface: Surface?) {
+        if (surface == null || !surface.isValid) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                surface.setFrameRate(
+                    60.0f,
+                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                    Surface.CHANGE_FRAME_RATE_ALWAYS,
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                surface.setFrameRate(
+                    60.0f,
+                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                )
+            }
+        } catch (e: Exception) {
+            Log.w("Habits", "Could not set surface frame rate", e)
+        }
+    }
+
+    private fun bindSurfaceFrameRate() {
+        val sv = findSurfaceView(window?.decorView) ?: return
+        if (sv !== rateSurfaceView) {
+            rateSurfaceView?.holder?.removeCallback(rateSurfaceCallback)
+            rateSurfaceView = sv
+            sv.holder.addCallback(rateSurfaceCallback)
+        }
+        applySurfaceFrameRate(sv.holder.surface)
+    }
+
+    /// Steady 60 Hz (the mode nearest 60 at the screen's resolution, plus a
+    /// 60 Hz Surface frame-rate vote for One UI / Android 11+ adaptive modes),
+    /// so every phone shows even motion instead of adaptive cadence hitching.
     @Suppress("DEPRECATION")
     private fun setSteadyRefreshRate() {
         try {
@@ -72,22 +129,28 @@ class MainActivity : FlutterFragmentActivity() {
                 windowManager.defaultDisplay
             } ?: return
             val current = display.mode
-            val steady = display.supportedModes
+            val mode60 = display.supportedModes
                 .filter {
                     it.physicalWidth == current.physicalWidth &&
                         it.physicalHeight == current.physicalHeight &&
-                        it.refreshRate >= 59f
+                        it.refreshRate in 59f..62f
                 }
-                .minByOrNull { it.refreshRate } ?: return
-            if (steady.modeId == window.attributes.preferredDisplayModeId &&
-                window.attributes.preferredRefreshRate == 60.0f) {
-                return
+                .minByOrNull { abs(it.refreshRate - 60f) }
+            val wantModeId = mode60?.modeId ?: 0
+            val wantRate = mode60?.refreshRate ?: 60.0f
+            if (window.attributes.preferredDisplayModeId != wantModeId ||
+                window.attributes.preferredRefreshRate != wantRate) {
+                window.attributes = window.attributes.also {
+                    it.preferredDisplayModeId = wantModeId
+                    it.preferredRefreshRate = wantRate
+                }
+                if (mode60 != null) {
+                    Log.i("Habits", "Display mode ${mode60.refreshRate} Hz (steady 60 Hz)")
+                } else {
+                    Log.i("Habits", "Preferred 60.0 Hz over ${current.refreshRate} Hz display (steady 60 Hz)")
+                }
             }
-            window.attributes = window.attributes.also {
-                it.preferredDisplayModeId = steady.modeId
-                it.preferredRefreshRate = 60.0f
-            }
-            Log.i("Habits", "Display mode ${steady.refreshRate} Hz (steady 60 Hz)")
+            bindSurfaceFrameRate()
         } catch (e: Exception) {
             Log.w("Habits", "Could not pick the display mode", e)
         }
@@ -380,7 +443,14 @@ class MainActivity : FlutterFragmentActivity() {
         setSteadyRefreshRate()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) setSteadyRefreshRate()
+    }
+
     override fun onDestroy() {
+        rateSurfaceView?.holder?.removeCallback(rateSurfaceCallback)
+        rateSurfaceView = null
         stopSoundPreview()
         fileWork.shutdown()
         super.onDestroy()

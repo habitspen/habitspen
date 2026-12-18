@@ -1,7 +1,7 @@
 # Android 60 fps Smoothness, UX Polish & Full Verification Wave (`4.0.15+34`)
 
 ## 1. Branch, date and status
-17 December 2026. Wave planned on `main` (at `ce7dbdc`, Android `4.0.14+33`); Steps 1 (`a5f90fa`), 2 (`66995e3`), and 3 (`5acc902`) were committed onto `main` and Step 4 edits remain uncommitted in the working tree on `main`. Status: **Step 4 of 5 complete** (waiting for Prompt 5 in [docs/plans/android-smoothness-v4/README.md](../../../plans/android-smoothness-v4/README.md)). Target Android release version (bumped in Prompt 5): **`4.0.15+34`**.
+17–18 December 2026. Wave planned on `main` (at `ce7dbdc`, Android `4.0.14+33`); Steps 1 (`a5f90fa`), 2 (`66995e3`), 3 (`5acc902`), and 4 (`f3d8b9e`) were committed onto `main`, and Step 5 profiling fixes, version bump, and documentation updates sit uncommitted in the working tree on `main`. Status: **Complete (Step 5 of 5 done)** — [docs/plans/android-smoothness-v4/README.md](../../../plans/android-smoothness-v4/README.md). Release version: **`4.0.15+34`**.
 
 ## 2. Owner decisions (17 Dec 2026)
 - **Steady 60 fps & lightest possible effects everywhere:** Keep high refresh rate removed and run all devices (low-end and high-end) at a steady 60 fps with zero live blurs, zero unnecessary full-screen offscreen layers, and calm, premium motion.
@@ -42,9 +42,13 @@ Commits `27a0b4b` (`4.0.12+31`), `efb5b13` (`4.0.13+32`), and `ce7dbdc` (`4.0.14
   - **Android visual audit polish (`frontends/mobile/lib/ui/welcome_preview.dart`, `tool/screenshots_test.dart`):**
     - Clamped internal text scaling (`maxScaleFactor: 1.25`) inside the decorative `WelcomeTodayPreview` card so `Drink water` and `Read 10 pages` stay legible without mid-word breaks at `360×640 @ 2.0×` while keeping the Welcome screen's real headings and buttons at full `2.0×` scale.
     - Added Step 4 visual audit shots to `tool/screenshots_test.dart` covering Liquid Glass Edit layout resize badges, Journal `> 20` entries single right-side jump button (Light & Glass), and `360×640 @ 2.0×` Welcome (Light & Glass).
-- **Step 5 targets:** Extend `integration_test/walkthrough_test.dart`, profile on `RF8WC04AAZY` (normal + weak-phone + OpenGL ES), record & inspect `adb screenrecord` videos, fix outliers, and ship `4.0.15+34`.
-
-*(Prompts 1–5 will append completed changes below as each step finishes.)*
+- **Step 5 completed (18 Dec 2026 — Real Galaxy A15 + Weak-Phone + GLES Profiling, Fixes & Video Audit):**
+  - **Extended on-phone walkthrough (`integration_test/walkthrough_test.dart`):** Added explicit measurements and assertions for `welcome_to_today` (every theme), `multi_tab_swipe` (overlapping two-finger relay across all 5 tabs and back), `habit_detail_open_close`, `habit_detail_calendar_swipe`, `journal_jump_bottom_top` (420 entries top → bottom → top), `tiles_edit_habit_sheet`, `tiles_edit_routine_sheet`, and `today_tick_split_move` (Incomplete → Completed move + deep-scroll routine carousel retention).
+  - **True steady 60 Hz lock on high-refresh Android displays (`MainActivity.kt`, `frame_stats.dart`):** Real A15 profiling caught that Samsung One UI High (90 Hz) hides 60 Hz from `display.supportedModes`, causing `preferredDisplayModeId` to lock `modeId = 1` (90 Hz) and ignore `preferredRefreshRate = 60.0f`. Updated `MainActivity.kt` to leave `preferredDisplayModeId = 0` when no 60 Hz mode is listed, request `preferredRefreshRate = 60.0f`, and cast an Android 11+ `Surface.setFrameRate(60.0f, FIXED_SOURCE, CHANGE_FRAME_RATE_ALWAYS)` vote on the `FlutterSurfaceView` surface (detached cleanly on `onDestroy`). Confirmed live `mActiveRenderFrameRate=60.0`, `16.67 ms` vsync intervals, and `queueBuffer: fps=60.10`. Updated `frame_stats.dart` and `walkthrough_test.dart` to derive effective vsync Hz (`effectiveRefreshRate`) from consecutive `FrameTiming` vsync timestamps.
+  - **Eliminated 465–786 ms Journal jump freeze (`journal_screen.dart`):** On 420-entry feeds, jumping to bottom/top forced `RenderSliverList` to lay out all ~370 intermediate days in a single frame (and 370 `dayView` cache misses on jump-to-top, reaching 2.0–3.1 s on weak-phone stress). While `_listFade` is at `0.0`, intermediate days outside the 8-day destination window now emit lightweight height spacers and only destination days build real `_DayGroupSection`s, cutting max build time from **465–786 ms → 37–42 ms** on normal A15 (16–20× faster) and **2.0–3.1 s → 81–83 ms** on weak-phone stress (**37× faster**).
+  - **Halved editor bottom-sheet raster cost (`hp_controls.dart`, `habit_form_screen.dart`, `collection_sheet.dart`, `hp_theme.dart`):** Restored `_HpFrozenSheetRoute` (`freezeBackground: true`, `scale <= 1.5`, `opaque: true` once open, backdrop disposed in `dispose()`) for Habit and Routine editors so scrolling no longer re-rasterizes the entire underlying Today/Tiles route on Impeller, and replaced `_TopHighlightPainter`'s per-card `canvas.clipRRect` stencil pass with direct rounded-corner chord math across Liquid Glass. Editor sheet raster p50 in Liquid Glass dropped from **13.6–14.2 ms → 7.5–7.7 ms** (**64%–74% janky → 0.2%–0.6% janky**).
+  - **Adjacent-week caching (`today_screen.dart`):** Reused cached non-today week bars on swipe settle and idle-prewarmed adjacent week `dayView`s (2 days per 32 ms bounded idle tick).
+  - **Version bump:** Raised Android version to **`4.0.15+34`** in `pubspec.yaml` and `lib/core/version.dart`.
 
 ## 4. What was checked
 - **Pre-wave audit (17 Dec 2026):** Audited `frontends/mobile/` (69 Dart files / 52,745 LOC, 39 test files / 20,509 LOC), `frontends/browser/src/lib/streak.ts`, `android/app/build.gradle.kts`, `MainActivity.kt`, and `build/app/outputs/bundle/release/app-release.aab` (62.6 MB total: ~32 MB Play Console debug symbols, ~20 MB extra ABIs, ~11–12 MB `arm64-v8a` user download).
@@ -80,23 +84,70 @@ Commits `27a0b4b` (`4.0.12+31`), `efb5b13` (`4.0.13+32`), and `ce7dbdc` (`4.0.14
     - Full test suite across all **38 test files** in 10 RAM-safe single-worker batches (`flutter test -j 1`): **550 passed, 15 skipped (`sync_live_test.dart`), 0 failed** (confirming `scoring_cases_test.dart` passed 100%).
     - `flutter test -j 1 tool/screenshots_test.dart` → **20 passed, 0 failed** (19 existing + 1 new Step 4 visual audit test).
     - Visually inspected generated PNGs in `frontends/mobile/build/screenshots/` across all 4 themes (`Light`, `Dark`, `Black`, `Liquid Glass`), plus `360×640 @ 2.0×`: Welcome (zero scroll, no "Free, no ads, open source." banner; fixed mid-word preview wrapping at `360×640 @ 2.0×`), Login (lower-right server icon, clean layout) & Welcome Back burst, Today (Incomplete/Completed split, shaded completed routine card, lit `> 0%` percent flame, crisp opaque Edit layout resize badge in Light & Glass), Journal (single right-side jump button cleanly above Pen FAB at 25 entries), Habit Detail, Tiles › Routines & Timeline Done pills, and `360×640 @ 2.0×` Habit/Routine editors.
-- **Step 5 verification results:** *(Pending execution of Prompt 5.)*
+- **Step 5 verification results (18 Dec 2026):**
+  - **Static analysis & touched unit/widget batches:** `flutter analyze` → **0 issues**. Re-ran 3 RAM-safe `flutter test -j 1` batches covering 10 test files (incl. `version_test.dart`, `smoothness_test.dart` with new `effectiveRefreshRate` test, `lighter_effects_test.dart`, `scoring_cases_test.dart`, `smooth_ui_test.dart`, `journal_screen_test.dart`, `today_polish_test.dart`, `hp_screens_test.dart`, `welcome_screen_test.dart`, `stats_settings_auth_test.dart`): **267 passed, 0 failed** (full Android suite now **551 passed, 15 live sync skipped, 0 failed**). Confirmed zero diff in `backend/`, `scoring.py`/`scoring.dart`/`habits.ts`, and `lib/data/`.
+  - **Real Samsung Galaxy A15 (`RF8WC04AAZY`, heavy sample = 40 active + 10 archived habits, 12 routines, 540 days, 420 journal entries):**
+    - **Normal 60 Hz (`v4-a15-normal.json`, `hz: 60.0` locked on 90 Hz display, `cpu_bench_ms: 71.4 ms`):** 100 of 102 actions across Light & Liquid Glass under 5% janky (only cold-start first-run shader warm-up `light/welcome_to_login` 6.6% and `light/welcome_to_today` 11.8% exceeded 5%; warmed `glass/welcome_to_login` 2.1% and `glass/welcome_to_today` 1.7%). Quick `dark,black` smoke (`v4-a15-dark-black.json`, `hz: 60.0`): all key actions **0.0%–4.5% janky** (`black/today_tick_split_move` **0.0%**, `dark/black` editor sheets **0.5%**).
+    - **Before vs. After on Galaxy A15 (Normal 60 Hz, Liquid Glass / Light):**
+
+      | Flow (Heavy sample) | Pre-Step-5 (90 Hz bug, `11.1 ms` budget) | After Step 5 (`hz: 60.0`, `16.6 ms` budget) |
+      |---|---|---|
+      | `glass/multi_tab_swipe` | 36/592 (6.1%) · r p50 8.5 / max 14.5 ms | **0/411 (0.0%)** · b max 10.3 / r p50 9.0 ms |
+      | `light/multi_tab_swipe` | 16/573 (2.8%) · r p50 7.4 / max 19.0 ms | **2/405 (0.5%)** · b max 11.1 / r p50 8.8 ms |
+      | `glass/tiles_edit_habit_sheet` | 376/508 (**74.0%**) · r p50 14.2 / p90 16.4 ms | **1/432 (0.2%)** · r p50 7.5 / p90 9.3 ms |
+      | `glass/tiles_edit_routine_sheet` | 380/525 (**72.4%**) · r p50 14.1 / p90 15.6 ms | **2/434 (0.5%)** · r p50 7.7 / p90 9.8 ms |
+      | `glass/today_new_habit_form` | 393/613 (**64.1%**) · r p50 13.6 / p90 15.7 ms | **3/487 (0.6%)** · r p50 7.7 / p90 10.9 ms |
+      | `glass/today_new_routine_form` | 389/602 (**64.6%**) · r p50 13.6 / p90 15.5 ms | **2/488 (0.4%)** · r p50 9.0 / p90 11.0 ms |
+      | `light/journal_jump_bottom_top` | 3/284 · **b max 759.6 ms** | **3/267 (1.1%)** · **b max 41.9 ms** (18× faster) |
+      | `glass/journal_jump_bottom_top` | 3/286 · **b max 742.0 ms** | **2/269 (0.7%)** · **b max 37.1 ms** (20× faster) |
+      | `light/glass` `today_month_swipe` | 12/659 (1.8%) · 13/658 (2.0%) | **2.0% / 1.8%** · b p50 1.3–1.4 / r p50 8.6 ms |
+      | `light/glass` `today_week_swipe` | 21/584 (3.6%) · 39/583 (6.7%) | **2.1% / 3.1%** · b p50 2.5–2.6 / r p50 9.0–9.4 ms |
+      | `light/glass` `habit_detail_open_close` | 11/244 (4.5%) · 20/235 (8.5%) | **2.5% / 4.5%** · b p50 1.5 / r p50 9.5–9.9 ms |
+      | `light/glass` `today_tick_split_move` | 12/652 (1.8%) · 35/655 (5.3%) | **0.2% / 0.6%** · carousel stayed on active tab |
+      | `light/glass` `today_carousel` | 43/469 (9.2%) · 50/479 (10.4%) | **3.5% / 0.3%** (`glass` 1/323 janky) |
+      | `light/glass` `stats_calendar_swipe` | 8/461 (1.7%) · 9/453 (2.0%) | **2.6% / 2.6%** · r p50 6.7–6.9 ms |
+      | `light/glass` `habit_detail_calendar_swipe` | 8/458 (1.7%) · 8/469 (1.7%) | **2.6% / 2.6%** · r p50 5.6–5.7 ms |
+
+    - **Weak-phone stress simulation (`weak_phone.ps1 -Mode on -PixelScale 1.33`: `1436×3112` / 4.5 Mpx, CPU throttled + 4 fast-core busy loops, `hz: 60.0`):**
+      - Vulkan (`v4-a15-weak.json`, `cpu_bench_ms: 185.3 ms`): `journal_jump_bottom_top` dropped from **2,005–3,115 ms** max build (`steady60-weak.json`) down to **80.9–82.6 ms** (**37× faster**, `11.2%–14.9%` janky at 4.5 Mpx); `light/tiles_edit_habit_sheet` **13.3%** (b p50 1.1 ms, r p50 10.7 ms); `light/tiles_edit_routine_sheet` **18.1%**; `glass/today_month_swipe` **34.2%** (down from 41.4% baseline); `glass/multi_tab_swipe` **33.3%** (b p50 3.2 ms, r p50 13.5 ms); `light/habit_detail_open_close` **31.5%**.
+      - OpenGL ES Impeller (`v4-a15-weak-gles.json`, `cpu_bench_ms: 264.0 ms`): `light/today_month_swipe` **38.3%** (b p50 1.3 ms, r p50 15.1 ms), `glass/today_month_swipe` **40.8%**, `light/tiles_edit_habit_sheet` **22.1%** (r p50 12.6 ms), zero rendering errors or crashes.
+  - **Release `4.0.15+34` video & logcat audit on Galaxy A15 (`install_phone_build.ps1 -Serial RF8WC04AAZY`, `23.4 MB` arm64 release APK):**
+    - Recorded 5 real `adb screenrecord` videos and inspected `ffmpeg` contact sheets: (1) cold start splash → intro → Welcome (seamless handoff, controlled hold, zero double-logo or white flash); (2) Welcome (zero scroll, no "Free, no ads, open source." banner) → "Start without an account" → Today glide; (3) heavy-account login auth burst + monotonic sync count (`555 → 3,000 items loaded so far`) + routine carousel centering on current routine (`Work start`); (4) continuous multi-tab swipes across all 5 tabs & back (`queueBuffer: fps=60.08–60.10`, `mActiveRenderFrameRate=60.0`) + week & month calendar swipes; (5) Journal 420-entry single right-side jump button (top → bottom → top, zero header jitter), Habit Detail open/close, and Tiles Edit Habit & Edit Routine sheets (open, scroll, close).
+    - `adb logcat` across all live flows (`5,164` lines): **0 uncaught exceptions, 0 Flutter errors, 0 overflows**. Cleared test account data, restored `weak_phone.ps1 -Mode off` and `stay_on_while_plugged_in 0`, verified `4.0.15` (versionCode `34`) installed.
+  - **Google Play release notes (`4.0.15+34`, 464 characters):**
+    ```
+    <en-US>
+    Smoother 60 fps motion and Today/Journal polish:
+    • True steady 60 fps everywhere, including 90/120 Hz screens, with zero live blurs.
+    • Smoother launch intro, 5-tab swiping, calendar swipes, Habit Detail, and Habit/Routine edit popups.
+    • Today splits Incomplete and Completed habits, lights percent flames on any progress, holds tiles to edit layout, and keeps your routine carousel in place.
+    • Journal's single right-side jump button glides smoothly on long feeds.
+    </en-US>
+    ```
 
 ## 5. Owner actions
-- Commit the prompt wave files (or start directly on Prompt 1 in a fresh session).
-- Run Prompts 1 → 5 **one at a time** (16 GB RAM rule), pasting each prompt's `text` block from `docs/plans/android-smoothness-v4/` into a fresh agent session.
-- Reconnect and unlock the Samsung Galaxy A15 (`RF8WC04AAZY`) before running Prompt 5.
+- Review and commit the Step 5 working tree changes on `main` (never committed by the agent).
+- Build and upload Android **`4.0.15+34`** (signed with your upload key in `frontends/mobile/android/key.properties`):
+  ```powershell
+  cd frontends\mobile
+  flutter analyze
+  flutter test -j 1
+  flutter build appbundle --release   # -> build\app\outputs\bundle\release\app-release.aab (Google Play internal testing)
+  flutter build apk --release         # -> build\app\outputs\flutter-apk\app-release.apk (direct install)
+  ```
+- Paste the `<en-US>…</en-US>` release notes above into Google Play Console when uploading `app-release.aab`.
 
 ## 6. Scope
-Planning & documentation only in this turn (`docs/plans/android-smoothness-v4/`, `docs/plans/README.md`, `docs/README.md`, and this progress log). No app code, backend, sync, or scoring files modified yet.
+Full 5-step Android smoothness & UX polish wave plus web parity (`frontends/mobile/`, `frontends/browser/`, `docs/`, and root `AGENTS.md`). Zero changes to `backend/`, SQLite schema, sync protocol (`>= 4.0.0` Android / `>= 2.0.0` Web), or scoring rules (`scoring.py` / `scoring.dart` / `habits.ts`).
 
 ## 7. Follow-up
-- Execute Prompts 1 through 5 sequentially on branch `perf/smoothness-v4-wave`.
+- None blocking `4.0.15+34` release; consider `/cleanup` (milestone) to tidy local build caches if desired.
 
 ## 8. Files changed
 - **New wave:** `docs/plans/android-smoothness-v4/README.md`, `prompt-1-60fps-engine-transitions-calendars.md`, `prompt-2-welcome-swipe-auth-journal.md`, `prompt-3-today-routines-flame-editors.md`, `prompt-4-web-parity-and-verification.md`, `prompt-5-a15-profiling-video-release.md`
-- **Updated docs:** `docs/plans/README.md`, `docs/README.md`
-- **Step 1 app & test changes (`perf/smoothness-v4-wave`):** `frontends/mobile/lib/main.dart`, `lib/ui/login_screen.dart`, `lib/ui/today_screen.dart`, `lib/ui/today_view.dart`, `lib/ui/today_week_header.dart`, `lib/ui/launch_intro.dart`, `lib/ui/hp_theme.dart`, `lib/ui/hp_slide_pager.dart`, `lib/ui/habit_detail_screen.dart`, `lib/ui/stats_charts.dart`, `lib/ui/stats_screen.dart`, `test/hp_screens_test.dart`, `test/smooth_ui_test.dart`, `test/smoothness_test.dart`, plus `docs/architecture/mobile-gotchas.md` and this wave log.
-- **Step 2 app & test changes:** `frontends/mobile/lib/ui/welcome_screen.dart`, `lib/ui/welcome_preview.dart`, `lib/ui/hp_theme.dart`, `lib/ui/home_shell.dart`, `lib/ui/hp_slide_pager.dart`, `lib/ui/today_carousel.dart`, `lib/ui/hp_skeleton.dart`, `lib/ui/account_screens.dart`, `lib/ui/login_screen.dart`, `lib/ui/welcome_back_screen.dart`, `lib/ui/journal_screen.dart`, `test/welcome_screen_test.dart`, `test/smooth_ui_test.dart`, `test/initial_sync_loading_test.dart`, `test/stats_settings_auth_test.dart`, `test/journal_screen_test.dart`, plus this wave log.
-- **Step 3 app & test changes:** `frontends/mobile/lib/ui/habit_detail_screen.dart`, `lib/ui/hp_controls.dart`, `lib/ui/hp_form_parts.dart`, `lib/ui/habit_form_screen.dart`, `lib/ui/collection_sheet.dart`, `lib/ui/today_habit_grid.dart`, `lib/ui/today_screen.dart`, `lib/ui/today_carousel.dart`, `lib/ui/today_timeline.dart`, `lib/ui/habits_screen.dart`, `test/smooth_ui_test.dart`, plus this wave log.
-- **Step 4 web parity, Android audit & docs changes:** `frontends/browser/src/lib/streak.ts`, `src/lib/streak.test.ts`, `src/lib/today-view.ts`, `src/components/today/habit-grid.tsx`, `src/components/today/routine-carousel.tsx`, `src/components/today/today-screen.test.tsx`, `src/components/habits/today-timeline.tsx`, `src/components/habits/habits-screen.tsx`, `src/components/journal/journal-screen.tsx`, `src/components/journal/journal-screen.test.tsx`, `src/app/today.css`, `src/app/app.css`, `frontends/mobile/lib/ui/welcome_preview.dart`, `frontends/mobile/tool/screenshots_test.dart`, `docs/product/behaviour.md`, `docs/architecture/web-architecture.md`, `docs/architecture/web-verification-and-gotchas.md`, `AGENTS.md`, and this wave log.
+- **Updated docs:** `docs/plans/README.md`, `docs/README.md`, `AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/architecture/mobile-gotchas.md`, `docs/product/behaviour.md`, `docs/architecture/web-architecture.md`, `docs/architecture/web-verification-and-gotchas.md`
+- **Step 1 app & test changes (`a5f90fa`):** `frontends/mobile/lib/main.dart`, `lib/ui/login_screen.dart`, `lib/ui/today_screen.dart`, `lib/ui/today_view.dart`, `lib/ui/today_week_header.dart`, `lib/ui/launch_intro.dart`, `lib/ui/hp_theme.dart`, `lib/ui/hp_slide_pager.dart`, `lib/ui/habit_detail_screen.dart`, `lib/ui/stats_charts.dart`, `lib/ui/stats_screen.dart`, `test/hp_screens_test.dart`, `test/smooth_ui_test.dart`, `test/smoothness_test.dart`, plus `docs/architecture/mobile-gotchas.md` and this wave log.
+- **Step 2 app & test changes (`66995e3`):** `frontends/mobile/lib/ui/welcome_screen.dart`, `lib/ui/welcome_preview.dart`, `lib/ui/hp_theme.dart`, `lib/ui/home_shell.dart`, `lib/ui/hp_slide_pager.dart`, `lib/ui/today_carousel.dart`, `lib/ui/hp_skeleton.dart`, `lib/ui/account_screens.dart`, `lib/ui/login_screen.dart`, `lib/ui/welcome_back_screen.dart`, `lib/ui/journal_screen.dart`, `test/welcome_screen_test.dart`, `test/smooth_ui_test.dart`, `test/initial_sync_loading_test.dart`, `test/stats_settings_auth_test.dart`, `test/journal_screen_test.dart`, plus this wave log.
+- **Step 3 app & test changes (`5acc902`):** `frontends/mobile/lib/ui/habit_detail_screen.dart`, `lib/ui/hp_controls.dart`, `lib/ui/hp_form_parts.dart`, `lib/ui/habit_form_screen.dart`, `lib/ui/collection_sheet.dart`, `lib/ui/today_habit_grid.dart`, `lib/ui/today_screen.dart`, `lib/ui/today_carousel.dart`, `lib/ui/today_timeline.dart`, `lib/ui/habits_screen.dart`, `test/smooth_ui_test.dart`, plus this wave log.
+- **Step 4 web parity, Android audit & docs changes (`f3d8b9e`):** `frontends/browser/src/lib/streak.ts`, `src/lib/streak.test.ts`, `src/lib/today-view.ts`, `src/components/today/habit-grid.tsx`, `src/components/today/routine-carousel.tsx`, `src/components/today/today-screen.test.tsx`, `src/components/habits/today-timeline.tsx`, `src/components/habits/habits-screen.tsx`, `src/components/journal/journal-screen.tsx`, `src/components/journal/journal-screen.test.tsx`, `src/app/today.css`, `src/app/app.css`, `frontends/mobile/lib/ui/welcome_preview.dart`, `frontends/mobile/tool/screenshots_test.dart`, `docs/product/behaviour.md`, `docs/architecture/web-architecture.md`, `docs/architecture/web-verification-and-gotchas.md`, `AGENTS.md`, and this wave log.
+- **Step 5 A15/weak-phone profiling fixes, version `4.0.15+34` & docs (uncommitted on `main`):** `frontends/mobile/android/app/src/main/kotlin/com/habitspen/app/MainActivity.kt`, `frontends/mobile/integration_test/walkthrough_test.dart`, `frontends/mobile/lib/core/version.dart`, `frontends/mobile/pubspec.yaml`, `frontends/mobile/lib/ui/frame_stats.dart`, `frontends/mobile/lib/ui/hp_theme.dart`, `frontends/mobile/lib/ui/hp_controls.dart`, `frontends/mobile/lib/ui/habit_form_screen.dart`, `frontends/mobile/lib/ui/collection_sheet.dart`, `frontends/mobile/lib/ui/journal_screen.dart`, `frontends/mobile/lib/ui/today_screen.dart`, `frontends/mobile/test/smoothness_test.dart`, `AGENTS.md`, `frontends/mobile/AGENTS.md`, `docs/architecture/mobile-gotchas.md`, `docs/plans/README.md`, `docs/plans/android-smoothness-v4/README.md`, and this wave log.

@@ -114,6 +114,7 @@ class _TodayScreenState extends State<TodayScreen>
     _warmTimer?.cancel();
     _weekWarmTimer?.cancel();
     _weekWarmFarTimer?.cancel();
+    _dayViewWarmTimer?.cancel();
     _lifecycle.dispose();
     _scrollController.dispose();
     _menuAnim.dispose();
@@ -124,6 +125,7 @@ class _TodayScreenState extends State<TodayScreen>
   Timer? _warmTimer;
   Timer? _weekWarmTimer;
   Timer? _weekWarmFarTimer;
+  Timer? _dayViewWarmTimer;
   (String, int, int)? _warmedAdjacentWeek;
   (int, String)? _weekBarsCacheKey;
   final Map<int, List<WeekBarData>> _weekBarsCache = {};
@@ -180,6 +182,24 @@ class _TodayScreenState extends State<TodayScreen>
     _warmedAdjacentWeek = key;
     _weekWarmTimer?.cancel();
     _weekWarmFarTimer?.cancel();
+    _dayViewWarmTimer?.cancel();
+
+    void warmDayViews(List<String> queue, int start, [int attempts = 0]) {
+      if (start >= queue.length) return;
+      _dayViewWarmTimer = Timer(const Duration(milliseconds: 32), () {
+        _dayViewWarmTimer = null;
+        if (!mounted || repo.revision != key.$3) return;
+        if (SchedulerBinding.instance.transientCallbackCount != 0) {
+          if (attempts < 12) warmDayViews(queue, start, attempts + 1);
+          return;
+        }
+        final end = math.min(start + 2, queue.length);
+        for (var i = start; i < end; i++) {
+          repo.dayView(queue[i]);
+        }
+        warmDayViews(queue, end);
+      });
+    }
 
     void warmFar(int attempts) {
       _weekWarmFarTimer = Timer(const Duration(milliseconds: 64), () {
@@ -193,6 +213,13 @@ class _TodayScreenState extends State<TodayScreen>
           if (o >= minOffset && o <= maxWeekOffset) {
             _weekBarsFor(repo, today, o, allHabits);
           }
+        }
+        if (weekOffset - 1 >= minOffset) {
+          final prevDays = [
+            for (final d in weekDates(today, weekOffset - 1))
+              if (d.compareTo(today) <= 0) d,
+          ];
+          warmDayViews(prevDays, 0);
         }
       });
     }
@@ -690,6 +717,11 @@ class _TodayScreenState extends State<TodayScreen>
                       if (_currentWeekBarsKey == currentBarsKey &&
                           _currentWeekBars != null) {
                         bars = _currentWeekBars!;
+                      } else if (weekOffset != 0 &&
+                          _weekBarsCache.containsKey(weekOffset)) {
+                        bars = _weekBarsCache[weekOffset]!;
+                        _currentWeekBarsKey = currentBarsKey;
+                        _currentWeekBars = bars;
                       } else {
                         final weekScores = repo.scores(days.first, days.last);
                         final scoresByDay = {

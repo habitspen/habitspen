@@ -1,6 +1,6 @@
 # Wave: Android 60 fps Smoothness, UX Polish & Full Verification (Dec 2026)
 
-Finishes and verifies every smoothness, navigation, onboarding, Today, Journal, editor, and low-end/high-end device requirement on top of `main` (`4.0.14+33`). The audit of `4.0.14+33` and each step's progress live in [2026-12-17-android-smoothness-v4-wave.md](../../logs/work/2026-12/2026-12-17-android-smoothness-v4-wave.md). Each prompt starts in a fresh context: paste the prompt's `text` block into a new agent session.
+Finishes and verifies every smoothness, navigation, onboarding, Today, Journal, editor, and low-end/high-end device requirement on top of `main` (`4.0.14+33`). **Status: Complete (18 Dec 2026, Android `4.0.15+34`).** The audit of `4.0.14+33` and each step's progress & A15/weak-phone timings live in [2026-12-17-android-smoothness-v4-wave.md](../../logs/work/2026-12/2026-12-17-android-smoothness-v4-wave.md).
 
 ## Order: one at a time
 

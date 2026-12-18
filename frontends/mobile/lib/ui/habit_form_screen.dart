@@ -24,6 +24,7 @@ Future<String?> editHabitSheet(
     context: context,
     tall: true,
     guardedDrag: true,
+    freezeBackground: true,
     builder: (sheetContext) => HabitEditorSheetBody(
       habit: habit,
       showHistoryLink: showHistoryLink,

@@ -124,6 +124,8 @@ class _JournalScreenState extends State<JournalScreen>
   double _dirDelta = 0.0;
   bool _programmaticJump = false;
   final ValueNotifier<bool> _settlingJump = ValueNotifier<bool>(false);
+  int? _jumpPreserveFrom;
+  int? _jumpPreserveTo;
   double _settleDy = 0.0;
   int _jumpSeq = 0;
   bool _searchOpen = false;
@@ -223,6 +225,32 @@ class _JournalScreenState extends State<JournalScreen>
     });
   }
 
+  static double _estimateDayHeight(List<JournalEntry> entries, bool hasTopGap) {
+    var h = (hasTopGap ? HpSpace.xl : 0.0) + 38.0;
+    for (final e in entries) {
+      final lines = (e.body.length / 44).ceil().clamp(1, 10);
+      h += 76.0 + lines * 21.0 + (e.title.trim().isNotEmpty ? 26.0 : 0.0);
+    }
+    return h;
+  }
+
+  Future<void> _settleToTopSilently(int seq) async {
+    var stableFrames = 0;
+    for (var pass = 0; pass < 12; pass++) {
+      if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) return;
+      final pos = _scrollController.position;
+      if (!pos.hasContentDimensions) return;
+      if (pos.pixels <= 0.5) {
+        stableFrames++;
+        if (stableFrames >= 2) break;
+      } else {
+        stableFrames = 0;
+        _scrollController.jumpTo(0.0);
+      }
+      await SchedulerBinding.instance.endOfFrame;
+    }
+  }
+
   Future<void> _settleToBottomSilently(int seq) async {
     var stableFrames = 0;
     double? prevMax;
@@ -260,11 +288,24 @@ class _JournalScreenState extends State<JournalScreen>
     _dirDelta = 0.0;
 
     try {
+      final dayCount = _cache?.days.length ?? 0;
       if (hpNoMotion(context)) {
         if (toTop) {
-          _scrollController.jumpTo(0.0);
+          _jumpPreserveFrom = 0;
+          _jumpPreserveTo = 7;
+          _settlingJump.value = true;
+          await _settleToTopSilently(seq);
+          _jumpPreserveFrom = null;
+          _jumpPreserveTo = null;
+          _settlingJump.value = false;
         } else {
+          _jumpPreserveFrom = math.max(0, dayCount - 8);
+          _jumpPreserveTo = math.max(0, dayCount - 1);
+          _settlingJump.value = true;
           await _settleToBottomSilently(seq);
+          _jumpPreserveFrom = null;
+          _jumpPreserveTo = null;
+          _settlingJump.value = false;
         }
         return;
       }
@@ -297,23 +338,49 @@ class _JournalScreenState extends State<JournalScreen>
       }
 
       // Long jump: fade the cached list layer out on GPU, converge silently
-      // without rebuilding JournalScreen or hydrating off-screen day views,
-      // then fade in with a gentle GPU settle glide.
+      // using cheap height spacers for intermediate days outside the visible
+      // destination window so RenderSliverList never lays out hundreds of
+      // markdown cards in one frame, then fade in with a gentle GPU glide.
       _settleDy = 0.0;
       _listFade.duration = const Duration(milliseconds: 110);
       await _listFade.animateTo(0.0, curve: Curves.easeIn);
       if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) return;
 
       if (toTop) {
+        _jumpPreserveFrom = 0;
+        _jumpPreserveTo = 7;
+        _settlingJump.value = true;
+        await _settleToTopSilently(seq);
+        _jumpPreserveFrom = null;
+        _jumpPreserveTo = null;
+        _settlingJump.value = false;
+        if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) {
+          return;
+        }
+        await SchedulerBinding.instance.endOfFrame;
+        if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) {
+          return;
+        }
+        final settledTop = _scrollController.position;
+        if (settledTop.hasContentDimensions && settledTop.pixels > 0.5) {
+          _scrollController.jumpTo(0.0);
+          await SchedulerBinding.instance.endOfFrame;
+        }
+        if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) {
+          return;
+        }
         _settleDy = -16.0;
-        _scrollController.jumpTo(0.0);
         _listFade.duration = const Duration(milliseconds: 220);
         await _listFade.animateTo(1.0, curve: Curves.easeOutCubic);
         return;
       }
 
+      _jumpPreserveFrom = math.max(0, dayCount - 8);
+      _jumpPreserveTo = math.max(0, dayCount - 1);
       _settlingJump.value = true;
       await _settleToBottomSilently(seq);
+      _jumpPreserveFrom = null;
+      _jumpPreserveTo = null;
       _settlingJump.value = false;
       if (!mounted || !_scrollController.hasClients || seq != _jumpSeq) return;
 
@@ -333,6 +400,8 @@ class _JournalScreenState extends State<JournalScreen>
       _listFade.duration = const Duration(milliseconds: 220);
       await _listFade.animateTo(1.0, curve: Curves.easeOutCubic);
     } finally {
+      _jumpPreserveFrom = null;
+      _jumpPreserveTo = null;
       _settlingJump.value = false;
       _settleDy = 0.0;
       if (seq == _jumpSeq) {
@@ -1609,10 +1678,23 @@ class _JournalScreenState extends State<JournalScreen>
                                         ? index - 1
                                         : index;
                                     final day = days[dayIdx];
+                                    final dayEntries = grouped[day]!;
+                                    if (_settlingJump.value &&
+                                        _jumpPreserveFrom != null &&
+                                        _jumpPreserveTo != null &&
+                                        (dayIdx < _jumpPreserveFrom! ||
+                                            dayIdx > _jumpPreserveTo!)) {
+                                      return SizedBox(
+                                        height: _estimateDayHeight(
+                                          dayEntries,
+                                          dayIdx > 0,
+                                        ),
+                                      );
+                                    }
                                     final section = _DayGroupSection(
                                       day: day,
                                       today: today,
-                                      entries: grouped[day]!,
+                                      entries: dayEntries,
                                       settlingJump: _settlingJump,
                                       dayViewFor: () => repo.dayView(day),
                                       habitsById: habitsById,

@@ -2096,21 +2096,29 @@ class _TopHighlightPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rrect = borderRadius.toRRect(rect);
-    canvas.save();
-    canvas.clipRRect(rrect);
+    final tlx = math.min(borderRadius.topLeft.x, size.width / 2);
+    final tly = math.min(borderRadius.topLeft.y, size.height / 2);
+    final trx = math.min(borderRadius.topRight.x, size.width / 2);
+    final try_ = math.min(borderRadius.topRight.y, size.height / 2);
+
+    double cornerInset(double rx, double ry) {
+      if (rx <= 0 || ry <= 0.5) return 0.0;
+      final ratio = (ry - 0.5) / ry;
+      final sq = math.max(0.0, 1.0 - ratio * ratio);
+      return rx * (1.0 - math.sqrt(sq));
+    }
+
+    final left = math.max(tlx * 0.35, cornerInset(tlx, tly));
+    final right = size.width - math.max(trx * 0.35, cornerInset(trx, try_));
+    if (right <= left) return;
+
     final paint = Paint()
       ..color = color
       ..strokeWidth = 1.0
       ..style = PaintingStyle.stroke;
-    // Draw subtle 1 px specular top edge matching `inset 0 1px 0 rgba(...)`.
-    canvas.drawLine(
-      Offset(rrect.tlRadiusX * 0.35, 0.5),
-      Offset(size.width - rrect.trRadiusX * 0.35, 0.5),
-      paint,
-    );
-    canvas.restore();
+    // Draw subtle 1 px specular top edge matching `inset 0 1px 0 rgba(...)`
+    // without a full-card clipRRect stencil pass.
+    canvas.drawLine(Offset(left, 0.5), Offset(right, 0.5), paint);
   }
 
   @override

@@ -168,6 +168,17 @@ void main() {
     expect(frameBudgetMicros(double.nan), 16666);
   });
 
+  test('effectiveRefreshRate detects 60 Hz vsync pacing on a 90 Hz panel', () {
+    final vsync60 = [for (var i = 0; i < 20; i++) i * 16667];
+    expect(effectiveRefreshRate(vsync60, 90.0), 60.0);
+
+    final vsync90 = [for (var i = 0; i < 20; i++) i * 11111];
+    expect(effectiveRefreshRate(vsync90, 90.0), 90.0);
+
+    // Too few samples falls back to the display rate.
+    expect(effectiveRefreshRate(const [0, 16667], 90.0), 90.0);
+  });
+
   test('the theme is built once per (theme, accent) pair', () {
     expect(
       identical(hpThemeData(HpThemeId.dark), hpThemeData(HpThemeId.dark)),
