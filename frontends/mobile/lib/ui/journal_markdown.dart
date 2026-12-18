@@ -1,14 +1,21 @@
-/// Pure Dart Markdown renderer and composer insertion helpers for Journal
-/// entries (bold `**text**`, italic `*text*`, bullet lists `- item` / `* item`,
-/// and inline `#tag` highlighting).
+/// Pure Dart Markdown renderer, composer insertion helpers, and live rich-text
+/// editing controller for Journal entries (bold `**text**`, italic `*text*`,
+/// underline `__text__`, bullet lists `- item` / `* item`, and inline `#tag`
+/// highlighting).
 /// Never interprets HTML or URLs: everything outside supported tokens renders
 /// literally as plain text.
 library;
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
 import 'hp_theme.dart';
+
+const int hpStyleBold = 1;
+const int hpStyleItalic = 2;
+const int hpStyleUnderline = 4;
 
 sealed class JournalMdInline {
   const JournalMdInline();
@@ -19,14 +26,33 @@ class JournalMdText extends JournalMdInline {
   final String text;
 }
 
+String _flattenInline(List<JournalMdInline> inlines) => [
+  for (final n in inlines)
+    switch (n) {
+      JournalMdText(:final text) => text,
+      JournalMdTag(:final raw) => raw,
+      JournalMdBold(:final children) => _flattenInline(children),
+      JournalMdItalic(:final children) => _flattenInline(children),
+      JournalMdUnderline(:final children) => _flattenInline(children),
+    },
+].join();
+
 class JournalMdBold extends JournalMdInline {
-  const JournalMdBold(this.text);
-  final String text;
+  const JournalMdBold(this.children);
+  final List<JournalMdInline> children;
+  String get text => _flattenInline(children);
 }
 
 class JournalMdItalic extends JournalMdInline {
-  const JournalMdItalic(this.text);
-  final String text;
+  const JournalMdItalic(this.children);
+  final List<JournalMdInline> children;
+  String get text => _flattenInline(children);
+}
+
+class JournalMdUnderline extends JournalMdInline {
+  const JournalMdUnderline(this.children);
+  final List<JournalMdInline> children;
+  String get text => _flattenInline(children);
 }
 
 class JournalMdTag extends JournalMdInline {
@@ -70,6 +96,34 @@ void _appendTextWithTags(List<JournalMdInline> out, String text) {
   }
 }
 
+int _findClosingMarker(String input, int from, String marker) {
+  var i = from;
+  while (i < input.length) {
+    if (marker == '**') {
+      if (input.startsWith('**', i)) {
+        if (i > from) return i;
+      }
+      i++;
+    } else if (marker == '__') {
+      if (input.startsWith('__', i)) {
+        if (i > from) return i;
+      }
+      i++;
+    } else {
+      if (input[i] == '*') {
+        // Skip over ** pairs inside italic so nested bold closes cleanly.
+        if (input.startsWith('**', i)) {
+          i += 2;
+          continue;
+        }
+        if (i > from) return i;
+      }
+      i++;
+    }
+  }
+  return -1;
+}
+
 List<JournalMdInline> parseJournalInline(String input) {
   final tokens = <JournalMdInline>[];
   final plain = StringBuffer();
@@ -82,26 +136,51 @@ List<JournalMdInline> parseJournalInline(String input) {
 
   var i = 0;
   while (i < input.length) {
-    if (i + 1 < input.length && input[i] == '*' && input[i + 1] == '*') {
-      final end = input.indexOf('**', i + 2);
+    if (input.startsWith('**', i)) {
+      final end = _findClosingMarker(input, i + 2, '**');
       if (end > i + 2) {
-        flushPlain();
-        tokens.add(JournalMdBold(input.substring(i + 2, end)));
-        i = end + 2;
-        continue;
+        final inner = input.substring(i + 2, end);
+        if (inner.trim().isNotEmpty) {
+          flushPlain();
+          tokens.add(JournalMdBold(parseJournalInline(inner)));
+          i = end + 2;
+          continue;
+        }
       }
       plain.write('**');
       i += 2;
       continue;
     }
-    if (input[i] == '*') {
-      final end = input.indexOf('*', i + 1);
-      if (end > i + 1) {
-        flushPlain();
-        tokens.add(JournalMdItalic(input.substring(i + 1, end)));
-        i = end + 1;
-        continue;
+    if (input.startsWith('__', i)) {
+      // Do not treat double underscores inside a #tag as underline markers.
+      final end = _findClosingMarker(input, i + 2, '__');
+      if (end > i + 2) {
+        final inner = input.substring(i + 2, end);
+        if (inner.trim().isNotEmpty) {
+          flushPlain();
+          tokens.add(JournalMdUnderline(parseJournalInline(inner)));
+          i = end + 2;
+          continue;
+        }
       }
+      plain.write('__');
+      i += 2;
+      continue;
+    }
+    if (input[i] == '*') {
+      final end = _findClosingMarker(input, i + 1, '*');
+      if (end > i + 1) {
+        final inner = input.substring(i + 1, end);
+        if (inner.trim().isNotEmpty) {
+          flushPlain();
+          tokens.add(JournalMdItalic(parseJournalInline(inner)));
+          i = end + 1;
+          continue;
+        }
+      }
+      plain.write('*');
+      i++;
+      continue;
     }
     plain.write(input[i]);
     i++;
@@ -181,20 +260,39 @@ class JournalMarkdownBody extends StatelessWidget {
 
   List<InlineSpan> _buildSpans(
     List<JournalMdInline> inlines,
-    TextStyle base,
+    TextStyle currentStyle,
     HpTokens tokens, {
     required bool interactiveTags,
   }) => [
     for (final span in inlines)
       switch (span) {
-        JournalMdText(:final text) => TextSpan(text: text),
-        JournalMdBold(:final text) => TextSpan(
-          text: text,
-          style: base.copyWith(fontWeight: FontWeight.w700),
+        JournalMdText(:final text) => TextSpan(text: text, style: currentStyle),
+        JournalMdBold(:final children) => TextSpan(
+          children: _buildSpans(
+            children,
+            currentStyle.copyWith(fontWeight: FontWeight.w700),
+            tokens,
+            interactiveTags: interactiveTags,
+          ),
         ),
-        JournalMdItalic(:final text) => TextSpan(
-          text: text,
-          style: base.copyWith(fontStyle: FontStyle.italic),
+        JournalMdItalic(:final children) => TextSpan(
+          children: _buildSpans(
+            children,
+            currentStyle.copyWith(fontStyle: FontStyle.italic),
+            tokens,
+            interactiveTags: interactiveTags,
+          ),
+        ),
+        JournalMdUnderline(:final children) => TextSpan(
+          children: _buildSpans(
+            children,
+            currentStyle.copyWith(
+              decoration: TextDecoration.underline,
+              decorationColor: currentStyle.color,
+            ),
+            tokens,
+            interactiveTags: interactiveTags,
+          ),
         ),
         JournalMdTag(:final tag, :final raw) =>
           interactiveTags && onTagTap != null
@@ -208,7 +306,7 @@ class JournalMarkdownBody extends StatelessWidget {
                       onTap: () => onTagTap!(tag),
                       child: Text(
                         raw,
-                        style: base.copyWith(
+                        style: currentStyle.copyWith(
                           fontWeight: FontWeight.w600,
                           color: tokens.acct,
                         ),
@@ -218,7 +316,7 @@ class JournalMarkdownBody extends StatelessWidget {
                 )
               : TextSpan(
                   text: raw,
-                  style: base.copyWith(
+                  style: currentStyle.copyWith(
                     fontWeight: FontWeight.w600,
                     color: tokens.acct,
                   ),
@@ -329,6 +427,329 @@ class JournalMarkdownBody extends StatelessWidget {
   }
 }
 
+/// Live rich-text [TextEditingController] for the Journal composer: displays
+/// bold, italic, underline, and `#tags` inline with zero raw Markdown symbols
+/// (`**`, `*`, `__`) shown while writing, while serializing cleanly to and from
+/// plain-text Markdown for storage, sync, backups, and web parity.
+class JournalRichEditingController extends TextEditingController {
+  JournalRichEditingController._({
+    required String plainText,
+    required List<int> styles,
+  }) : _styles = List<int>.of(styles),
+       _lastText = plainText,
+       super(text: plainText);
+
+  factory JournalRichEditingController.fromMarkdown(String markdown) {
+    final normalized = markdown.replaceAll('\r\n', '\n');
+    final buf = StringBuffer();
+    final styles = <int>[];
+
+    void emitInlines(List<JournalMdInline> inlines, int mask) {
+      for (final node in inlines) {
+        switch (node) {
+          case JournalMdText(:final text):
+            buf.write(text);
+            for (var i = 0; i < text.length; i++) {
+              styles.add(mask);
+            }
+          case JournalMdTag(:final raw):
+            buf.write(raw);
+            for (var i = 0; i < raw.length; i++) {
+              styles.add(mask);
+            }
+          case JournalMdBold(:final children):
+            emitInlines(children, mask | hpStyleBold);
+          case JournalMdItalic(:final children):
+            emitInlines(children, mask | hpStyleItalic);
+          case JournalMdUnderline(:final children):
+            emitInlines(children, mask | hpStyleUnderline);
+        }
+      }
+    }
+
+    final lines = normalized.split('\n');
+    for (var l = 0; l < lines.length; l++) {
+      if (l > 0) {
+        buf.write('\n');
+        styles.add(0);
+      }
+      final line = lines[l];
+      if (line.isEmpty) continue;
+      // Preserve leading bullet prefix literally so `- item` stays a bullet.
+      final trimmedLeft = line.trimLeft();
+      if (trimmedLeft.startsWith('- ') || trimmedLeft.startsWith('* ')) {
+        final leadingSpaces = line.length - trimmedLeft.length;
+        final prefix = line.substring(0, leadingSpaces + 2);
+        buf.write(prefix);
+        for (var i = 0; i < prefix.length; i++) {
+          styles.add(0);
+        }
+        emitInlines(parseJournalInline(trimmedLeft.substring(2)), 0);
+      } else {
+        emitInlines(parseJournalInline(line), 0);
+      }
+    }
+
+    return JournalRichEditingController._(
+      plainText: buf.toString(),
+      styles: styles,
+    );
+  }
+
+  List<int> _styles;
+  String _lastText;
+  int _activeMask = 0;
+
+  bool get isBoldActive => _isStyleActive(hpStyleBold);
+  bool get isItalicActive => _isStyleActive(hpStyleItalic);
+  bool get isUnderlineActive => _isStyleActive(hpStyleUnderline);
+
+  bool _isStyleActive(int bit) {
+    final sel = selection;
+    if (!sel.isValid || sel.isCollapsed) {
+      return (_activeMask & bit) != 0;
+    }
+    final a = math.min(sel.start, sel.end).clamp(0, _styles.length);
+    final b = math.max(sel.start, sel.end).clamp(0, _styles.length);
+    var sawChar = false;
+    for (var i = a; i < b; i++) {
+      if (text.codeUnitAt(i) == 0x0A) continue;
+      sawChar = true;
+      if ((_styles[i] & bit) == 0) return false;
+    }
+    return sawChar;
+  }
+
+  void toggleBold() => toggleStyle(hpStyleBold);
+  void toggleItalic() => toggleStyle(hpStyleItalic);
+  void toggleUnderline() => toggleStyle(hpStyleUnderline);
+
+  void toggleStyle(int bit) {
+    final sel = selection;
+    if (!sel.isValid || sel.isCollapsed) {
+      _activeMask ^= bit;
+      notifyListeners();
+      return;
+    }
+    final a = math.min(sel.start, sel.end).clamp(0, _styles.length);
+    final b = math.max(sel.start, sel.end).clamp(0, _styles.length);
+    if (a == b) {
+      _activeMask ^= bit;
+      notifyListeners();
+      return;
+    }
+    final turnOff = _isStyleActive(bit);
+    for (var i = a; i < b; i++) {
+      if (text.codeUnitAt(i) == 0x0A) continue;
+      if (turnOff) {
+        _styles[i] &= ~bit;
+      } else {
+        _styles[i] |= bit;
+      }
+    }
+    if (turnOff) {
+      _activeMask &= ~bit;
+    } else {
+      _activeMask |= bit;
+    }
+    notifyListeners();
+  }
+
+  @override
+  set value(TextEditingValue newValue) {
+    final nextText = newValue.text;
+    final textChanged = nextText != _lastText;
+    if (textChanged) {
+      final oldLen = _lastText.length;
+      final newLen = nextText.length;
+      final minLen = math.min(oldLen, newLen);
+      var prefix = 0;
+      while (prefix < minLen &&
+          _lastText.codeUnitAt(prefix) == nextText.codeUnitAt(prefix)) {
+        prefix++;
+      }
+      var suffix = 0;
+      while (suffix < (minLen - prefix) &&
+          _lastText.codeUnitAt(oldLen - 1 - suffix) ==
+              nextText.codeUnitAt(newLen - 1 - suffix)) {
+        suffix++;
+      }
+      final removedLen = oldLen - prefix - suffix;
+      final insertedLen = newLen - prefix - suffix;
+
+      // Keep the word's style when IME autocorrect replaces characters inside
+      // an existing styled run; otherwise apply the active typing mask.
+      final fillMask =
+          removedLen > 0 && prefix < _styles.length && _activeMask == 0
+          ? _styles[prefix]
+          : _activeMask;
+
+      final nextStyles = <int>[
+        ..._styles.sublist(0, prefix),
+        for (var i = 0; i < insertedLen; i++)
+          nextText.codeUnitAt(prefix + i) == 0x0A ? 0 : fillMask,
+        ..._styles.sublist(oldLen - suffix),
+      ];
+      _styles = nextStyles;
+      _lastText = nextText;
+      if (insertedLen > 0 &&
+          nextText.codeUnitAt(prefix + insertedLen - 1) == 0x0A) {
+        _activeMask = 0;
+      }
+    } else if (newValue.selection != value.selection) {
+      final prevSel = value.selection;
+      final sel = newValue.selection;
+      // Only sync typing style to the surrounding text when the user actually
+      // moves an already-valid cursor; gaining focus on an empty/unfocused
+      // field (invalid -> 0) must preserve any toggled B/I/U mask.
+      if (prevSel.isValid && sel.isValid && sel.isCollapsed) {
+        final pos = sel.start.clamp(0, _styles.length);
+        if (pos > 0 && nextText.codeUnitAt(pos - 1) != 0x0A) {
+          _activeMask = _styles[pos - 1];
+        } else {
+          _activeMask = 0;
+        }
+      }
+    }
+    super.value = newValue;
+  }
+
+  /// Serializes the styled plain text back into canonical Markdown
+  /// (`**bold**`, `*italic*`, `__underline__`) while keeping `- ` bullet
+  /// prefixes and leading/trailing spaces outside inline markers.
+  String toMarkdown() {
+    if (text.isEmpty) return '';
+    final out = StringBuffer();
+    var lineStart = 0;
+    while (lineStart <= text.length) {
+      final nl = text.indexOf('\n', lineStart);
+      final lineEnd = nl == -1 ? text.length : nl;
+      if (lineStart > 0) out.write('\n');
+      _serializeLine(out, lineStart, lineEnd);
+      if (nl == -1) break;
+      lineStart = nl + 1;
+    }
+    return out.toString();
+  }
+
+  void _serializeLine(StringBuffer out, int start, int end) {
+    if (start >= end) return;
+    final line = text.substring(start, end);
+    var cursor = start;
+    final trimmedLeft = line.trimLeft();
+    if (trimmedLeft.startsWith('- ') || trimmedLeft.startsWith('* ')) {
+      final prefixLen = (line.length - trimmedLeft.length) + 2;
+      out.write(line.substring(0, prefixLen));
+      cursor += prefixLen;
+    }
+    var i = cursor;
+    while (i < end) {
+      final mask = i < _styles.length ? _styles[i] : 0;
+      var j = i + 1;
+      while (j < end && (j < _styles.length ? _styles[j] : 0) == mask) {
+        j++;
+      }
+      final seg = text.substring(i, j);
+      if (mask == 0 || seg.trim().isEmpty) {
+        out.write(seg);
+      } else {
+        // Keep leading and trailing spaces outside markers so parsers always
+        // recognize the formatted run cleanly.
+        final leadSpaces = seg.length - seg.trimLeft().length;
+        final trailSpaces = seg.length - seg.trimRight().length;
+        final core = seg.substring(leadSpaces, seg.length - trailSpaces);
+        if (leadSpaces > 0) out.write(seg.substring(0, leadSpaces));
+        final open = StringBuffer();
+        final close = StringBuffer();
+        if ((mask & hpStyleBold) != 0) open.write('**');
+        if ((mask & hpStyleItalic) != 0) open.write('*');
+        if ((mask & hpStyleUnderline) != 0) open.write('__');
+        if ((mask & hpStyleUnderline) != 0) close.write('__');
+        if ((mask & hpStyleItalic) != 0) close.write('*');
+        if ((mask & hpStyleBold) != 0) close.write('**');
+        out.write(open.toString());
+        out.write(core);
+        out.write(close.toString());
+        if (trailSpaces > 0) {
+          out.write(seg.substring(seg.length - trailSpaces));
+        }
+      }
+      i = j;
+    }
+  }
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    final base = style ?? const TextStyle();
+    final t = text;
+    if (t.isEmpty) return TextSpan(style: base, text: '');
+    final tokens = context.hp;
+
+    // Collect inline #tag spans so tags highlight live in accent colour.
+    final tagRanges = <(int, int)>[];
+    for (final m in _inlineTagRegex.allMatches(t)) {
+      tagRanges.add((m.start, m.end));
+    }
+
+    bool inTag(int idx) {
+      for (final r in tagRanges) {
+        if (idx >= r.$1 && idx < r.$2) return true;
+        if (r.$1 > idx) break;
+      }
+      return false;
+    }
+
+    final composing = value.composing;
+    final hasComposing =
+        withComposing && composing.isValid && !composing.isCollapsed;
+
+    final children = <TextSpan>[];
+    var i = 0;
+    while (i < t.length) {
+      final mask = i < _styles.length ? _styles[i] : 0;
+      final isTag = inTag(i);
+      final isComp = hasComposing && i >= composing.start && i < composing.end;
+      var j = i + 1;
+      while (j < t.length) {
+        final nextMask = j < _styles.length ? _styles[j] : 0;
+        final nextTag = inTag(j);
+        final nextComp =
+            hasComposing && j >= composing.start && j < composing.end;
+        if (nextMask != mask || nextTag != isTag || nextComp != isComp) break;
+        j++;
+      }
+      var spanStyle = base;
+      if ((mask & hpStyleBold) != 0) {
+        spanStyle = spanStyle.copyWith(fontWeight: FontWeight.w700);
+      }
+      if ((mask & hpStyleItalic) != 0) {
+        spanStyle = spanStyle.copyWith(fontStyle: FontStyle.italic);
+      }
+      if ((mask & hpStyleUnderline) != 0 || isComp) {
+        spanStyle = spanStyle.copyWith(
+          decoration: TextDecoration.underline,
+          decorationColor: isTag ? tokens.acct : spanStyle.color,
+        );
+      }
+      if (isTag) {
+        spanStyle = spanStyle.copyWith(
+          color: tokens.acct,
+          fontWeight: (mask & hpStyleBold) != 0
+              ? FontWeight.w700
+              : FontWeight.w600,
+        );
+      }
+      children.add(TextSpan(text: t.substring(i, j), style: spanStyle));
+      i = j;
+    }
+    return TextSpan(style: base, children: children);
+  }
+}
+
 TextEditingValue _wrapSelection(
   TextEditingValue value,
   String marker,
@@ -369,6 +790,9 @@ TextEditingValue applyMarkdownBold(TextEditingValue value) =>
 
 TextEditingValue applyMarkdownItalic(TextEditingValue value) =>
     _wrapSelection(value, '*', 'italic');
+
+TextEditingValue applyMarkdownUnderline(TextEditingValue value) =>
+    _wrapSelection(value, '__', 'underline');
 
 TextEditingValue applyMarkdownBullet(TextEditingValue value) {
   final text = value.text;

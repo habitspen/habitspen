@@ -105,9 +105,10 @@ class _JournalDerived {
 }
 
 class _JournalScreenState extends State<JournalScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
+  final _searchToggleKey = GlobalKey();
   final _scrollController = ScrollController();
   final ValueNotifier<bool> _scrolled = ValueNotifier<bool>(false);
   final ValueNotifier<({bool visible, bool goUp})> _scrollNav = ValueNotifier((
@@ -118,7 +119,15 @@ class _JournalScreenState extends State<JournalScreen>
     vsync: this,
     value: 1.0,
   );
+  late final AnimationController _searchAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    reverseDuration: const Duration(milliseconds: 180),
+    value: 0.0,
+  );
   bool _hasEnoughEntries = false;
+  double _tenEntriesThreshold = 0.0;
+  final Map<int, double> _measuredDayHeights = {};
   bool _metricsSyncQueued = false;
   double? _lastPixels;
   double _dirDelta = 0.0;
@@ -129,6 +138,8 @@ class _JournalScreenState extends State<JournalScreen>
   double _settleDy = 0.0;
   int _jumpSeq = 0;
   bool _searchOpen = false;
+  bool _loadedLastJournal = false;
+  bool _wasTabActive = true;
   String? _selectedJournalId;
   String _query = '';
   JournalMood? _moodFilter;
@@ -152,7 +163,23 @@ class _JournalScreenState extends State<JournalScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _repo = AppScope.maybeOf(context)?.repository;
+    final repo = AppScope.maybeOf(context)?.repository;
+    _repo = repo;
+    if (repo != null && !_loadedLastJournal) {
+      _loadedLastJournal = true;
+      final saved = repo.db.meta(AppController.lastJournalMetaKey);
+      if (saved != null && saved.isNotEmpty) {
+        _selectedJournalId = saved;
+      }
+    }
+    final active = HpTabActive.of(context);
+    if (_wasTabActive && !active) {
+      _searchFocus.unfocus();
+      if (_searchOpen && _query.trim().isEmpty) {
+        _setSearchOpen(false, animate: false);
+      }
+    }
+    _wasTabActive = active;
   }
 
   @override
@@ -166,12 +193,18 @@ class _JournalScreenState extends State<JournalScreen>
     _scrollController.removeListener(_syncScrollState);
     _scrollController.dispose();
     _listFade.dispose();
+    _searchAnim.dispose();
     _settlingJump.dispose();
     _scrolled.dispose();
     _scrollNav.dispose();
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _selectJournal(Repository repo, String? id) {
+    setState(() => _selectedJournalId = id);
+    repo.db.setMeta(AppController.lastJournalMetaKey, id);
   }
 
   void _syncScrollState() {
@@ -185,7 +218,9 @@ class _JournalScreenState extends State<JournalScreen>
       _scrolled.value = nextScrolled;
     }
     final scrollable = max > 24.0;
-    final visible = _hasEnoughEntries && scrollable;
+    final scrolledPastTen =
+        _tenEntriesThreshold > 0.0 && pixels >= _tenEntriesThreshold;
+    final visible = _hasEnoughEntries && scrollable && scrolledPastTen;
     var goUp = _scrollNav.value.goUp;
     if (pixels <= 8.0) {
       goUp = false;
@@ -232,6 +267,30 @@ class _JournalScreenState extends State<JournalScreen>
       h += 76.0 + lines * 21.0 + (e.title.trim().isNotEmpty ? 26.0 : 0.0);
     }
     return h;
+  }
+
+  /// Cumulative scroll offset past the first 10 visible journal entries.
+  double _computeTenEntriesThreshold(
+    List<String> days,
+    Map<String, List<JournalEntry>> grouped,
+  ) {
+    const targetEntries = 10;
+    var count = 0;
+    var height = 0.0;
+    for (var i = 0; i < days.length && count < targetEntries; i++) {
+      final dayEntries = grouped[days[i]]!;
+      final dayH =
+          _measuredDayHeights[i] ?? _estimateDayHeight(dayEntries, i > 0);
+      if (count + dayEntries.length <= targetEntries) {
+        height += dayH;
+        count += dayEntries.length;
+      } else {
+        final needed = targetEntries - count;
+        height += dayH * (needed / dayEntries.length);
+        count = targetEntries;
+      }
+    }
+    return height;
   }
 
   Future<void> _settleToTopSilently(int seq) async {
@@ -436,15 +495,44 @@ class _JournalScreenState extends State<JournalScreen>
     });
   }
 
-  void _toggleSearch() {
-    setState(() {
-      _searchOpen = !_searchOpen;
-      if (_searchOpen) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _searchFocus.requestFocus();
-        });
+  void _setSearchOpen(bool open, {bool animate = true}) {
+    if (_searchOpen == open) return;
+    setState(() => _searchOpen = open);
+    final instant = !animate || (mounted && hpNoMotion(context));
+    if (open) {
+      if (instant) {
+        _searchAnim.value = 1.0;
+      } else {
+        _searchAnim.forward();
       }
-    });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _searchOpen) _searchFocus.requestFocus();
+      });
+    } else {
+      _searchFocus.unfocus();
+      if (instant) {
+        _searchAnim.value = 0.0;
+      } else {
+        _searchAnim.reverse();
+      }
+    }
+  }
+
+  void _toggleSearch() => _setSearchOpen(!_searchOpen);
+
+  void _dismissSearchKeyboard({PointerDownEvent? event}) {
+    if (event != null) {
+      final box =
+          _searchToggleKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        final rect = box.localToGlobal(Offset.zero) & box.size;
+        if (rect.contains(event.position)) return;
+      }
+    }
+    _searchFocus.unfocus();
+    if (_searchOpen && _query.trim().isEmpty) {
+      _setSearchOpen(false);
+    }
   }
 
   void _scheduleDelete(Repository repo, JournalEntry entry) {
@@ -568,6 +656,7 @@ class _JournalScreenState extends State<JournalScreen>
     );
     _cacheKey = key;
     _cache = derived;
+    _measuredDayHeights.clear();
     return derived;
   }
 
@@ -624,7 +713,7 @@ class _JournalScreenState extends State<JournalScreen>
                     count: totalCount,
                     selected: _selectedJournalId == null,
                     onTap: () {
-                      setState(() => _selectedJournalId = null);
+                      _selectJournal(repo, null);
                       Navigator.of(sheetCtx).pop();
                     },
                   ),
@@ -640,7 +729,7 @@ class _JournalScreenState extends State<JournalScreen>
                           .length,
                       selected: _selectedJournalId == j.id,
                       onTap: () {
-                        setState(() => _selectedJournalId = j.id);
+                        _selectJournal(repo, j.id);
                         Navigator.of(sheetCtx).pop();
                       },
                       onEdit: () {
@@ -915,20 +1004,7 @@ class _JournalScreenState extends State<JournalScreen>
                         ),
                       ),
                     ),
-                    Expanded(
-                      child: Text(
-                        '${journalDayLabel(current.day, today)} · ${formatSheetTime(current.entryAt)}',
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: HpType.body(
-                          15,
-                          weight: FontWeight.w600,
-                          color: tokens.ink,
-                          tabular: true,
-                        ),
-                      ),
-                    ),
+                    const Spacer(),
                     HpCircleButton(
                       key: const ValueKey('hp-entry-sheet-edit'),
                       icon: HpIconName.pen,
@@ -973,8 +1049,86 @@ class _JournalScreenState extends State<JournalScreen>
                             height: 1.15,
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                       ],
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: HpPress(
+                          key: const ValueKey('hp-entry-date-pill'),
+                          pressedScale: 0.95,
+                          minTap: 48,
+                          semanticLabel:
+                              'Entry date: ${journalDayLabel(current.day, today)}, ${formatSheetTime(current.entryAt)}. Tap to change date',
+                          onTap: () async {
+                            final initial = parseDay(current.day);
+                            final last = parseDay(today);
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: initial.isAfter(last)
+                                  ? last
+                                  : initial,
+                              firstDate: DateTime(2020, 1, 1),
+                              lastDate: last,
+                            );
+                            if (picked == null || !context.mounted) return;
+                            final nextDay = dayString(picked);
+                            if (nextDay == current.day) return;
+                            try {
+                              repo.updateJournalEntry(current, day: nextDay);
+                              if (mounted) {
+                                showHpToast(this.context, 'Date updated');
+                              }
+                            } on QuotaReached catch (e) {
+                              if (context.mounted) {
+                                showHpToast(context, e.message, isError: true);
+                              }
+                            }
+                          },
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 34),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.card,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: tokens.hairBorder),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                HpIcon(
+                                  HpIconName.calendar,
+                                  size: 15,
+                                  color: tokens.mute,
+                                ),
+                                const SizedBox(width: 7),
+                                Flexible(
+                                  child: Text(
+                                    '${journalDayLabel(current.day, today)} · ${formatSheetTime(current.entryAt)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: HpType.body(
+                                      14,
+                                      weight: FontWeight.w600,
+                                      color: tokens.mute,
+                                      tabular: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                HpIcon(
+                                  HpIconName.down,
+                                  size: 14,
+                                  color: tokens.mute,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       if (moodStyle != null || journal != null) ...[
                         Wrap(
                           spacing: 8,
@@ -1262,6 +1416,7 @@ class _JournalScreenState extends State<JournalScreen>
 
     return HpSurface(
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: Colors.transparent,
         body: SafeArea(
           bottom: false,
@@ -1282,7 +1437,7 @@ class _JournalScreenState extends State<JournalScreen>
                   final selectedJournal = derived.selectedJournal;
                   if (_selectedJournalId != null && selectedJournal == null) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) setState(() => _selectedJournalId = null);
+                      if (mounted) _selectJournal(repo, null);
                     });
                   }
 
@@ -1359,12 +1514,15 @@ class _JournalScreenState extends State<JournalScreen>
                       ),
                       trailing: [
                         const SizedBox(width: 10),
-                        _HeaderActionCircle(
-                          key: const ValueKey('hp-journal-search-toggle'),
-                          icon: HpIconName.search,
-                          active: searchActive,
-                          semanticLabel: 'Search entries',
-                          onTap: _toggleSearch,
+                        KeyedSubtree(
+                          key: _searchToggleKey,
+                          child: _HeaderActionCircle(
+                            key: const ValueKey('hp-journal-search-toggle'),
+                            icon: HpIconName.search,
+                            active: searchActive,
+                            semanticLabel: 'Search entries',
+                            onTap: _toggleSearch,
+                          ),
                         ),
                         const SizedBox(width: 8),
                         _HeaderActionCircle(
@@ -1381,85 +1539,102 @@ class _JournalScreenState extends State<JournalScreen>
                       ],
                     ),
 
-                    // Collapsible 48 dp pill search bar
-                    if (_searchOpen) ...[
-                      const SizedBox(height: 12),
-                      HpFrost(
-                        borderRadius: BorderRadius.circular(999),
-                        sigma: tokens.surfaceBlurSigma,
-                        topHighlight: tokens.hairTopHighlight,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          decoration: BoxDecoration(
-                            color: tokens.card,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: tokens.hairBorder),
-                          ),
-                          child: TextField(
-                            key: const ValueKey('hp-journal-search'),
-                            controller: _searchController,
-                            focusNode: _searchFocus,
-                            style: HpType.body(
-                              15,
-                              weight: FontWeight.w500,
-                              color: tokens.ink,
+                    // Animated collapsible 48 dp pill search bar
+                    _JournalSearchReveal(
+                      animation: _searchAnim,
+                      open: _searchOpen,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: HpFrost(
+                          borderRadius: BorderRadius.circular(999),
+                          sigma: tokens.surfaceBlurSigma,
+                          topHighlight: tokens.hairTopHighlight,
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            decoration: BoxDecoration(
+                              color: tokens.card,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: tokens.hairBorder),
                             ),
-                            decoration: InputDecoration(
-                              hintText: 'Search entries, prompts, or #tags',
-                              hintStyle: HpType.body(
-                                14,
-                                weight: FontWeight.w500,
-                                color: tokens.placeholder,
-                              ),
-                              prefixIcon: Padding(
-                                padding: const EdgeInsets.only(
-                                  left: 16,
-                                  right: 10,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: 16,
+                                    right: 10,
+                                  ),
+                                  child: HpIcon(
+                                    HpIconName.search,
+                                    key: const ValueKey(
+                                      'hp-journal-search-icon',
+                                    ),
+                                    size: 18,
+                                    color: tokens.mute,
+                                  ),
                                 ),
-                                child: HpIcon(
-                                  HpIconName.search,
-                                  size: 18,
-                                  color: tokens.mute,
+                                Expanded(
+                                  child: TextField(
+                                    key: const ValueKey('hp-journal-search'),
+                                    controller: _searchController,
+                                    focusNode: _searchFocus,
+                                    textAlignVertical: TextAlignVertical.center,
+                                    onTapOutside: (e) =>
+                                        _dismissSearchKeyboard(event: e),
+                                    style: HpType.body(
+                                      15,
+                                      weight: FontWeight.w500,
+                                      color: tokens.ink,
+                                    ),
+                                    decoration: InputDecoration(
+                                      hintText:
+                                          'Search entries, prompts, or #tags',
+                                      hintStyle: HpType.body(
+                                        14,
+                                        weight: FontWeight.w500,
+                                        color: tokens.placeholder,
+                                      ),
+                                      isDense: true,
+                                      border: InputBorder.none,
+                                      contentPadding: EdgeInsets.fromLTRB(
+                                        0,
+                                        12,
+                                        _query.isNotEmpty ? 4 : 16,
+                                        12,
+                                      ),
+                                    ),
+                                    onChanged: (v) =>
+                                        setState(() => _query = v),
+                                  ),
                                 ),
-                              ),
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 44,
-                                minHeight: 44,
-                              ),
-                              suffixIcon: _query.isNotEmpty
-                                  ? HpPress(
-                                      key: const ValueKey(
-                                        'hp-journal-search-clear',
+                                if (_query.isNotEmpty)
+                                  HpPress(
+                                    key: const ValueKey(
+                                      'hp-journal-search-clear',
+                                    ),
+                                    minTap: 44,
+                                    semanticLabel: 'Clear search',
+                                    onTap: () {
+                                      _searchController.clear();
+                                      setState(() => _query = '');
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
                                       ),
-                                      minTap: 48,
-                                      semanticLabel: 'Clear search',
-                                      onTap: () {
-                                        _searchController.clear();
-                                        setState(() => _query = '');
-                                      },
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        ),
-                                        child: HpIcon(
-                                          HpIconName.close,
-                                          size: 16,
-                                          color: tokens.mute,
-                                        ),
+                                      child: HpIcon(
+                                        HpIconName.close,
+                                        size: 16,
+                                        color: tokens.mute,
                                       ),
-                                    )
-                                  : null,
-                              border: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 13,
-                              ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                            onChanged: (v) => setState(() => _query = v),
                           ),
                         ),
                       ),
-                    ],
+                    ),
 
                     // Removable active filter chips
                     if (_hasFilters) ...[
@@ -1576,8 +1751,10 @@ class _JournalScreenState extends State<JournalScreen>
                     ),
                   );
 
-                  _hasEnoughEntries =
-                      derived.totalAppEntries > 20 && filtered.length > 20;
+                  _hasEnoughEntries = filtered.length > 10;
+                  _tenEntriesThreshold = _hasEnoughEntries
+                      ? _computeTenEntriesThreshold(days, grouped)
+                      : 0.0;
                   _queueScrollStateSync();
 
                   return Column(
@@ -1618,6 +1795,12 @@ class _JournalScreenState extends State<JournalScreen>
                               _programmaticJump = false;
                               if (_listFade.value < 1.0) _listFade.value = 1.0;
                             }
+                            if (notification is ScrollStartNotification &&
+                                notification.dragDetails != null &&
+                                (_searchFocus.hasFocus ||
+                                    (_searchOpen && _query.trim().isEmpty))) {
+                              _dismissSearchKeyboard();
+                            }
                             if (notification is ScrollMetricsNotification) {
                               _syncScrollState();
                             }
@@ -1637,6 +1820,8 @@ class _JournalScreenState extends State<JournalScreen>
                               child: RepaintBoundary(
                                 child: ListView.builder(
                                   controller: _scrollController,
+                                  keyboardDismissBehavior:
+                                      ScrollViewKeyboardDismissBehavior.onDrag,
                                   padding: EdgeInsets.fromLTRB(
                                     18,
                                     12,
@@ -1707,7 +1892,7 @@ class _JournalScreenState extends State<JournalScreen>
                                       onTapEntry: (entry) =>
                                           _openEntrySheet(repo, entry),
                                     );
-                                    return dayIdx == 0
+                                    Widget item = dayIdx == 0
                                         ? section
                                         : Padding(
                                             padding: const EdgeInsets.only(
@@ -1715,6 +1900,29 @@ class _JournalScreenState extends State<JournalScreen>
                                             ),
                                             child: section,
                                           );
+                                    if (dayIdx < 10) {
+                                      item = _MeasureDayHeight(
+                                        onHeight: (h) {
+                                          final prev =
+                                              _measuredDayHeights[dayIdx];
+                                          if (prev != null &&
+                                              (prev - h).abs() < 1.0) {
+                                            return;
+                                          }
+                                          _measuredDayHeights[dayIdx] = h;
+                                          if (_hasEnoughEntries) {
+                                            _tenEntriesThreshold =
+                                                _computeTenEntriesThreshold(
+                                                  days,
+                                                  grouped,
+                                                );
+                                            _queueScrollStateSync();
+                                          }
+                                        },
+                                        child: item,
+                                      );
+                                    }
+                                    return item;
                                   },
                                 ),
                               ),
@@ -1728,17 +1936,36 @@ class _JournalScreenState extends State<JournalScreen>
               ),
 
               // Single right-side scroll-to-top / scroll-to-bottom button,
-              // stacked vertically above the Pen FAB when > 20 entries exist.
+              // stacked vertically above the Pen FAB once scrolled past 10 entries.
               Positioned(
                 right: 18,
                 bottom: hpBottomBarTop(bottomPad) + 84,
                 child: ValueListenableBuilder<({bool visible, bool goUp})>(
                   valueListenable: _scrollNav,
                   builder: (context, nav, _) {
-                    if (!nav.visible) return const SizedBox.shrink();
-                    return _JournalScrollButton(
-                      goUp: nav.goUp,
-                      onTap: () => unawaited(_jumpToEdge(toTop: nav.goUp)),
+                    final dur = hpDuration(
+                      context,
+                      const Duration(milliseconds: 200),
+                    );
+                    return IgnorePointer(
+                      ignoring: !nav.visible,
+                      child: AnimatedOpacity(
+                        opacity: nav.visible ? 1.0 : 0.0,
+                        duration: dur,
+                        curve: Curves.easeOutCubic,
+                        child: AnimatedScale(
+                          scale: nav.visible ? 1.0 : 0.86,
+                          duration: dur,
+                          curve: Curves.easeOutCubic,
+                          child: nav.visible
+                              ? _JournalScrollButton(
+                                  goUp: nav.goUp,
+                                  onTap: () =>
+                                      unawaited(_jumpToEdge(toTop: nav.goUp)),
+                                )
+                              : const SizedBox.square(dimension: 48),
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -2494,5 +2721,86 @@ class _FilterOptionChip extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// GPU-lightweight hidden-to-reveal animation for the Journal search bar:
+/// unveils full-height content cleanly with opacity + subtle glide and
+/// unmounts completely when closed so hidden search fields never hold focus.
+class _JournalSearchReveal extends StatelessWidget {
+  const _JournalSearchReveal({
+    required this.animation,
+    required this.open,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final bool open;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final noMotion = hpNoMotion(context);
+    return AnimatedBuilder(
+      animation: animation,
+      child: RepaintBoundary(child: child),
+      builder: (context, inner) {
+        final raw = noMotion ? (open ? 1.0 : 0.0) : animation.value;
+        if (raw <= 0.001 && !open) return const SizedBox.shrink();
+        if (raw >= 0.999 && open) return child;
+        final t = HpCurves.easeSlide.transform(raw.clamp(0.0, 1.0));
+        final fade = Curves.easeOut.transform((raw * 1.25).clamp(0.0, 1.0));
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: t,
+            child: FadeTransition(
+              opacity: AlwaysStoppedAnimation<double>(fade),
+              child: Transform.translate(
+                offset: Offset(0, -6.0 * (1.0 - t)),
+                child: inner,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Reports a leading day group's actual laid-out height so the 10-entry scroll
+/// button threshold matches real rendered heights rather than estimates.
+class _MeasureDayHeight extends SingleChildRenderObjectWidget {
+  const _MeasureDayHeight({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasureDayHeight(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMeasureDayHeight renderObject,
+  ) {
+    renderObject.onHeight = onHeight;
+  }
+}
+
+class _RenderMeasureDayHeight extends RenderProxyBox {
+  _RenderMeasureDayHeight(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _lastHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final h = child?.size.height;
+    if (h != null && (_lastHeight == null || (_lastHeight! - h).abs() >= 1.0)) {
+      _lastHeight = h;
+      onHeight(h);
+    }
   }
 }

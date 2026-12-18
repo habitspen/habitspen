@@ -264,7 +264,7 @@ html[data-theme="glass"] .hp-shell {
   margin-inline: auto;
   z-index: 50;
   border-radius: 26px;
-  padding: 9px 4px 8px;
+  padding: 0 4px;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--srf);
@@ -301,7 +301,7 @@ html[data-theme="glass"] .hp-shell {
   z-index: 1;
   border: 0;
   background: none;
-  padding: 0;
+  padding: 9px 0 8px;
   min-width: 0;
   display: grid;
   justify-items: center;

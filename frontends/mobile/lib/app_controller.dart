@@ -185,6 +185,10 @@ class AppController extends ChangeNotifier {
   /// fresh install and signing out always opens the login / sign-up screen.
   static const welcomeSeenKey = 'welcome_seen';
 
+  /// Where `meta` remembers the last opened journal ID on this phone (cleared
+  /// on sign-out / account wipe since journal IDs belong to the active user).
+  static const lastJournalMetaKey = 'last_journal_id';
+
   /// Used without an account: the data is this phone's own, and nothing is
   /// ever sent to the server (T6).
   bool get isGuest => !signedIn && repository.isGuest;

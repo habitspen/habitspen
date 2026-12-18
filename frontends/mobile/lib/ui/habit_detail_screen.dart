@@ -10,6 +10,7 @@ import '../data/repository.dart';
 import '../data/routine.dart';
 import 'habit_form_screen.dart';
 import 'hp_controls.dart';
+import 'hp_form_parts.dart' show HpRevealIn;
 import 'hp_icons.dart';
 import 'hp_slide_pager.dart';
 import 'hp_theme.dart';
@@ -88,7 +89,8 @@ class HabitDetailScreen extends StatefulWidget {
   State<HabitDetailScreen> createState() => _HabitDetailScreenState();
 }
 
-class _HabitDetailScreenState extends State<HabitDetailScreen> {
+class _HabitDetailScreenState extends State<HabitDetailScreen>
+    with SingleTickerProviderStateMixin {
   late ({int year, int month}) _viewedMonth;
   bool _followingCurrentMonth = true;
   late String _lastToday;
@@ -98,6 +100,15 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
 
   Animation<double>? _routeAnim;
   bool _entered = false;
+  late final AnimationController _revealCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1.0,
+  );
+  late final CurvedAnimation _revealAnim = CurvedAnimation(
+    parent: _revealCtrl,
+    curve: Curves.easeOutCubic,
+  );
 
   // Memoized per (repo.revision, habitId, today)
   (int, String, String)? _dataKey;
@@ -134,6 +145,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     final route = ModalRoute.of(context);
     final anim = route?.animation;
     if (anim != _routeAnim) {
+      _routeAnim?.removeListener(_onRouteTick);
       _routeAnim?.removeStatusListener(_onRouteStatus);
       _routeAnim = anim;
       // On Flutter 3.47+, a newly pushed MaterialPageRoute's ProxyAnimation
@@ -145,32 +157,60 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
           route == null || route.isFirst || anim == null || hpNoMotion(context);
       if (immediate) {
         _entered = true;
+        _revealCtrl.value = 1.0;
       } else {
         _entered = false;
+        _revealCtrl.value = 0.0;
+        anim.addListener(_onRouteTick);
         anim.addStatusListener(_onRouteStatus);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || _entered) return;
           final current = _routeAnim;
-          if (current == null || current.isCompleted) {
-            setState(() => _entered = true);
+          if (current == null || current.isCompleted || current.value >= 0.72) {
+            _markEntered();
           }
         });
       }
     } else if (!_entered && hpNoMotion(context)) {
       _entered = true;
+      _revealCtrl.value = 1.0;
+    }
+  }
+
+  void _onRouteTick() {
+    if (!_entered && mounted && (_routeAnim?.value ?? 1.0) >= 0.72) {
+      _markEntered();
     }
   }
 
   void _onRouteStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && !_entered && mounted) {
-      setState(() => _entered = true);
+      _markEntered();
+    }
+  }
+
+  void _markEntered() {
+    if (_entered || !mounted) return;
+    _routeAnim?.removeListener(_onRouteTick);
+    _routeAnim?.removeStatusListener(_onRouteStatus);
+    setState(() => _entered = true);
+    final dur = hpFadeDuration(context, const Duration(milliseconds: 220));
+    if (dur == Duration.zero) {
+      _revealCtrl.value = 1.0;
+    } else {
+      _revealCtrl
+        ..duration = dur
+        ..forward(from: 0.0);
     }
   }
 
   @override
   void dispose() {
     _monthWarmTimer?.cancel();
+    _routeAnim?.removeListener(_onRouteTick);
     _routeAnim?.removeStatusListener(_onRouteStatus);
+    _revealAnim.dispose();
+    _revealCtrl.dispose();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -808,9 +848,12 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                   ],
                 ),
                 (_) => const SizedBox(height: HpSpace.xl),
-                if (!showBelowFold) ...[
-                  // Lightweight surface placeholders during the slide-in; the
-                  // real below-the-fold cards mount once the transition settles.
+              ];
+              final deferredStart = sections.length;
+              if (!showBelowFold) {
+                sections.addAll([
+                  // Transparent spacers during the push slide; real cards
+                  // glide in with HpRevealIn once the slide settles.
                   (_) => const _DeferredDetailPlaceholder(
                     key: ValueKey('hp-habit-detail-deferred'),
                     height: 360,
@@ -819,7 +862,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                   (_) => const SizedBox(height: HpSpace.l),
                   (_) =>
                       const _DeferredDetailPlaceholder(height: 170, radius: 24),
-                ] else ...[
+                ]);
+              } else {
+                sections.addAll([
                   // Month calendar
                   (_) => _DetailMonthCalendarCard(
                     key: _calendarKey,
@@ -887,13 +932,21 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                     today: today,
                     accent: palette.color,
                   ),
-                ],
-              ];
+                ]);
+              }
 
               return ListView.builder(
                 padding: EdgeInsets.fromLTRB(18, 16, 18, 40 + bottomPad),
                 itemCount: sections.length,
-                itemBuilder: (context, index) => sections[index](context),
+                itemBuilder: (context, index) {
+                  final child = sections[index](context);
+                  if (showBelowFold &&
+                      index >= deferredStart &&
+                      !_revealCtrl.isCompleted) {
+                    return HpRevealIn(animation: _revealAnim, child: child);
+                  }
+                  return child;
+                },
               );
             },
           ),
@@ -914,17 +967,7 @@ class _DeferredDetailPlaceholder extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.hp;
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: tokens.card,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: tokens.hairBorder),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SizedBox(height: height);
 }
 
 class _DetailStatTile extends StatelessWidget {

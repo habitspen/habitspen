@@ -1091,7 +1091,8 @@ void main() {
         await tester.longPress(_key('hp-tile-body-${habit.id}'));
         await tester.pumpAndSettle();
 
-        expect(_key('hp-edit-layout-hint'), findsOneWidget);
+        expect(_key('hp-edit-layout-hint'), findsNothing);
+        expect(find.text('Done'), findsOneWidget);
         final resizeFinder = _key('hp-resize-${habit.id}');
         expect(resizeFinder, findsOneWidget);
         final container = tester
@@ -1302,8 +1303,8 @@ void main() {
           );
           await _pumpPhone(tester, app);
 
-          // Open and close HabitDetailScreen from Today tile.
-          await tester.tap(_key('hp-tile-body-${h.id}'));
+          // Open and close HabitDetailScreen from Today tile icon.
+          await tester.tap(_key('hp-tile-icon-${h.id}'));
           await tester.pumpAndSettle();
           expect(find.byType(HabitDetailScreen), findsOneWidget);
           await tester.tap(find.text('Today').first);
@@ -1437,7 +1438,8 @@ void main() {
                 : pctH;
             await tester.longPress(_key('hp-tile-body-${target.id}'));
             await tester.pumpAndSettle();
-            expect(_key('hp-edit-layout-hint'), findsOneWidget);
+            expect(_key('hp-edit-layout-hint'), findsNothing);
+            expect(find.text('Done'), findsOneWidget);
 
             final resizeFinder = _key('hp-resize-${target.id}');
             expect(resizeFinder, findsOneWidget);
@@ -1482,8 +1484,8 @@ void main() {
           app.repository.logEntry(h, '2026-12-16', 100);
           await _pumpPhone(tester, app);
 
-          // Open HabitDetailScreen from Today tile and inspect mid-slide.
-          await tester.tap(_key('hp-tile-body-${h.id}'));
+          // Open HabitDetailScreen from Today tile icon and inspect mid-slide.
+          await tester.tap(_key('hp-tile-icon-${h.id}'));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 60));
 
@@ -1522,7 +1524,7 @@ void main() {
           // Under Reduce motion, below-the-fold sections render immediately.
           app.setReduceMotion(true);
           await tester.pumpAndSettle();
-          await tester.tap(_key('hp-tile-body-${h.id}'));
+          await tester.tap(_key('hp-tile-icon-${h.id}'));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 16));
           expect(_key('hp-habit-detail-deferred'), findsNothing);
@@ -1792,4 +1794,415 @@ void main() {
       );
     },
   );
+
+  group('Bottom bar hit-testing, smooth editor reveals & Today split transitions (4.0.16+35)', () {
+    testWidgets(
+      'tapping bottom bar labels and bottom edges switches tabs cleanly and never bleeds through to tiles underneath',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        final repo = app.repository;
+        final habits = [
+          for (var i = 0; i < 12; i++)
+            repo.addHabit(
+              name: 'Habit ${i + 1}',
+              kind: HabitKind.check,
+              weight: 2,
+              weekdays: 127,
+              startDate: '2026-12-01',
+              tileSize: 'wide',
+            ),
+        ];
+        await _pumpPhone(tester, app, size: const Size(360, 800));
+
+        // Scroll slightly so habit tiles sit directly behind the floating bottom bar.
+        await tester.drag(find.byType(ListView).first, const Offset(0, -180));
+        await tester.pumpAndSettle();
+
+        // Tap the exact label text of each tab -> switches cleanly without opening any tile.
+        for (final (label, expectedTitle) in const [
+          ('Tiles', 'Tiles.'),
+          ('Journal', 'Journal.'),
+          ('Stats', 'Stats.'),
+          ('Settings', 'Settings.'),
+          ('Today', 'Dec.'),
+        ]) {
+          final labelFinder = find.descendant(
+            of: _key('hp-nav-${label.toLowerCase()}'),
+            matching: find.text(label),
+          );
+          expect(labelFinder, findsOneWidget);
+          await tester.tap(labelFinder);
+          await tester.pumpAndSettle();
+          expect(find.text(expectedTitle), findsOneWidget);
+          expect(find.byType(HabitDetailScreen), findsNothing);
+        }
+
+        // Tap along the bottom edge and 6 dp below the visible bar surface under "Tiles"
+        // -> still switches to Tiles and never hits any Today tile behind the bar.
+        final barRect = tester.getRect(_key('hp-bottom-bar-surface'));
+        final tilesRect = tester.getRect(_key('hp-nav-tiles'));
+        await tester.tapAt(Offset(tilesRect.center.dx, barRect.bottom - 2));
+        await tester.pumpAndSettle();
+        expect(find.text('Tiles.'), findsOneWidget);
+        expect(find.byType(HabitDetailScreen), findsNothing);
+
+        // Return to Today, then tap in the 12 dp skirt directly below the "Stats" label.
+        await tester.tap(_key('hp-nav-today'));
+        await tester.pumpAndSettle();
+        final statsRect = tester.getRect(_key('hp-nav-stats'));
+        await tester.tapAt(Offset(statsRect.center.dx, barRect.bottom + 6));
+        await tester.pumpAndSettle();
+        expect(find.text('Stats.'), findsOneWidget);
+        expect(find.byType(HabitDetailScreen), findsNothing);
+
+        // Return to Today, tap the outer left/right 12 dp margins beside the bar ->
+        // absorbed by hit shield, zero habit ticks and zero detail navigation.
+        await tester.tap(_key('hp-nav-today'));
+        await tester.pumpAndSettle();
+        await tester.tapAt(Offset(4, barRect.center.dy));
+        await tester.pumpAndSettle();
+        await tester.tapAt(Offset(356, barRect.center.dy));
+        await tester.pumpAndSettle();
+        expect(find.byType(HabitDetailScreen), findsNothing);
+        for (final h in habits) {
+          expect(repo.db.entry(h.id, '2026-12-16'), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'Habit/Routine editors and HabitDetailScreen use transparent placeholders and lightweight hide-to-reveal',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        final repo = app.repository;
+        final r = repo.addCategory('Morning', color: 'orange');
+        final h = repo.addHabit(
+          name: 'Read',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          categoryIds: [r.id],
+        );
+        await _pumpPhone(tester, app);
+
+        // 1) HabitDetailScreen: deferred placeholder is transparent (no bordered Container),
+        // and reveals smoothly without error.
+        await tester.tap(_key('hp-tile-icon-${h.id}'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(_key('hp-habit-detail-deferred'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: _key('hp-habit-detail-deferred'),
+            matching: find.byType(Container),
+          ),
+          findsNothing,
+        );
+        await tester.pumpAndSettle();
+        expect(_key('hp-habit-detail-deferred'), findsNothing);
+        expect(_key('hp-habit-day-2026-12-16'), findsOneWidget);
+        await tester.tap(find.text('Today').first);
+        await tester.pumpAndSettle();
+
+        // 2) Edit Habit & Edit Routine sheets: transparent placeholder on Frame 1,
+        // smooth reveal by settle.
+        await tester.tap(_key('hp-nav-tiles'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('hp-habit-row-${h.id}'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(_key('hp-habit-editor-deferred'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: _key('hp-habit-editor-deferred'),
+            matching: find.byType(Container),
+          ),
+          findsNothing,
+        );
+        await tester.pump(const Duration(milliseconds: 180));
+        // Deferred body mounts early as sheet decelerates and starts reveal.
+        expect(_key('hp-icon-picker'), findsOneWidget);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Routines'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('hp-routine-row-${r.id}'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(_key('hp-routine-editor-deferred'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: _key('hp-routine-editor-deferred'),
+            matching: find.byType(Container),
+          ),
+          findsNothing,
+        );
+        await tester.pumpAndSettle();
+        expect(_key('hp-routine-editor-deferred'), findsNothing);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'Today Incomplete <-> Completed animates smoothly both ways and strictly restores original habit order on untap',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        final repo = app.repository;
+        final h1 = repo.addHabit(
+          name: 'First habit',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          tileSize: 'wide',
+        );
+        final h2 = repo.addHabit(
+          name: 'Second habit',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          tileSize: 'wide',
+        );
+        final h3 = repo.addHabit(
+          name: 'Third habit',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          tileSize: 'wide',
+        );
+        await _pumpPhone(tester, app);
+
+        double topOf(Habit h) => tester.getTopLeft(_key('hp-tile-${h.id}')).dy;
+
+        expect(topOf(h1), lessThan(topOf(h2)));
+        expect(topOf(h2), lessThan(topOf(h3)));
+
+        // Complete top habit (h1): holds briefly in Incomplete for celebration beat
+        // (~350 ms), then glides smoothly down to Completed while h2 & h3 glide up.
+        await tester.tap(_key('hp-check-${h1.id}'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(_key('hp-habits-section-incomplete'), findsOneWidget);
+        expect(_key('hp-habits-section-completed'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pump(const Duration(milliseconds: 340));
+        expect(_key('hp-habits-section-completed'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpAndSettle();
+
+        expect(topOf(h2), lessThan(topOf(h3)));
+        expect(topOf(h3), lessThan(topOf(h1)));
+
+        // Untap h1 from Completed -> must return to index 0 (above h2 and h3), never at the bottom.
+        await tester.tap(_key('hp-check-${h1.id}'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(tester.takeException(), isNull);
+        await tester.pumpAndSettle();
+
+        expect(_key('hp-habits-section-completed'), findsNothing);
+        expect(
+          topOf(h1),
+          lessThan(topOf(h2)),
+          reason:
+              'Untapping habit #1 must restore it to the very top (index 0)',
+        );
+        expect(topOf(h2), lessThan(topOf(h3)));
+
+        // Rapid consecutive taps (complete h2, then h1 mid-animation) settle cleanly in canonical order.
+        await tester.tap(_key('hp-check-${h2.id}'));
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.tap(_key('hp-check-${h1.id}'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        // In Completed, h1 (index 0) sits above h2 (index 1).
+        expect(topOf(h3), lessThan(topOf(h1)));
+        expect(topOf(h1), lessThan(topOf(h2)));
+
+        // Untap h2 -> returns between h1 (still completed) and h3 (index 2), so above h3!
+        await tester.tap(_key('hp-check-${h2.id}'));
+        await tester.pumpAndSettle();
+        expect(topOf(h2), lessThan(topOf(h3)));
+        expect(topOf(h3), lessThan(topOf(h1)));
+      },
+    );
+  });
+
+  group('Today 4.0.17+36 polish: icon-only edit, full-width hairline, archive pill, drag reorder', () {
+    testWidgets(
+      'Today habit tile body tap does nothing while icon tap opens HabitDetail, and routine icon opens Edit Routine',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        final repo = app.repository;
+        final r = repo.addCategory('Morning', color: 'orange');
+        final h = repo.addHabit(
+          name: 'Hydrate',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          categoryIds: [r.id],
+          tileSize: 'wide',
+        );
+        await _pumpPhone(tester, app);
+
+        // Tapping habit tile body (away from icon & check) does NOT open HabitDetail.
+        final bodyRect = tester.getRect(_key('hp-tile-body-${h.id}'));
+        await tester.tapAt(Offset(bodyRect.center.dx, bodyRect.center.dy));
+        await tester.pumpAndSettle();
+        expect(find.byType(HabitDetailScreen), findsNothing);
+
+        // Tapping habit tile icon opens HabitDetail.
+        await tester.tap(_key('hp-tile-icon-${h.id}'));
+        await tester.pumpAndSettle();
+        expect(find.byType(HabitDetailScreen), findsOneWidget);
+        await tester.tap(find.text('Today').first);
+        await tester.pumpAndSettle();
+        expect(find.byType(HabitDetailScreen), findsNothing);
+
+        // Tapping routine card icon opens Edit Routine sheet.
+        await tester.tap(_key('hp-routine-icon-btn-${r.id}'));
+        await tester.pumpAndSettle();
+        expect(_key('hp-bottom-sheet'), findsOneWidget);
+        expect(find.text('Edit routine'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'Incomplete/Completed divider extends to 18 dp right padding and Archive pill restores archived habit',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        final repo = app.repository;
+        final h1 = repo.addHabit(
+          name: 'Active habit',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          tileSize: 'wide',
+        );
+        final h2 = repo.addHabit(
+          name: 'Completed habit',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          tileSize: 'wide',
+        );
+        final archived = repo.addHabit(
+          name: 'Old habit',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+        );
+        repo.logEntry(h2, '2026-12-16', 100);
+        repo.archiveHabit(archived, '2026-12-16');
+        await _pumpPhone(tester, app);
+
+        // Divider spans full width up to 18 dp right padding (390 - 18 = 372).
+        final incRect = tester.getRect(
+          find.descendant(
+            of: _key('hp-habits-section-incomplete'),
+            matching: find.byType(Row),
+          ),
+        );
+        final compRect = tester.getRect(
+          find.descendant(
+            of: _key('hp-habits-section-completed'),
+            matching: find.byType(Row),
+          ),
+        );
+        // Divider spans full width up to 18 dp right padding.
+        final screenWidth =
+            tester.view.physicalSize.width / tester.view.devicePixelRatio;
+        expect(incRect.left, closeTo(18.0, 1.0));
+        expect(incRect.right, closeTo(screenWidth - 18.0, 1.0));
+        expect(compRect.right, closeTo(screenWidth - 18.0, 1.0));
+
+        // Open Archive sheet from Today footer pill and restore 'Old habit'.
+        final archiveBtn = _key('hp-today-archive-btn');
+        await tester.scrollUntilVisible(archiveBtn, 200);
+        await tester.tap(archiveBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('Archived habits'), findsOneWidget);
+        expect(find.text('Old habit'), findsOneWidget);
+
+        await tester.tap(
+          find.descendant(
+            of: _key('hp-today-archived-${archived.id}'),
+            matching: find.text('Restore'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          repo.habits.firstWhere((x) => x.id == archived.id).archived,
+          isFalse,
+        );
+        expect(h1.archived, isFalse);
+      },
+    );
+
+    testWidgets(
+      'Edit layout hold-and-drag reorders tiles cleanly inside HomeShell without switching tabs',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        final repo = app.repository;
+        final h1 = repo.addHabit(
+          name: 'First',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          tileSize: 'wide',
+        );
+        final h2 = repo.addHabit(
+          name: 'Second',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          tileSize: 'wide',
+        );
+        await _pumpPhone(tester, app);
+
+        // Enter Edit layout via long-press on h1.
+        await tester.longPress(_key('hp-tile-body-${h1.id}'));
+        await tester.pumpAndSettle();
+        expect(find.text('Done'), findsOneWidget);
+        expect(_key('hp-edit-layout-hint'), findsNothing);
+
+        final p1 = tester.getCenter(_key('hp-tile-${h1.id}'));
+        final p2 = tester.getCenter(_key('hp-tile-${h2.id}'));
+
+        // Hold 220 ms (past 180 ms tileHoldToDrag) and drag h1 down onto h2.
+        final drag = await tester.startGesture(p1);
+        await tester.pump(const Duration(milliseconds: 220));
+        await drag.moveTo(Offset(p1.dx + 40, p2.dy));
+        await tester.pump(const Duration(milliseconds: 120));
+        await drag.up();
+        await tester.pumpAndSettle();
+
+        // Still on Today tab (no accidental tab swipe) and h1 moved below h2.
+        expect(_key('hp-today-habit-grid'), findsOneWidget);
+        final ordered = repo.habits.where((h) => !h.archived).toList()
+          ..sort((a, b) => a.position.compareTo(b.position));
+        expect(ordered.map((h) => h.id).toList(), [h2.id, h1.id]);
+      },
+    );
+  });
 }

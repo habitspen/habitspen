@@ -36,6 +36,25 @@ describe("markdown parser", () => {
       { type: "bold", children: [{ type: "text", text: "a" }] },
       { type: "italic", children: [{ type: "text", text: "b" }] },
     ]);
+
+    expect(parseInline("__underlined__ and **__both__**")).toEqual([
+      { type: "underline", children: [{ type: "text", text: "underlined" }] },
+      { type: "text", text: " and " },
+      {
+        type: "bold",
+        children: [
+          { type: "underline", children: [{ type: "text", text: "both" }] },
+        ],
+      },
+    ]);
+
+    const html = renderToStaticMarkup(
+      createElement(MarkdownBody, {
+        text: "Keep __focus__ and snake_case intact",
+      }),
+    );
+    expect(html).toContain("<u>focus</u>");
+    expect(html).toContain("snake_case");
   });
 
   it("parses paragraphs, line breaks, and bullet lists (- and *)", () => {

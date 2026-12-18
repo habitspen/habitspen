@@ -158,4 +158,66 @@ void main() {
     final unbul = applyMarkdownBullet(bul);
     expect(unbul.text, 'first\nsecond');
   });
+
+  test(
+    'parses __underline__ and nested bold/italic/underline combinations',
+    () {
+      final blocks = parseJournalMarkdown(
+        'Plain __under__ and **__bold-under__** and ***__all__*** #tag',
+      );
+      expect(blocks, hasLength(1));
+      final spans = (blocks.single as JournalMdParagraph).spans;
+      expect(spans.whereType<JournalMdUnderline>(), hasLength(1));
+      expect(spans.whereType<JournalMdUnderline>().first.text, 'under');
+      expect(spans.whereType<JournalMdBold>(), hasLength(2));
+      expect(spans.whereType<JournalMdTag>().first.tag, 'tag');
+    },
+  );
+
+  test('JournalRichEditingController formats live without raw markers and round-trips Markdown', () {
+    // Load Markdown -> visible plain text has zero **, *, or __ markers.
+    final ctrl = JournalRichEditingController.fromMarkdown(
+      'Hello **bold** *italic* __under__ **__both__** #focus',
+    );
+    addTearDown(ctrl.dispose);
+    expect(ctrl.text, 'Hello bold italic under both #focus');
+    expect(
+      ctrl.toMarkdown(),
+      'Hello **bold** *italic* __under__ **__both__** #focus',
+    );
+
+    // Selection range toggle: underline "Hello"
+    ctrl.selection = const TextSelection(baseOffset: 0, extentOffset: 5);
+    expect(ctrl.isUnderlineActive, isFalse);
+    ctrl.toggleUnderline();
+    expect(ctrl.isUnderlineActive, isTrue);
+    expect(ctrl.toMarkdown(), startsWith('__Hello__ '));
+
+    // Toggle underline off again
+    ctrl.toggleUnderline();
+    expect(ctrl.isUnderlineActive, isFalse);
+    expect(ctrl.toMarkdown(), startsWith('Hello '));
+
+    // Collapsed cursor typing with pending bold + italic
+    final fresh = JournalRichEditingController.fromMarkdown('');
+    addTearDown(fresh.dispose);
+    fresh.toggleBold();
+    fresh.toggleItalic();
+    expect(fresh.isBoldActive, isTrue);
+    expect(fresh.isItalicActive, isTrue);
+    fresh.value = const TextEditingValue(
+      text: 'Wow',
+      selection: TextSelection.collapsed(offset: 3),
+    );
+    expect(fresh.text, 'Wow');
+    expect(fresh.toMarkdown(), '***Wow***');
+
+    // Turn off italic, keep typing bold only
+    fresh.toggleItalic();
+    fresh.value = const TextEditingValue(
+      text: 'Wow ok',
+      selection: TextSelection.collapsed(offset: 6),
+    );
+    expect(fresh.toMarkdown(), '***Wow*** **ok**');
+  });
 }

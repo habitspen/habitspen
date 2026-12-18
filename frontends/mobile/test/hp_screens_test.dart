@@ -282,7 +282,7 @@ void main() {
       await tester.tap(find.text('Edit layout'));
       await tester.pumpAndSettle();
       expect(find.text('Done'), findsOneWidget);
-      expect(find.text('Hold a tile and drag to move it.'), findsOneWidget);
+      expect(find.text('Hold a tile and drag to move it.'), findsNothing);
 
       await tester.tap(find.bySemanticsLabel('Make Read wide'));
       await tester.pumpAndSettle();
@@ -1709,9 +1709,9 @@ void main() {
         app.repository.logEntry(h, '2024-06-15', 100, note: 'Old note');
         await _pump(tester, app);
 
-        // Open habit detail from Today, tap the 2024-06-15 note (it picks
+        // Open habit detail from Today tile icon, tap the 2024-06-15 note (it picks
         // that day on the habit page, Prompt 08) -> Open day on Today
-        await tester.tap(find.text('Read'));
+        await tester.tap(find.byKey(ValueKey('hp-tile-icon-${h.id}')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Old note'));
         await tester.pumpAndSettle();
@@ -2780,7 +2780,7 @@ void main() {
         repo.logEntry(read, '2026-10-28', 100, note: 'Rainy day');
         final semantics = tester.ensureSemantics();
         await _pump(tester, app);
-        await tester.tap(find.text('Read'));
+        await tester.tap(find.byKey(ValueKey('hp-tile-icon-${read.id}')));
         await tester.pumpAndSettle();
         expect(find.text('Current streak'), findsOneWidget);
 
@@ -4109,10 +4109,10 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
         await tester.pumpAndSettle();
         final id = app.repository.habits.first.id;
-        final body = find.byKey(ValueKey('hp-tile-body-$id'));
-        await tester.ensureVisible(body);
+        final icon = find.byKey(ValueKey('hp-tile-icon-$id'));
+        await tester.ensureVisible(icon);
         await tester.pumpAndSettle();
-        await tester.tap(body);
+        await tester.tap(icon);
         await tester.pumpAndSettle();
         await check('habit page');
         await tester.pageBack();
@@ -4250,10 +4250,10 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
         await tester.pumpAndSettle();
         final id = app.repository.habits.first.id;
-        final body = find.byKey(ValueKey('hp-tile-body-$id'));
-        await tester.ensureVisible(body);
+        final icon = find.byKey(ValueKey('hp-tile-icon-$id'));
+        await tester.ensureVisible(icon);
         await tester.pumpAndSettle();
-        await tester.tap(body);
+        await tester.tap(icon);
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.byKey(const ValueKey('hp-habit-day-2026-11-10')),
@@ -4290,10 +4290,10 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
           await tester.pumpAndSettle();
           final id = app.repository.habits.first.id;
-          final body = find.byKey(ValueKey('hp-tile-body-$id'));
-          await tester.ensureVisible(body);
+          final icon = find.byKey(ValueKey('hp-tile-icon-$id'));
+          await tester.ensureVisible(icon);
           await tester.pumpAndSettle();
-          await tester.tap(body);
+          await tester.tap(icon);
           await tester.pumpAndSettle();
           expect(
             find.byType(BackdropFilter),

@@ -108,6 +108,11 @@ export function HabitGrid({
   const dragRef = useRef<DragState | null>(null);
   const dragOrderRef = useRef<string[] | null>(null);
   const flipBeforeRef = useRef<Map<string, DOMRect> | null>(null);
+  const splitPrevRef = useRef<{
+    day: string;
+    completeById: Map<string, boolean>;
+    rects: Map<string, DOMRect>;
+  } | null>(null);
   const dropSettleRef = useRef<{ id: string; rect: DOMRect } | null>(null);
   const holdCleanupRef = useRef<(() => void) | null>(null);
   const suppressClickUntilRef = useRef(0);
@@ -227,6 +232,83 @@ export function HabitGrid({
     positionDragged();
     runFlip(dragRef.current?.active ? dragRef.current.id : null);
 
+    // Smooth GPU FLIP + reveal for Incomplete <-> Completed transfers while
+    // preserving canonical habit order.
+    if (splitSections) {
+      const grids = [
+        incompleteGridRef.current,
+        completedGridRef.current,
+      ].filter((g): g is HTMLDivElement => Boolean(g));
+      const newRects = new Map<string, DOMRect>();
+      const elements = new Map<string, HTMLElement>();
+      for (const grid of grids) {
+        Array.from(grid.children).forEach((child) => {
+          const el = child as HTMLElement;
+          const id = el.dataset.habitId;
+          if (id) {
+            newRects.set(id, el.getBoundingClientRect());
+            elements.set(id, el);
+          }
+        });
+      }
+      const newComplete = new Map<string, boolean>(
+        habits.map((h) => [h.id, h.complete]),
+      );
+      const prev = splitPrevRef.current;
+      if (prev && prev.day === selectedDay && !isReduced()) {
+        const transferred = new Set<string>();
+        for (const [id, complete] of newComplete) {
+          if (
+            prev.completeById.has(id) &&
+            prev.completeById.get(id) !== complete
+          ) {
+            transferred.add(id);
+          }
+        }
+        if (transferred.size > 0) {
+          for (const [id, el] of elements) {
+            if (transferred.has(id)) {
+              const returningUp = !newComplete.get(id);
+              animateEl(
+                el,
+                [
+                  {
+                    opacity: 0,
+                    transform: `translateY(${returningUp ? 8 : -8}px) scale(0.95)`,
+                  },
+                  { opacity: 1, transform: "none" },
+                ],
+                { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+              );
+              continue;
+            }
+            const r0 = prev.rects.get(id);
+            const r1 = newRects.get(id);
+            if (!r0 || !r1) continue;
+            const dx = r0.left - r1.left;
+            const dy = r0.top - r1.top;
+            if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+              animateEl(
+                el,
+                [
+                  { transform: `translate(${dx}px, ${dy}px)` },
+                  { transform: "none" },
+                ],
+                { duration: 280, easing: EASE_SLIDE },
+              );
+            }
+          }
+        }
+      }
+      splitPrevRef.current = {
+        day: selectedDay,
+        completeById: newComplete,
+        rects: newRects,
+      };
+    } else {
+      splitPrevRef.current = null;
+    }
+
     if (dropSettleRef.current && !draggingId) {
       const settle = dropSettleRef.current;
       dropSettleRef.current = null;
@@ -256,10 +338,13 @@ export function HabitGrid({
     displayHabits,
     draggingId,
     editing,
+    habits,
     isReduced,
     packMasonry,
     positionDragged,
     runFlip,
+    selectedDay,
+    splitSections,
   ]);
 
   // Re-pack on ResizeObserver and once web fonts finish loading.

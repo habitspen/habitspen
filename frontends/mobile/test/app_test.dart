@@ -1066,7 +1066,7 @@ void main() {
         repo.logEntry(read, addDays(today, -2), 100, note: 'Chapter four');
         await pumpApp(tester, controller);
 
-        await tester.tap(find.text('Read'));
+        await tester.tap(find.byKey(ValueKey('hp-tile-icon-${read.id}')));
         await tester.pumpAndSettle();
         expect(find.text('Current streak'), findsOneWidget);
         expect(find.text('Chapter four'), findsOneWidget);

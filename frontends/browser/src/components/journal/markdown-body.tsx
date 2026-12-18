@@ -42,6 +42,9 @@ function renderInline(
         </strong>
       );
     }
+    if (token.type === "underline") {
+      return <u key={key}>{renderInline(token.children, key, onTagClick)}</u>;
+    }
     return <em key={key}>{renderInline(token.children, key, onTagClick)}</em>;
   });
 }

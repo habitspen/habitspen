@@ -39,7 +39,7 @@ Future<bool?> openJournalComposer(
   );
 }
 
-enum _ComposerPanel { none, mood, link, prompt, journal, date }
+enum _ComposerPanel { none, more, mood, link, prompt, journal, date }
 
 class _JournalComposerSheet extends StatefulWidget {
   const _JournalComposerSheet({
@@ -62,10 +62,11 @@ class _JournalComposerSheet extends StatefulWidget {
   State<_JournalComposerSheet> createState() => _JournalComposerSheetState();
 }
 
-class _JournalComposerSheetState extends State<_JournalComposerSheet> {
+class _JournalComposerSheetState extends State<_JournalComposerSheet>
+    with SingleTickerProviderStateMixin {
   late final TextEditingController _titleController;
   late String _prevTitle;
-  late final TextEditingController _bodyController;
+  late final JournalRichEditingController _bodyController;
   late final FocusNode _bodyFocus;
 
   late String _day;
@@ -77,6 +78,13 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
   late List<String> _legacyTags;
   int _promptIndex = 0;
   _ComposerPanel _panel = _ComposerPanel.none;
+  _ComposerPanel _renderedPanel = _ComposerPanel.none;
+  late final AnimationController _panelAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    reverseDuration: const Duration(milliseconds: 200),
+    value: 0.0,
+  )..addStatusListener(_onPanelAnimStatus);
   bool _confirmDiscard = false;
   bool _saving = false;
 
@@ -117,7 +125,7 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
 
     _titleController = TextEditingController(text: _initialTitle);
     _prevTitle = _initialTitle;
-    _bodyController = TextEditingController(text: _initialBody);
+    _bodyController = JournalRichEditingController.fromMarkdown(_initialBody);
     _bodyFocus = FocusNode();
 
     _day = _initialDay;
@@ -133,15 +141,25 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
 
   @override
   void dispose() {
+    _panelAnim.removeStatusListener(_onPanelAnimStatus);
+    _panelAnim.dispose();
     _titleController.dispose();
     _bodyController.dispose();
     _bodyFocus.dispose();
     super.dispose();
   }
 
+  void _onPanelAnimStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed &&
+        _panel == _ComposerPanel.none &&
+        mounted) {
+      setState(() => _renderedPanel = _ComposerPanel.none);
+    }
+  }
+
   bool get _hasChanges {
     if (_titleController.text != _initialTitle) return true;
-    if (_bodyController.text != _initialBody) return true;
+    if (_bodyController.toMarkdown() != _initialBody) return true;
     if (_day != _initialDay) return true;
     if (_journalId != _initialJournalId) return true;
     if (_mood != _initialMood) return true;
@@ -155,10 +173,40 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
     return false;
   }
 
-  void _togglePanel(_ComposerPanel target) {
+  void _setPanel(_ComposerPanel next) {
+    if (next == _panel) return;
+    final wasOpen = _panel != _ComposerPanel.none;
+    final noMotion = hpNoMotion(context);
     setState(() {
-      _panel = _panel == target ? _ComposerPanel.none : target;
+      _panel = next;
+      if (next != _ComposerPanel.none) {
+        _renderedPanel = next;
+      }
     });
+    if (next == _ComposerPanel.none) {
+      if (noMotion) {
+        _panelAnim.value = 0.0;
+        setState(() => _renderedPanel = _ComposerPanel.none);
+      } else {
+        _panelAnim.reverse();
+      }
+    } else if (!wasOpen) {
+      if (noMotion) {
+        _panelAnim.value = 1.0;
+      } else {
+        _panelAnim.forward(from: 0.0);
+      }
+    } else if (_panelAnim.value < 1.0) {
+      if (noMotion) {
+        _panelAnim.value = 1.0;
+      } else {
+        _panelAnim.forward();
+      }
+    }
+  }
+
+  void _togglePanel(_ComposerPanel target) {
+    _setPanel(_panel == target ? _ComposerPanel.none : target);
   }
 
   List<String> _allPromptTexts(Repository repo) => [
@@ -186,8 +234,8 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
     if (picked == null || !mounted) return;
     setState(() {
       _day = dayString(picked);
-      _panel = _ComposerPanel.none;
     });
+    _setPanel(_ComposerPanel.none);
   }
 
   void _insertHash() {
@@ -195,13 +243,14 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
     setState(() {
       _bodyController.value = next;
     });
+    _setPanel(_ComposerPanel.none);
     _bodyFocus.requestFocus();
   }
 
   Future<void> _save(Repository repo) async {
     if (_saving) return;
     final title = _titleController.text.trim();
-    final body = _bodyController.text.trim();
+    final body = _bodyController.toMarkdown().trim();
     if (body.isEmpty) {
       showHpToast(context, 'Write something first', isError: true);
       return;
@@ -274,7 +323,7 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final repo = AppScope.of(context).repository;
+    final repo = AppScope.stableOf(context).repository;
     final isEdit = widget.entry != null;
     final today = todayString();
     final yesterday = addDays(today, -1);
@@ -322,7 +371,16 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
               ? '${journalDayLabel(_day, today)} · now'
               : journalDayLabel(_day, today));
 
-    final hasBottomInset = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final hasExtrasAttached =
+        _mood != null ||
+        _habitId != null ||
+        _categoryId != null ||
+        _promptText.isNotEmpty;
+    final moreActive =
+        _panel == _ComposerPanel.more ||
+        _panel == _ComposerPanel.mood ||
+        _panel == _ComposerPanel.link ||
+        _panel == _ComposerPanel.prompt;
 
     return PopScope(
       canPop: !_hasChanges && !_confirmDiscard,
@@ -770,90 +828,105 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
                 ),
               ),
 
-              // Slide-up Picker Panel
-              AnimatedSize(
-                duration: hpDuration(
-                  context,
-                  const Duration(milliseconds: 220),
-                ),
-                curve: HpCurves.easeSlide,
-                alignment: Alignment.bottomCenter,
-                child: _panel == _ComposerPanel.none
+              // Hidden-to-reveal Picker Panel
+              _ComposerPanelReveal(
+                animation: _panelAnim,
+                open: _panel != _ComposerPanel.none,
+                child: _renderedPanel == _ComposerPanel.none
                     ? const SizedBox.shrink()
-                    : _buildPanel(
-                        context: context,
-                        tokens: tokens,
-                        repo: repo,
-                        today: today,
-                        yesterday: yesterday,
-                        habits: habits,
-                        categories: categories,
-                        journals: journals,
+                    : AnimatedSwitcher(
+                        duration: hpFadeDuration(
+                          context,
+                          const Duration(milliseconds: 180),
+                        ),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: KeyedSubtree(
+                          key: ValueKey(_renderedPanel),
+                          child: _buildPanel(
+                            context: context,
+                            panel: _renderedPanel,
+                            tokens: tokens,
+                            repo: repo,
+                            today: today,
+                            yesterday: yesterday,
+                            habits: habits,
+                            categories: categories,
+                            journals: journals,
+                          ),
+                        ),
                       ),
               ),
 
-              // Bottom Toolbar
-              Container(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: tokens.line)),
-                ),
-                padding: EdgeInsets.fromLTRB(
-                  10,
-                  6,
-                  14,
-                  hasBottomInset
-                      ? 6
-                      : (6 + MediaQuery.paddingOf(context).bottom),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _ToolbarButton(
-                              key: const ValueKey('hp-composer-tool-mood'),
-                              icon: HpIconName.smile,
-                              label: 'Mood',
-                              active:
-                                  _panel == _ComposerPanel.mood ||
-                                  _mood != null,
-                              onTap: () => _togglePanel(_ComposerPanel.mood),
-                            ),
-                            _ToolbarButton(
-                              key: const ValueKey('hp-composer-tool-link'),
-                              icon: HpIconName.link,
-                              label: 'Link',
-                              active:
-                                  _panel == _ComposerPanel.link ||
-                                  _habitId != null ||
-                                  _categoryId != null,
-                              onTap: () => _togglePanel(_ComposerPanel.link),
-                            ),
-                            _ToolbarButton(
-                              key: const ValueKey('hp-composer-tool-prompt'),
-                              icon: HpIconName.lightbulb,
-                              label: 'Prompt',
-                              active:
-                                  _panel == _ComposerPanel.prompt ||
-                                  _promptText.isNotEmpty,
-                              onTap: () => _togglePanel(_ComposerPanel.prompt),
-                            ),
-                            _ToolbarButton(
-                              key: const ValueKey('hp-composer-tool-hash'),
-                              icon: HpIconName.hash,
-                              label: null,
-                              semanticLabel: 'Insert hashtag',
-                              active: false,
-                              onTap: _insertHash,
-                            ),
-                          ],
-                        ),
+              // Bottom Toolbar: Bold, Italic, Underline + three-dots (...)
+              // Leaf Builder isolates viewInsets so keyboard animation never
+              // rebuilds the composer sheet above.
+              Builder(
+                builder: (toolbarCtx) {
+                  final keyboardUp =
+                      MediaQuery.viewInsetsOf(toolbarCtx).bottom > 0;
+                  final bottomSafe = MediaQuery.paddingOf(toolbarCtx).bottom;
+                  return Container(
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: tokens.line)),
+                    ),
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      6,
+                      12,
+                      keyboardUp ? 6 : (6 + bottomSafe),
+                    ),
+                    child: ListenableBuilder(
+                      listenable: _bodyController,
+                      builder: (context, _) => Row(
+                        children: [
+                          _FormatToolButton(
+                            key: const ValueKey('hp-composer-tool-bold'),
+                            icon: HpIconName.bold,
+                            semanticLabel: 'Bold',
+                            active: _bodyController.isBoldActive,
+                            onTap: () {
+                              _bodyController.toggleBold();
+                              _bodyFocus.requestFocus();
+                            },
+                          ),
+                          const SizedBox(width: 4),
+                          _FormatToolButton(
+                            key: const ValueKey('hp-composer-tool-italic'),
+                            icon: HpIconName.italic,
+                            semanticLabel: 'Italic',
+                            active: _bodyController.isItalicActive,
+                            onTap: () {
+                              _bodyController.toggleItalic();
+                              _bodyFocus.requestFocus();
+                            },
+                          ),
+                          const SizedBox(width: 4),
+                          _FormatToolButton(
+                            key: const ValueKey('hp-composer-tool-underline'),
+                            icon: HpIconName.underline,
+                            semanticLabel: 'Underline',
+                            active: _bodyController.isUnderlineActive,
+                            onTap: () {
+                              _bodyController.toggleUnderline();
+                              _bodyFocus.requestFocus();
+                            },
+                          ),
+                          const Spacer(),
+                          _FormatToolButton(
+                            key: const ValueKey('hp-composer-tool-more'),
+                            icon: HpIconName.moreHorizontal,
+                            semanticLabel:
+                                'More options: mood, link, prompt, tag',
+                            active: moreActive,
+                            showDot: hasExtrasAttached && !moreActive,
+                            onTap: () => _togglePanel(_ComposerPanel.more),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ],
           ),
@@ -871,6 +944,7 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
 
   Widget _buildPanel({
     required BuildContext context,
+    required _ComposerPanel panel,
     required HpTokens tokens,
     required Repository repo,
     required String today,
@@ -888,8 +962,46 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
           color: tokens.card,
           border: Border(top: BorderSide(color: tokens.line)),
         ),
-        child: switch (_panel) {
+        child: switch (panel) {
           _ComposerPanel.none => const SizedBox.shrink(),
+          _ComposerPanel.more => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _MoreActionChip(
+                  key: const ValueKey('hp-composer-tool-mood'),
+                  icon: HpIconName.smile,
+                  label: 'Mood',
+                  active: _mood != null,
+                  onTap: () => _setPanel(_ComposerPanel.mood),
+                ),
+                _MoreActionChip(
+                  key: const ValueKey('hp-composer-tool-link'),
+                  icon: HpIconName.link,
+                  label: 'Link',
+                  active: _habitId != null || _categoryId != null,
+                  onTap: () => _setPanel(_ComposerPanel.link),
+                ),
+                _MoreActionChip(
+                  key: const ValueKey('hp-composer-tool-prompt'),
+                  icon: HpIconName.lightbulb,
+                  label: 'Prompt',
+                  active: _promptText.isNotEmpty,
+                  onTap: () => _setPanel(_ComposerPanel.prompt),
+                ),
+                _MoreActionChip(
+                  key: const ValueKey('hp-composer-tool-hash'),
+                  icon: HpIconName.hash,
+                  label: 'Tag',
+                  semanticLabel: 'Insert hashtag',
+                  active: false,
+                  onTap: _insertHash,
+                ),
+              ],
+            ),
+          ),
           _ComposerPanel.mood => SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
             child: Wrap(
@@ -900,19 +1012,19 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
                   _MoodChip(
                     mood: m,
                     selected: _mood == m,
-                    onTap: () => setState(() {
-                      _mood = _mood == m ? null : m;
-                      _panel = _ComposerPanel.none;
-                    }),
+                    onTap: () {
+                      setState(() => _mood = _mood == m ? null : m);
+                      _setPanel(_ComposerPanel.none);
+                    },
                   ),
                 if (_mood != null)
                   _PanelPill(
                     label: 'Clear',
                     selected: false,
-                    onTap: () => setState(() {
-                      _mood = null;
-                      _panel = _ComposerPanel.none;
-                    }),
+                    onTap: () {
+                      setState(() => _mood = null);
+                      _setPanel(_ComposerPanel.none);
+                    },
                   ),
               ],
             ),
@@ -926,33 +1038,39 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
                 _PanelPill(
                   label: 'None',
                   selected: _habitId == null && _categoryId == null,
-                  onTap: () => setState(() {
-                    _habitId = null;
-                    _categoryId = null;
-                    _panel = _ComposerPanel.none;
-                  }),
+                  onTap: () {
+                    setState(() {
+                      _habitId = null;
+                      _categoryId = null;
+                    });
+                    _setPanel(_ComposerPanel.none);
+                  },
                 ),
                 for (final h in habits)
                   _PanelPill(
                     label: h.name,
                     dotColor: hpHabitColor(h.color, tokens.isDark).color,
                     selected: _habitId == h.id,
-                    onTap: () => setState(() {
-                      _habitId = _habitId == h.id ? null : h.id;
-                      _categoryId = null;
-                      _panel = _ComposerPanel.none;
-                    }),
+                    onTap: () {
+                      setState(() {
+                        _habitId = _habitId == h.id ? null : h.id;
+                        _categoryId = null;
+                      });
+                      _setPanel(_ComposerPanel.none);
+                    },
                   ),
                 for (final c in categories)
                   _PanelPill(
                     label: c.name,
                     dotColor: hpRoutineColor(c.color, tokens.isDark).color,
                     selected: _categoryId == c.id,
-                    onTap: () => setState(() {
-                      _categoryId = _categoryId == c.id ? null : c.id;
-                      _habitId = null;
-                      _panel = _ComposerPanel.none;
-                    }),
+                    onTap: () {
+                      setState(() {
+                        _categoryId = _categoryId == c.id ? null : c.id;
+                        _habitId = null;
+                      });
+                      _setPanel(_ComposerPanel.none);
+                    },
                   ),
               ],
             ),
@@ -970,10 +1088,10 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
                     dotColor: hpRoutineColor(j.color, tokens.isDark).color,
                     selected: _journalId == j.id,
                     showCheck: _journalId == j.id,
-                    onTap: () => setState(() {
-                      _journalId = j.id;
-                      _panel = _ComposerPanel.none;
-                    }),
+                    onTap: () {
+                      setState(() => _journalId = j.id);
+                      _setPanel(_ComposerPanel.none);
+                    },
                   ),
               ],
             ),
@@ -988,19 +1106,19 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
                   key: const ValueKey('hp-composer-date-today'),
                   label: 'Today',
                   selected: _day == today,
-                  onTap: () => setState(() {
-                    _day = today;
-                    _panel = _ComposerPanel.none;
-                  }),
+                  onTap: () {
+                    setState(() => _day = today);
+                    _setPanel(_ComposerPanel.none);
+                  },
                 ),
                 _PanelPill(
                   key: const ValueKey('hp-composer-date-yesterday'),
                   label: 'Yesterday',
                   selected: _day == yesterday,
-                  onTap: () => setState(() {
-                    _day = yesterday;
-                    _panel = _ComposerPanel.none;
-                  }),
+                  onTap: () {
+                    setState(() => _day = yesterday);
+                    _setPanel(_ComposerPanel.none);
+                  },
                 ),
                 _PanelPill(
                   key: const ValueKey('hp-composer-date-earlier'),
@@ -1095,10 +1213,10 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
                     return HpPress(
                       minTap: 44,
                       semanticLabel: text,
-                      onTap: () => setState(() {
-                        _promptText = chosen ? '' : text;
-                        _panel = _ComposerPanel.none;
-                      }),
+                      onTap: () {
+                        setState(() => _promptText = chosen ? '' : text);
+                        _setPanel(_ComposerPanel.none);
+                      },
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         child: Row(
@@ -1138,8 +1256,114 @@ class _JournalComposerSheetState extends State<_JournalComposerSheet> {
   }
 }
 
-class _ToolbarButton extends StatelessWidget {
-  const _ToolbarButton({
+/// Smooth hidden-to-reveal curtain animation for composer picker panels:
+/// renders the panel at its natural size and unveils it with a GPU-lightweight
+/// clip, opacity fade, and subtle upward glide (no cheap small-to-large grow).
+class _ComposerPanelReveal extends StatelessWidget {
+  const _ComposerPanelReveal({
+    required this.animation,
+    required this.open,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final bool open;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final noMotion = hpNoMotion(context);
+    return AnimatedBuilder(
+      animation: animation,
+      child: RepaintBoundary(child: child),
+      builder: (context, inner) {
+        final raw = noMotion ? (open ? 1.0 : 0.0) : animation.value;
+        if (raw <= 0.001 && !open) return const SizedBox.shrink();
+        if (raw >= 0.999 && open) return child;
+        final t = Curves.easeOutCubic.transform(raw.clamp(0.0, 1.0));
+        final fade = Curves.easeOut.transform((raw * 1.25).clamp(0.0, 1.0));
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: t,
+            child: FadeTransition(
+              opacity: AlwaysStoppedAnimation<double>(fade),
+              child: Transform.translate(
+                offset: Offset(0, 10.0 * (1.0 - t)),
+                child: inner,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _FormatToolButton extends StatelessWidget {
+  const _FormatToolButton({
+    super.key,
+    required this.icon,
+    required this.semanticLabel,
+    required this.active,
+    required this.onTap,
+    this.showDot = false,
+  });
+
+  final HpIconName icon;
+  final String semanticLabel;
+  final bool active;
+  final VoidCallback onTap;
+  final bool showDot;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final fg = active ? tokens.acct : tokens.on2;
+    return HpPress(
+      pressedScale: 0.92,
+      minTap: 44,
+      semanticLabel: semanticLabel,
+      selected: active,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: hpFadeDuration(context, const Duration(milliseconds: 160)),
+        width: 40,
+        height: 36,
+        decoration: BoxDecoration(
+          color: active
+              ? tokens.acc.withValues(alpha: tokens.isDark ? 0.22 : 0.14)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        alignment: Alignment.center,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            HpIcon(icon, size: 19, strokeWidth: 2.0, color: fg),
+            if (showDot)
+              Positioned(
+                top: -2,
+                right: -4,
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: tokens.acc,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MoreActionChip extends StatelessWidget {
+  const _MoreActionChip({
     super.key,
     required this.icon,
     required this.label,
@@ -1149,7 +1373,7 @@ class _ToolbarButton extends StatelessWidget {
   });
 
   final HpIconName icon;
-  final String? label;
+  final String label;
   final bool active;
   final VoidCallback onTap;
   final String? semanticLabel;
@@ -1157,26 +1381,36 @@ class _ToolbarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final fg = active ? tokens.acct : tokens.mute;
+    final fg = active ? tokens.acct : tokens.ink;
     return HpPress(
       pressedScale: 0.94,
-      minTap: 44,
+      minTap: 48,
       semanticLabel: semanticLabel ?? label,
       selected: active,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 38),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: active
+              ? tokens.acc.withValues(alpha: tokens.isDark ? 0.20 : 0.12)
+              : tokens.srf,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: active
+                ? tokens.acc.withValues(alpha: 0.45)
+                : tokens.hairBorder,
+          ),
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            HpIcon(icon, size: 18, color: fg),
-            if (label != null) ...[
-              const SizedBox(width: 5),
-              Text(
-                label!,
-                style: HpType.body(14, weight: FontWeight.w600, color: fg),
-              ),
-            ],
+            HpIcon(icon, size: 17, color: fg),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: HpType.body(14, weight: FontWeight.w600, color: fg),
+            ),
           ],
         ),
       ),

@@ -2911,12 +2911,7 @@ Future<T?> showHpBottomSheet<T>({
       ),
     );
     if (guardedDrag) sheet = _HpGuardedSheetDrag(child: sheet);
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-      ),
-      child: RepaintBoundary(child: sheet),
-    );
+    return _HpKeyboardInsetPadding(child: RepaintBoundary(child: sheet));
   }
 
   final animStyle = hpNoMotion(context)
@@ -3022,6 +3017,24 @@ class _HpFrozenSheetRoute<T> extends ModalBottomSheetRoute<T> {
   void dispose() {
     backdrop.dispose();
     super.dispose();
+  }
+}
+
+/// Isolates `MediaQuery.viewInsetsOf(context).bottom` to a leaf padding widget
+/// so opening or closing the Android keyboard shifts the cached sheet smoothly
+/// at 60 fps without rebuilding the sheet's contents on every IME frame.
+class _HpKeyboardInsetPadding extends StatelessWidget {
+  const _HpKeyboardInsetPadding({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom),
+      child: child,
+    );
   }
 }
 

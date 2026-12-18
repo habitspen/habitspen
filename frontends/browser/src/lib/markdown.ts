@@ -6,6 +6,7 @@ export type InlineToken =
   | { type: "text"; text: string }
   | { type: "bold"; children: InlineToken[] }
   | { type: "italic"; children: InlineToken[] }
+  | { type: "underline"; children: InlineToken[] }
   | { type: "tag"; tag: string; raw: string };
 
 export const INLINE_TAG_RE =
@@ -27,11 +28,15 @@ function pushText(out: InlineToken[], text: string): void {
   }
 }
 
-function findClosing(input: string, from: number, marker: "**" | "*"): number {
+function findClosing(
+  input: string,
+  from: number,
+  marker: "**" | "*" | "__",
+): number {
   let i = from;
   while (i < input.length) {
-    if (marker === "**") {
-      if (input.startsWith("**", i)) {
+    if (marker === "**" || marker === "__") {
+      if (input.startsWith(marker, i)) {
         // Ensure non-empty content between markers.
         if (i > from) return i;
       }
@@ -69,6 +74,20 @@ export function parseInline(input: string): InlineToken[] {
       i += 2;
       continue;
     }
+    if (input.startsWith("__", i)) {
+      const close = findClosing(input, i + 2, "__");
+      if (close !== -1) {
+        const inner = input.slice(i + 2, close);
+        if (inner.trim().length > 0) {
+          tokens.push({ type: "underline", children: parseInline(inner) });
+          i = close + 2;
+          continue;
+        }
+      }
+      pushText(tokens, "__");
+      i += 2;
+      continue;
+    }
     if (input[i] === "*") {
       const close = findClosing(input, i + 1, "*");
       if (close !== -1) {
@@ -103,12 +122,13 @@ export function parseInline(input: string): InlineToken[] {
     }
     const nextStar = input.indexOf("*", i);
     const nextHash = input.indexOf("#", i);
-    const nextSpecial =
-      nextStar === -1
-        ? nextHash
-        : nextHash === -1
-          ? nextStar
-          : Math.min(nextStar, nextHash);
+    const nextUnder = input.indexOf("__", i);
+    let nextSpecial = -1;
+    for (const candidate of [nextStar, nextHash, nextUnder]) {
+      if (candidate !== -1 && (nextSpecial === -1 || candidate < nextSpecial)) {
+        nextSpecial = candidate;
+      }
+    }
     if (nextSpecial === -1) {
       pushText(tokens, input.slice(i));
       break;

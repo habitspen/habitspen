@@ -1529,4 +1529,58 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     expect(compSec()).toBeNull();
     unmount();
   });
+
+  it("restores untapped completed habits to their exact original index in Incomplete", async () => {
+    vi.setSystemTime(new Date(2026, 10, 18, 12, 0, 0));
+    const server: MockServer = {
+      habits: [
+        makeHabit({ id: "h1", name: "First", kind: "check", position: 0 }),
+        makeHabit({ id: "h2", name: "Second", kind: "check", position: 1 }),
+        makeHabit({ id: "h3", name: "Third", kind: "check", position: 2 }),
+      ],
+      categories: [],
+      entries: new Map(),
+      mutations: [],
+      dayRequests: [],
+      stats: [],
+    };
+    const { container, unmount } = mountToday(server);
+    await flush();
+
+    const incompleteIds = () =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>(
+          '[data-habit-section="incomplete"] .hp-hpi',
+        ),
+      ).map((el) => el.dataset.habitId);
+    const completedIds = () =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>(
+          '[data-habit-section="completed"] .hp-hpi',
+        ),
+      ).map((el) => el.dataset.habitId);
+
+    expect(incompleteIds()).toEqual(["h1", "h2", "h3"]);
+    expect(completedIds()).toEqual([]);
+
+    // Complete top habit (h1)
+    const tick1 = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="First, not done"]',
+    )!;
+    act(() => tick1.click());
+    await flush();
+    expect(incompleteIds()).toEqual(["h2", "h3"]);
+    expect(completedIds()).toEqual(["h1"]);
+
+    // Untap h1 -> returns to index 0 (top), never at the bottom
+    const untick1 = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="First, done"]',
+    )!;
+    act(() => untick1.click());
+    await flush();
+    expect(incompleteIds()).toEqual(["h1", "h2", "h3"]);
+    expect(completedIds()).toEqual([]);
+
+    unmount();
+  });
 });

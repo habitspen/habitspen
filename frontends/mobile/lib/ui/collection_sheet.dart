@@ -43,7 +43,8 @@ class RoutineEditorSheetBody extends StatefulWidget {
   State<RoutineEditorSheetBody> createState() => _RoutineEditorSheetBodyState();
 }
 
-class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
+class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody>
+    with SingleTickerProviderStateMixin {
   late final TextEditingController _name;
   late String _origName;
   late bool _hasTime;
@@ -79,6 +80,15 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
 
   Animation<double>? _routeAnim;
   bool _bodyReady = false;
+  late final AnimationController _revealCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1.0,
+  );
+  late final CurvedAnimation _revealAnim = CurvedAnimation(
+    parent: _revealCtrl,
+    curve: Curves.easeOutCubic,
+  );
 
   bool get _isNew => widget.category == null;
 
@@ -125,25 +135,30 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
     final route = ModalRoute.of(context);
     final anim = route?.animation;
     if (anim != _routeAnim) {
+      _routeAnim?.removeListener(_onRouteTick);
       _routeAnim?.removeStatusListener(_onRouteStatus);
       _routeAnim = anim;
       final immediate =
           route == null || route.isFirst || anim == null || hpNoMotion(context);
       if (immediate) {
         _bodyReady = true;
+        _revealCtrl.value = 1.0;
       } else {
         _bodyReady = false;
+        _revealCtrl.value = 0.0;
+        anim.addListener(_onRouteTick);
         anim.addStatusListener(_onRouteStatus);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || _bodyReady) return;
           final current = _routeAnim;
-          if (current == null || current.isCompleted) {
-            setState(() => _bodyReady = true);
+          if (current == null || current.isCompleted || current.value >= 0.55) {
+            _markBodyReady();
           }
         });
       }
     } else if (!_bodyReady && hpNoMotion(context)) {
       _bodyReady = true;
+      _revealCtrl.value = 1.0;
     }
     if (!_seededHabits) {
       _seededHabits = true;
@@ -160,15 +175,39 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
     }
   }
 
+  void _onRouteTick() {
+    if (!_bodyReady && mounted && (_routeAnim?.value ?? 1.0) >= 0.55) {
+      _markBodyReady();
+    }
+  }
+
   void _onRouteStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && !_bodyReady && mounted) {
-      setState(() => _bodyReady = true);
+      _markBodyReady();
+    }
+  }
+
+  void _markBodyReady() {
+    if (_bodyReady || !mounted) return;
+    _routeAnim?.removeListener(_onRouteTick);
+    _routeAnim?.removeStatusListener(_onRouteStatus);
+    setState(() => _bodyReady = true);
+    final dur = hpFadeDuration(context, const Duration(milliseconds: 220));
+    if (dur == Duration.zero) {
+      _revealCtrl.value = 1.0;
+    } else {
+      _revealCtrl
+        ..duration = dur
+        ..forward(from: 0.0);
     }
   }
 
   @override
   void dispose() {
+    _routeAnim?.removeListener(_onRouteTick);
     _routeAnim?.removeStatusListener(_onRouteStatus);
+    _revealAnim.dispose();
+    _revealCtrl.dispose();
     _playTimer?.cancel();
     DeviceFeedback.stopSoundPreview();
     _name.dispose();
@@ -739,7 +778,10 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                       ),
                     ),
                     (_) => const SizedBox(height: HpSpace.xl),
-                    if (!_bodyReady) ...[
+                  ];
+                  final deferredStart = sections.length;
+                  if (!_bodyReady) {
+                    sections.addAll([
                       (_) => const HpDeferredFormPlaceholder(
                         key: ValueKey('hp-routine-editor-deferred'),
                         height: 120,
@@ -755,7 +797,9 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                         height: 128,
                         radius: 22,
                       ),
-                    ] else ...[
+                    ]);
+                  } else {
+                    sections.addAll([
                       (_) => HpFormSection(
                         label: 'Time',
                         child: _SwitchCard(
@@ -972,8 +1016,8 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                           ),
                         ),
                       ],
-                    ],
-                  ];
+                    ]);
+                  }
                   return ListView.builder(
                     padding: EdgeInsets.fromLTRB(
                       HpSpace.page,
@@ -982,7 +1026,15 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody> {
                       HpSpace.xxl + MediaQuery.paddingOf(context).bottom,
                     ),
                     itemCount: sections.length,
-                    itemBuilder: (context, index) => sections[index](context),
+                    itemBuilder: (context, index) {
+                      final child = sections[index](context);
+                      if (_bodyReady &&
+                          index >= deferredStart &&
+                          !_revealCtrl.isCompleted) {
+                        return HpRevealIn(animation: _revealAnim, child: child);
+                      }
+                      return child;
+                    },
                   );
                 }(),
               ),

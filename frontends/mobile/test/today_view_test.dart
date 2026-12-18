@@ -261,11 +261,22 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('December 2026'), findsOneWidget);
 
-        // Future day Dec 15 in calendar is disabled (not tappable).
+        // Future day Dec 15 in calendar is selectable as a view-only preview.
         expect(
           find.byKey(const ValueKey('hp-cal-day-2026-12-15')),
-          findsNothing,
+          findsOneWidget,
         );
+        await tester.tap(find.byKey(const ValueKey('hp-cal-day-2026-12-15')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('hp-future-banner')), findsOneWidget);
+
+        // Next month arrow browses into future months indefinitely.
+        await tester.tap(find.byKey(const ValueKey('hp-cal-next')));
+        await tester.pumpAndSettle();
+        expect(find.text('January 2027'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('hp-cal-prev')));
+        await tester.pumpAndSettle();
+        expect(find.text('December 2026'), findsOneWidget);
 
         // Pick past day Dec 5 -> the calendar stays open (owner, 16 Dec
         // 2026), Dec 5 is shown, and the Today pill appears.
@@ -493,9 +504,12 @@ void main() {
         repo.addJournalEntry(day: '2026-12-08', body: 'Entry 2');
         await _pumpPhone(tester, app);
 
-        // Dashed journal row shows live entry count.
-        expect(find.text('Write about today'), findsOneWidget);
-        expect(find.text('2 entries'), findsOneWidget);
+        // Compact journal pill shows live entry count, with Archive pill beside it.
+        expect(find.text('Write about today · 2'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('hp-today-archive-btn')),
+          findsOneWidget,
+        );
 
         // Tap FAB -> opens Create menu with Routine & Habit ONLY (no Task).
         await tester.tap(find.byKey(const ValueKey('hp-today-fab')));
@@ -537,7 +551,7 @@ void main() {
 
         await tester.tap(find.text('Edit layout'));
         await tester.pumpAndSettle();
-        expect(find.text('Hold a tile and drag to move it.'), findsOneWidget);
+        expect(find.text('Hold a tile and drag to move it.'), findsNothing);
 
         // Resize Alpha compact -> wide
         await tester.tap(find.byKey(ValueKey('hp-resize-${a.id}')));

@@ -186,6 +186,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
 
   void _onTabDragStart(DragStartDetails _) {
     if (_activeTab == 0 && _editingToday) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     _switch.value = 1.0;
     _swipeSeq++;
     _drag.stop();
@@ -273,6 +274,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     final crossed = tab != _tab;
     if (crossed) {
       DeviceFeedback.tick(enabled: hpHapticsOn(context));
+      FocusManager.instance.primaryFocus?.unfocus();
     }
     if (crossed || incoming != _dragIncoming || nextDir != _dragDir) {
       setState(() {
@@ -321,6 +323,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     if (end != 0 && (targetIdx < 0 || targetIdx >= count)) end = 0;
     if (end != 0) {
       DeviceFeedback.tick(enabled: hpHapticsOn(context));
+      FocusManager.instance.primaryFocus?.unfocus();
       setState(() {
         _dragIncoming = targetIdx;
         _dragDir = end;
@@ -418,6 +421,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     }
 
     DeviceFeedback.tick(enabled: hpHapticsOn(context));
+    FocusManager.instance.primaryFocus?.unfocus();
 
     if (MediaQuery.disableAnimationsOf(context)) {
       _cancelTabSwipe();
@@ -490,6 +494,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
         if (_activeTab != 0) _selectTab(0);
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: tokens.isGlass ? Colors.transparent : tokens.bg,
         body: Stack(
           fit: StackFit.expand,
@@ -513,9 +518,13 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
                               >(
                                 () => _TabSwipeHorizontalDragRecognizer(
                                   isActiveSwipe: () => _dragging,
+                                  isBlocked: () =>
+                                      _activeTab == 0 && _editingToday,
                                 ),
                                 (instance) {
                                   instance.isActiveSwipe = () => _dragging;
+                                  instance.isBlocked = () =>
+                                      _activeTab == 0 && _editingToday;
                                   instance.onStart = _onTabDragStart;
                                   instance.onUpdate = _onTabDragUpdate;
                                   instance.onEnd = _onTabDragEnd;
@@ -593,15 +602,23 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
 /// `Tiles` or `TodayRoutineCarousel`) without cancelling when finger 1 lifts.
 class _TabSwipeHorizontalDragRecognizer
     extends HorizontalDragGestureRecognizer {
-  _TabSwipeHorizontalDragRecognizer({required this.isActiveSwipe}) {
+  _TabSwipeHorizontalDragRecognizer({
+    required this.isActiveSwipe,
+    required this.isBlocked,
+  }) {
     multitouchDragStrategy = MultitouchDragStrategy.latestPointer;
   }
 
   bool Function() isActiveSwipe;
+  bool Function() isBlocked;
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
     super.addAllowedPointer(event);
+    if (isBlocked()) {
+      resolvePointer(event.pointer, GestureDisposition.rejected);
+      return;
+    }
     if (isActiveSwipe()) {
       resolvePointer(event.pointer, GestureDisposition.accepted);
     }
@@ -837,109 +854,145 @@ class HpBottomBar extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final barWidth = math.min(440.0, math.max(240.0, screenWidth - 24.0));
-    final bottomPad = bottomInset + 12.0;
     final activeIndex = selected.clamp(0, destinations.length - 1);
+    const barFloatBottom = 12.0;
+    const innerEdge = 5.0; // 1 dp border + 4 dp horizontal bar padding
 
     // Clamp bar labels at 1.3× so all five 14 px labels stay crisp and never
     // overflow even at 2.0× system text scale on 360×640 screens.
+    // The outer opaque Listener shields the entire bottom dock zone so no tap,
+    // press, or drag anywhere on or around the bar can bleed through to tiles
+    // underneath, while each _NavButton owns its full column (top border to
+    // bottom skirt below the label) so tapping labels always switches tabs.
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(12, 0, 12, bottomPad),
-        child: Center(
-          heightFactor: 1,
-          child: SizedBox(
-            width: barWidth,
-            child: HpFrost(
-              borderRadius: _barRadius,
-              sigma: 0,
-              topHighlight: tokens.hairTopHighlight,
-              shadows: tokens.barShadows,
-              child: Container(
-                key: const ValueKey('hp-bottom-bar-surface'),
-                constraints: const BoxConstraints(minHeight: hpBottomBarHeight),
-                padding: const EdgeInsets.fromLTRB(4, 9, 4, 8),
-                decoration: BoxDecoration(
-                  color: tokens.isGlass ? tokens.sheetBg : tokens.srf,
-                  borderRadius: _barRadius,
-                  border: Border.all(color: tokens.hairBorder, width: 1),
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final count = destinations.length;
-                    final slot = constraints.maxWidth / count;
-                    Widget pillFor(double pos, Duration dur) {
-                      final indLeft = slot * (pos + 0.5) - _pillWidth / 2;
-                      return AnimatedPositioned(
-                        duration: dur,
-                        curve: HpCurves.navGlide,
-                        left: indLeft,
-                        top: 0,
-                        width: _pillWidth,
-                        height: _pillHeight,
-                        child: IgnorePointer(
-                          child: HpFrost(
-                            borderRadius: _pillRadius,
-                            topHighlight: tokens.raiseTopHighlight,
-                            child: DecoratedBox(
-                              key: const ValueKey('hp-nav-active-box'),
-                              decoration: BoxDecoration(
-                                color: tokens.raise,
-                                borderRadius: _pillRadius,
-                                border: Border.all(
-                                  color: tokens.raiseBorder,
-                                  width: 1,
+      child: Listener(
+        key: const ValueKey('hp-bottom-bar-hit-shield'),
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(12, 0, 12, bottomInset),
+          child: Center(
+            heightFactor: 1,
+            child: SizedBox(
+              width: barWidth,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    bottom: barFloatBottom,
+                    child: HpFrost(
+                      borderRadius: _barRadius,
+                      sigma: 0,
+                      topHighlight: tokens.hairTopHighlight,
+                      shadows: tokens.barShadows,
+                      child: Container(
+                        key: const ValueKey('hp-bottom-bar-surface'),
+                        constraints: const BoxConstraints(
+                          minHeight: hpBottomBarHeight,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.isGlass ? tokens.sheetBg : tokens.srf,
+                          borderRadius: _barRadius,
+                          border: Border.all(
+                            color: tokens.hairBorder,
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final count = destinations.length;
+                      final innerWidth = math.max(
+                        0.0,
+                        constraints.maxWidth - innerEdge * 2,
+                      );
+                      final slot = innerWidth / count;
+                      Widget pillFor(double pos, Duration dur) {
+                        final indLeft =
+                            innerEdge + slot * (pos + 0.5) - _pillWidth / 2;
+                        return AnimatedPositioned(
+                          duration: dur,
+                          curve: HpCurves.navGlide,
+                          left: indLeft,
+                          top: 10.0, // 1 dp border + 9 dp top bar padding
+                          width: _pillWidth,
+                          height: _pillHeight,
+                          child: IgnorePointer(
+                            child: HpFrost(
+                              borderRadius: _pillRadius,
+                              topHighlight: tokens.raiseTopHighlight,
+                              child: DecoratedBox(
+                                key: const ValueKey('hp-nav-active-box'),
+                                decoration: BoxDecoration(
+                                  color: tokens.raise,
+                                  borderRadius: _pillRadius,
+                                  border: Border.all(
+                                    color: tokens.raiseBorder,
+                                    width: 1,
+                                  ),
+                                  boxShadow: tokens.raiseShadows,
                                 ),
-                                boxShadow: tokens.raiseShadows,
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    }
+                        );
+                      }
 
-                    final pill = dragIndex == null
-                        ? pillFor(
-                            activeIndex.toDouble(),
-                            hpDuration(context, hpNavPillDuration),
-                          )
-                        : ValueListenableBuilder<double?>(
-                            valueListenable: dragIndex!,
-                            builder: (context, livePos, _) => pillFor(
-                              livePos ?? activeIndex.toDouble(),
-                              livePos != null
-                                  ? Duration.zero
-                                  : hpDuration(context, hpNavPillDuration),
-                            ),
-                          );
-
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        // 52×30 sliding indicator pill behind the active icon only.
-                        pill,
-                        Row(
-                          children: [
-                            for (var i = 0; i < count; i++)
-                              Expanded(
-                                child: _NavButton(
-                                  key: ValueKey(
-                                    'hp-nav-${destinations[i].label.toLowerCase()}',
-                                  ),
-                                  label: destinations[i].label,
-                                  position: i + 1,
-                                  total: count,
-                                  icon: destinations[i].icon,
-                                  active: i == activeIndex,
-                                  onTap: () => onSelect(i),
-                                ),
+                      final pill = dragIndex == null
+                          ? pillFor(
+                              activeIndex.toDouble(),
+                              hpDuration(context, hpNavPillDuration),
+                            )
+                          : ValueListenableBuilder<double?>(
+                              valueListenable: dragIndex!,
+                              builder: (context, livePos, _) => pillFor(
+                                livePos ?? activeIndex.toDouble(),
+                                livePos != null
+                                    ? Duration.zero
+                                    : hpDuration(context, hpNavPillDuration),
                               ),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
-                ),
+                            );
+
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          // 52×30 sliding indicator pill behind the active icon only.
+                          pill,
+                          Row(
+                            children: [
+                              for (var i = 0; i < count; i++)
+                                SizedBox(
+                                  width:
+                                      slot +
+                                      (i == 0 ? innerEdge : 0.0) +
+                                      (i == count - 1 ? innerEdge : 0.0),
+                                  child: _NavButton(
+                                    key: ValueKey(
+                                      'hp-nav-${destinations[i].label.toLowerCase()}',
+                                    ),
+                                    label: destinations[i].label,
+                                    position: i + 1,
+                                    total: count,
+                                    icon: destinations[i].icon,
+                                    active: i == activeIndex,
+                                    padding: EdgeInsets.fromLTRB(
+                                      i == 0 ? innerEdge : 0.0,
+                                      10.0,
+                                      i == count - 1 ? innerEdge : 0.0,
+                                      9.0 + barFloatBottom,
+                                    ),
+                                    onTap: () => onSelect(i),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
           ),
@@ -958,6 +1011,7 @@ class _NavButton extends StatefulWidget {
     required this.icon,
     required this.active,
     required this.onTap,
+    this.padding = EdgeInsets.zero,
   });
 
   final String label;
@@ -966,6 +1020,7 @@ class _NavButton extends StatefulWidget {
   final HpIconName icon;
   final bool active;
   final VoidCallback onTap;
+  final EdgeInsets padding;
 
   @override
   State<_NavButton> createState() => _NavButtonState();
@@ -1081,89 +1136,92 @@ class _NavButtonState extends State<_NavButton>
         onTapUp: (_) => _setPressed(false),
         onTapCancel: () => _setPressed(false),
         onTap: widget.onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 50),
-          child: TweenAnimationBuilder<Color?>(
-            tween: ColorTween(end: targetColor),
-            duration: fade,
-            curve: HpCurves.navGlide,
-            builder: (context, color, _) {
-              final c = color ?? targetColor;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  AnimatedScale(
-                    scale: _pressed && !noMotion ? 0.9 : 1.0,
-                    duration: noMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 150),
-                    curve: HpCurves.easeOut,
-                    child: SizedBox(
-                      width: 52,
-                      height: 30,
-                      child: Center(
-                        child: AnimatedBuilder(
-                          animation: _pop,
-                          builder: (context, _) {
-                            final tiltT = widget.active && _pop.value < 0.999
-                                ? _window(
-                                    0,
-                                    _isSlow(widget.icon) ? 560 : 420,
-                                    HpCurves.easeTilt,
-                                  )
-                                : 1.0;
-                            final angle =
-                                -3.0 * (math.pi / 180.0) * (1.0 - tiltT);
-                            final iconScale = 0.96 + 0.04 * tiltT;
-                            Widget icon = HpIcon(
-                              widget.icon,
-                              size: 23,
-                              strokeWidth: 1.8,
-                              color: c,
-                              active: widget.active,
-                              fillColor: tokens.navFill,
-                              accentColor: tokens.acc,
-                              motionState: _motionState(),
-                            );
-                            if (angle.abs() > 0.0001 ||
-                                (iconScale - 1.0).abs() > 0.0001) {
-                              icon = Transform(
-                                alignment: Alignment.bottomCenter,
-                                transform: Matrix4.identity()
-                                  ..rotateZ(angle)
-                                  ..scaleByDouble(
-                                    iconScale,
-                                    iconScale,
-                                    1.0,
-                                    1.0,
-                                  ),
-                                child: icon,
+        child: Padding(
+          padding: widget.padding,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 50),
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: targetColor),
+              duration: fade,
+              curve: HpCurves.navGlide,
+              builder: (context, color, _) {
+                final c = color ?? targetColor;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    AnimatedScale(
+                      scale: _pressed && !noMotion ? 0.9 : 1.0,
+                      duration: noMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 150),
+                      curve: HpCurves.easeOut,
+                      child: SizedBox(
+                        width: 52,
+                        height: 30,
+                        child: Center(
+                          child: AnimatedBuilder(
+                            animation: _pop,
+                            builder: (context, _) {
+                              final tiltT = widget.active && _pop.value < 0.999
+                                  ? _window(
+                                      0,
+                                      _isSlow(widget.icon) ? 560 : 420,
+                                      HpCurves.easeTilt,
+                                    )
+                                  : 1.0;
+                              final angle =
+                                  -3.0 * (math.pi / 180.0) * (1.0 - tiltT);
+                              final iconScale = 0.96 + 0.04 * tiltT;
+                              Widget icon = HpIcon(
+                                widget.icon,
+                                size: 23,
+                                strokeWidth: 1.8,
+                                color: c,
+                                active: widget.active,
+                                fillColor: tokens.navFill,
+                                accentColor: tokens.acc,
+                                motionState: _motionState(),
                               );
-                            }
-                            return icon;
-                          },
+                              if (angle.abs() > 0.0001 ||
+                                  (iconScale - 1.0).abs() > 0.0001) {
+                                icon = Transform(
+                                  alignment: Alignment.bottomCenter,
+                                  transform: Matrix4.identity()
+                                    ..rotateZ(angle)
+                                    ..scaleByDouble(
+                                      iconScale,
+                                      iconScale,
+                                      1.0,
+                                      1.0,
+                                    ),
+                                  child: icon,
+                                );
+                              }
+                              return icon;
+                            },
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      style: HpType.body(
-                        14,
-                        weight: FontWeight.w600,
-                        color: c,
-                        height: 1.15,
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        style: HpType.body(
+                          14,
+                          weight: FontWeight.w600,
+                          color: c,
+                          height: 1.15,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),

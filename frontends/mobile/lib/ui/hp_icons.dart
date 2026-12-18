@@ -156,6 +156,11 @@ enum HpIconName {
   smoking,
   tv,
   server,
+  // Rich text formatting & overflow menu icons for Journal composer.
+  bold,
+  italic,
+  underline,
+  moreHorizontal,
 }
 
 /// The 81 habit icon names accepted by the server (`backend/app/models.py`
@@ -735,6 +740,19 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     _PartSpec.circle(7.25, 7.25, 1.0, role: HpIconRole.o),
     _PartSpec.circle(7.25, 16.75, 1.0, role: HpIconRole.o),
     _PartSpec.path('M11.5 7.25h5M11.5 16.75h5'),
+  ],
+  HpIconName.bold: [
+    _PartSpec.path('M7 5h6a3.5 3.5 0 0 1 0 7H7z'),
+    _PartSpec.path('M7 12h7a3.5 3.5 0 0 1 0 7H7z'),
+  ],
+  HpIconName.italic: [_PartSpec.path('M10 5h8M6 19h8M14 5l-4 14')],
+  HpIconName.underline: [
+    _PartSpec.path('M7 4.5v7a5 5 0 0 0 10 0v-7M5.5 19.5h13'),
+  ],
+  HpIconName.moreHorizontal: [
+    _PartSpec.circle(6, 12, 1.5, role: HpIconRole.f),
+    _PartSpec.circle(12, 12, 1.5, role: HpIconRole.f),
+    _PartSpec.circle(18, 12, 1.5, role: HpIconRole.f),
   ],
 
   // ---- Verbatim Prototype Habit Icons (HPI) + Avoid Slip ----

@@ -29,6 +29,7 @@ class TodayRoutineCarousel extends StatefulWidget {
     this.isFuture = false,
     this.currentIndex,
     required this.onTickHabit,
+    this.onEditRoutine,
   });
 
   final List<TodayRoutineCard> routines;
@@ -38,6 +39,7 @@ class TodayRoutineCarousel extends StatefulWidget {
   /// The routine whose time it is (today only); null hides "Current".
   final int? currentIndex;
   final ValueChanged<Habit> onTickHabit;
+  final ValueChanged<HabitCategory>? onEditRoutine;
 
   @override
   State<TodayRoutineCarousel> createState() => _TodayRoutineCarouselState();
@@ -417,6 +419,7 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
                               onToggleOpen: () => _toggleOpen(card, i),
                               onFold: _onFold,
                               onTickHabit: widget.onTickHabit,
+                              onEditRoutine: widget.onEditRoutine,
                             ),
                           ),
                         ),
@@ -434,6 +437,7 @@ class _TodayRoutineCarouselState extends State<TodayRoutineCarousel>
             key: const ValueKey('hp-routine-controls-bar'),
             hasCurrent: widget.currentIndex != null,
             dots: Semantics(
+              container: true,
               label:
                   'Routine ${active + 1} of ${routines.length}, ${routines[active].name}',
               onIncrease: active < routines.length - 1
@@ -499,6 +503,7 @@ class _RoutineSnapCard extends StatefulWidget {
     required this.onToggleOpen,
     required this.onFold,
     required this.onTickHabit,
+    this.onEditRoutine,
   });
 
   final TodayRoutineCard card;
@@ -510,6 +515,7 @@ class _RoutineSnapCard extends StatefulWidget {
   /// Told when a fold (open or close) starts (true) and ends (false).
   final ValueChanged<bool> onFold;
   final ValueChanged<Habit> onTickHabit;
+  final ValueChanged<HabitCategory>? onEditRoutine;
 
   @override
   State<_RoutineSnapCard> createState() => _RoutineSnapCardState();
@@ -662,7 +668,7 @@ class _RoutineSnapCardState extends State<_RoutineSnapCard>
       ),
     );
 
-    final iconTile = Container(
+    final Widget iconTile = Container(
       width: 44,
       height: 44,
       decoration: BoxDecoration(
@@ -681,6 +687,18 @@ class _RoutineSnapCardState extends State<_RoutineSnapCard>
         accentColor: routineColor,
       ),
     );
+
+    final Widget interactiveIconTile =
+        widget.isActive && widget.onEditRoutine != null
+        ? HpPress(
+            key: ValueKey('hp-routine-icon-btn-${r.id}'),
+            pressedScale: 0.90,
+            minTap: 48,
+            semanticLabel: 'Edit ${r.name} routine',
+            onTap: () => widget.onEditRoutine!(r.category),
+            child: iconTile,
+          )
+        : iconTile;
 
     final timeText = FittedBox(
       fit: BoxFit.scaleDown,
@@ -840,7 +858,7 @@ class _RoutineSnapCardState extends State<_RoutineSnapCard>
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        iconTile,
+                        interactiveIconTile,
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
@@ -869,7 +887,7 @@ class _RoutineSnapCardState extends State<_RoutineSnapCard>
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  iconTile,
+                  interactiveIconTile,
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(

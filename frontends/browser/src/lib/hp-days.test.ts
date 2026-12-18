@@ -304,7 +304,10 @@ describe("WCAG AA: floating frosted bottom bar, wordmark, landing page", () => {
     const app = readSrc("app/app.css");
     const bar = ruleBody(app, ".hp-bnav");
     expect(declaration(bar, "border-radius")).toBe("26px");
-    expect(declaration(bar, "padding")).toBe("9px 4px 8px");
+    expect(declaration(bar, "padding")).toBe("0 4px");
+    expect(declaration(ruleBody(app, ".hp-bnav__tab"), "padding")).toBe(
+      "9px 0 8px",
+    );
     expect(declaration(bar, "grid-template-columns")).toBe(
       "repeat(5, minmax(0, 1fr))",
     );

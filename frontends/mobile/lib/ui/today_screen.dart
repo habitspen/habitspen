@@ -12,7 +12,14 @@ import '../data/repository.dart';
 import 'collection_sheet.dart';
 import 'habit_detail_screen.dart';
 import 'habit_form_screen.dart';
-import 'hp_controls.dart' show hpMoveNextTo;
+import 'hp_controls.dart'
+    show
+        HpPillButton,
+        HpPillVariant,
+        HpRaisedButton,
+        hpMoveNextTo,
+        showHpBottomSheet;
+import 'hp_form_parts.dart' show HpRevealIn;
 import 'hp_icons.dart';
 import 'hp_skeleton.dart';
 import 'hp_theme.dart';
@@ -56,12 +63,25 @@ class TodayScreen extends StatefulWidget {
 }
 
 class _TodayScreenState extends State<TodayScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const _celebrationDuration = Duration(milliseconds: 2800);
 
   late String _selectedDay;
   late bool _followingToday;
   late String _lastToday;
+  bool _draggingTile = false;
+
+  /// Smooth GPU fade-and-lift reveal for the Routines & Habits sections when
+  /// switching between days via the week strip or expanded month calendar.
+  late final AnimationController _dayRevealCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    value: 1.0,
+  );
+  late final CurvedAnimation _dayRevealCurve = CurvedAnimation(
+    parent: _dayRevealCtrl,
+    curve: Curves.easeOutCubic,
+  );
 
   /// Crossings into exact 100% today in this session (0 = resting state).
   int _celebrations = 0;
@@ -101,7 +121,11 @@ class _TodayScreenState extends State<TodayScreen>
   void didUpdateWidget(covariant TodayScreen old) {
     super.didUpdateWidget(old);
     if (widget.day != old.day) {
+      final prevDay = _selectedDay;
       _syncFromProp(widget.day);
+      if (_selectedDay != prevDay) {
+        _triggerDayReveal();
+      }
     } else {
       _reconcileToday(todayString());
     }
@@ -118,7 +142,22 @@ class _TodayScreenState extends State<TodayScreen>
     _lifecycle.dispose();
     _scrollController.dispose();
     _menuAnim.dispose();
+    _dayRevealCurve.dispose();
+    _dayRevealCtrl.dispose();
     super.dispose();
+  }
+
+  void _triggerDayReveal() {
+    if (!mounted) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _dayRevealCtrl.value = 1.0;
+      return;
+    }
+    _dayRevealCtrl
+      ..duration = hpNoMotion(context)
+          ? const Duration(milliseconds: 120)
+          : const Duration(milliseconds: 240)
+      ..forward(from: 0.0);
   }
 
   int _warmedRevision = -1;
@@ -175,6 +214,7 @@ class _TodayScreenState extends State<TodayScreen>
     String today,
     int weekOffset,
     int minOffset,
+    int maxOffset,
     List<Habit> allHabits,
   ) {
     final key = (today, weekOffset, repo.revision);
@@ -210,7 +250,7 @@ class _TodayScreenState extends State<TodayScreen>
           return;
         }
         for (final o in [weekOffset - 2, weekOffset + 2]) {
-          if (o >= minOffset && o <= maxWeekOffset) {
+          if (o >= minOffset && o <= maxOffset) {
             _weekBarsFor(repo, today, o, allHabits);
           }
         }
@@ -235,7 +275,7 @@ class _TodayScreenState extends State<TodayScreen>
             return;
           }
           for (final o in [weekOffset - 1, weekOffset + 1]) {
-            if (o >= minOffset && o <= maxWeekOffset) {
+            if (o >= minOffset && o <= maxOffset) {
               _weekBarsFor(repo, today, o, allHabits);
             }
           }
@@ -318,10 +358,14 @@ class _TodayScreenState extends State<TodayScreen>
   }
 
   void _selectDate(String day, String today) {
+    final changed = day != _selectedDay;
     setState(() {
       _selectedDay = day;
       _followingToday = day == today;
     });
+    if (changed) {
+      _triggerDayReveal();
+    }
     widget.onDayChanged(day == today ? null : day);
   }
 
@@ -329,10 +373,10 @@ class _TodayScreenState extends State<TodayScreen>
     _selectDate(days[index], today);
   }
 
-  void _changeWeek(String today, int minOffset, int nextOffset) {
+  void _changeWeek(String today, int minOffset, int maxOffset, int nextOffset) {
     final currentDay = _followingToday ? today : _selectedDay;
     final currentWeek = weekOffsetFor(today, currentDay);
-    final clamped = nextOffset.clamp(minOffset, maxWeekOffset);
+    final clamped = nextOffset.clamp(minOffset, maxOffset);
     if (clamped == currentWeek) return;
     final nextDays = weekDates(today, clamped);
     final nextIdx = clamped == 0
@@ -565,18 +609,132 @@ class _TodayScreenState extends State<TodayScreen>
     editHabitSheet(context);
   }
 
-  Future<void> _openHabitDetail(
+  Future<void> _openHabitDetailById(
     BuildContext context,
-    TodayHabitTile tile,
+    String habitId,
   ) async {
     final picked = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => HabitDetailScreen(habitId: tile.id, fromLabel: 'Today'),
+        builder: (_) => HabitDetailScreen(habitId: habitId, fromLabel: 'Today'),
       ),
     );
     if (picked != null && mounted) {
       widget.onDayChanged(picked == todayString() ? null : picked);
     }
+  }
+
+  Future<void> _openHabitDetail(BuildContext context, TodayHabitTile tile) =>
+      _openHabitDetailById(context, tile.id);
+
+  Future<void> _openArchivedHabitsSheet(
+    BuildContext outerContext,
+    Repository repo,
+  ) async {
+    await showHpBottomSheet<void>(
+      context: outerContext,
+      tall: false,
+      builder: (sheetCtx) => ListenableBuilder(
+        listenable: repo,
+        builder: (context, _) {
+          final tokens = context.hp;
+          final archived = [
+            for (final h in repo.habits)
+              if (h.archived) h,
+          ];
+          return SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              key: const ValueKey('hp-today-archive-sheet'),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Archived habits',
+                          style: HpType.display(
+                            22,
+                            weight: FontWeight.w600,
+                            color: tokens.ink,
+                          ),
+                        ),
+                      ),
+                      HpPillButton(
+                        label: 'Done',
+                        variant: HpPillVariant.reversed,
+                        onTap: () => Navigator.of(sheetCtx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  if (archived.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 22,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.card,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: tokens.hairBorder),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            'No archived habits',
+                            textAlign: TextAlign.center,
+                            style: HpType.body(
+                              16,
+                              weight: FontWeight.w700,
+                              color: tokens.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Archived habits appear here so you can check their history or restore them anytime.',
+                            textAlign: TextAlign.center,
+                            style: HpType.body(
+                              14,
+                              weight: FontWeight.w500,
+                              color: tokens.mute,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    for (var i = 0; i < archived.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      _TodayArchivedHabitRow(
+                        habit: archived[i],
+                        onOpen: () {
+                          Navigator.of(sheetCtx).pop();
+                          _openHabitDetailById(outerContext, archived[i].id);
+                        },
+                        onRestore: () {
+                          try {
+                            repo.restoreHabit(archived[i]);
+                            showHpToast(
+                              outerContext,
+                              '${archived[i].name} restored',
+                            );
+                          } on QuotaReached catch (e) {
+                            showHpToast(outerContext, e.message, isError: true);
+                          }
+                        },
+                      ),
+                    ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _openCreateMenu() {
@@ -673,6 +831,10 @@ class _TodayScreenState extends State<TodayScreen>
                         allHabits,
                         selectedDay: selectedDay,
                       );
+                      final maxOffset = maxWeekOffsetFor(
+                        today,
+                        selectedDay: selectedDay,
+                      );
                       final earliestMonth = earliestCalendarMonthFor(
                         today,
                         allHabits,
@@ -698,6 +860,7 @@ class _TodayScreenState extends State<TodayScreen>
                         today,
                         weekOffset,
                         minOffset,
+                        maxOffset,
                         allHabits,
                       );
 
@@ -782,9 +945,15 @@ class _TodayScreenState extends State<TodayScreen>
                       final hasAnyActiveHabits = allHabits.any(
                         (h) => !h.archived,
                       );
+                      final archivedCount = allHabits
+                          .where((h) => h.archived)
+                          .length;
 
                       return ListView(
                         controller: _scrollController,
+                        physics: _draggingTile
+                            ? const NeverScrollableScrollPhysics()
+                            : null,
                         padding: EdgeInsets.only(
                           top: hpTabTopPadding,
                           bottom: 164 + bottomPad,
@@ -801,6 +970,7 @@ class _TodayScreenState extends State<TodayScreen>
                                   selectedDay: selectedDay,
                                   weekOffset: weekOffset,
                                   minOffset: minOffset,
+                                  maxOffset: maxOffset,
                                   bars: bars,
                                   barsForWeek: (offset) => _weekBarsFor(
                                     repo,
@@ -822,8 +992,12 @@ class _TodayScreenState extends State<TodayScreen>
                                   onSelectDay: (i) =>
                                       _selectDay(days, today, i),
                                   onPickDate: (d) => _selectDate(d, today),
-                                  onChangeWeek: (next) =>
-                                      _changeWeek(today, minOffset, next),
+                                  onChangeWeek: (next) => _changeWeek(
+                                    today,
+                                    minOffset,
+                                    maxOffset,
+                                    next,
+                                  ),
                                   onJumpToday: () => _selectDate(today, today),
                                 ),
                               ],
@@ -855,79 +1029,102 @@ class _TodayScreenState extends State<TodayScreen>
                                 ),
                               ),
 
-                            // One gap between every section of the page.
+                            // Routines, Habits & quick action pills reveal smoothly
+                            // on date switches (week strip & expanded calendar) while
+                            // staying direct ListView children for keep-alive & semantics.
                             if (routines.isNotEmpty) ...[
                               const SizedBox(height: HpSpace.xl),
-                              TodayRoutineCarousel(
-                                key: const ValueKey(
-                                  'hp-today-routine-carousel',
-                                ),
-                                routines: routines,
-                                day: selectedDay,
-                                isFuture: isFuture,
-                                currentIndex: currentRoutine,
-                                onTickHabit: (habit) => _tickRoutineHabit(
-                                  context,
-                                  habit,
-                                  view,
-                                  selectedDay,
-                                  isToday,
+                              HpRevealIn(
+                                animation: _dayRevealCurve,
+                                slideOffset: 10.0,
+                                child: TodayRoutineCarousel(
+                                  key: const ValueKey(
+                                    'hp-today-routine-carousel',
+                                  ),
+                                  routines: routines,
+                                  day: selectedDay,
+                                  isFuture: isFuture,
+                                  currentIndex: currentRoutine,
+                                  onTickHabit: (habit) => _tickRoutineHabit(
+                                    context,
+                                    habit,
+                                    view,
+                                    selectedDay,
+                                    isToday,
+                                  ),
+                                  onEditRoutine: (category) => editCollection(
+                                    outerContext,
+                                    category: category,
+                                  ),
                                 ),
                               ),
                             ],
 
                             const SizedBox(height: HpSpace.xl),
 
-                            TodayHabitGrid(
-                              key: const ValueKey('hp-today-habit-grid'),
-                              habits: tiles,
-                              hasAnyHabits: hasAnyActiveHabits,
-                              selectedDay: selectedDay,
-                              isFuture: isFuture,
-                              scrollController: _scrollController,
-                              onEditingChanged: widget.onEditingChanged,
-                              onTick: (tile) => _tickHabit(
-                                context,
-                                tile,
-                                selectedDay,
-                                isToday,
+                            HpRevealIn(
+                              animation: _dayRevealCurve,
+                              slideOffset: 10.0,
+                              child: TodayHabitGrid(
+                                key: const ValueKey('hp-today-habit-grid'),
+                                habits: tiles,
+                                hasAnyHabits: hasAnyActiveHabits,
+                                selectedDay: selectedDay,
+                                isFuture: isFuture,
+                                scrollController: _scrollController,
+                                onEditingChanged: widget.onEditingChanged,
+                                onDraggingChanged: (dragging) {
+                                  if (_draggingTile != dragging && mounted) {
+                                    setState(() => _draggingTile = dragging);
+                                  }
+                                },
+                                onTick: (tile) => _tickHabit(
+                                  context,
+                                  tile,
+                                  selectedDay,
+                                  isToday,
+                                ),
+                                onSetValue: (tile, value) => _setHabitValue(
+                                  context,
+                                  tile,
+                                  value,
+                                  selectedDay,
+                                  isToday,
+                                ),
+                                onSetTileSize: (tile, size) =>
+                                    repo.setTileSize(tile.habit, size),
+                                onOpenHabit: (tile) =>
+                                    _openHabitDetail(context, tile),
+                                onAddHabit: () => _openAddHabit(context),
+                                onReorder: (ordered) =>
+                                    _reorderVisibleHabits(context, ordered),
+                                onMove: (tile, delta) =>
+                                    _moveHabit(context, tiles, tile, delta),
                               ),
-                              onSetValue: (tile, value) => _setHabitValue(
-                                context,
-                                tile,
-                                value,
-                                selectedDay,
-                                isToday,
-                              ),
-                              onSetTileSize: (tile, size) =>
-                                  repo.setTileSize(tile.habit, size),
-                              onOpenHabit: (tile) =>
-                                  _openHabitDetail(context, tile),
-                              onAddHabit: () => _openAddHabit(context),
-                              onReorder: isFuture
-                                  ? null
-                                  : (ordered) =>
-                                        _reorderVisibleHabits(context, ordered),
-                              onMove: isFuture
-                                  ? null
-                                  : (tile, delta) =>
-                                        _moveHabit(context, tiles, tile, delta),
                             ),
 
                             if (!isFuture) ...[
                               const SizedBox(height: HpSpace.xl),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                ),
-                                child: _WriteAboutTodayRow(
-                                  day: selectedDay,
-                                  entryCount: repo
-                                      .journalEntriesOn(selectedDay)
-                                      .length,
-                                  onTap: () => openJournalComposer(
-                                    context,
-                                    initialDay: selectedDay,
+                              HpRevealIn(
+                                animation: _dayRevealCurve,
+                                slideOffset: 10.0,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                  ),
+                                  child: _TodayFooterPills(
+                                    entryCount: repo
+                                        .journalEntriesOn(selectedDay)
+                                        .length,
+                                    archivedCount: archivedCount,
+                                    onWrite: () => openJournalComposer(
+                                      context,
+                                      initialDay: selectedDay,
+                                    ),
+                                    onArchive: () => _openArchivedHabitsSheet(
+                                      outerContext,
+                                      repo,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -959,127 +1156,153 @@ class _TodayScreenState extends State<TodayScreen>
   }
 }
 
-// ---------------------------------------------------------------- Journal Row
+// ---------------------------------------------------------------- Footer Pills & Archive
 
-class _WriteAboutTodayRow extends StatelessWidget {
-  const _WriteAboutTodayRow({
-    required this.day,
+class _TodayFooterPills extends StatelessWidget {
+  const _TodayFooterPills({
     required this.entryCount,
-    required this.onTap,
+    required this.archivedCount,
+    required this.onWrite,
+    required this.onArchive,
   });
 
-  final String day;
   final int entryCount;
-  final VoidCallback onTap;
+  final int archivedCount;
+  final VoidCallback onWrite;
+  final VoidCallback onArchive;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.hp;
-    final countText = entryCount == 0
-        ? ''
-        : '$entryCount ${entryCount == 1 ? 'entry' : 'entries'}';
+    final writeLabel = entryCount == 0
+        ? 'Write about today'
+        : 'Write about today · $entryCount';
+    final archiveLabel = archivedCount == 0
+        ? 'Archive'
+        : 'Archive · $archivedCount';
 
-    return HpPress(
-      key: const ValueKey('hp-today-journal-add'),
-      pressedScale: 0.98,
-      minTap: 48,
-      semanticLabel: countText.isEmpty
-          ? 'Write about today'
-          : 'Write about today, $countText',
-      onTap: onTap,
-      child: CustomPaint(
-        painter: _DashedRRectBorderPainter(
-          color: tokens.line,
-          radius: 20,
-          strokeWidth: 1.5,
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        HpPillButton(
+          key: const ValueKey('hp-today-journal-add'),
+          icon: HpIconName.pen,
+          label: writeLabel,
+          variant: HpPillVariant.surface,
+          minHeight: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          semanticLabel: entryCount == 0
+              ? 'Write about today'
+              : 'Write about today, $entryCount ${entryCount == 1 ? 'entry' : 'entries'}',
+          onTap: onWrite,
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              HpIcon(HpIconName.pen, size: 18, color: tokens.mute),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Write about today',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: HpType.body(
-                    15,
-                    weight: FontWeight.w600,
-                    color: tokens.mute,
-                  ),
-                ),
-              ),
-              if (countText.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Flexible(
-                  flex: 0,
-                  child: Text(
-                    countText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: HpType.body(
-                      14,
-                      weight: FontWeight.w600,
-                      color: tokens.mute,
-                      tabular: true,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
+        HpPillButton(
+          key: const ValueKey('hp-today-archive-btn'),
+          icon: HpIconName.archive,
+          label: archiveLabel,
+          variant: HpPillVariant.surface,
+          minHeight: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          semanticLabel: archivedCount == 0
+              ? 'Archived habits'
+              : 'Archived habits, $archivedCount',
+          onTap: onArchive,
         ),
-      ),
+      ],
     );
   }
 }
 
-class _DashedRRectBorderPainter extends CustomPainter {
-  const _DashedRRectBorderPainter({
-    required this.color,
-    required this.radius,
-    required this.strokeWidth,
+class _TodayArchivedHabitRow extends StatelessWidget {
+  const _TodayArchivedHabitRow({
+    required this.habit,
+    required this.onOpen,
+    required this.onRestore,
   });
 
-  final Color color;
-  final double radius;
-  final double strokeWidth;
+  final Habit habit;
+  final VoidCallback onOpen;
+  final VoidCallback onRestore;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(
-      strokeWidth / 2,
-      strokeWidth / 2,
-      math.max(0, size.width - strokeWidth),
-      math.max(0, size.height - strokeWidth),
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    final radius = BorderRadius.circular(20);
+    return Container(
+      key: ValueKey('hp-today-archived-${habit.id}'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: tokens.card,
+        borderRadius: radius,
+        border: Border.all(color: tokens.line),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: HpPress(
+              pressedScale: 0.98,
+              minTap: 48,
+              semanticLabel: '${habit.name}, archived. Open its history',
+              onTap: onOpen,
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: tokens.tint,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    alignment: Alignment.center,
+                    child: HpIcon(
+                      hpHabitIcon(habit),
+                      size: 20,
+                      color: tokens.off,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          habit.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: HpType.body(
+                            16,
+                            weight: FontWeight.w700,
+                            color: tokens.mute,
+                          ),
+                        ),
+                        Text(
+                          'History and streaks kept',
+                          style: HpType.body(
+                            14,
+                            weight: FontWeight.w500,
+                            color: tokens.mute,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          HpRaisedButton(
+            label: 'Restore',
+            minHeight: 40,
+            minTap: 48,
+            semanticLabel: 'Restore ${habit.name}',
+            onTap: onRestore,
+          ),
+        ],
+      ),
     );
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = strokeWidth
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    const dash = 5.0;
-    const gap = 5.0;
-    for (final metric in path.computeMetrics()) {
-      var dist = 0.0;
-      while (dist < metric.length) {
-        final next = math.min(dist + dash, metric.length);
-        canvas.drawPath(metric.extractPath(dist, next), paint);
-        dist = next + gap;
-      }
-    }
   }
-
-  @override
-  bool shouldRepaint(_DashedRRectBorderPainter old) =>
-      old.color != color ||
-      old.radius != radius ||
-      old.strokeWidth != strokeWidth;
 }
 
 // ---------------------------------------------------------------- Create FAB & Menu

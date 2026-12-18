@@ -499,9 +499,9 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
   bool shouldRelayout(_BubbleLayout old) => old.centerX != centerX;
 }
 
-/// Lightweight fixed-height surface placeholder shown below the fold inside
-/// tall editor sheets while their slide-in route animation runs, keeping
-/// Frame 1 free of heavy icon/habit picker layouts.
+/// Transparent fixed-height spacer shown below the fold inside tall editor
+/// sheets while Frame 1 and the initial slide-in frames run, avoiding stark
+/// blank bordered boxes before [HpRevealIn] glides the real controls in.
 class HpDeferredFormPlaceholder extends StatelessWidget {
   const HpDeferredFormPlaceholder({
     super.key,
@@ -513,15 +513,47 @@ class HpDeferredFormPlaceholder extends StatelessWidget {
   final double radius;
 
   @override
+  Widget build(BuildContext context) => SizedBox(height: height);
+}
+
+/// Lightweight pure-GPU hide-to-reveal animation for deferred editor and
+/// detail sections: fades `0 → 1` and glides upward by [slideOffset] dp over
+/// [animation] using a [RepaintBoundary], then passes [child] through directly
+/// once settled so scrolling pays zero extra layer cost.
+class HpRevealIn extends StatelessWidget {
+  const HpRevealIn({
+    super.key,
+    required this.animation,
+    required this.child,
+    this.slideOffset = 10.0,
+  });
+
+  final Animation<double> animation;
+  final Widget child;
+  final double slideOffset;
+
+  @override
   Widget build(BuildContext context) {
-    final tokens = context.hp;
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: tokens.card,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: tokens.hairBorder),
-      ),
+    if (animation.value >= 0.999 || MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    final noSlide = hpNoMotion(context);
+    final faded = FadeTransition(
+      opacity: animation,
+      child: RepaintBoundary(child: child),
+    );
+    if (noSlide || slideOffset == 0.0) return faded;
+    return AnimatedBuilder(
+      animation: animation,
+      child: faded,
+      builder: (context, inner) {
+        final t = animation.value.clamp(0.0, 1.0);
+        if (t >= 0.999) return child;
+        return Transform.translate(
+          offset: Offset(0, slideOffset * (1.0 - t)),
+          child: inner,
+        );
+      },
     );
   }
 }

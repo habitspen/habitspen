@@ -19,6 +19,20 @@ import 'hp_theme.dart';
 const minWeekOffset = -53;
 const maxWeekOffset = 4;
 const earliestAllowedDay = '2000-01-01';
+const latestAllowedMonth = (year: 2200, month: 12);
+
+/// Latest reachable week offset on Today: covers at least [maxWeekOffset] and
+/// extends smoothly ahead of any far-future [selectedDay] picked in the month
+/// calendar (clamped below year 2200).
+int maxWeekOffsetFor(String today, {String? selectedDay}) {
+  var latest = maxWeekOffset;
+  if (selectedDay != null && selectedDay.length >= 10) {
+    final w = weekOffsetFor(today, selectedDay) + 4;
+    if (w > latest) latest = w;
+  }
+  const maxSafeWeeks = 10000;
+  return latest > maxSafeWeeks ? maxSafeWeeks : latest;
+}
 
 const hpDayInitials = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const hpDayNames = [

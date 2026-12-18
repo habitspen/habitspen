@@ -322,13 +322,10 @@ void main() {
         find.byKey(const ValueKey('hp-journal-body-field')),
         'Solid focus #DeepWork',
       );
-      await tester.drag(
-        find.byKey(const ValueKey('hp-composer-tool-prompt')),
-        const Offset(-100, 0),
-      );
+      await tester.tap(find.byKey(const ValueKey('hp-composer-tool-more')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hp-composer-tool-hash')));
-      await tester.pump();
+      await tester.pumpAndSettle();
       final bodyField = tester.widget<TextField>(
         find.byKey(const ValueKey('hp-journal-body-field')),
       );
@@ -386,8 +383,8 @@ void main() {
         findsOneWidget,
       );
 
-      // Open Habit Detail -> separate Notes & Journal entries cards
-      await tester.tap(find.byKey(ValueKey('hp-tile-body-${habit.id}')));
+      // Open Habit Detail by tapping the habit tile's icon
+      await tester.tap(find.byKey(ValueKey('hp-tile-icon-${habit.id}')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('hp-habit-journal-card')),
@@ -498,8 +495,10 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('hp-entry-sheet-close')));
         await tester.pumpAndSettle();
 
-        // Focus Writer + toolbar panels
+        // Focus Writer + toolbar panels (via three-dots menu)
         await tester.tap(find.byKey(const ValueKey('hp-journal-new')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('hp-composer-tool-more')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('hp-composer-tool-mood')));
         await tester.pumpAndSettle();
@@ -611,7 +610,7 @@ void main() {
   );
 
   testWidgets(
-    'scroll jump button is hidden with <= 20 entries and appears vertically on the right with > 20 entries',
+    'scroll jump button stays hidden until scrolled past 10 entries, then appears on the right',
     (tester) async {
       final realClock = clock;
       clock = () => DateTime(2026, 12, 8, 12);
@@ -619,8 +618,7 @@ void main() {
 
       final app = _makeApp();
       final repo = app.repository;
-      // Exactly 20 entries: still scrollable, but button must stay hidden.
-      for (var i = 0; i < 20; i++) {
+      for (var i = 0; i < 25; i++) {
         final day = addDays(todayString(), -i);
         repo.addJournalEntry(
           day: day,
@@ -639,15 +637,12 @@ void main() {
       await tester.pumpAndSettle();
 
       final scrollBtn = find.byKey(const ValueKey('hp-journal-scroll-btn'));
+      // Hidden at the top of the list before scrolling past 10 entries.
       expect(scrollBtn, findsNothing);
 
-      // Add a 21st entry -> button appears on the right side above the Pen FAB.
-      repo.addJournalEntry(
-        day: addDays(todayString(), -20),
-        title: 'Day 20 reflection',
-        body: 'Twenty-first entry unlocks the vertical jump button.',
-        entryAt: DateTime(2026, 12, 8, 9, 0).millisecondsSinceEpoch - 20000,
-      );
+      // Scroll down past 10 entries -> button appears on the right above Pen FAB.
+      final list = tester.widget<ListView>(find.byType(ListView));
+      list.controller!.jumpTo(2200);
       await tester.pumpAndSettle();
 
       expect(scrollBtn, findsOneWidget);
@@ -673,7 +668,6 @@ void main() {
       await tester.tap(scrollBtn);
       await tester.pumpAndSettle();
 
-      final list = tester.widget<ListView>(find.byType(ListView));
       final scrollPos = list.controller!.position;
       expect(scrollPos.pixels, greaterThan(100));
       expect(
@@ -698,15 +692,17 @@ void main() {
         filterBefore,
       );
 
-      // Tap again to jump smoothly back to top; arrow flips to Scroll to bottom.
+      // Tap again to jump smoothly back to top; button hides again at the top.
       await tester.tap(scrollBtn);
       await tester.pumpAndSettle();
       expect(list.controller!.position.pixels, closeTo(0.0, 1.0));
-      expect(find.bySemanticsLabel('Scroll to bottom'), findsOneWidget);
+      expect(scrollBtn, findsNothing);
 
-      // Scrolling down in the middle keeps/switches direction to Scroll to bottom;
+      // Scroll past 10 entries again: scrolling down shows Scroll to bottom;
       // scrolling up switches to Scroll to top.
-      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      list.controller!.jumpTo(2200);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -120));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Scroll to bottom'), findsOneWidget);
 
@@ -748,11 +744,18 @@ void main() {
       await tester.pumpAndSettle();
 
       final scrollBtn = find.byKey(const ValueKey('hp-journal-scroll-btn'));
+      expect(scrollBtn, findsNothing);
+
+      // Scroll past 10 entries so the jump button appears.
+      final listFinder = find.byType(ListView);
+      final list = tester.widget<ListView>(listFinder);
+      list.controller!.jumpTo(2200);
+      await tester.pumpAndSettle();
+
       expect(scrollBtn, findsOneWidget);
       expect(find.bySemanticsLabel('Scroll to bottom'), findsOneWidget);
 
       // ListView must be wrapped in FadeTransition + RepaintBoundary, never Opacity.
-      final listFinder = find.byType(ListView);
       expect(
         find.ancestor(of: listFinder, matching: find.byType(FadeTransition)),
         findsAtLeastNWidgets(1),
@@ -768,7 +771,6 @@ void main() {
       await tester.tap(scrollBtn);
       await tester.pumpAndSettle();
 
-      final list = tester.widget<ListView>(listFinder);
       final pos = list.controller!.position;
       expect(pos.pixels, greaterThan(1000));
       expect((pos.maxScrollExtent - pos.pixels).abs(), lessThanOrEqualTo(1.0));
@@ -779,15 +781,177 @@ void main() {
         reason: 'Jumping to bottom must not re-filter or re-group entries',
       );
 
-      // Jump back to top cleanly with zero re-filtering.
+      // Jump back to top cleanly with zero re-filtering (button hides at top).
       await tester.tap(scrollBtn);
       await tester.pumpAndSettle();
       expect(pos.pixels, closeTo(0.0, 1.0));
-      expect(find.bySemanticsLabel('Scroll to bottom'), findsOneWidget);
+      expect(scrollBtn, findsNothing);
       expect(
         JournalScreen.debugFilterComputes,
         computesBefore,
         reason: 'Jumping to top must not re-filter or re-group entries',
+      );
+    },
+  );
+
+  testWidgets(
+    'remembers last opened journal across restart and updates entry date via viewer pill',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 12, 8, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      final repo = app.repository;
+      const workJ = Journal(
+        id: 'j-work',
+        name: 'Work Log',
+        color: 'blue',
+        isMain: false,
+        updatedAt: 1,
+      );
+      repo.db.putJournal(workJ, dirty: false, known: true);
+      final entry = repo.addJournalEntry(
+        day: '2026-12-08',
+        title: 'Sprint review',
+        body: 'Shipped the update',
+        journalId: workJ.id,
+      );
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(app.sync.stop);
+
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+
+      // Switch to 'Work Log' journal.
+      await tester.tap(find.byKey(const ValueKey('hp-journal-switcher-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-journal-tab-j-work')));
+      await tester.pumpAndSettle();
+      expect(repo.db.meta(AppController.lastJournalMetaKey), equals('j-work'));
+
+      // Simulate cold app restart by mounting a fresh widget tree on the same DB.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Work Log. Tap to switch journal'),
+        findsOneWidget,
+      );
+
+      // Open entry viewer -> date pill is below title, tapping it updates the entry date.
+      await tester.tap(find.byKey(ValueKey('hp-journal-entry-${entry.id}')));
+      await tester.pumpAndSettle();
+      final datePill = find.byKey(const ValueKey('hp-entry-date-pill'));
+      expect(datePill, findsOneWidget);
+      await tester.tap(datePill);
+      await tester.pumpAndSettle();
+
+      // Pick day 5 of December 2026 in the Material date picker.
+      await tester.tap(find.text('5'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(repo.db.journalEntry(entry.id)!.day, '2026-12-05');
+    },
+  );
+
+  testWidgets(
+    'tab switch dismisses journal search keyboard (collapses empty, keeps active query) and composer B/I/U saves Markdown',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 12, 8, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(app.sync.stop);
+
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+
+      // Open search with empty query, then switch tab -> search collapses & focus clears.
+      await tester.tap(find.byKey(const ValueKey('hp-journal-search-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hp-journal-search')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
+      await tester.pumpAndSettle();
+      expect(
+        FocusManager.instance.primaryFocus == null ||
+            FocusManager.instance.primaryFocus is FocusScopeNode,
+        isTrue,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hp-journal-search')), findsNothing);
+
+      // Open search, type a query, switch tab and back -> bar stays open with query intact.
+      await tester.tap(find.byKey(const ValueKey('hp-journal-search-toggle')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('hp-journal-search')),
+        'focus',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-today')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hp-journal-search')), findsOneWidget);
+
+      // Open composer, toggle Bold + Underline, type text, save -> Markdown persisted.
+      await tester.tap(find.byKey(const ValueKey('hp-journal-new')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('hp-composer-tool-bold')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('hp-composer-tool-italic')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('hp-composer-tool-underline')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('hp-composer-tool-more')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('hp-composer-tool-bold')));
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey('hp-composer-tool-underline')),
+      );
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey('hp-journal-body-field')),
+        'Rich note',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-composer-save')));
+      await tester.pumpAndSettle();
+
+      expect(app.repository.journalEntries, hasLength(1));
+      expect(
+        app.repository.journalEntries.single.body,
+        equals('**__Rich note__**'),
       );
     },
   );
