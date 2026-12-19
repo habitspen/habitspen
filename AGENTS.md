@@ -15,6 +15,7 @@ Personal habit tracker (**Habits Pen**), live at <https://habitspen.com> (main w
 Each app folder has its own `AGENTS.md` (and `CLAUDE.md` importing `@AGENTS.md`). Start at [docs/README.md](docs/README.md) to locate any detailed spec or runbook.
 
 ---
+Never delete or rewrite existing ADRs or GLOSSARY.md entries without asking me first.
 
 ## Non-Negotiable Rules from the Owner
 
