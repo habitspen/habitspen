@@ -30,9 +30,11 @@ String _escapeCell(String value) {
 
 String _csvLine(List<String> cells) => cells.map(_escapeCell).join(',');
 
-/// Builds UTF-8 with BOM bytes for Habits CSV (`date,habit,routine,kind,value,note`).
+/// Builds UTF-8 with BOM bytes for Habits CSV
+/// (`date,habit,routine,kind,value,note,group`).
 Uint8List buildHabitsCsvBytes(LocalDb db) {
   final categories = {for (final c in db.categories()) c.id: c.name};
+  final groups = {for (final g in db.groups()) g.id: g.name};
   final habits = {for (final h in db.habits()) h.id: h};
   final entries = db.allEntries();
   entries.sort((a, b) {
@@ -40,7 +42,7 @@ Uint8List buildHabitsCsvBytes(LocalDb db) {
     return byDay != 0 ? byDay : a.habitId.compareTo(b.habitId);
   });
 
-  final lines = <String>['date,habit,routine,kind,value,note'];
+  final lines = <String>['date,habit,routine,kind,value,note,group'];
   for (final entry in entries) {
     final habit = habits[entry.habitId];
     if (habit == null) continue;
@@ -56,6 +58,7 @@ Uint8List buildHabitsCsvBytes(LocalDb db) {
         habit.kind.name,
         '${entry.value}',
         entry.note,
+        groups[habit.groupId] ?? '',
       ]),
     );
   }

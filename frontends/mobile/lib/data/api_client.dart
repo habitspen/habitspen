@@ -537,6 +537,10 @@ class ApiClient {
       ((await _send('GET', '/categories')) as List)
           .cast<Map<String, dynamic>>();
 
+  /// The account's groups (`GET /api/groups`, server migration 0024).
+  Future<List<Map<String, dynamic>>> accountGroups() async =>
+      ((await _send('GET', '/groups')) as List).cast<Map<String, dynamic>>();
+
   /// Every journal, the main one included (`is_main`).
   Future<List<Map<String, dynamic>>> accountJournals() async =>
       ((await _send('GET', '/journals')) as List).cast<Map<String, dynamic>>();

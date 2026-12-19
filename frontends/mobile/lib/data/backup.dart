@@ -1,6 +1,9 @@
 /// The guest's backup file (DECISIONS.md T7): everything on this phone as one
 /// JSON file, in the same shape as the server's JSON export
-/// (`GET /api/export`) plus `{"format": "habits-pen-backup", "version": 1}`.
+/// (`GET /api/export`) plus `{"format": "habits-pen-backup", "version": 2}`.
+/// Groups (4.1.0) are one more list, `groups`, and a habit's `group_id`: the
+/// version stays 2, so older apps still restore a newer file (without its
+/// groups), and files without them restore with every habit ungrouped.
 ///
 /// Reading one back checks the format and version, the sizes, and every row
 /// with the same rules the server applies to an upload, then the account
@@ -13,11 +16,13 @@ import 'dart:typed_data';
 
 import '../core/dates.dart';
 import '../core/models.dart';
+import '../ui/hp_icons.dart' show hpHabitIconNames;
 import 'local_db.dart';
 
 // The same limits as an account (repository.dart, backend/app/config.py).
 const maxBackupActiveHabits = 512;
 const maxBackupRoutines = 128;
+const maxBackupGroups = 128;
 const maxBackupJournals = 32;
 const maxBackupJournalEntriesPerDay = 128;
 
@@ -51,6 +56,7 @@ String backupOverLimitMessage() {
   return 'This backup holds more than the maximum allowed ('
       '${count(maxBackupActiveHabits, 'active habit', 'active habits')}, '
       '${count(maxBackupRoutines, 'routine', 'routines')}, '
+      '${count(maxBackupGroups, 'group', 'groups')}, '
       '${count(maxBackupJournals, 'journal', 'journals')}, '
       '${count(maxBackupJournalEntriesPerDay, 'journal entry', 'journal entries')} a day'
       "), so it can't be restored here.";
@@ -90,9 +96,13 @@ class BackupContents {
     required this.journals,
     required this.journalEntries,
     required this.journalPrompts,
+    this.groups = const [],
   });
 
   final List<HabitCategory> categories;
+
+  /// Restored with the file; imports from other apps bring none (G27).
+  final List<HabitGroup> groups;
   final List<Habit> habits;
   final List<Entry> entries;
   final List<DayNote> dayNotes;
@@ -110,6 +120,8 @@ class BackupContents {
 Map<String, dynamic> buildBackup(LocalDb db) {
   final categories = db.categories();
   final liveCategories = {for (final c in categories) c.id};
+  final groups = db.groups();
+  final liveGroups = {for (final g in groups) g.id};
   final habits = [
     for (final h in db.habits())
       h.copyWith(
@@ -117,6 +129,7 @@ Map<String, dynamic> buildBackup(LocalDb db) {
           for (final id in h.effectiveCategoryIds)
             if (liveCategories.contains(id)) id,
         ],
+        clearGroup: !liveGroups.contains(h.groupId),
       ),
   ];
   final liveHabits = {for (final h in habits) h.id};
@@ -149,6 +162,7 @@ Map<String, dynamic> buildBackup(LocalDb db) {
       'new_sign_in_emails': false,
     },
     'categories': [for (final c in categories) c.toJson()],
+    'groups': [for (final g in groups) g.toJson()],
     'habits': [for (final h in habits) h.toJson()],
     'entries': [
       for (final e in db.allEntries())
@@ -184,6 +198,7 @@ String _isoSeconds(DateTime utc) {
 // so a file just over a limit gets the clearer "more than the maximum
 // allowed" sentence below rather than "can't read".
 const _maxCategories = 384;
+const _maxGroups = 384;
 const _maxHabits = 3072;
 const _maxEntries = 365000;
 const _maxJournalEntries = 50000;
@@ -210,12 +225,10 @@ const _journalColors = {
   'blue', 'orange', 'aqua', 'yellow', 'magenta', 'green', 'violet', 'red', //
   'gray',
 };
-const _habitIcons = {
-  '', 'run', 'water', 'calm', 'book', 'shield', 'phone', 'moon', 'pencil', //
-  'heart', 'sun', 'coffee', 'music', 'leaf', 'bed', 'dumbbell', 'utensils',
-  'prayer', 'laptop', 'wallet', 'pill', 'broom', 'walk', 'graduation', 'flame',
-};
-const _routineIcons = {'', 'sunrise', 'sun', 'moon', 'clock'};
+// Every icon the server takes (migration 0023): 81 for habits, 20 for
+// routines, or '' (automatic).
+const _habitIcons = {'', ...hpHabitIconNames};
+const _routineIcons = {'', ...routineIconIds};
 const _kinds = {'check', 'percent', 'avoid'};
 const _moods = {'great', 'good', 'okay', 'low', 'rough'};
 
@@ -260,6 +273,7 @@ BackupContents readBackup(List<int> bytes, {DateTime? now}) {
   final busiestDay = perDay.values.fold(0, (a, b) => a > b ? a : b);
   if (activeHabits > maxBackupActiveHabits ||
       contents.categories.length > maxBackupRoutines ||
+      contents.groups.length > maxBackupGroups ||
       contents.journals.length > maxBackupJournals ||
       busiestDay > maxBackupJournalEntriesPerDay) {
     throw BackupRefused(backupOverLimitMessage(), overLimit: true);
@@ -296,6 +310,7 @@ class _Reader {
 
   BackupContents read(Map<String, dynamic> file) {
     final categoryRows = _table(file, 'categories', _maxCategories);
+    final groupRows = _table(file, 'groups', _maxGroups);
     final habitRows = _table(file, 'habits', _maxHabits);
     final entryRows = _table(file, 'entries', _maxEntries);
     final dayNoteRows = _table(file, 'day_notes', _maxEntries);
@@ -309,7 +324,11 @@ class _Reader {
 
     final categories = [for (final r in categoryRows) _category(r)];
     final categoryIds = _unique(categories.map((c) => c.id));
-    final habits = [for (final r in habitRows) _habit(r, categoryIds)];
+    final groups = [for (final r in groupRows) _group(r)];
+    final groupIds = _unique(groups.map((g) => g.id));
+    final habits = [
+      for (final r in habitRows) _habit(r, categoryIds, groupIds),
+    ];
     final habitKinds = {for (final h in habits) h.id: h.kind};
     _unique(habits.map((h) => h.id));
     final entries = [for (final r in entryRows) _entry(r, habitKinds)];
@@ -333,6 +352,7 @@ class _Reader {
 
     return BackupContents(
       categories: categories,
+      groups: groups,
       habits: habits,
       entries: entries,
       dayNotes: dayNotes,
@@ -469,7 +489,20 @@ class _Reader {
     );
   }
 
-  Habit _habit(Map<String, dynamic> r, Set<String> categoryIds) {
+  // Up to 60 characters, as sync takes (a name typed on a phone counts an
+  // emoji as one character).
+  HabitGroup _group(Map<String, dynamic> r) => HabitGroup(
+    id: _id(r['id']),
+    name: _name(r['name'], 60),
+    position: _position(r['position']),
+    updatedAt: _changedAt(r['updated_at']),
+  );
+
+  Habit _habit(
+    Map<String, dynamic> r,
+    Set<String> categoryIds,
+    Set<String> groupIds,
+  ) {
     final rawIds = r['category_ids'] ?? const <Object>[];
     if (rawIds is! List || rawIds.length > 100) throw const _Bad();
     final ids = [for (final id in rawIds) _id(id)];
@@ -495,10 +528,14 @@ class _Reader {
         resolvedArchivedOn.compareTo(startDate) < 0) {
       throw const _Bad();
     }
+    // A group the file doesn't hold leaves the habit ungrouped, as the
+    // server does.
+    final groupId = _optionalId(r['group_id']);
     return Habit(
       id: _id(r['id']),
       categoryId: resolved.isEmpty ? null : resolved.first,
       categoryIds: resolved,
+      groupId: groupIds.contains(groupId) ? groupId : null,
       name: _name(r['name'], 100),
       description: _text(r['description'] ?? '', max: 2000),
       kind: HabitKind.parse(_oneOf<String>(r['kind'], _kinds)),

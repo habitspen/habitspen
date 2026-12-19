@@ -40,6 +40,7 @@ def test_first_sync_of_an_empty_account(phone):
         "more": False,
         "changes": {
             "categories": [],
+            "groups": [],
             "habits": [],
             "entries": [],
             "day_notes": [],

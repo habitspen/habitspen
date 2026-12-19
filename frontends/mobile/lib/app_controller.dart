@@ -297,6 +297,42 @@ class AppController extends ChangeNotifier {
   /// The `meta` key of [todayCompletedFolded].
   static const todayCompletedFoldedKey = 'today_completed_folded';
 
+  /// The `meta` keys of the closed group headings on Today and on Tiles:
+  /// each a JSON list of group ids. Kept on this phone, separately per
+  /// screen, across sign-out; a new group starts open (G26).
+  static const todayFoldedGroupsKey = 'today_folded_groups';
+  static const tilesFoldedGroupsKey = 'tiles_folded_groups';
+
+  /// The ids of the groups whose heading is closed on Today ([onTiles]
+  /// false) or on Tiles.
+  Set<String> foldedGroups({required bool onTiles}) {
+    final raw = repository.db.meta(
+      onTiles ? tilesFoldedGroupsKey : todayFoldedGroupsKey,
+    );
+    if (raw == null) return const {};
+    try {
+      return {...(jsonDecode(raw) as List).whereType<String>()};
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  /// Opens or closes a group's heading on one screen. Ids of groups that no
+  /// longer exist are dropped as it saves. No [notifyListeners]: only the
+  /// list that was tapped shows it, and it already has.
+  void setGroupFolded(String groupId, bool folded, {required bool onTiles}) {
+    final live = {for (final g in repository.groups) g.id};
+    final next = {
+      for (final id in foldedGroups(onTiles: onTiles))
+        if (live.contains(id) && id != groupId) id,
+      if (folded) groupId,
+    };
+    repository.db.setMeta(
+      onTiles ? tilesFoldedGroupsKey : todayFoldedGroupsKey,
+      next.isEmpty ? null : jsonEncode(next.toList()..sort()),
+    );
+  }
+
   /// Persisted theme choice in local `meta` (default [HpThemeId.light]).
   HpThemeId get savedTheme => HpThemeId.parse(repository.db.meta(themeMetaKey));
 
@@ -353,6 +389,8 @@ class AppController extends ChangeNotifier {
     'reduce_motion',
     'haptics',
     todayCompletedFoldedKey,
+    todayFoldedGroupsKey,
+    tilesFoldedGroupsKey,
     themeMetaKey,
     accentMetaKey,
     welcomeSeenKey,
@@ -552,6 +590,7 @@ class AppController extends ChangeNotifier {
     if (!isGuest) throw StateError('Only a guest restores a backup file.');
     repository.db.replaceAllData(
       categories: contents.categories,
+      groups: contents.groups,
       habits: contents.habits,
       entries: contents.entries,
       dayNotes: contents.dayNotes,

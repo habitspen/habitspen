@@ -323,6 +323,11 @@ JournalPromptText = Annotated[str, StringConstraints(max_length=300), Storable]
 JournalCustomPromptText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), Storable]
 SourceLabel = Annotated[str, StringConstraints(max_length=60), Storable]
 JournalName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
+# A group's name as typed in the apps (REST create and rename): 40 characters.
+# Sync takes up to the column's 60, so a name typed on a phone (which counts
+# an emoji as one character) is never refused.
+GroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
+SyncGroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
 JOURNAL_COLORS = ("blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red", "gray")
 JournalColor = Literal["blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red", "gray"]
 
@@ -356,12 +361,24 @@ class CategoryRow(BaseModel):
     deleted: bool = False
 
 
+class GroupRow(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    position: int = 0
+    updated_at: int
+    deleted: bool = False
+
+
 class HabitRow(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
     category_id: str | None = None
     category_ids: list[str] = Field(default_factory=list)
+    # The habit's group (migration 0024), or none.
+    group_id: str | None = None
     name: str
     description: str = ""
     kind: str
@@ -529,10 +546,26 @@ class CategoryIn(BaseModel):
         return _blank_name_on_deletion(data)
 
 
+class GroupIn(BaseModel):
+    id: Uuid
+    updated_at: UpdatedAt
+    name: SyncGroupName = None  # type: ignore[assignment]
+    position: Position = None  # type: ignore[assignment]
+    deleted: bool = None  # type: ignore[assignment]
+    known: bool = None  # type: ignore[assignment]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _blank_name(cls, data: Any) -> Any:
+        return _blank_name_on_deletion(data)
+
+
 class HabitIn(BaseModel):
     id: Uuid
     updated_at: UpdatedAt
     category_id: Uuid | None = None
+    # Apps before 4.1.0 don't send it: the habit keeps its group (services/store.py).
+    group_id: Uuid | None = None
     # Phones up to 1.8.0 don't send category_ids or icon: the store preserves
     # existing values (services/store.py).
     category_ids: CategoryIds = None  # type: ignore[assignment]
@@ -692,6 +725,7 @@ class HabitCreate(BaseModel):
     tile_size: TileSize = "compact"
     category_id: Uuid | None = None
     category_ids: CategoryIds = None  # type: ignore[assignment]
+    group_id: Uuid | None = None
     # The device's local "today"; the server does not know the user's timezone.
     start_date: Day
 
@@ -716,6 +750,7 @@ class HabitUpdate(BaseModel):
     reminder_time: ReminderTime | None = None
     category_id: Uuid | None = None
     category_ids: CategoryIds = None  # type: ignore[assignment]
+    group_id: Uuid | None = None
     archived_on: Day | None = None
     # Changing the weekdays only affects days from ``effective_from`` onwards,
     # so past scores and streaks stay as they were.
@@ -744,6 +779,36 @@ class ReorderIn(BaseModel):
         if len(value) != len(set(value)):
             raise ValueError("Duplicate habit IDs are not allowed")
         return value
+
+
+class GroupCreate(BaseModel):
+    id: Uuid | None = None
+    name: GroupName
+    # Habits to move into the new group (Group mode on Tiles), at once.
+    habit_ids: HabitIds = None  # type: ignore[assignment]
+
+
+class GroupUpdate(BaseModel):
+    name: GroupName = None  # type: ignore[assignment]
+    position: Position = None  # type: ignore[assignment]
+
+
+class GroupReorderIn(BaseModel):
+    ids: Annotated[list[Uuid], Field(max_length=128)]
+
+    @field_validator("ids")
+    @classmethod
+    def _unique(cls, value: list[str]) -> list[str]:
+        if len(value) != len(set(value)):
+            raise ValueError("Duplicate group IDs are not allowed")
+        return value
+
+
+class GroupMoveIn(BaseModel):
+    """Put these habits in a group, or in none (``group_id`` null)."""
+
+    habit_ids: Annotated[list[Uuid], Field(min_length=1, max_length=1024)]
+    group_id: Uuid | None
 
 
 class EntryPut(BaseModel):
@@ -995,17 +1060,18 @@ class NotMeOut(BaseModel):
 
 # ---------------------------------------------------------------- sync
 
-SyncTable = Literal["categories", "habits", "entries", "day_notes", "journals", "journal_prompts", "journal_entries"]
+SyncTable = Literal["categories", "groups", "habits", "entries", "day_notes", "journals", "journal_prompts", "journal_entries"]
 # Each uploaded row is checked on its own (routers/sync.py), so one bad row is
 # rejected without failing the rest. Here a row is any JSON value.
 UploadRows = Annotated[list[Any], Field(max_length=MAX_UPLOAD_ROWS)]
 
 
 class SyncUpload(BaseModel):
-    """Rows changed on the device. Each one is a CategoryIn, HabitIn, EntryIn,
+    """Rows changed on the device. Each one is a CategoryIn, GroupIn, HabitIn, EntryIn,
     DayNoteIn, JournalIn, JournalPromptIn or JournalEntryIn; see those for which fields may be left out."""
 
     categories: UploadRows = []
+    groups: UploadRows = []
     habits: UploadRows = []
     entries: UploadRows = []
     day_notes: UploadRows = []
@@ -1017,6 +1083,7 @@ class SyncUpload(BaseModel):
     def _capped(self) -> "SyncUpload":
         total = (
             len(self.categories)
+            + len(self.groups)
             + len(self.habits)
             + len(self.entries)
             + len(self.day_notes)
@@ -1039,6 +1106,8 @@ class SyncIn(BaseModel):
 
 class SyncChanges(BaseModel):
     categories: list[CategoryRow] = []
+    # Apps before 4.1.0 ignore it (migration 0024).
+    groups: list[GroupRow] = []
     habits: list[HabitRow] = []
     entries: list[EntryRow] = []
     day_notes: list[DayNoteRow] = []

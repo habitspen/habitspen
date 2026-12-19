@@ -32,6 +32,7 @@ ACCOUNT_TABLES = (
     "mcp_connections",
     "oauth_codes",
     "categories",
+    "groups",
     "habits",
     "entries",
     "day_notes",
@@ -50,7 +51,7 @@ def libpq(url: str) -> str:
 def fill(user: int, word: str) -> None:
     """One row of everything an account has, through the API (sync)."""
     phone = client_for(user, browser=False)
-    category, habit = str(uuid.uuid4()), str(uuid.uuid4())
+    category, habit, group = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
     journal, journal_entry, journal_prompt = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
     now = now_ms()
     reply = phone.post(
@@ -68,10 +69,12 @@ def fill(user: int, word: str) -> None:
                         "updated_at": now,
                     }
                 ],
+                "groups": [{"id": group, "name": f"{word} group", "updated_at": now}],
                 "habits": [
                     {
                         "id": habit,
                         "category_id": category,
+                        "group_id": group,
                         "name": f"{word} habit",
                         "kind": "check",
                         "schedule": [{"start": TODAY, "weekdays": 127}],
@@ -441,6 +444,7 @@ def test_the_api_may_touch_only_these_tables():
         "oauth_codes": {"SELECT", "INSERT"},
         "oauth_clients": {"SELECT", "INSERT", "UPDATE"},
         "categories": {"SELECT", "INSERT"},
+        "groups": {"SELECT", "INSERT"},
         "habits": {"SELECT", "INSERT"},
         "entries": {"SELECT", "INSERT"},
         "day_notes": {"SELECT", "INSERT"},
@@ -462,7 +466,8 @@ def test_the_api_may_touch_only_these_tables():
     # Never user_id, never a key, never a habit's kind, never purged_rev.
     assert all("user_id" not in columns for columns in updatable.values())
     assert "kind" not in updatable["habits"] and "id" not in updatable["habits"]
-    assert {"icon", "category_ids"} <= updatable["habits"]
+    assert {"icon", "category_ids", "group_id"} <= updatable["habits"]
+    assert {"name", "position", "updated_at", "rev", "deleted"} == updatable["groups"]
     assert {"end_time", "icon", "weekdays", "sound", "vibration"} <= updatable["categories"]
     assert "id" not in updatable["journals"] and "is_main" not in updatable["journals"]
     assert {"name", "color", "position", "updated_at", "rev", "deleted"} == updatable["journals"]

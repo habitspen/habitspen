@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../app_controller.dart';
 import '../core/dates.dart';
+import '../core/groups.dart';
 import '../core/models.dart';
 import '../data/device_feedback.dart';
 import '../data/repository.dart';
@@ -712,15 +713,20 @@ class _TodayScreenState extends State<TodayScreen>
     int delta,
   ) {
     // A tile moves only among the tiles of its own part, not done or done
-    // (owner, 19 Dec 2026, `G3`); a future day has only not-done tiles.
+    // (owner, 19 Dec 2026, `G3`; a future day has only not-done tiles), and
+    // of its own group (G25).
+    final repo = AppScope.read(context).repository;
+    final groupIds = {for (final g in repo.groups) g.id};
+    final group = liveGroupId(tile.habit, groupIds);
     final part = [
       for (final t in tiles)
-        if (t.complete == tile.complete) t,
+        if (t.complete == tile.complete &&
+            liveGroupId(t.habit, groupIds) == group)
+          t,
     ];
     final i = part.indexWhere((t) => t.id == tile.id);
     final j = i + delta;
     if (i < 0 || j < 0 || j >= part.length) return;
-    final repo = AppScope.read(context).repository;
     final all = repo.habits;
     final active = [
       for (final h in all)
@@ -1264,6 +1270,10 @@ class _TodayScreenState extends State<TodayScreen>
                                 completedFolded: app.todayCompletedFolded,
                                 onCompletedFoldedChanged:
                                     app.setTodayCompletedFolded,
+                                groups: repo.groups,
+                                foldedGroups: app.foldedGroups(onTiles: false),
+                                onGroupFoldedChanged: (id, folded) => app
+                                    .setGroupFolded(id, folded, onTiles: false),
                               ),
                             ),
 
@@ -1617,7 +1627,7 @@ class _CreateMenuOverlay extends StatelessWidget {
         icon: HpIconName.bell,
         tint: violet,
         title: 'Routine',
-        subtitle: 'Timed group of habits',
+        subtitle: 'Habits for a time of day',
         onTap: onNewRoutine,
       ),
     );

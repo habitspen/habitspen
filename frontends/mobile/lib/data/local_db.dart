@@ -16,9 +16,13 @@ class DirtyRows {
     this.journalPrompts = const [],
     this.journalEntries = const [],
     this.journals = const [],
+    this.groups = const [],
   ]);
 
   final List<HabitCategory> categories;
+
+  /// Groups (from 4.1.0); they go up right after categories, before habits.
+  final List<HabitGroup> groups;
   final List<Habit> habits;
   final List<Entry> entries;
   final List<DayNote> dayNotes;
@@ -33,6 +37,7 @@ class DirtyRows {
   final Set<String> known;
 
   static String categoryKey(String id) => 'c:$id';
+  static String groupKey(String id) => 'g:$id';
   static String habitKey(String id) => 'h:$id';
   static String entryKey(String habitId, String day) => 'e:$habitId:$day';
   static String dayNoteKey(String day) => 'n:$day';
@@ -45,6 +50,7 @@ class DirtyRows {
 
   int get count =>
       categories.length +
+      groups.length +
       habits.length +
       entries.length +
       dayNotes.length +
@@ -58,6 +64,7 @@ class DirtyRows {
     'categories': [
       for (final c in categories) _row(c.toJson(), categoryKey(c.id)),
     ],
+    'groups': [for (final g in groups) _row(g.toJson(), groupKey(g.id))],
     'habits': [for (final h in habits) _row(h.toJson(), habitKey(h.id))],
     'entries': [
       for (final e in entries) _row(e.toJson(), entryKey(e.habitId, e.day)),
@@ -76,12 +83,13 @@ class DirtyRows {
 
   /// These rows in uploads of at most [maxRows] rows and about [maxBytes] of
   /// JSON each (the server takes 500 rows per request). Categories go first,
-  /// then habits, entries, day notes, journals, journal prompts, and journal
+  /// then groups, habits, entries, day notes, journals, journal prompts, and journal
   /// entries, so whatever a row refers to is sent in the same upload or an
   /// earlier one.
   List<DirtyRows> split({int maxRows = 500, int maxBytes = 512 * 1024}) {
     final batches = <DirtyRows>[];
     var c = <HabitCategory>[],
+        g = <HabitGroup>[],
         h = <Habit>[],
         e = <Entry>[],
         n = <DayNote>[],
@@ -91,8 +99,9 @@ class DirtyRows {
     var rows = 0, bytes = 0;
     void close() {
       if (rows == 0) return;
-      batches.add(DirtyRows(c, h, e, n, known, jp, je, j));
+      batches.add(DirtyRows(c, h, e, n, known, jp, je, j, g));
       c = [];
+      g = [];
       h = [];
       e = [];
       n = [];
@@ -112,6 +121,9 @@ class DirtyRows {
 
     for (final row in categories) {
       add(row.toJson(), () => c.add(row));
+    }
+    for (final row in groups) {
+      add(row.toJson(), () => g.add(row));
     }
     for (final row in habits) {
       add(row.toJson(), () => h.add(row));
@@ -219,6 +231,30 @@ class LocalDb {
     _migrateTo6();
     _migrateTo7();
     _migrateTo8();
+    _migrateTo9();
+  }
+
+  /// Version 9 (app 4.1.0): groups (`groups`, `habits.group_id`). Clears
+  /// `meta.cursor` (keeping `database_id`, dirty rows and the rest of `meta`)
+  /// so the first sync after upgrading downloads groups made on the web.
+  void _migrateTo9() {
+    if (_db.userVersion >= 9) return;
+    transaction(() {
+      _db.execute('''
+        CREATE TABLE groups (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          position INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL,
+          deleted INTEGER NOT NULL,
+          dirty INTEGER NOT NULL,
+          known INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+      _db.execute('ALTER TABLE habits ADD COLUMN group_id TEXT');
+      _db.execute("DELETE FROM meta WHERE key = 'cursor'");
+      _db.userVersion = 9;
+    });
   }
 
   /// Version 8 (app 3.1.0): routine `end_time` & `icon`, journal entry `title`.
@@ -429,6 +465,7 @@ class LocalDb {
   void wipe() => transaction(() {
     for (final table in [
       'categories',
+      'groups',
       'habits',
       'entries',
       'day_notes',
@@ -490,6 +527,7 @@ class LocalDb {
       id: r['id'] as String,
       categoryId: ids.isEmpty ? null : ids.first,
       categoryIds: ids,
+      groupId: r['group_id'] as String?,
       name: r['name'] as String,
       description: r['description'] as String,
       kind: HabitKind.parse(r['kind'] as String),
@@ -509,6 +547,14 @@ class LocalDb {
       deleted: r['deleted'] == 1,
     );
   }
+
+  static HabitGroup _group(Row r) => HabitGroup(
+    id: r['id'] as String,
+    name: r['name'] as String,
+    position: r['position'] as int,
+    updatedAt: r['updated_at'] as int,
+    deleted: r['deleted'] == 1,
+  );
 
   static Entry _entry(Row r) => Entry(
     habitId: r['habit_id'] as String,
@@ -570,6 +616,22 @@ class LocalDb {
       )
       .map(_category)
       .toList();
+
+  /// Groups that are not deleted, in the person's order.
+  List<HabitGroup> groups() => _db
+      .select('SELECT * FROM groups WHERE deleted = 0 ORDER BY position, name, id')
+      .map(_group)
+      .toList();
+
+  /// The stored group even if it is marked deleted, or null if there is none.
+  HabitGroup? group(String id) {
+    final rows = _db.select('SELECT * FROM groups WHERE id = ?', [id]);
+    return rows.isEmpty ? null : _group(rows.first);
+  }
+
+  /// Every group row, deletions included (the stored-rows ceiling).
+  int totalGroupRows() =>
+      _db.select('SELECT COUNT(*) AS n FROM groups').first['n'] as int;
 
   /// Habits that are not deleted (archived ones included), in display order.
   List<Habit> habits() => _db
@@ -768,10 +830,14 @@ class LocalDb {
     'id', 'name', 'color', 'position', 'start_time', 'end_time', 'icon',
     'weekdays', 'sound', 'vibration', 'updated_at', 'deleted', //
   ], 'id');
+  static final _putGroup = _put('groups', [
+    'id', 'name', 'position', 'updated_at', 'deleted', //
+  ], 'id');
   static final _putHabit = _put('habits', [
-    'id', 'category_id', 'category_ids', 'name', 'description', 'kind',
-    'weight', 'schedule', 'reminder_time', 'color', 'icon', 'tile_size',
-    'position', 'start_date', 'archived_on', 'updated_at', 'deleted', //
+    'id', 'category_id', 'category_ids', 'group_id', 'name', 'description',
+    'kind', 'weight', 'schedule', 'reminder_time', 'color', 'icon',
+    'tile_size', 'position', 'start_date', 'archived_on', 'updated_at',
+    'deleted', //
   ], 'id');
   static final _putEntry = _put('entries', [
     'habit_id', 'day', 'value', 'note', 'updated_at', 'deleted', //
@@ -814,12 +880,24 @@ class LocalDb {
     known ? 1 : 0,
   ]);
 
+  void putGroup(HabitGroup g, {required bool dirty, bool known = false}) =>
+      _db.executeUpsert(_putGroup, [
+        g.id,
+        g.deleted ? '' : g.name,
+        g.deleted ? 0 : g.position,
+        g.updatedAt,
+        g.deleted ? 1 : 0,
+        dirty ? 1 : 0,
+        known ? 1 : 0,
+      ]);
+
   void putHabit(Habit h, {required bool dirty, bool known = false}) {
     final ids = h.deleted ? const <String>[] : h.effectiveCategoryIds;
     _db.executeUpsert(_putHabit, [
       h.id,
       ids.isEmpty ? null : ids.first,
       jsonEncode(ids),
+      h.deleted ? null : h.groupId,
       h.name,
       h.description,
       h.kind.name,
@@ -932,6 +1010,7 @@ class LocalDb {
     final known = <String>{};
     for (final row in _db.select(
       "SELECT 'c:' || id AS k FROM categories WHERE dirty = 1 AND known > 0 "
+      "UNION ALL SELECT 'g:' || id FROM groups WHERE dirty = 1 AND known > 0 "
       "UNION ALL SELECT 'h:' || id FROM habits WHERE dirty = 1 AND known > 0 "
       "UNION ALL SELECT 'e:' || habit_id || ':' || day FROM entries "
       "WHERE dirty = 1 AND known > 0 "
@@ -966,6 +1045,7 @@ class LocalDb {
           .select('SELECT * FROM journals WHERE dirty = 1')
           .map(_journal)
           .toList(),
+      _db.select('SELECT * FROM groups WHERE dirty = 1').map(_group).toList(),
     );
   }
 
@@ -989,6 +1069,12 @@ class LocalDb {
       _db.executeBookkeeping(
         'UPDATE categories SET dirty = 0, known = 1 WHERE id = ? AND updated_at = ?',
         [c.id, c.updatedAt],
+      );
+    }
+    for (final g in sent.groups) {
+      _db.executeBookkeeping(
+        'UPDATE groups SET dirty = 0, known = 1 WHERE id = ? AND updated_at = ?',
+        [g.id, g.updatedAt],
       );
     }
     for (final h in sent.habits) {
@@ -1050,6 +1136,13 @@ class LocalDb {
         : putCategory(server, dirty: false, known: true);
   }
 
+  void settleRejectedGroup(HabitGroup sent, HabitGroup? server) {
+    if (!_stillAsSent('groups', 'id = ?', [sent.id], sent.updatedAt)) return;
+    server == null
+        ? _db.execute('DELETE FROM groups WHERE id = ?', [sent.id])
+        : putGroup(server, dirty: false, known: true);
+  }
+
   void settleRejectedHabit(Habit sent, Habit? server) {
     if (!_stillAsSent('habits', 'id = ?', [sent.id], sent.updatedAt)) return;
     server == null
@@ -1108,6 +1201,7 @@ class LocalDb {
 
   static const _synced = [
     'categories',
+    'groups',
     'habits',
     'entries',
     'day_notes',
@@ -1238,12 +1332,16 @@ class LocalDb {
     required List<Journal> journals,
     required List<JournalEntry> journalEntries,
     required List<JournalPrompt> journalPrompts,
+    List<HabitGroup> groups = const [],
   }) => transaction(() {
     for (final table in _synced) {
       _db.execute('DELETE FROM $table');
     }
     for (final c in categories) {
       putCategory(c, dirty: true);
+    }
+    for (final g in groups) {
+      putGroup(g, dirty: true);
     }
     for (final h in habits) {
       putHabit(h, dirty: true);
@@ -1289,6 +1387,44 @@ class LocalDb {
     if (_acceptsRemote('categories', 'id = ?', [c.id], c.updatedAt)) {
       putCategory(c, dirty: false, known: true);
     }
+  }
+
+  void applyRemoteGroup(HabitGroup g) {
+    if (_acceptsRemote('groups', 'id = ?', [g.id], g.updatedAt)) {
+      putGroup(g, dirty: false, known: true);
+    }
+  }
+
+  /// After the first download into an account that a guest's data moved
+  /// into, inside the caller's transaction: each of the phone's own groups
+  /// (never on the server) whose name an account group already has, capitals
+  /// ignored, becomes that group (G27). Its habits move there, waiting to
+  /// upload, and the phone's copy goes. Returns how many groups were joined.
+  int joinSameNamedGroups(int now) {
+    String fold(String name) => name.trim().toLowerCase();
+    final account = <String, String>{};
+    for (final row in _db.select(
+      'SELECT id, name FROM groups WHERE deleted = 0 AND known = 1 '
+      'ORDER BY position, name, id',
+    )) {
+      account.putIfAbsent(fold(row['name'] as String), () => row['id'] as String);
+    }
+    var joined = 0;
+    for (final row in _db.select(
+      'SELECT id, name FROM groups WHERE deleted = 0 AND known = 0',
+    )) {
+      final target = account[fold(row['name'] as String)];
+      if (target == null) continue;
+      final own = row['id'] as String;
+      _db.execute(
+        'UPDATE habits SET group_id = ?, dirty = 1, '
+        'updated_at = MAX(updated_at + 1, ?) WHERE group_id = ?',
+        [target, now, own],
+      );
+      _db.execute('DELETE FROM groups WHERE id = ?', [own]);
+      joined++;
+    }
+    return joined;
   }
 
   void applyRemoteHabit(Habit h) {

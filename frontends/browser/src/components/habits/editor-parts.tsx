@@ -214,3 +214,91 @@ export function MoreOptions({
     </div>
   );
 }
+
+/** Header row shared by the phone sheet and the desktop panel: Cancel/Close · title · Save/Add (off until valid and changed). */
+export function EditorHeader({
+  title,
+  saveLabel,
+  canSave,
+  busy = false,
+  onSave,
+  onClose,
+  closeLabel,
+}: {
+  title: string;
+  saveLabel: string;
+  canSave: boolean;
+  busy?: boolean;
+  onSave: () => void;
+  onClose: () => void;
+  closeLabel: string;
+}) {
+  const ready = canSave && !busy;
+  return (
+    <div className="hp-editor__head">
+      <button
+        type="button"
+        onClick={onClose}
+        className="hp-abtn hp-abtn--ghost"
+        style={{
+          height: 44,
+          padding: "0 12px",
+          color: "var(--mute)",
+          fontWeight: 600,
+        }}
+        data-skip
+      >
+        {closeLabel}
+      </button>
+      <h2
+        className="hp-display"
+        style={{ margin: 0, fontSize: 18, fontWeight: 600 }}
+      >
+        {title}
+      </h2>
+      <button
+        type="button"
+        aria-disabled={!ready}
+        onClick={() => ready && onSave()}
+        className="hp-press"
+        style={{
+          height: 44,
+          padding: "0 20px",
+          borderRadius: 22,
+          border: 0,
+          background: ready ? "var(--rev)" : "var(--tint)",
+          color: ready ? "var(--revi)" : "var(--mute)",
+          fontSize: 16,
+          fontWeight: 700,
+          cursor: ready ? "pointer" : "default",
+          transition: "background 0.25s ease, color 0.25s ease",
+        }}
+      >
+        {saveLabel}
+      </button>
+    </div>
+  );
+}
+
+export function FieldLabel({
+  children,
+  right,
+  htmlFor,
+}: {
+  children: ReactNode;
+  right?: ReactNode;
+  htmlFor?: string;
+}) {
+  return (
+    <div className="hp-afield__head">
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className="hp-afield__label">
+          {children}
+        </label>
+      ) : (
+        <span className="hp-afield__label">{children}</span>
+      )}
+      {right}
+    </div>
+  );
+}

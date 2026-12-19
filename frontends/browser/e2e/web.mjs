@@ -568,7 +568,7 @@ await waitToday();
       !menuItems.join(" ").includes("Task"),
     JSON.stringify(menuItems),
   );
-  await createMenu.getByRole("menuitem", { name: /Habit/ }).click();
+  await createMenu.getByRole("menuitem", { name: /^Habit/ }).click();
   const newHabitSheet = page.getByRole("dialog", { name: "New habit" });
   await newHabitSheet.getByLabel("Name").waitFor();
   await newHabitSheet.getByRole("button", { name: "Cancel" }).click();
@@ -2125,6 +2125,211 @@ check(
     ),
 );
 await shot("13d-settings-unknown-group");
+
+// 17b. Groups (G5-G27) on a phone: Group mode picks habits and names a
+// group in a sheet, the pencil renames or deletes it, each screen remembers
+// its own folds, Today shows the group's not-done tiles under its heading
+// (done ones stay in Completed), and Reorder moves a habit out of a group.
+{
+  const apiHabits = () =>
+    page.evaluate(async () => (await fetch("/api/habits")).json());
+  await page.goto(BASE + "/");
+  await scoreIs(91);
+  const todo = await page
+    .locator('[data-habit-section="incomplete"] .hp-hpi')
+    .first()
+    .getAttribute("data-habit-id");
+  const done = await page
+    .locator('[data-habit-section="completed"] .hp-hpi')
+    .first()
+    .getAttribute("data-habit-id");
+  const pair = [todo, done];
+
+  await page.goto(BASE + "/habits");
+  await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
+  await page.getByRole("button", { name: "Group habits" }).click();
+  for (const id of pair) await page.locator(`[data-habit-row="${id}"]`).click();
+  const move = page.locator("[data-group-move]");
+  const moveLabel = (await move.innerText()).trim();
+  const picked = await page
+    .locator('[data-habit-row][aria-pressed="true"]')
+    .count();
+  await move.click();
+  const sheet = page.getByRole("dialog", { name: "Move 2 habits to" });
+  await sheet.waitFor();
+  await shot("10e-groups-move-sheet-phone");
+  await sheet.locator("[data-move-new-group]").click();
+  const naming = page.getByRole("dialog", { name: "New group" });
+  await naming.waitFor();
+  await naming.getByLabel("Name").fill("Completed");
+  await naming.getByRole("button", { name: "Create" }).click();
+  const refused = await naming
+    .locator("[data-group-name-error]")
+    .innerText()
+    .catch(() => "");
+  await naming.getByLabel("Name").fill("Mind");
+  await naming.getByRole("button", { name: "Create" }).click();
+  await naming.waitFor({ state: "hidden" });
+  const mind = page
+    .locator("h3[data-group-heading]")
+    .filter({ hasText: "Mind" });
+  await mind.waitFor();
+  const groupId = await mind.getAttribute("data-group-heading");
+  const members = await page
+    .locator(`[data-group-part="${groupId}"] [data-habit-row]`)
+    .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-habit-row")));
+  check(
+    "Group mode: picked habits get a new group, named in a sheet",
+    moveLabel === "Move 2 to a group" &&
+      picked === 2 &&
+      refused.includes('"Completed" is used for done habits on Today') &&
+      members.length === 2 &&
+      pair.every((id) => members.includes(id)) &&
+      (await page.locator('[data-habit-row][aria-pressed="true"]').count()) ===
+        0,
+    JSON.stringify({ moveLabel, picked, refused, members }),
+  );
+  await shot("10f-groups-tiles-phone");
+
+  await page
+    .getByRole("button", { name: "Rename or delete the group Mind" })
+    .click();
+  const edit = page.getByRole("dialog", { name: "Edit group" });
+  await edit.waitFor();
+  await edit.getByRole("button", { name: "Delete group" }).click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "Delete the group Mind?",
+  });
+  const confirmText = await confirm.innerText();
+  await confirm.getByRole("button", { name: "Keep it" }).click();
+  await edit.getByLabel("Name").fill("Focus");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await edit.waitFor({ state: "hidden" });
+  const focus = page
+    .locator("h3[data-group-heading]")
+    .filter({ hasText: "Focus" });
+  await focus.waitFor();
+  check(
+    "the pencil renames a group; deleting it says its habits stay",
+    confirmText.includes("Its 2 habits stay, without a group."),
+    confirmText,
+  );
+  await page.getByRole("button", { name: "Done grouping" }).click();
+
+  // A folded part is squeezed to no height and made inert (not removed), so
+  // Playwright's isVisible() can't tell; measure it instead.
+  const foldShut = async (part) =>
+    (await part
+      .getByRole("button", { name: "Focus" })
+      .getAttribute("aria-expanded")) === "false" &&
+    (await part.evaluate((el) => {
+      const body = el.querySelector(":scope > .hp-hsec-body");
+      return (
+        !!body &&
+        body.classList.contains("is-folded") &&
+        body.hasAttribute("inert") &&
+        body.getBoundingClientRect().height < 1
+      );
+    }));
+
+  // Folded on Tiles: remembered there after a reload, not on Today.
+  const tilesPart = page.locator(`[data-group-part="${groupId}"]`);
+  await focus.getByRole("button", { name: "Focus" }).click();
+  await page.reload();
+  await focus.waitFor();
+  const tilesFolded = await foldShut(tilesPart);
+  await page.goto(BASE + "/");
+  await scoreIs(91);
+  const todayGroup = page.locator(`[data-today-group="${groupId}"]`);
+  await todayGroup.waitFor();
+  const todayFold = todayGroup.getByRole("button", { name: "Focus" });
+  const inGroup = await todayGroup
+    .locator(".hp-hpi")
+    .evaluateAll((tiles) => tiles.map((t) => t.getAttribute("data-habit-id")));
+  const doneInCompleted = await page
+    .locator(
+      `[data-habit-section="completed"] .hp-hpi[data-habit-id="${done}"]`,
+    )
+    .count();
+  check(
+    "Today: the group's not-done tile under its heading, the done one in Completed",
+    (await todayFold.getAttribute("aria-expanded")) === "true" &&
+      inGroup.length === 1 &&
+      inGroup[0] === todo &&
+      doneInCompleted === 1,
+    JSON.stringify({ inGroup, doneInCompleted }),
+  );
+  await shot("10g-groups-today-phone");
+  await todayFold.click();
+  await page.reload();
+  await scoreIs(91);
+  const todayFolded = await foldShut(todayGroup);
+  await todayGroup.getByRole("button", { name: "Focus" }).click();
+  check(
+    "each screen remembers its own folded groups",
+    tilesFolded && todayFolded,
+    JSON.stringify({ tilesFolded, todayFolded }),
+  );
+
+  // Reorder: the group's first habit moved up goes above its heading.
+  await page.goto(BASE + "/habits");
+  await focus.waitFor();
+  await focus.getByRole("button", { name: "Focus" }).click();
+  await page.getByRole("button", { name: "Reorder", exact: true }).click();
+  const headingRow = page.locator(`[data-reorder-group="${groupId}"]`);
+  await headingRow.waitFor();
+  const firstInGroup = await headingRow.evaluate(
+    (row) => row.nextElementSibling?.getAttribute("data-reorder-row") ?? null,
+  );
+  const firstName = (
+    await page.locator(`[data-reorder-row="${firstInGroup}"]`).innerText()
+  ).trim();
+  await page
+    .getByRole("button", { name: `Move ${firstName} up`, exact: true })
+    .click();
+  await page
+    .waitForFunction(
+      async ([id]) => {
+        const list = await (await fetch("/api/habits")).json();
+        return list.find((h) => h.id === id)?.group_id === null;
+      },
+      [firstInGroup],
+      { timeout: 5000 },
+    )
+    .catch(() => null);
+  await shot("10h-groups-reorder-phone");
+  const after = await apiHabits();
+  const left = after.find((h) => h.id === firstInGroup);
+  const stayed = after.find(
+    (h) => pair.includes(h.id) && h.id !== firstInGroup,
+  );
+  check(
+    "Reorder: a habit moved above its group's heading leaves the group",
+    left?.group_id === null && stayed?.group_id === groupId,
+    JSON.stringify({ left: left?.group_id, stayed: stayed?.group_id }),
+  );
+  await page.getByRole("button", { name: "Done reordering" }).click();
+
+  // Delete the group: its habits stay, without a group.
+  await page.getByRole("button", { name: "Group habits" }).click();
+  await page
+    .getByRole("button", { name: "Rename or delete the group Focus" })
+    .click();
+  await edit.waitFor();
+  await edit.getByRole("button", { name: "Delete group" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Delete the group Focus?" })
+    .getByRole("button", { name: "Delete group" })
+    .click();
+  await edit.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Done grouping" }).click();
+  const finalHabits = await apiHabits();
+  check(
+    "deleting a group keeps its habits, without a group",
+    (await page.locator("h3[data-group-heading]").count()) === 0 &&
+      pair.every((id) => finalHabits.some((h) => h.id === id && !h.group_id)),
+  );
+}
 
 // 18. Sign out, and the session is really gone.
 await page.setViewportSize({ width: 1100, height: 900 });

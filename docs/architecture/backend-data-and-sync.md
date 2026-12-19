@@ -1,6 +1,6 @@
 # Backend Architecture: Data, Sync & Migrations
 
-Deep technical reference for PostgreSQL concurrency, `app/services/store.py`, sync protocol & app versions, and Alembic migrations (`0001`–`0023`).
+Deep technical reference for PostgreSQL concurrency, `app/services/store.py`, sync protocol & app versions, and Alembic migrations (`0001`–`0024`).
 
 For roles/RLS, accounts, email guard, limits, housekeeping, and monitoring, see [backend-security-and-ops.md](backend-security-and-ops.md).
 
@@ -86,3 +86,4 @@ For roles/RLS, accounts, email guard, limits, housekeeping, and monitoring, see 
 | `0021_import_activity` | Adds `'import'` to `ck_activity_kind` on `activity` (for `POST /api/import` merge/replace records). |
 | `0022_retire_unused_tables` | Removes legacy rows and unused objects after moving to the single free, open-source feature set: deletes legacy `plan_changed`/`purchase` rows and drops both kinds from `ck_activity_kind`, and drops `gate.play_purchase_account(text)`, `play_purchases`, and `billing_secret`. The three retired `users` columns stay one more release in `alembic/env.py` `RETIRED_COLUMNS` (expand-now, contract-later) so rollback to the previous release keeps working. |
 | `0023_more_icons` | Widens `ck_habits_icon` (24 → 81 names) and `ck_categories_icon` (4 → 20) to the grouped lists in `shared/habit-icons.json`, which `models.py`, `schemas.py`, the web and the Android app all match (`test_icon_lists_match_shared_file`). Expand-only, so the previous release runs unchanged on it; downgrade first clears icons the old lists don't know (`icon = ''`, the automatic icon) and then restores the old checks. Apps older than this release draw their automatic icon for names they don't know, and saving such a habit there resets its icon to automatic. |
+| `0024_groups` | New `groups` table (name, position, the usual `updated_at`/`rev`/`deleted`) with forced RLS, the same two policies as the other synced tables and column-level grants; adds nullable `habits.group_id` with no foreign key (like `category_id`, so a habit whose group another device deleted reads as ungrouped). Expand-only: the previous release never reads or writes either, so rolling back the app while the migration stays is safe. Sync keeps a habit's group when an older app (which doesn't send `group_id`) uploads the habit. Downgrade drops both. |

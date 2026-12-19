@@ -18,6 +18,7 @@ class GuestPhoneData {
     required this.habits,
     required this.activeHabits,
     required this.routines,
+    this.groupNames = const [],
     required this.journals,
     required this.journalEntries,
     required this.journalPrompts,
@@ -37,6 +38,7 @@ class GuestPhoneData {
       habits: habits.length,
       activeHabits: habits.where((h) => !h.archived).length,
       routines: db.categories().length,
+      groupNames: [for (final g in db.groups()) g.name],
       // The phone's main journal joins the account's own main journal.
       journals: db.journals().where((j) => !j.isMain).length,
       journalEntries: entries.length,
@@ -50,6 +52,12 @@ class GuestPhoneData {
   final int habits;
   final int activeHabits;
   final int routines;
+
+  /// The phone's groups. One whose name the account already has joins that
+  /// group instead of adding one ([LocalDb.joinSameNamedGroups], G27).
+  final List<String> groupNames;
+
+  int get groups => groupNames.length;
 
   /// Journals besides the main one.
   final int journals;
@@ -66,6 +74,7 @@ class GuestPhoneData {
   bool get isEmpty =>
       habits == 0 &&
       routines == 0 &&
+      groups == 0 &&
       journals == 0 &&
       journalEntries == 0 &&
       journalPrompts == 0 &&
@@ -77,6 +86,7 @@ class GuestPhoneData {
     final parts = [
       if (habits > 0) count(habits, 'habit', 'habits'),
       if (routines > 0) count(routines, 'routine', 'routines'),
+      if (groups > 0) count(groups, 'group', 'groups'),
       if (journalEntries > 0)
         count(journalEntries, 'journal entry', 'journal entries'),
       if (journals > 0) count(journals, 'other journal', 'other journals'),
@@ -132,6 +142,7 @@ class GuestDataDoesNotFit implements Exception {
 const _serverHabits = 1024;
 const _serverActiveHabits = 512;
 const _serverRoutines = 128;
+const _serverGroups = 128;
 const _serverJournals = 32;
 const _serverJournalEntries = 50000;
 const _serverJournalEntriesPerDay = 128;
@@ -152,6 +163,25 @@ Future<String?> _journalsOver(
     _serverJournals,
     'journals',
   );
+}
+
+/// Groups: one with the name of an account group (capitals ignored) joins it,
+/// so only the others add to the account's count.
+Future<String?> _groupsOver(
+  ApiClient api,
+  GuestPhoneData phone,
+  String? Function(int account, int adding, int limit, String what) over,
+) async {
+  if (phone.groups == 0) return null;
+  final account = await api.accountGroups();
+  final names = {
+    for (final g in account) (g['name'] as String).trim().toLowerCase(),
+  };
+  final adding = {
+    for (final name in phone.groupNames)
+      if (!names.contains(name.trim().toLowerCase())) name.trim().toLowerCase(),
+  }.length;
+  return over(account.length, adding, _serverGroups, 'groups');
 }
 
 /// How many entries one page of `GET /api/journal` holds at most.
@@ -181,6 +211,7 @@ Future<String?> guestDataDoesNotFit(ApiClient api, GuestPhoneData phone) async {
         _serverRoutines,
         'routines',
       ) ??
+      await _groupsOver(api, phone, over) ??
       await _journalsOver(api, phone, over) ??
       over(
         (await api.accountJournalPrompts()).length,

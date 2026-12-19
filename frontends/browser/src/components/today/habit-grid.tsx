@@ -14,9 +14,19 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import type { TileSize } from "@/lib/api";
+import { GroupHeading } from "@/components/habits/group-ui";
+import type { Group, TileSize } from "@/lib/api";
 import { motionReduced, useMotionChoice } from "@/lib/appearance";
 import { vibrate } from "@/lib/browser";
+import {
+  habitParts,
+  inParts,
+  liveGroupId,
+  readFolded,
+  TODAY_FOLDED_KEY,
+  UNGROUPED,
+  writeFolded,
+} from "@/lib/groups";
 import { HpIcon as Icon } from "@/lib/icons";
 import type { TodayHabitTile } from "@/lib/today-view";
 
@@ -103,7 +113,11 @@ export interface HabitGridProps {
   /** Edit layout pointer drag reorder: commit full visible order on drop. */
   onReorder?: (orderedVisibleIds: string[]) => void;
   onAddHabit: () => void;
+  /** The live groups, in order: the not-done part shows them (G9). */
+  groups?: readonly Group[];
 }
+
+const tileGroup = (t: TodayHabitTile) => t.habit.group_id;
 
 interface DragState {
   id: string;
@@ -147,6 +161,7 @@ export function HabitGrid({
   onMove,
   onReorder,
   onAddHabit,
+  groups = [],
 }: HabitGridProps) {
   const router = useRouter();
   const motionPref = useMotionChoice();
@@ -160,9 +175,13 @@ export function HabitGrid({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
   const [completedFolded, setCompletedFolded] = useState(readCompletedFolded);
-  // Clips the Completed part only while it folds or opens, so tile badges
-  // and shadows are never cut off at rest.
-  const [foldMoving, setFoldMoving] = useState(false);
+  /** Groups folded on Today, remembered on this browser (G13). */
+  const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(() =>
+    readFolded(TODAY_FOLDED_KEY),
+  );
+  // Clips a part (Completed, or a group) only while it folds or opens, so
+  // tile badges and shadows are never cut off at rest.
+  const [foldMoving, setFoldMoving] = useState<string | null>(null);
 
   // Leaving Edit layout (Today's floating Done) drops any half-made drag.
   const [prevEditing, setPrevEditing] = useState(editing);
@@ -174,9 +193,15 @@ export function HabitGrid({
     }
   }
 
-  const gridRef = useRef<HTMLDivElement | null>(null);
-  const incompleteGridRef = useRef<HTMLDivElement | null>(null);
-  const completedGridRef = useRef<HTMLDivElement | null>(null);
+  /** Every part's grid on screen, by part: not-done per group, Completed. */
+  const gridEls = useRef(new Map<string, HTMLDivElement>());
+  const gridRef = useCallback(
+    (key: string) => (el: HTMLDivElement | null) => {
+      if (el) gridEls.current.set(key, el);
+      else gridEls.current.delete(key);
+    },
+    [],
+  );
   const dragRef = useRef<DragState | null>(null);
   const dragOrderRef = useRef<string[] | null>(null);
   const flipBeforeRef = useRef<Map<string, DOMRect> | null>(null);
@@ -202,15 +227,25 @@ export function HabitGrid({
 
   useEffect(() => {
     if (!foldMoving) return;
-    const id = window.setTimeout(() => setFoldMoving(false), 320);
+    const id = window.setTimeout(() => setFoldMoving(null), 320);
     return () => window.clearTimeout(id);
-  }, [foldMoving, completedFolded]);
+  }, [foldMoving, completedFolded, foldedGroups]);
 
   const toggleCompletedFold = () => {
     const next = !completedFolded;
     setCompletedFolded(next);
-    setFoldMoving(true);
+    setFoldMoving("completed");
     writeCompletedFolded(next);
+  };
+
+  const toggleGroupFold = (id: string) => {
+    setFoldMoving(id);
+    setFoldedGroups((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      writeFolded(TODAY_FOLDED_KEY, next);
+      return next;
+    });
   };
 
   // Future days show one part; other days keep not-done and done apart,
@@ -229,24 +264,40 @@ export function HabitGrid({
     ];
   }, [dragOrder, habits]);
 
-  const incompleteHabits = useMemo<TodayHabitTile[]>(
-    () => (split ? displayHabits.filter((h) => !h.complete) : []),
-    [displayHabits, split],
+  // Not done (or, on a future day, every habit) in its groups (G9); done
+  // ones in one Completed part, kept in group order so each group's tiles
+  // sit together there too (G10).
+  const firstParts = useMemo(
+    () =>
+      habitParts(
+        split ? displayHabits.filter((h) => !h.complete) : displayHabits,
+        groups,
+        false,
+        tileGroup,
+      ),
+    [displayHabits, groups, split],
   );
+  const incompleteCount = firstParts.reduce((n, p) => n + p.habits.length, 0);
   const completedHabits = useMemo<TodayHabitTile[]>(
-    () => (split ? displayHabits.filter((h) => h.complete) : []),
-    [displayHabits, split],
+    () =>
+      split
+        ? inParts(
+            displayHabits.filter((h) => h.complete),
+            groups,
+            tileGroup,
+          )
+        : [],
+    [displayHabits, groups, split],
+  );
+  const groupIds = useMemo(() => new Set(groups.map((g) => g.id)), [groups]);
+  /** The part a tile moves within: its group (G24). */
+  const partOf = useCallback(
+    (h: TodayHabitTile) =>
+      liveGroupId({ group_id: h.habit.group_id }, groupIds) ?? UNGROUPED,
+    [groupIds],
   );
 
-  const allGrids = useCallback(
-    () =>
-      [
-        gridRef.current,
-        incompleteGridRef.current,
-        completedGridRef.current,
-      ].filter((g): g is HTMLDivElement => Boolean(g)),
-    [],
-  );
+  const allGrids = useCallback(() => [...gridEls.current.values()], []);
 
   const packMasonry = useCallback(() => {
     for (const grid of allGrids()) {
@@ -332,10 +383,7 @@ export function HabitGrid({
     // Smooth GPU FLIP + reveal for Incomplete <-> Completed transfers while
     // preserving canonical habit order.
     if (splitSections) {
-      const grids = [
-        incompleteGridRef.current,
-        completedGridRef.current,
-      ].filter((g): g is HTMLDivElement => Boolean(g));
+      const grids = allGrids();
       const newRects = new Map<string, DOMRect>();
       const elements = new Map<string, HTMLElement>();
       for (const grid of grids) {
@@ -475,8 +523,10 @@ export function HabitGrid({
   }, [
     allGrids,
     habits.length,
-    incompleteHabits.length,
+    incompleteCount,
     completedHabits.length,
+    firstParts.length,
+    foldedGroups,
     editing,
     isFuture,
     packMasonry,
@@ -492,12 +542,18 @@ export function HabitGrid({
       const grid = d?.el.parentElement;
       if (!d || !d.active || !grid) return;
       positionDragged();
-      const children = Array.from(grid.children) as HTMLElement[];
-      const bounds = grid.getBoundingClientRect();
+      // ...and in its own group (G24): Completed holds every group's tiles.
+      const children = (Array.from(grid.children) as HTMLElement[]).filter(
+        (x) => x.dataset.group === d.el.dataset.group,
+      );
+      if (children.length === 0) return;
+      const rects = children.map((x) => x.getBoundingClientRect());
+      const top = Math.min(...rects.map((r) => r.top));
+      const bottom = Math.max(...rects.map((r) => r.bottom));
       let target: HTMLElement | undefined;
-      if (d.py < bounds.top) {
+      if (d.py < top) {
         target = children[0]; // past the top edge: first in the part
-      } else if (d.py > bounds.bottom) {
+      } else if (d.py > bottom) {
         target = children[children.length - 1]; // past the bottom: last
       } else {
         target = children.find((x) => {
@@ -729,6 +785,7 @@ export function HabitGrid({
       <div
         key={h.id}
         data-habit-id={h.id}
+        data-group={partOf(h)}
         data-size={wide ? "wide" : "compact"}
         tabIndex={editing && onMove ? 0 : undefined}
         aria-roledescription={
@@ -868,19 +925,47 @@ export function HabitGrid({
             )}
           </div>
         </div>
-      ) : split ? (
+      ) : (
         <div className="hp-hsec-groups">
-          {incompleteHabits.length > 0 && (
-            <div
-              ref={incompleteGridRef}
-              className={partClass}
-              data-habit-section="incomplete"
-            >
-              {incompleteHabits.map((h, index) =>
-                renderTileItem(h, index, incompleteHabits.length),
-              )}
-            </div>
-          )}
+          {firstParts.map((part) => {
+            const group = part.group;
+            const grid = (
+              <div
+                key={group ? undefined : part.key}
+                ref={gridRef(`todo:${part.key}`)}
+                className={`${partClass}${isFuture ? " is-ro" : ""}`}
+                data-habit-section={split ? "incomplete" : "all"}
+                data-group={part.key}
+              >
+                {part.habits.map((h, index) =>
+                  renderTileItem(h, index, part.habits.length),
+                )}
+              </div>
+            );
+            if (!group) return grid;
+            const folded = foldedGroups.has(group.id);
+            return (
+              <div
+                key={part.key}
+                className="hp-hsec-group hp-group-part"
+                data-today-group={group.id}
+              >
+                <GroupHeading
+                  title={group.name}
+                  groupId={group.id}
+                  open={!folded}
+                  onToggle={() => toggleGroupFold(group.id)}
+                />
+                <div
+                  className={`hp-hsec-body${folded ? " is-folded" : ""}${foldMoving === group.id ? " is-moving" : ""}`}
+                  inert={folded}
+                  aria-hidden={folded || undefined}
+                >
+                  <div className="hp-hsec-clip">{grid}</div>
+                </div>
+              </div>
+            );
+          })}
 
           {completedHabits.length > 0 && (
             <div className="hp-hsec-group" data-habit-section="completed">
@@ -902,28 +987,23 @@ export function HabitGrid({
                 </button>
               </h3>
               <div
-                className={`hp-hsec-body${completedFolded ? " is-folded" : ""}${foldMoving ? " is-moving" : ""}`}
+                className={`hp-hsec-body${completedFolded ? " is-folded" : ""}${foldMoving === "completed" ? " is-moving" : ""}`}
                 inert={completedFolded}
                 aria-hidden={completedFolded || undefined}
               >
                 <div className="hp-hsec-clip">
-                  <div ref={completedGridRef} className={partClass}>
-                    {completedHabits.map((h, index) =>
-                      renderTileItem(h, index, completedHabits.length),
-                    )}
+                  <div ref={gridRef("completed")} className={partClass}>
+                    {completedHabits.map((h) => {
+                      // Its place among the done tiles of its own group.
+                      const mates = completedHabits.filter(
+                        (x) => partOf(x) === partOf(h),
+                      );
+                      return renderTileItem(h, mates.indexOf(h), mates.length);
+                    })}
                   </div>
                 </div>
               </div>
             </div>
-          )}
-        </div>
-      ) : (
-        <div
-          ref={gridRef}
-          className={`hp-hpg${editing ? " is-jig" : ""}${isFuture ? " is-ro" : ""}`}
-        >
-          {displayHabits.map((h, index) =>
-            renderTileItem(h, index, displayHabits.length),
           )}
         </div>
       )}

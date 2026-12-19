@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../core/scoring.dart' show changeWeekdays;
 import '../data/repository.dart';
 import '../data/routine.dart';
+import 'group_ui.dart';
 import 'habit_detail_screen.dart';
 import 'hp_controls.dart';
 import 'hp_form_parts.dart';
@@ -100,6 +101,12 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
   late List<String> _routineIds;
   late List<String> _origRoutineIds;
 
+  /// The habit's group (G21), or a new one named [_newGroupName] that is
+  /// made when the habit is saved (a new group always has a habit).
+  String? _groupId;
+  String? _origGroupId;
+  String? _newGroupName;
+
   bool _confirmDelete = false;
 
   /// "More options" (description, importance, routines, reminder) unfolded.
@@ -143,6 +150,7 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
       _tileSize = _origTileSize = 'wide';
       _routineIds = [];
       _origRoutineIds = const [];
+      _groupId = _origGroupId = null;
     } else {
       _origName = h.name;
       _name = TextEditingController(text: h.name);
@@ -159,6 +167,7 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
       _tileSize = _origTileSize = normalizeTileSize(h.tileSize);
       _routineIds = [...h.effectiveCategoryIds];
       _origRoutineIds = [...h.effectiveCategoryIds];
+      _groupId = _origGroupId = h.groupId;
     }
   }
 
@@ -197,8 +206,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
     _seededRoutines = true;
     // A routine deleted (here or on another device) leaves its id on the
     // habit: drop it, so it neither shows nor makes the editor look edited.
+    final repo = AppScope.read(context).repository;
     final live = {
-      for (final r in AppScope.read(context).repository.categories)
+      for (final r in repo.categories)
         if (!r.deleted) r.id,
     };
     _routineIds = [
@@ -206,6 +216,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
         if (live.contains(id)) id,
     ];
     _origRoutineIds = [..._routineIds];
+    // Likewise a group that is gone: the habit shows as without a group.
+    if (!repo.groups.any((g) => g.id == _groupId)) _groupId = null;
+    _origGroupId = _groupId;
   }
 
   void _onRouteTick() {
@@ -263,7 +276,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
         _reminder != _origReminder ||
         (_reminder && _mins != _origMins) ||
         _tileSize != _origTileSize ||
-        !_sameSet(_routineIds, _origRoutineIds);
+        !_sameSet(_routineIds, _origRoutineIds) ||
+        _groupId != _origGroupId ||
+        _newGroupName != null;
   }
 
   bool get _canSave {
@@ -316,6 +331,15 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
     final reminderTime = _reminder ? hpMinsToClock(_mins) : null;
     final today = todayString();
     final toastContext = widget.outerContext ?? context;
+    final newGroup = _newGroupName;
+    if (newGroup != null && repo.groups.length >= maxGroups) {
+      setState(
+        () => _error =
+            'You can have up to $maxGroups groups. '
+            'Delete a group to add a new one.',
+      );
+      return;
+    }
 
     try {
       final ringingRoutineIds = {
@@ -326,7 +350,7 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
             r.id,
       };
       if (_isNew) {
-        repo.addHabit(
+        final added = repo.addHabit(
           name: name,
           description: description,
           kind: _kind,
@@ -338,7 +362,9 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
           icon: _icon,
           tileSize: _tileSize,
           categoryIds: _routineIds,
+          groupId: newGroup == null ? _groupId : null,
         );
+        if (newGroup != null) repo.addGroup(newGroup, habitIds: [added.id]);
         if (reminderTime != null ||
             _routineIds.any(ringingRoutineIds.contains)) {
           await app.reminders.ensurePermission();
@@ -365,8 +391,13 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
             clearReminder: reminderTime == null,
             tileSize: _tileSize,
             categoryIds: _routineIds,
+            groupId: _groupId,
+            clearGroup: _groupId == null,
           ),
         );
+        if (newGroup != null) {
+          repo.addGroup(newGroup, habitIds: [existing.id]);
+        }
         final addedToRinging = _routineIds.any(
           (id) =>
               ringingRoutineIds.contains(id) &&
@@ -381,7 +412,23 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
       }
     } on QuotaReached catch (e) {
       setState(() => _error = e.message);
+    } on ArgumentError catch (e) {
+      setState(() => _error = '${e.message}');
     }
+  }
+
+  /// "+ New group" (G21): asks for the name; the group is made on Save.
+  Future<void> _pickNewGroup(Repository repo) async {
+    final result = await showGroupNameSheet(
+      context,
+      problem: repo.groupNameProblem,
+    );
+    final name = result?.name;
+    if (name == null || !mounted) return;
+    setState(() {
+      _newGroupName = name;
+      _groupId = null;
+    });
   }
 
   void _archive() {
@@ -447,9 +494,11 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
     return mins != null ? '${r.name} at ${hpTimeText(mins)}' : r.name;
   }
 
-  /// Description, importance, routines and reminder, under "More options".
+  /// Description, importance, group, routines and reminder, under "More
+  /// options".
   Widget _moreOptions(
     HpTokens tokens,
+    Repository repo,
     List<HabitCategory> orderedRoutines,
     List<HabitCategory> selectedRoutines,
     List<HabitCategory> ringingSelected,
@@ -500,6 +549,50 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
                     ],
                   ),
                 ),
+            ],
+          ),
+        ),
+        const SizedBox(height: HpSpace.xl),
+
+        HpFormSection(
+          label: 'Group',
+          child: Wrap(
+            spacing: HpSpace.s,
+            runSpacing: HpSpace.s,
+            children: [
+              _GroupChip(
+                key: const ValueKey('hp-habit-group-none'),
+                label: 'No group',
+                on: _groupId == null && _newGroupName == null,
+                onTap: () => setState(() {
+                  _groupId = null;
+                  _newGroupName = null;
+                }),
+              ),
+              for (final g in repo.groups)
+                _GroupChip(
+                  key: ValueKey('hp-habit-group-${g.id}'),
+                  label: g.name,
+                  on: _groupId == g.id,
+                  onTap: () => setState(() {
+                    _groupId = g.id;
+                    _newGroupName = null;
+                  }),
+                ),
+              if (_newGroupName != null)
+                _GroupChip(
+                  key: const ValueKey('hp-habit-group-new-name'),
+                  label: _newGroupName!,
+                  on: true,
+                  onTap: () {},
+                ),
+              _GroupChip(
+                key: const ValueKey('hp-habit-group-new'),
+                label: 'New group',
+                add: true,
+                on: false,
+                onTap: () => _pickNewGroup(repo),
+              ),
             ],
           ),
         ),
@@ -635,8 +728,12 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
         ? hpColorMix(palette.color, 16, tokens.card)
         : palette.tint;
 
+    final groupName =
+        _newGroupName ??
+        repo.groups.where((g) => g.id == _groupId).firstOrNull?.name;
     final moreSummary = [
       '${hpWeightLabel(_weight)} importance',
+      ?groupName,
       if (selectedRoutines.isEmpty)
         'no routine'
       else
@@ -798,6 +895,7 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
                         onToggle: () => setState(() => _moreOpen = !_moreOpen),
                         builder: (_) => _moreOptions(
                           tokens,
+                          repo,
                           orderedRoutines,
                           selectedRoutines,
                           ringingSelected,
@@ -1063,6 +1161,73 @@ class _HabitPreview extends StatelessWidget {
 }
 
 /// One routine to join or leave, with its time.
+/// One choice in the editor's Group section: "No group", a group, or
+/// "+ New group" ([add]). One at a time.
+class _GroupChip extends StatelessWidget {
+  const _GroupChip({
+    super.key,
+    required this.label,
+    required this.on,
+    required this.onTap,
+    this.add = false,
+  });
+
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+  final bool add;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.hp;
+    return HpPress(
+      pressedScale: 0.96,
+      minTap: 48,
+      semanticLabel: add ? 'New group' : label,
+      selected: add ? null : on,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: EdgeInsets.fromLTRB(add || on ? 12 : 16, 4, 16, 4),
+        decoration: BoxDecoration(
+          color: on ? tokens.rev : tokens.card,
+          borderRadius: BorderRadius.circular(22),
+          border: on ? null : Border.all(color: tokens.hairBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (add || on) ...[
+              HpIcon(
+                add ? HpIconName.plus : HpIconName.check,
+                size: 14,
+                strokeWidth: 2.8,
+                color: on ? tokens.revi : tokens.mute,
+              ),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: HpType.body(
+                  15,
+                  weight: FontWeight.w700,
+                  color: on
+                      ? tokens.revi
+                      : add
+                      ? tokens.mute
+                      : tokens.ink,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _RoutineChip extends StatelessWidget {
   const _RoutineChip({
     required this.routine,

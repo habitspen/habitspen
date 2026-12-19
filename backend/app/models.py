@@ -350,6 +350,28 @@ class Category(Base):
     )
 
 
+class Group(Base):
+    """A named part of the habit list (migration 0024). Only a name and a place
+    in the list: unlike a routine it has no time, icon, colour or reminder, and a
+    habit is in at most one group (``habits.group_id``)."""
+
+    __tablename__ = "groups"
+
+    id: Mapped[str] = mapped_column(UUID, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(60, collation="C"))
+    position: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    updated_at: Mapped[int] = mapped_column(BigInteger)
+    rev: Mapped[int] = mapped_column(BigInteger)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+    __table_args__ = (
+        Index("ix_groups_user_rev", "user_id", "rev"),
+        Index("ix_groups_deleted_at", "updated_at", postgresql_where=text("deleted")),
+        CheckConstraint("deleted OR char_length(name) >= 1", name="ck_groups_name"),
+    )
+
+
 class Habit(Base):
     __tablename__ = "habits"
 
@@ -363,6 +385,10 @@ class Habit(Base):
     # Ordered list of routine (category) UUIDs this habit belongs to
     # (migration 0012). Empty when the habit belongs to no routine.
     category_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    # The habit's group, or none (migration 0024). No foreign key, like
+    # ``category_id``: a habit filed under a group another device deleted, or
+    # one that isn't the account's, reads as ungrouped.
+    group_id: Mapped[str | None] = mapped_column(UUID, nullable=True)
     name: Mapped[str] = mapped_column(String(100, collation="C"))
     description: Mapped[str] = mapped_column(Text, default="")
     kind: Mapped[str] = mapped_column(String(10))

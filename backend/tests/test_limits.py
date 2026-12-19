@@ -460,6 +460,7 @@ def test_the_export_is_written_piece_by_piece_but_reads_the_same(web, phone):
         "exported_at",
         "user",
         "categories",
+        "groups",
         "habits",
         "entries",
         "day_notes",

@@ -1702,6 +1702,145 @@ html[data-theme="glass"] .hp-arow__done {
   color: var(--mute);
   cursor: pointer;
 }
+/* Groups on Tiles (G11–G23): headings with a fold arrow, Group mode's
+   picked rows, and the floating "Move N to a group". */
+.hp-habits__bar-btns {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.hp-group-part {
+  gap: 0;
+}
+.hp-group-hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+}
+.hp-group-hd .hp-hsec-hd__btn {
+  flex: 1;
+  min-width: 0;
+}
+.hp-group-hd .hp-hsec-hd__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hp-group-hd__edit {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: var(--raise);
+  color: var(--on2);
+  box-shadow: var(--raisesh, var(--hair));
+  cursor: pointer;
+}
+.hp-group-part .hp-hsec-clip > .hp-hl {
+  padding-bottom: 8px;
+}
+.hp-group-empty {
+  margin: 0 6px;
+  padding: 2px 0 6px;
+}
+.hp-arow.is-picked {
+  box-shadow: inset 0 0 0 2px var(--acc);
+}
+.hp-pick-mark {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 2px var(--line2);
+}
+.hp-pick-mark.is-on {
+  background: var(--acct);
+  color: #ffffff;
+  box-shadow: none;
+}
+html:not([data-theme="light"]) .hp-pick-mark.is-on {
+  color: #0a0a0a;
+}
+.hp-group-move {
+  position: sticky;
+  bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  justify-self: center;
+  align-self: center;
+  height: 52px;
+  padding: 0 26px;
+  margin-top: 8px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--rev);
+  color: var(--revi);
+  font-family: var(--hp-font-body);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.45);
+}
+@media (min-width: 1024px) {
+  .hp-group-move {
+    bottom: 24px;
+  }
+}
+.hp-move-sheet__title {
+  margin: 4px 4px 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.hp-move-sheet__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hp-move-sheet__row {
+  min-height: 56px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--hair);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.hp-move-sheet__row--none {
+  color: var(--mute);
+}
+.hp-reorder-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hp-reorder-row.hp-reorder-row--group {
+  min-height: 56px;
+  background: var(--srf);
+}
+.hp-reorder-row__group {
+  color: var(--mute);
+  letter-spacing: 0.015em;
+}
+
 /* Reorder mode on Tiles: a drag handle and up/down buttons per row. */
 .hp-reorder-row {
   display: flex;

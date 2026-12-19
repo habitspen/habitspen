@@ -15,6 +15,7 @@ from ..models import (
     Category,
     DayNote,
     Entry,
+    Group,
     Habit,
     Journal,
     JournalEntry,
@@ -176,6 +177,8 @@ def _wipe_for_replace(db: Session, user_id: int, now: int) -> None:
         select(Category).where(Category.user_id == user_id, Category.deleted.is_(False))
     ).all():
         store.apply_category(db, user_id, {"id": c.id, "updated_at": now, "deleted": True})
+    for g in db.scalars(select(Group).where(Group.user_id == user_id, Group.deleted.is_(False))).all():
+        store.apply_group(db, user_id, {"id": g.id, "updated_at": now, "deleted": True})
 
 
 def run_import(
@@ -241,6 +244,8 @@ def run_import(
             "id": new_id,
             "category_id": remapped_cid,
             "category_ids": remapped_cids,
+            # Imported habits arrive without a group (G27).
+            "group_id": None,
             "updated_at": now,
             "deleted": False,
         }

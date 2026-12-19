@@ -325,7 +325,9 @@ class SyncService extends ChangeNotifier {
       if (pageRows > 0) notifyListeners();
       if (response['more'] != true) {
         db.transaction(() {
-          db.adoptAccountMainJournal(DateTime.now().millisecondsSinceEpoch);
+          final now = DateTime.now().millisecondsSinceEpoch;
+          db.adoptAccountMainJournal(now);
+          db.joinSameNamedGroups(now);
           db.setMeta(guestMoveKey, null);
         });
         repository.notifyRemoteChange();
@@ -355,6 +357,12 @@ class SyncService extends ChangeNotifier {
       );
     }
     count += categories.length;
+    // Servers before migration 0024 don't send groups.
+    final groups = changes['groups'] as List? ?? const [];
+    for (final row in groups) {
+      db.applyRemoteGroup(HabitGroup.fromJson(row as Map<String, dynamic>));
+    }
+    count += groups.length;
     final habits = changes['habits'] as List;
     for (final row in habits) {
       db.applyRemoteHabit(Habit.fromJson(row as Map<String, dynamic>));
@@ -536,6 +544,13 @@ class SyncService extends ChangeNotifier {
         db.settleRejectedCategory(
           row,
           server == null ? null : HabitCategory.fromJson(server),
+        );
+        return !(purged && row.deleted);
+      case 'groups' when index < sent.groups.length:
+        final row = sent.groups[index];
+        db.settleRejectedGroup(
+          row,
+          server == null ? null : HabitGroup.fromJson(server),
         );
         return !(purged && row.deleted);
       case 'habits' when index < sent.habits.length:

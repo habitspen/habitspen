@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../core/dates.dart';
+import '../core/groups.dart';
 import '../core/models.dart';
 import '../core/scoring.dart';
 import 'local_db.dart';
@@ -13,6 +14,11 @@ import 'local_db.dart';
 const maxActiveHabits = 512;
 const maxHabits = 1024;
 const maxCategories = 128;
+const maxGroups = 128;
+
+/// Group rows kept, deletions included: the server's `STORED_FACTOR` (3)
+/// times [maxGroups] (backend/app/services/store.py).
+const maxGroupsStored = maxGroups * 3;
 const maxJournals = 32;
 const maxJournalsStored = 100;
 const maxJournalEntriesPerDay = 128;
@@ -186,6 +192,7 @@ class Repository extends ChangeNotifier {
   /// write made elsewhere (sync, a restore, tests) drops them on next read.
   List<Habit>? _habitsCache;
   List<HabitCategory>? _categoriesCache;
+  List<HabitGroup>? _groupsCache;
   Map<String, Map<String, int>>? _valuesCache;
   int _seenWrites = -1;
 
@@ -193,6 +200,7 @@ class Repository extends ChangeNotifier {
     _revision++;
     _habitsCache = null;
     _categoriesCache = null;
+    _groupsCache = null;
     _valuesCache = null;
     _scoresCache.clear();
     _perfectRunCache.clear();
@@ -336,6 +344,12 @@ class Repository extends ChangeNotifier {
   List<HabitCategory> get categories {
     _checkFresh();
     return _categoriesCache ??= List.unmodifiable(db.categories());
+  }
+
+  /// The groups, in the person's order (empty ones included).
+  List<HabitGroup> get groups {
+    _checkFresh();
+    return _groupsCache ??= List.unmodifiable(db.groups());
   }
 
   /// All habits, archived ones included.
@@ -788,6 +802,138 @@ class Repository extends ChangeNotifier {
     _changed();
   }
 
+  // ---------------------------------------------------------------- groups
+
+  /// Why [name] can't be a group's name, in words for people, or null (G16).
+  /// [renaming] is the group being renamed: its own name (in other capitals)
+  /// is fine.
+  String? groupNameProblem(String name, {HabitGroup? renaming}) =>
+      groupNameIssue(name, groups, renaming: renaming);
+
+  /// A new group at the end of the list, with [habitIds] moved into it.
+  /// Throws [QuotaReached] at [maxGroups], and [ArgumentError] when
+  /// [groupNameProblem] has something to say.
+  HabitGroup addGroup(String name, {Iterable<String> habitIds = const []}) {
+    final problem = groupNameProblem(name);
+    if (problem != null) throw ArgumentError(problem);
+    final existing = db.groups();
+    if (existing.length >= maxGroups) {
+      throw const QuotaReached(
+        'You can have up to $maxGroups groups. '
+        'Delete a group to add a new one.',
+      );
+    }
+    if (db.totalGroupRows() >= maxGroupsStored) {
+      throw const QuotaReached(
+        'This phone holds $maxGroupsStored groups, deleted ones included, '
+        'which is the most it can store.',
+      );
+    }
+    final group = HabitGroup(
+      id: newId(),
+      name: name.trim(),
+      position: existing.isEmpty
+          ? 0
+          : min(existing.map((g) => g.position).reduce(max) + 1, maxPosition),
+      updatedAt: _stamp(null),
+    );
+    db.transaction(() {
+      db.putGroup(group, dirty: true);
+      _moveHabits(habitIds, group.id);
+    });
+    _changed();
+    return group;
+  }
+
+  /// Renames [group]. Throws [ArgumentError] when [groupNameProblem] has
+  /// something to say.
+  void renameGroup(HabitGroup group, String name) {
+    final problem = groupNameProblem(name, renaming: group);
+    if (problem != null) throw ArgumentError(problem);
+    final stored = db.group(group.id) ?? group;
+    if (stored.name == name.trim()) return;
+    db.putGroup(
+      stored.copyWith(name: name.trim(), updatedAt: _stamp(stored.updatedAt)),
+      dirty: true,
+    );
+    _changed();
+  }
+
+  /// Deletes [group]; its habits (archived ones too) stay, without a group
+  /// (G13). Like every deletion, it keeps no text.
+  void deleteGroup(HabitGroup group) {
+    final stored = db.group(group.id) ?? group;
+    db.transaction(() {
+      db.putGroup(stored.deletion(_stamp(stored.updatedAt)), dirty: true);
+      for (final habit in db.habits().where((h) => h.groupId == group.id)) {
+        db.putHabit(
+          habit.copyWith(clearGroup: true, updatedAt: _stamp(habit.updatedAt)),
+          dirty: true,
+        );
+      }
+    });
+    _changed();
+  }
+
+  /// Stores the groups' order given by [ordered].
+  void reorderGroups(List<HabitGroup> ordered) {
+    db.transaction(() {
+      for (var position = 0; position < ordered.length; position++) {
+        final group = db.group(ordered[position].id) ?? ordered[position];
+        if (group.position == position) continue;
+        db.putGroup(
+          group.copyWith(position: position, updatedAt: _stamp(group.updatedAt)),
+          dirty: true,
+        );
+      }
+    });
+    _changed();
+  }
+
+  /// Puts the habits with [habitIds] in the group [groupId], or in none.
+  /// A habit already there isn't touched.
+  void moveHabitsToGroup(Iterable<String> habitIds, String? groupId) {
+    db.transaction(() => _moveHabits(habitIds, groupId));
+    _changed();
+  }
+
+  void _moveHabits(Iterable<String> habitIds, String? groupId) {
+    final live = {for (final g in db.groups()) g.id};
+    for (final id in habitIds.toSet()) {
+      final habit = db.habit(id);
+      if (habit == null || habit.deleted) continue;
+      final current = live.contains(habit.groupId) ? habit.groupId : null;
+      if (current == groupId) continue;
+      db.putHabit(
+        groupId == null
+            ? habit.copyWith(clearGroup: true, updatedAt: _stamp(habit.updatedAt))
+            : habit.copyWith(groupId: groupId, updatedAt: _stamp(habit.updatedAt)),
+        dirty: true,
+      );
+    }
+  }
+
+  /// Reorder on Tiles (G23): the habits' new order, and each one's group,
+  /// which changes when a habit was dragged past a group heading.
+  void arrangeHabits(List<Habit> ordered, Map<String, String?> groupOf) {
+    db.transaction(() {
+      for (var position = 0; position < ordered.length; position++) {
+        final habit = db.habit(ordered[position].id) ?? ordered[position];
+        final wantsGroup = groupOf.containsKey(habit.id);
+        final group = wantsGroup ? groupOf[habit.id] : habit.groupId;
+        if (habit.position == position && group == habit.groupId) continue;
+        db.putHabit(
+          (group == null
+                  ? habit.copyWith(clearGroup: true)
+                  : habit.copyWith(groupId: group))
+              .copyWith(position: position, updatedAt: _stamp(habit.updatedAt)),
+          dirty: true,
+        );
+      }
+    });
+    _changed();
+  }
+
   // ---------------------------------------------------------------- habits
 
   Habit addHabit({
@@ -803,6 +949,7 @@ class Repository extends ChangeNotifier {
     String tileSize = 'compact',
     String? categoryId,
     List<String>? categoryIds,
+    String? groupId,
   }) {
     final existing = db.habits(); // archived ones included, like the server
     if (existing.where((h) => !h.archived).length >= maxActiveHabits) {
@@ -831,6 +978,7 @@ class Repository extends ChangeNotifier {
       tileSize: normalizeTileSize(tileSize),
       categoryId: resolvedIds.isEmpty ? null : resolvedIds.first,
       categoryIds: resolvedIds,
+      groupId: groupId,
       position: existing.isEmpty
           ? 0
           : min(existing.map((h) => h.position).reduce(max) + 1, maxPosition),

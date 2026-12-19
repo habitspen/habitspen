@@ -15,6 +15,7 @@ import {
   api,
   type CategoryInput,
   type DayView,
+  type Group,
   type Habit,
   type HabitInput,
   type JournalCreateInput,
@@ -38,6 +39,7 @@ function refreshData(client: QueryClient) {
     client.invalidateQueries({ queryKey: ["stats"] }),
     client.invalidateQueries({ queryKey: ["habits"] }),
     client.invalidateQueries({ queryKey: ["categories"] }),
+    client.invalidateQueries({ queryKey: ["groups"] }),
     client.invalidateQueries({ queryKey: ["habit-entries"] }),
     client.invalidateQueries({ queryKey: ["perfect-run"] }),
     client.invalidateQueries({ queryKey: ["journal"] }),
@@ -60,6 +62,7 @@ const queries = {
   habits: () => queryOptions({ queryKey: ["habits"], queryFn: api.habits }),
   categories: () =>
     queryOptions({ queryKey: ["categories"], queryFn: api.categories }),
+  groups: () => queryOptions({ queryKey: ["groups"], queryFn: api.groups }),
   day: (day: string) =>
     queryOptions({ queryKey: ["day", day], queryFn: () => api.day(day) }),
   habitStats: (today: string) =>
@@ -137,6 +140,7 @@ const queries = {
 export const useMe = () => useQuery(queries.me());
 export const useHabits = () => useQuery(queries.habits());
 export const useCategories = () => useQuery(queries.categories());
+export const useGroups = () => useQuery(queries.groups());
 export const useDay = (day: string, enabled = true) =>
   useQuery({ ...queries.day(day), enabled });
 export const useDays = (days: string[]) =>
@@ -205,6 +209,7 @@ export function statsRange(today: string): [start: string, end: string] {
 export function prefetchScreens(client: QueryClient, today: string): void {
   void client.prefetchQuery(queries.habits());
   void client.prefetchQuery(queries.categories());
+  void client.prefetchQuery(queries.groups());
   void client.prefetchQuery(queries.day(today));
   void client.prefetchQuery(queries.scores(...statsRange(today)));
   void client.prefetchQuery(queries.journals());
@@ -545,6 +550,79 @@ export function useReorderHabits() {
   });
 }
 
+/**
+ * Reorder mode with groups on Tiles: a habit dragged past a group heading
+ * joins that group. [ids] is every habit, first to last; [moves] the habits
+ * whose group changes. The list and any cached day move at once; a refusal
+ * puts them back.
+ */
+export function useArrangeHabits() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      ids,
+      moves,
+    }: {
+      ids: string[];
+      moves: { habitId: string; groupId: string | null }[];
+    }) => {
+      const byTarget = new Map<string | null, string[]>();
+      for (const { habitId, groupId } of moves) {
+        byTarget.set(groupId, [...(byTarget.get(groupId) ?? []), habitId]);
+      }
+      for (const [groupId, habitIds] of byTarget) {
+        await api.moveToGroup(habitIds, groupId);
+      }
+      await api.reorderHabits(ids);
+    },
+    onMutate: async ({ ids, moves }) => {
+      await client.cancelQueries({ queryKey: ["habits"] });
+      await client.cancelQueries({ queryKey: ["day"] });
+      const list = client.getQueryData<Habit[]>(["habits"]);
+      const days = client.getQueriesData<DayView>({ queryKey: ["day"] });
+      const rank = new Map(ids.map((id, i) => [id, i]));
+      const groupOf = new Map(moves.map((m) => [m.habitId, m.groupId]));
+      const byRank = (a: string, b: string) =>
+        (rank.get(a) ?? Number.MAX_SAFE_INTEGER) -
+        (rank.get(b) ?? Number.MAX_SAFE_INTEGER);
+      const moved = (h: Habit): Habit =>
+        groupOf.has(h.id) ? { ...h, group_id: groupOf.get(h.id) ?? null } : h;
+      if (list) {
+        client.setQueryData<Habit[]>(
+          ["habits"],
+          [...list]
+            .sort((a, b) => byRank(a.id, b.id))
+            .map((h) => ({
+              ...moved(h),
+              position: rank.get(h.id) ?? h.position,
+            })),
+        );
+      }
+      for (const [key, view] of days) {
+        if (!view) continue;
+        client.setQueryData<DayView>(key, {
+          ...view,
+          items: [...view.items]
+            .sort((a, b) => byRank(a.habit.id, b.habit.id))
+            .map((item) => ({ ...item, habit: moved(item.habit) })),
+        });
+      }
+      return { list, days };
+    },
+    onError: (error, _vars, context) => {
+      if (context?.list) client.setQueryData(["habits"], context.list);
+      for (const [key, view] of context?.days ?? []) {
+        if (view) client.setQueryData(key, view);
+      }
+      notifyProblem(
+        "The order was not saved",
+        error instanceof Error ? error.message : undefined,
+      );
+    },
+    onSettled: () => refreshData(client),
+  });
+}
+
 // ---------------------------------------------------------------- categories
 
 export function useCreateCategory() {
@@ -569,6 +647,84 @@ export function useDeleteCategory() {
   return useMutation({
     mutationFn: (id: string) => api.deleteCategory(id),
     onSuccess: () => refreshData(client),
+  });
+}
+
+// ---------------------------------------------------------------- groups
+
+/** A new group, holding [habit_ids] (Group mode on Tiles) or nothing yet. */
+export function useCreateGroup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name: string; habit_ids?: string[] }) =>
+      api.createGroup(input),
+    onSuccess: () => refreshData(client),
+  });
+}
+
+export function useRenameGroup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      api.renameGroup(id, name),
+    onSuccess: () => refreshData(client),
+  });
+}
+
+/** Its habits stay, without a group. */
+export function useDeleteGroup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteGroup(id),
+    onSuccess: () => refreshData(client),
+  });
+}
+
+/** Put habits in a group, or in none (group_id null). */
+export function useMoveToGroup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      habit_ids,
+      group_id,
+    }: {
+      habit_ids: string[];
+      group_id: string | null;
+    }) => api.moveToGroup(habit_ids, group_id),
+    onSuccess: () => refreshData(client),
+  });
+}
+
+/**
+ * Save a new group order ([ids]: every group, first to last). The list moves
+ * at once; a refusal puts the previous order back.
+ */
+export function useReorderGroups() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api.reorderGroups(ids),
+    onMutate: async (ids) => {
+      await client.cancelQueries({ queryKey: ["groups"] });
+      const list = client.getQueryData<Group[]>(["groups"]);
+      if (list) {
+        const rank = new Map(ids.map((id, i) => [id, i]));
+        client.setQueryData<Group[]>(
+          ["groups"],
+          [...list]
+            .map((g) => ({ ...g, position: rank.get(g.id) ?? g.position }))
+            .sort((a, b) => a.position - b.position),
+        );
+      }
+      return { list };
+    },
+    onError: (error, _ids, context) => {
+      if (context?.list) client.setQueryData(["groups"], context.list);
+      notifyProblem(
+        "The order was not saved",
+        error instanceof Error ? error.message : undefined,
+      );
+    },
+    onSettled: () => refreshData(client),
   });
 }
 

@@ -34,6 +34,7 @@ Habits Pen is free and open source with **no paid tiers** (owner, 16 Dec 2026): 
 | Active habits (not archived) | **512** |
 | Habits in all, archived ones included | **1,024** (512 active + 512 archived) |
 | Routines | **128** |
+| Groups | **128** |
 | Journals | **32** |
 | Journal entries a day (all journals together, by the entry's own date) | **128** |
 | Journal entries in all | **50,000** |

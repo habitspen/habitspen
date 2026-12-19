@@ -10,14 +10,24 @@ import {
   Sheet,
   SurfaceButton,
 } from "@/components/hp";
-import { type Category, type Entry, type Habit } from "@/lib/api";
+import { type Category, type Entry, type Group, type Habit } from "@/lib/api";
 import { motionReduced, useMotionChoice } from "@/lib/appearance";
 import { useBrowserOnly } from "@/lib/browser";
 import { weekdayIndex } from "@/lib/dates";
+import {
+  habitParts,
+  liveGroupId,
+  movedGroupIds,
+  orderedGroups,
+  readFolded,
+  type ReorderLine,
+  reorderLines,
+  reorderResult,
+  TILES_FOLDED_KEY,
+  writeFolded,
+} from "@/lib/groups";
 import { currentWeekdays } from "@/lib/habits";
 import {
-  buildHabitCreateInput,
-  buildHabitUpdatePatch,
   buildRoutineCreateInput,
   buildRoutineUpdatePatch,
   canSaveHabitDraft,
@@ -49,15 +59,21 @@ import { notifyDone, notifyProblem } from "@/lib/hp-toast";
 import { HpIcon as Icon } from "@/lib/icons";
 import {
   useArchiveHabit,
+  useArrangeHabits,
   useCategories,
   useCreateCategory,
+  useCreateGroup,
   useCreateHabit,
   useDay,
   useDeleteCategory,
+  useDeleteGroup,
   useDeleteHabit,
+  useGroups,
   useHabits,
   useLogEntry,
-  useReorderHabits,
+  useMoveToGroup,
+  useRenameGroup,
+  useReorderGroups,
   useUpdateCategory,
   useUpdateHabit,
 } from "@/lib/queries";
@@ -74,7 +90,14 @@ import {
   EditorHeader,
   HabitEditor,
   RoutineEditor,
+  saveHabitWithGroup,
 } from "./editors";
+import {
+  GroupHeading,
+  type GroupMove,
+  GroupNameSheet,
+  MoveToGroupSheet,
+} from "./group-ui";
 import { TodayTimeline } from "./today-timeline";
 
 type Draft =
@@ -102,6 +125,7 @@ export function HabitsScreen({
 
   const habitsQuery = useHabits();
   const categoriesQuery = useCategories();
+  const groupsQuery = useGroups();
   const dayQuery = useDay(today);
 
   const createHabit = useCreateHabit();
@@ -111,7 +135,12 @@ export function HabitsScreen({
   const createCategory = useCreateCategory();
   const updateCategory = useUpdateCategory();
   const deleteCategory = useDeleteCategory();
-  const reorderHabits = useReorderHabits();
+  const arrangeHabits = useArrangeHabits();
+  const createGroup = useCreateGroup();
+  const renameGroup = useRenameGroup();
+  const deleteGroup = useDeleteGroup();
+  const moveToGroup = useMoveToGroup();
+  const reorderGroups = useReorderGroups();
   const logEntry = useLogEntry();
   /** Counts editor opens, so each open starts a fresh editor. */
   const [openCount, setOpenCount] = useState(0);
@@ -127,7 +156,22 @@ export function HabitsScreen({
   const [confirm, setConfirm] = useState(false);
   // What to do once "Discard unsaved changes?" is answered with Discard.
   const [pending, setPending] = useState<(() => void) | null>(null);
-  const [reordering, setReordering] = useState(false);
+  /** Group mode (pick habits to move) or Reorder mode, at most one (G20). */
+  const [mode, setMode] = useState<"browse" | "grouping" | "reordering">(
+    "browse",
+  );
+  const reordering = mode === "reordering";
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  /** Groups folded on Tiles, remembered on this browser (G13). */
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() =>
+    readFolded(TILES_FOLDED_KEY),
+  );
+  const [moveOpen, setMoveOpen] = useState(false);
+  /** The group name sheet: a new group for [habitIds], or [group] to edit. */
+  const [naming, setNaming] = useState<{
+    group: Group | null;
+    habitIds: string[];
+  } | null>(null);
 
   const habits = useMemo(() => habitsQuery.data ?? [], [habitsQuery.data]);
   const categories = useMemo(
@@ -136,6 +180,11 @@ export function HabitsScreen({
   );
   const active = habits.filter((h) => !h.archived_on);
   const archived = habits.filter((h) => Boolean(h.archived_on));
+  const groups = useMemo(
+    () => orderedGroups(groupsQuery.data ?? []),
+    [groupsQuery.data],
+  );
+  const groupIds = useMemo(() => new Set(groups.map((g) => g.id)), [groups]);
 
   const todayRoutines = useMemo(
     () =>
@@ -205,13 +254,14 @@ export function HabitsScreen({
   };
 
   const showHabit = (h: Habit | null) => {
-    const d = makeHabitDraft(h);
+    const known = groupsQuery.data ? groupIds : undefined;
+    const d = makeHabitDraft(h, known);
     setOpenCount((n) => n + 1);
     setDraft({
       kind: "habit",
       isNew: h === null,
       d,
-      orig: makeHabitDraft(h),
+      orig: makeHabitDraft(h, known),
     });
     setOpen(true);
     setConfirm(false);
@@ -269,6 +319,7 @@ export function HabitsScreen({
   const saving =
     createHabit.isPending ||
     updateHabit.isPending ||
+    createGroup.isPending ||
     deleteHabit.isPending ||
     createCategory.isPending ||
     updateCategory.isPending ||
@@ -284,15 +335,15 @@ export function HabitsScreen({
     if (!draft || !canSave || saving) return;
     try {
       if (draft.kind === "habit") {
-        if (draft.isNew) {
-          const input = buildHabitCreateInput(draft.d, today);
-          await createHabit.mutateAsync(input);
-          notifyDone(`${input.name} added`);
-        } else {
-          const changes = buildHabitUpdatePatch(draft.d, draft.orig, today);
-          await updateHabit.mutateAsync({ id: draft.d.id, changes });
-          notifyDone("Habit saved");
-        }
+        await saveHabitWithGroup({
+          draft: draft.d,
+          orig: draft.orig,
+          isNew: draft.isNew,
+          today,
+          createHabit: createHabit.mutateAsync,
+          updateHabit: updateHabit.mutateAsync,
+          createGroup: createGroup.mutateAsync,
+        });
       } else {
         if (draft.isNew) {
           const input = buildRoutineCreateInput(draft.d);
@@ -349,11 +400,121 @@ export function HabitsScreen({
       });
   };
 
-  /** Saves the active habits in [order] (archived ones keep their place after them). */
-  const saveOrder = (order: readonly string[]) => {
+  /**
+   * Saves the active habits in [order] with each one's group from [groupOf]
+   * (Reorder mode: a habit dragged past a heading joins that group).
+   * Archived ones keep their place after them.
+   */
+  const arrange = (
+    order: readonly string[],
+    groupOf: Readonly<Record<string, string | null>>,
+  ) => {
     const ids = reorderedHabitIds(habits, order);
-    if (ids.join() === habits.map((h) => h.id).join()) return;
-    reorderHabits.mutate(ids);
+    const moves = active
+      .filter((h) => (groupOf[h.id] ?? null) !== liveGroupId(h, groupIds))
+      .map((h) => ({ habitId: h.id, groupId: groupOf[h.id] ?? null }));
+    if (moves.length === 0 && ids.join() === habits.map((h) => h.id).join()) {
+      return;
+    }
+    arrangeHabits.mutate({ ids, moves });
+  };
+
+  const leaveModes = () => {
+    setMode("browse");
+    setPicked(new Set());
+  };
+
+  const toggleFold = (id: string) => {
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      writeFolded(TILES_FOLDED_KEY, next);
+      return next;
+    });
+  };
+
+  const openGroup = (id: string) => {
+    if (folded.has(id)) toggleFold(id);
+  };
+
+  const togglePicked = (id: string) => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
+
+  /** "Moved 2 habits to Health" / "Moved 1 habit out of its group". */
+  const movedNote = (count: number, group: Group | null) => {
+    const what = `${count} ${count === 1 ? "habit" : "habits"}`;
+    return group
+      ? `Moved ${what} to ${group.name}`
+      : `Moved ${what} out of their groups`;
+  };
+
+  /** "Move N to a group" (G20): where the picked habits go. */
+  const pickMove = async (move: GroupMove) => {
+    const ids = active.filter((h) => picked.has(h.id)).map((h) => h.id);
+    setMoveOpen(false);
+    if (ids.length === 0) return;
+    if (move.kind === "new") {
+      setNaming({ group: null, habitIds: ids });
+      return;
+    }
+    const group = move.kind === "group" ? move.group : null;
+    try {
+      await moveToGroup.mutateAsync({
+        habit_ids: ids,
+        group_id: group?.id ?? null,
+      });
+      if (group) openGroup(group.id);
+      setPicked(new Set());
+      notifyDone(movedNote(ids.length, group));
+    } catch (error) {
+      notifyProblem(
+        "The habits were not moved",
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  };
+
+  /** The name sheet's Create / Save. */
+  const saveGroupName = async (name: string) => {
+    if (!naming) return;
+    try {
+      if (naming.group) {
+        await renameGroup.mutateAsync({ id: naming.group.id, name });
+      } else {
+        const made = await createGroup.mutateAsync({
+          name,
+          habit_ids: naming.habitIds,
+        });
+        setPicked(new Set());
+        notifyDone(movedNote(naming.habitIds.length, made));
+      }
+      setNaming(null);
+    } catch (error) {
+      notifyProblem(
+        naming.group ? "The group was not renamed" : "The group was not made",
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  };
+
+  const removeGroup = async () => {
+    const group = naming?.group;
+    if (!group) return;
+    try {
+      await deleteGroup.mutateAsync(group.id);
+      setNaming(null);
+      notifyDone(`Deleted the group ${group.name}`);
+    } catch (error) {
+      notifyProblem(
+        "The group was not deleted",
+        error instanceof Error ? error.message : undefined,
+      );
+    }
   };
 
   const remove = async () => {
@@ -410,6 +571,70 @@ export function HabitsScreen({
     </RaisedButton>
   );
 
+  const canReorder = active.length >= 2 || groups.length >= 2;
+
+  /** One active habit: opens its editor, or in Group mode picks it. */
+  const habitRow = (h: Habit) => {
+    const col = paletteEntry(h.color, "blue");
+    const rs = routinesOf(h);
+    const days = maskToDays(currentWeekdays(h));
+    const remMins = clockToMins(h.reminder_time);
+    const weight = h.weight === 1 || h.weight === 3 ? h.weight : 2;
+    const meta = [
+      daysText(days),
+      logLabel(h.kind),
+      ...rs.map((r) => r.name),
+      remMins !== null ? timeText(remMins).replace(" ", "\u00a0") : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const grouping = mode === "grouping";
+    const isPicked = grouping && picked.has(h.id);
+    return (
+      <button
+        key={h.id}
+        type="button"
+        className={`hp-arow hp-tinted hp-press${isPicked ? " is-picked" : ""}`}
+        style={
+          {
+            "--hcl": col.light,
+            "--hcd": col.dark,
+          } as React.CSSProperties
+        }
+        data-habit-row={h.id}
+        onClick={() => (grouping ? togglePicked(h.id) : openHabit(h))}
+        aria-current={(!grouping && selected("habit", h.id)) || undefined}
+        aria-pressed={grouping ? isPicked : undefined}
+        aria-label={
+          grouping
+            ? `Select ${h.name}. ${meta}`
+            : `Edit ${h.name}. ${meta}. ${WEIGHT_LABEL[weight]} importance`
+        }
+      >
+        <span className="hp-arow__ic" aria-hidden="true">
+          <Icon name={habitIcon(h)} size={22} color="var(--c)" />
+        </span>
+        <span className="hp-arow__tx">
+          <b className="hp-arow__name">{h.name}</b>
+          <span className="hp-arow__meta">{meta}</span>
+        </span>
+        {grouping ? (
+          <span
+            className={`hp-pick-mark${isPicked ? " is-on" : ""}`}
+            aria-hidden="true"
+          >
+            {isPicked && <Icon name="check" size={16} width={3} />}
+          </span>
+        ) : (
+          <>
+            <ImportanceDots weight={weight} />
+            <Icon name="right" size={18} width={2.2} color="var(--mute)" />
+          </>
+        )}
+      </button>
+    );
+  };
+
   const habitList = loading ? (
     <div
       data-slot="skeleton"
@@ -445,82 +670,128 @@ export function HabitsScreen({
           onNew={() => openHabit(null)}
         />
       )}
-      {active.length >= 2 && (
+      {active.length > 0 && (
         <div className="hp-habits__reorder-bar">
           <span className="hp-muted" style={{ fontSize: 14, fontWeight: 600 }}>
-            {reordering
-              ? "Drag a habit, or use the arrows. Today follows this order."
-              : ""}
+            {mode === "grouping"
+              ? "Select habits to group"
+              : reordering
+                ? groups.length > 0
+                  ? "Drag a habit or a group, or use the arrows. Today follows this order."
+                  : "Drag a habit, or use the arrows. Today follows this order."
+                : ""}
           </span>
-          {reordering ? (
+          {mode === "browse" ? (
+            <span className="hp-habits__bar-btns">
+              <SurfaceButton
+                data-group-toggle
+                aria-pressed={false}
+                aria-label="Group habits"
+                icon="checklist"
+                iconSize={16}
+                onClick={() => {
+                  leaveModes();
+                  setMode("grouping");
+                }}
+              >
+                Group
+              </SurfaceButton>
+              {canReorder && (
+                <SurfaceButton
+                  data-reorder-toggle
+                  aria-pressed={false}
+                  icon="grip"
+                  iconSize={16}
+                  onClick={() => {
+                    leaveModes();
+                    setMode("reordering");
+                  }}
+                >
+                  Reorder
+                </SurfaceButton>
+              )}
+            </span>
+          ) : (
             <RaisedButton
-              data-reorder-toggle
+              {...(mode === "grouping"
+                ? { "data-group-toggle": true }
+                : { "data-reorder-toggle": true })}
               aria-pressed={true}
+              aria-label={
+                mode === "grouping" ? "Done grouping" : "Done reordering"
+              }
               icon="check"
               iconSize={16}
               accentCheck
               tilt
-              onClick={() => setReordering(false)}
+              onClick={leaveModes}
             >
               Done
             </RaisedButton>
-          ) : (
-            <SurfaceButton
-              data-reorder-toggle
-              aria-pressed={false}
-              icon="grip"
-              iconSize={16}
-              onClick={() => setReordering(true)}
-            >
-              Reorder
-            </SurfaceButton>
           )}
         </div>
       )}
-      {reordering && active.length >= 2 ? (
-        <HabitReorderList habits={active} onSave={saveOrder} />
+      {reordering && canReorder ? (
+        <HabitReorderList
+          habits={active}
+          groups={groups}
+          onArrange={arrange}
+          onReorderGroups={(ids) => reorderGroups.mutate(ids)}
+        />
       ) : (
-        active.map((h) => {
-          const col = paletteEntry(h.color, "blue");
-          const rs = routinesOf(h);
-          const days = maskToDays(currentWeekdays(h));
-          const remMins = clockToMins(h.reminder_time);
-          const weight = h.weight === 1 || h.weight === 3 ? h.weight : 2;
-          const meta = [
-            daysText(days),
-            logLabel(h.kind),
-            ...rs.map((r) => r.name),
-            remMins !== null ? timeText(remMins).replace(" ", "\u00a0") : null,
-          ]
-            .filter(Boolean)
-            .join(" · ");
+        habitParts(active, groups).map((part) => {
+          const group = part.group;
+          if (group === null) return part.habits.map(habitRow);
           return (
-            <button
-              key={h.id}
-              type="button"
-              className="hp-arow hp-tinted hp-press"
-              style={
-                {
-                  "--hcl": col.light,
-                  "--hcd": col.dark,
-                } as React.CSSProperties
-              }
-              onClick={() => openHabit(h)}
-              aria-current={selected("habit", h.id) || undefined}
-              aria-label={`Edit ${h.name}. ${meta}. ${WEIGHT_LABEL[weight]} importance`}
+            <div
+              key={part.key}
+              className="hp-hsec-group hp-group-part"
+              data-group-part={part.key}
             >
-              <span className="hp-arow__ic" aria-hidden="true">
-                <Icon name={habitIcon(h)} size={22} color="var(--c)" />
-              </span>
-              <span className="hp-arow__tx">
-                <b className="hp-arow__name">{h.name}</b>
-                <span className="hp-arow__meta">{meta}</span>
-              </span>
-              <ImportanceDots weight={weight} />
-              <Icon name="right" size={18} width={2.2} color="var(--mute)" />
-            </button>
+              <GroupHeading
+                title={group.name}
+                groupId={group.id}
+                open={!folded.has(group.id)}
+                onToggle={() => toggleFold(group.id)}
+                onEdit={
+                  mode === "grouping"
+                    ? () => setNaming({ group, habitIds: [] })
+                    : undefined
+                }
+              />
+              <div
+                className={`hp-hsec-body${folded.has(part.key) ? " is-folded" : ""}`}
+                inert={folded.has(part.key)}
+                aria-hidden={folded.has(part.key) || undefined}
+              >
+                <div className="hp-hsec-clip">
+                  <div className="hp-hl">
+                    {part.habits.length === 0 ? (
+                      <p
+                        className="hp-ahint hp-group-empty"
+                        data-group-empty={part.key}
+                      >
+                        No habits
+                      </p>
+                    ) : (
+                      part.habits.map(habitRow)
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
           );
         })
+      )}
+      {mode === "grouping" && picked.size > 0 && (
+        <button
+          type="button"
+          className="hp-group-move hp-press"
+          data-group-move
+          onClick={() => setMoveOpen(true)}
+        >
+          Move {picked.size} to a group
+        </button>
       )}
       {archived.length > 0 && (
         <>
@@ -692,6 +963,7 @@ export function HabitsScreen({
             d={draft.d}
             set={patchHabit}
             categories={categories}
+            groups={groups}
             isNew={draft.isNew}
           />
         ) : (
@@ -785,6 +1057,7 @@ export function HabitsScreen({
       value={tab}
       onChange={(t) => {
         if (t !== tab) {
+          leaveModes();
           setPaneSlide((s) => ({
             seq: s.seq + 1,
             dir: t === "routines" ? 1 : -1,
@@ -1013,6 +1286,34 @@ export function HabitsScreen({
           <div className="hp-editor">{editorBody}</div>
         )}
       </Sheet>
+
+      <MoveToGroupSheet
+        open={moveOpen}
+        count={picked.size}
+        groups={groups}
+        onPick={(move) => void pickMove(move)}
+        onClose={() => setMoveOpen(false)}
+      />
+      <GroupNameSheet
+        open={naming !== null}
+        group={naming?.group ?? null}
+        groups={groups}
+        habitCount={
+          naming?.group
+            ? habits.filter(
+                (h) => liveGroupId(h, groupIds) === naming.group?.id,
+              ).length
+            : 0
+        }
+        busy={
+          createGroup.isPending ||
+          renameGroup.isPending ||
+          deleteGroup.isPending
+        }
+        onSave={saveGroupName}
+        onDelete={removeGroup}
+        onClose={() => setNaming(null)}
+      />
     </div>
   );
 }
@@ -1081,28 +1382,72 @@ function ImportanceDots({ weight }: { weight: 1 | 2 | 3 }) {
 }
 
 /**
- * The active habits in Reorder mode: drag a row by its handle (pointer:
- * mouse, pen or touch), or use the Move up / Move down buttons or the arrow
- * keys on the handle. Each finished move saves the whole order at once.
+ * The active habits in Reorder mode, in their parts (G23): drag a row by its
+ * handle (pointer: mouse, pen or touch), or use the Move up / Move down
+ * buttons or the arrow keys on the handle. A habit moved past a group
+ * heading joins that group; a dragged heading takes its group's habits with
+ * it (they fold under it while it moves). Each finished move saves at once.
  */
 function HabitReorderList({
   habits,
-  onSave,
+  groups,
+  onArrange,
+  onReorderGroups,
 }: {
   habits: readonly Habit[];
-  onSave: (order: string[]) => void;
+  groups: readonly Group[];
+  onArrange: (
+    order: string[],
+    groupOf: Readonly<Record<string, string | null>>,
+  ) => void;
+  onReorderGroups: (ids: string[]) => void;
 }) {
-  const ids = habits.map((h) => h.id);
-  const byId = new Map(habits.map((h) => [h.id, h]));
+  const lines = reorderLines(habits, groups);
+  const ids = lines.map((l) => l.id);
+  const byId = new Map(lines.map((l) => [l.id, l]));
   const [drag, setDrag] = useState<{ id: string; order: string[] } | null>(
     null,
   );
   const rows = useRef(new Map<string, HTMLElement>());
   const order = drag?.order ?? ids;
+  // While a heading moves, its habits fold under it.
+  const draggedGroup =
+    drag && byId.get(drag.id)?.kind === "group" ? drag.id : null;
+  const tucked = new Set(
+    draggedGroup
+      ? lines
+          .filter(
+            (l) => l.kind === "habit" && l.habit.group_id === draggedGroup,
+          )
+          .map((l) => l.id)
+      : [],
+  );
 
-  const move = (from: number, to: number) => {
+  /** Saves [next] (the lines in their new order) after [movedId] moved. */
+  const save = (next: readonly string[], movedId: string) => {
+    const result = reorderResult(
+      next.map((id) => byId.get(id)!).filter(Boolean),
+      movedId,
+    );
+    if (result.kind === "groups") {
+      if (result.ids.join() !== groups.map((g) => g.id).join()) {
+        onReorderGroups(result.ids);
+      }
+      return;
+    }
+    onArrange(result.order, result.groupOf);
+  };
+
+  const moveLine = (line: ReorderLine, by: -1 | 1) => {
+    if (line.kind === "group") {
+      const next = movedGroupIds(groups, line.id, by);
+      if (next) onReorderGroups(next);
+      return;
+    }
+    const from = ids.indexOf(line.id);
+    const to = from + by;
     if (to < 0 || to >= ids.length) return;
-    onSave(moveItem(ids, from, to));
+    save(moveItem(ids, from, to), line.id);
   };
 
   const follow = (clientY: number) => {
@@ -1110,41 +1455,43 @@ function HabitReorderList({
     // The dragged row goes after every other row whose middle is above it.
     let index = 0;
     for (const id of drag.order) {
-      if (id === drag.id) continue;
+      if (id === drag.id || tucked.has(id)) continue;
       const el = rows.current.get(id);
       if (!el) continue;
       const box = el.getBoundingClientRect();
       if (clientY > box.top + box.height / 2) index++;
     }
-    const from = drag.order.indexOf(drag.id);
-    if (index !== from) {
-      setDrag({ id: drag.id, order: moveItem(drag.order, from, index) });
-    }
+    const visible = drag.order.filter((id) => !tucked.has(id));
+    const from = visible.indexOf(drag.id);
+    if (index === from) return;
+    const moved = moveItem(visible, from, index);
+    // Its folded habits stay right after the heading.
+    const next = moved.flatMap((id) =>
+      id === drag.id ? [id, ...drag.order.filter((x) => tucked.has(x))] : [id],
+    );
+    setDrag({ id: drag.id, order: next });
   };
 
   const drop = () => {
     if (!drag) return;
     const final = drag.order;
     setDrag(null);
-    if (final.join() !== ids.join()) onSave(final);
+    if (final.join() !== ids.join()) save(final, drag.id);
   };
 
+  const habitIndex = (id: string) => ids.indexOf(id);
+  const groupIndex = (id: string) => groups.findIndex((g) => g.id === id);
+
   return (
-    <ol
-      aria-label="Habit order"
-      style={{
-        listStyle: "none",
-        margin: 0,
-        padding: 0,
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-      }}
-    >
-      {order.map((id, i) => {
-        const h = byId.get(id);
-        if (!h) return null;
-        const col = paletteEntry(h.color, "blue");
+    <ol aria-label="Habit order" className="hp-reorder-list">
+      {order.map((id) => {
+        const line = byId.get(id);
+        if (!line || tucked.has(id)) return null;
+        const name = line.kind === "group" ? line.group.name : line.habit.name;
+        const isGroup = line.kind === "group";
+        const at = isGroup ? groupIndex(id) : habitIndex(id);
+        const last = isGroup ? groups.length - 1 : ids.length - 1;
+        const col = isGroup ? null : paletteEntry(line.habit.color, "blue");
         return (
           <li
             key={id}
@@ -1152,13 +1499,18 @@ function HabitReorderList({
               if (el) rows.current.set(id, el);
               else rows.current.delete(id);
             }}
-            data-reorder-row={id}
-            className={`hp-reorder-row${drag?.id === id ? " is-dragging" : ""}`}
+            data-reorder-row={isGroup ? undefined : id}
+            data-reorder-group={isGroup ? id : undefined}
+            className={`hp-reorder-row${isGroup ? " hp-reorder-row--group" : ""}${drag?.id === id ? " is-dragging" : ""}`}
           >
             <button
               type="button"
               className="hp-reorder-handle"
-              aria-label={`Drag ${h.name}. Arrow keys move it`}
+              aria-label={
+                isGroup
+                  ? `Drag the group ${name}. Arrow keys move it`
+                  : `Drag ${name}. Arrow keys move it`
+              }
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture?.(e.pointerId);
                 setDrag({ id, order: ids });
@@ -1169,51 +1521,58 @@ function HabitReorderList({
               onKeyDown={(e) => {
                 if (e.key === "ArrowUp" || e.key === "ArrowDown") {
                   e.preventDefault();
-                  move(i, e.key === "ArrowUp" ? i - 1 : i + 1);
+                  moveLine(line, e.key === "ArrowUp" ? -1 : 1);
                 }
               }}
             >
               <Icon name="grip" size={20} width={3.2} />
             </button>
+            {col && line.kind === "habit" && (
+              <span
+                className="hp-arow__ic hp-tinted"
+                style={
+                  {
+                    "--hcl": col.light,
+                    "--hcd": col.dark,
+                  } as React.CSSProperties
+                }
+              >
+                <Icon name={habitIcon(line.habit)} size={19} color="var(--c)" />
+              </span>
+            )}
             <span
-              className="hp-arow__ic hp-tinted"
-              style={
-                {
-                  "--hcl": col.light,
-                  "--hcd": col.dark,
-                } as React.CSSProperties
-              }
-            >
-              <Icon name={habitIcon(h)} size={19} color="var(--c)" />
-            </span>
-            <span
+              className={isGroup ? "hp-reorder-row__group" : undefined}
               style={{
                 flex: 1,
                 minWidth: 0,
-                fontSize: 16,
+                fontSize: isGroup ? 14 : 16,
                 fontWeight: 700,
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
               }}
             >
-              {h.name}
+              {name}
             </span>
             <button
               type="button"
               className="hp-reorder-move hp-press"
-              aria-label={`Move ${h.name} up`}
-              aria-disabled={i === 0}
-              onClick={() => move(i, i - 1)}
+              aria-label={
+                isGroup ? `Move the group ${name} up` : `Move ${name} up`
+              }
+              aria-disabled={at <= 0}
+              onClick={() => at > 0 && moveLine(line, -1)}
             >
               <Icon name="up" size={18} width={2.6} />
             </button>
             <button
               type="button"
               className="hp-reorder-move hp-press"
-              aria-label={`Move ${h.name} down`}
-              aria-disabled={i === order.length - 1}
-              onClick={() => move(i, i + 1)}
+              aria-label={
+                isGroup ? `Move the group ${name} down` : `Move ${name} down`
+              }
+              aria-disabled={at >= last}
+              onClick={() => at < last && moveLine(line, 1)}
             >
               <Icon name="down" size={18} width={2.6} />
             </button>

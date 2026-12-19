@@ -174,6 +174,7 @@ describe("habits-editor helpers", () => {
       tile_size: "wide",
       category_id: "r1",
       category_ids: ["r1", "r2"],
+      group_id: null,
       start_date: "2026-11-26",
     });
 

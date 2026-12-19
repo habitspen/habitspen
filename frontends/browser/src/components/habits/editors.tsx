@@ -1,13 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Confirm,
   DaysPicker,
@@ -19,8 +13,10 @@ import {
 } from "@/components/hp";
 import {
   type Category,
+  type Group,
   type Habit,
   type HabitIcon,
+  type HabitInput,
   type RoutineSound,
 } from "@/lib/api";
 import {
@@ -76,17 +72,29 @@ import { HpIcon as Icon } from "@/lib/icons";
 import {
   useArchiveHabit,
   useCreateCategory,
+  useCreateGroup,
   useCreateHabit,
   useDeleteCategory,
   useDeleteHabit,
+  useGroups,
   useUpdateCategory,
   useUpdateHabit,
 } from "@/lib/queries";
+import { orderedGroups } from "@/lib/groups";
 import { radioKeyHandler } from "@/lib/roving";
 import { inDayOrder, minuteOf } from "@/lib/routine";
 import { previewSound, previewVibe, stopSoundPreview } from "@/lib/sound";
 import { formatRoutineDuration, habitIcon } from "@/lib/today-view";
-import { type IconChoice, IconPicker, MoreOptions } from "./editor-parts";
+import {
+  EditorHeader,
+  FieldLabel,
+  type IconChoice,
+  IconPicker,
+  MoreOptions,
+} from "./editor-parts";
+import { GroupNameCard } from "./group-ui";
+
+export { EditorHeader, FieldLabel };
 
 /** The habit icons in their groups, as the picker takes them. */
 const HABIT_PICKER_GROUPS: readonly {
@@ -107,94 +115,6 @@ const ROUTINE_PICKER_GROUPS: readonly {
     icons: ROUTINE_ICON_CHOICES.map((c) => ({ ...c, icon: c.name })),
   },
 ];
-
-/** Header row shared by the phone sheet and the desktop panel: Cancel/Close · title · Save/Add (off until valid and changed). */
-export function EditorHeader({
-  title,
-  saveLabel,
-  canSave,
-  busy = false,
-  onSave,
-  onClose,
-  closeLabel,
-}: {
-  title: string;
-  saveLabel: string;
-  canSave: boolean;
-  busy?: boolean;
-  onSave: () => void;
-  onClose: () => void;
-  closeLabel: string;
-}) {
-  const ready = canSave && !busy;
-  return (
-    <div className="hp-editor__head">
-      <button
-        type="button"
-        onClick={onClose}
-        className="hp-abtn hp-abtn--ghost"
-        style={{
-          height: 44,
-          padding: "0 12px",
-          color: "var(--mute)",
-          fontWeight: 600,
-        }}
-        data-skip
-      >
-        {closeLabel}
-      </button>
-      <h2
-        className="hp-display"
-        style={{ margin: 0, fontSize: 18, fontWeight: 600 }}
-      >
-        {title}
-      </h2>
-      <button
-        type="button"
-        aria-disabled={!ready}
-        onClick={() => ready && onSave()}
-        className="hp-press"
-        style={{
-          height: 44,
-          padding: "0 20px",
-          borderRadius: 22,
-          border: 0,
-          background: ready ? "var(--rev)" : "var(--tint)",
-          color: ready ? "var(--revi)" : "var(--mute)",
-          fontSize: 16,
-          fontWeight: 700,
-          cursor: ready ? "pointer" : "default",
-          transition: "background 0.25s ease, color 0.25s ease",
-        }}
-      >
-        {saveLabel}
-      </button>
-    </div>
-  );
-}
-
-function FieldLabel({
-  children,
-  right,
-  htmlFor,
-}: {
-  children: ReactNode;
-  right?: ReactNode;
-  htmlFor?: string;
-}) {
-  return (
-    <div className="hp-afield__head">
-      {htmlFor ? (
-        <label htmlFor={htmlFor} className="hp-afield__label">
-          {children}
-        </label>
-      ) : (
-        <span className="hp-afield__label">{children}</span>
-      )}
-      {right}
-    </div>
-  );
-}
 
 export function Swatches({
   value,
@@ -404,15 +324,19 @@ export function HabitEditor({
   d,
   set,
   categories,
+  groups = [],
   isNew,
   idPrefix = "habit",
 }: {
   d: HabitDraft;
   set: (p: Partial<HabitDraft>) => void;
   categories: readonly Category[];
+  /** The live groups, in order (More options > Group). */
+  groups?: readonly Group[];
   isNew: boolean;
   idPrefix?: string;
 }) {
+  const [namingGroup, setNamingGroup] = useState(false);
   const col = paletteEntry(d.color, "blue");
   const ordered = inDayOrder([...categories]);
   const inR = ordered.filter((r) => d.routineIds.includes(r.id));
@@ -620,7 +544,7 @@ export function HabitEditor({
         )}
       </div>
 
-      <MoreOptions summary={habitMoreSummary(d, categories)}>
+      <MoreOptions summary={habitMoreSummary(d, categories, groups)}>
         <DescriptionField
           id={`${idPrefix}-description`}
           value={d.description}
@@ -655,6 +579,45 @@ export function HabitEditor({
             }))}
           />
           <p className="hp-ahint">{WEIGHT_HINT[d.weight]}</p>
+        </div>
+
+        <div className="hp-afield">
+          <FieldLabel>Group</FieldLabel>
+          <div
+            role="group"
+            aria-label="Group"
+            style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
+          >
+            <GroupChip
+              label="No group"
+              on={d.groupId === null && d.newGroupName === null}
+              data-habit-group="none"
+              onClick={() => set({ groupId: null, newGroupName: null })}
+            />
+            {groups.map((g) => (
+              <GroupChip
+                key={g.id}
+                label={g.name}
+                on={d.newGroupName === null && d.groupId === g.id}
+                data-habit-group={g.id}
+                onClick={() => set({ groupId: g.id, newGroupName: null })}
+              />
+            ))}
+            {d.newGroupName !== null && (
+              <GroupChip
+                label={d.newGroupName}
+                on
+                data-habit-group="new-name"
+                onClick={() => {}}
+              />
+            )}
+            <GroupChip
+              label="New group"
+              add
+              data-habit-group="new"
+              onClick={() => setNamingGroup(true)}
+            />
+          </div>
         </div>
 
         <div className="hp-afield">
@@ -799,7 +762,68 @@ export function HabitEditor({
           <p className="hp-ahint">Rings on the Android app.</p>
         </div>
       </MoreOptions>
+      {namingGroup && (
+        <GroupNameCard
+          groups={groups}
+          onCreate={(name) => {
+            set({ groupId: null, newGroupName: name });
+            setNamingGroup(false);
+          }}
+          onCancel={() => setNamingGroup(false)}
+        />
+      )}
     </>
+  );
+}
+
+/** One choice under More options > Group: a group, "No group" or "New group". */
+function GroupChip({
+  label,
+  on = false,
+  add = false,
+  onClick,
+  ...rest
+}: {
+  label: string;
+  on?: boolean;
+  add?: boolean;
+  onClick: () => void;
+  "data-habit-group"?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={add ? undefined : on}
+      className="hp-achip hp-press"
+      onClick={onClick}
+      style={{
+        paddingLeft: add || on ? 12 : 16,
+        gap: 6,
+        maxWidth: "100%",
+        background: on ? "var(--rev)" : "var(--card)",
+        color: on ? "var(--revi)" : add ? "var(--mute)" : "var(--ink)",
+        boxShadow: on ? "none" : "var(--hair)",
+      }}
+      {...rest}
+    >
+      {(add || on) && (
+        <Icon
+          name={add ? "plus" : "check"}
+          size={14}
+          width={2.8}
+          color={on ? "var(--revi)" : "var(--mute)"}
+        />
+      )}
+      <span
+        style={{
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {label}
+      </span>
+    </button>
   );
 }
 
@@ -1663,6 +1687,59 @@ export function RoutineEditor({
  * /habits/<id>'s Edit). With unsaved changes, Cancel, a tap on the backdrop
  * and Escape ask "Discard unsaved changes?" first.
  */
+/**
+ * Saves a habit draft (new or edited) and, when the draft names a new group
+ * (G21), makes that group with the habit in it. Says what happened.
+ */
+export async function saveHabitWithGroup({
+  draft,
+  orig,
+  isNew,
+  today,
+  createHabit,
+  updateHabit,
+  createGroup,
+}: {
+  draft: HabitDraft;
+  orig: HabitDraft;
+  isNew: boolean;
+  today: string;
+  createHabit: (input: HabitInput) => Promise<Habit>;
+  updateHabit: (vars: {
+    id: string;
+    changes: Record<string, unknown>;
+  }) => Promise<unknown>;
+  createGroup: (input: {
+    name: string;
+    habit_ids?: string[];
+  }) => Promise<unknown>;
+}): Promise<void> {
+  let id = draft.id;
+  if (isNew) {
+    const input = buildHabitCreateInput(draft, today);
+    id = (await createHabit(input)).id;
+  } else {
+    const changes = buildHabitUpdatePatch(draft, orig, today);
+    if (Object.keys(changes).length > 0) {
+      await updateHabit({ id, changes });
+    }
+  }
+  if (draft.newGroupName !== null) {
+    try {
+      await createGroup({ name: draft.newGroupName, habit_ids: [id] });
+    } catch (error) {
+      notifyProblem(
+        isNew
+          ? `${draft.name.trim()} was added, but the group was not made`
+          : "The habit was saved, but the group was not made",
+        error instanceof Error ? error.message : undefined,
+      );
+      return;
+    }
+  }
+  notifyDone(isNew ? `${draft.name.trim()} added` : "Habit saved");
+}
+
 export function HabitEditorSheet({
   open,
   habit,
@@ -1759,18 +1836,30 @@ function HabitSheetInner({
   onDeleted?: (id: string) => void;
 }) {
   const isNew = habit === null;
-  const [orig] = useState(() => makeHabitDraft(habit));
-  const [draft, setDraft] = useState<HabitDraft>(() => makeHabitDraft(habit));
+  const groupsQuery = useGroups();
+  const groups = useMemo(
+    () => orderedGroups(groupsQuery.data ?? []),
+    [groupsQuery.data],
+  );
+  const groupIds = groupsQuery.data
+    ? new Set(groups.map((g) => g.id))
+    : undefined;
+  const [orig] = useState(() => makeHabitDraft(habit, groupIds));
+  const [draft, setDraft] = useState<HabitDraft>(() =>
+    makeHabitDraft(habit, groupIds),
+  );
   const [confirm, setConfirm] = useState(false);
 
   const createHabit = useCreateHabit();
   const updateHabit = useUpdateHabit();
   const archiveHabit = useArchiveHabit();
   const deleteHabit = useDeleteHabit(onDeleted);
+  const createGroup = useCreateGroup();
 
   const busy =
     createHabit.isPending ||
     updateHabit.isPending ||
+    createGroup.isPending ||
     archiveHabit.isPending ||
     deleteHabit.isPending;
   const canSave = canSaveHabitDraft(draft, orig, isNew);
@@ -1783,15 +1872,15 @@ function HabitSheetInner({
   const save = async () => {
     if (!canSave || busy) return;
     try {
-      if (isNew) {
-        const input = buildHabitCreateInput(draft, today);
-        await createHabit.mutateAsync(input);
-        notifyDone(`${input.name} added`);
-      } else {
-        const changes = buildHabitUpdatePatch(draft, orig, today);
-        await updateHabit.mutateAsync({ id: draft.id, changes });
-        notifyDone("Habit saved");
-      }
+      await saveHabitWithGroup({
+        draft,
+        orig,
+        isNew,
+        today,
+        createHabit: createHabit.mutateAsync,
+        updateHabit: updateHabit.mutateAsync,
+        createGroup: createGroup.mutateAsync,
+      });
       onClose();
     } catch (error) {
       notifyProblem(
@@ -1851,6 +1940,7 @@ function HabitSheetInner({
           d={draft}
           set={patch}
           categories={categories}
+          groups={groups}
           isNew={isNew}
           idPrefix="sheet-habit"
         />

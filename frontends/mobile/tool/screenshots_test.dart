@@ -1932,6 +1932,107 @@ void main() {
     },
   );
 
+  testWidgets('groups on Tiles, Today & the editor (19 Dec) in 4 themes', (
+    tester,
+  ) async {
+    clock = () => DateTime(2026, 12, 8, 12, 30);
+    addTearDown(() => clock = DateTime.now);
+
+    void grouped(Repository repo) {
+      _fill(repo);
+      HabitGroup put(String name, List<String> habits) => repo.addGroup(
+        name,
+        habitIds: [
+          for (final h in repo.habits)
+            if (habits.contains(h.name)) h.id,
+        ],
+      );
+      put('Health', ['Morning run', 'Drink water', 'No sugar']);
+      put('Mind', ['Meditate', 'Read 20 pages', 'Evening journal']);
+      put('Later', const []);
+    }
+
+    for (final theme in HpThemeId.values) {
+      final ctrl = await _controller(fill: grouped);
+      ctrl.selectTheme(theme);
+      await _show(tester, ctrl);
+      final tag = theme.name;
+      await _shot(tester, '70-groups-today-$tag');
+
+      await _tab(tester, 'Tiles');
+      await _shot(tester, '71-groups-tiles-$tag');
+      await tester.tap(find.byKey(const ValueKey('hp-group-toggle')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Morning run').first);
+      await tester.tap(find.text('Drink water').first);
+      await _shot(tester, '72-groups-select-$tag');
+      await tester.tap(find.byKey(const ValueKey('hp-group-move')));
+      await _shot(tester, '73-groups-move-sheet-$tag');
+      await tester.tap(find.byKey(const ValueKey('hp-move-new-group')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('hp-group-name')),
+        'Completed',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Create'));
+      await _shot(tester, '74-groups-name-sheet-$tag');
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      final later = ctrl.repository.groups.firstWhere((g) => g.name == 'Later');
+      await tester.ensureVisible(
+        find.byKey(ValueKey('hp-group-edit-${later.id}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('hp-group-edit-${later.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-group-delete')));
+      await _shot(tester, '75-groups-delete-$tag');
+      await tester.tap(find.text('Keep it'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('hp-group-toggle')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-group-toggle')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-reorder-toggle')));
+      await _shot(tester, '76-groups-reorder-$tag');
+      await tester.tap(find.byKey(const ValueKey('hp-reorder-toggle')));
+      await tester.pumpAndSettle();
+
+      if (theme == HpThemeId.light || theme == HpThemeId.black) {
+        await tester.tap(find.text('Meditate').first);
+        await tester.pumpAndSettle();
+        await _openMore(tester);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('hp-habit-group-new')),
+        );
+        await tester.pumpAndSettle();
+        await _shot(tester, '77-groups-editor-$tag');
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        await _tab(tester, 'Today');
+        final mind = ctrl.repository.groups.firstWhere((g) => g.name == 'Mind');
+        await tester.ensureVisible(
+          find.byKey(ValueKey('hp-today-group-${mind.id}')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey('hp-today-group-${mind.id}')));
+        await _shot(tester, '78-groups-today-folded-$tag');
+        await Scrollable.ensureVisible(
+          tester.element(find.text('Edit layout')),
+          alignment: 0.2,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Edit layout'));
+        await _shot(tester, '79-groups-today-edit-$tag');
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('A01 small phone (360 x 760): screens & editors', (tester) async {
     clock = () => DateTime(2026, 12, 8, 12, 30);
     addTearDown(() => clock = DateTime.now);

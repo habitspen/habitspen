@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../core/groups.dart';
 import '../core/models.dart';
 import '../data/device_feedback.dart';
+import 'group_ui.dart';
 import 'hp_controls.dart';
 import 'hp_icons.dart';
 import 'hp_slide_pager.dart';
@@ -42,6 +44,9 @@ class TodayHabitGrid extends StatefulWidget {
     this.onDraggingChanged,
     this.completedFolded = false,
     this.onCompletedFoldedChanged,
+    this.groups = const [],
+    this.foldedGroups = const {},
+    this.onGroupFoldedChanged,
   });
 
   final List<TodayHabitTile> habits;
@@ -78,6 +83,18 @@ class TodayHabitGrid extends StatefulWidget {
   /// Called when the Completed heading is tapped, with the new folded state.
   final ValueChanged<bool>? onCompletedFoldedChanged;
 
+  /// The groups, in the person's order (G19): the not-done tiles show
+  /// ungrouped ones first, then each group with something left under its
+  /// heading (G24). Done tiles share one Completed section.
+  final List<HabitGroup> groups;
+
+  /// The groups whose heading starts folded (read once, like
+  /// [completedFolded]; kept on this phone by the parent, G26).
+  final Set<String> foldedGroups;
+
+  /// Called when a group's heading is tapped, with its new folded state.
+  final void Function(String groupId, bool folded)? onGroupFoldedChanged;
+
   @override
   State<TodayHabitGrid> createState() => _TodayHabitGridState();
 }
@@ -98,6 +115,160 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
 
   /// Whether the Completed section is folded (owner, 19 Dec 2026, `G2`).
   bool _completedFolded = false;
+
+  /// The groups folded on Today (G26).
+  late final Set<String> _foldedGroups = {...widget.foldedGroups};
+
+  /// Group headings fading in, or out where they stood ([_headingGhosts]),
+  /// while tiles move between the parts (G24).
+  Set<String> _enteringHeadings = const {};
+  List<_HeadingGhost> _headingGhosts = const [];
+
+  /// Whether tiles coming into the not-done part rise from below (from
+  /// Completed) or drop from above (a group's heading opening).
+  bool _incompleteEnterFromBelow = true;
+
+  List<HabitGroup>? _groupIdsFor;
+  Set<String> _groupIdsCache = const {};
+
+  /// The live groups' ids.
+  Set<String> get _groupIds {
+    if (!identical(_groupIdsFor, widget.groups)) {
+      _groupIdsFor = widget.groups;
+      _groupIdsCache = {for (final g in widget.groups) g.id};
+    }
+    return _groupIdsCache;
+  }
+
+  /// The group [tile]'s habit is in, if that group still exists.
+  String? _groupOf(TodayHabitTile tile) => liveGroupId(tile.habit, _groupIds);
+
+  static String _headingId(String groupId) => '__hp-group-heading-$groupId';
+  static const _headingPrefix = '__hp-group-heading-';
+
+  /// [tiles] in their parts' order (G19): ungrouped first, then each group
+  /// in the person's order, the Habit order kept inside each.
+  List<TodayHabitTile> _inParts(List<TodayHabitTile> tiles) {
+    if (widget.groups.isEmpty) return tiles;
+    final rank = {
+      for (var i = 0; i < widget.groups.length; i++) widget.groups[i].id: i + 1,
+    };
+    final indexed = [for (var i = 0; i < tiles.length; i++) (i, tiles[i])];
+    indexed.sort((a, b) {
+      final ra = rank[_groupOf(a.$2)] ?? 0;
+      final rb = rank[_groupOf(b.$2)] ?? 0;
+      return ra != rb ? ra - rb : a.$1 - b.$1;
+    });
+    return [for (final e in indexed) e.$2];
+  }
+
+  /// [tiles] (in parts order) with each group's heading before its tiles;
+  /// a folded group shows its heading only.
+  List<_GridItem> _withHeadings(List<TodayHabitTile> tiles) {
+    final byId = {for (final g in widget.groups) g.id: g};
+    final out = <_GridItem>[];
+    String? current;
+    for (final t in tiles) {
+      final g = _groupOf(t);
+      if (g != null && g != current) out.add(_GridItem.heading(byId[g]!));
+      current = g;
+      if (g != null && _foldedGroups.contains(g)) continue;
+      out.add(_GridItem.tile(t));
+    }
+    return out;
+  }
+
+  /// The groups that have something left to do (their headings show).
+  Set<String> _incompleteGroups() => {
+    for (final t in widget.habits)
+      if (!t.complete || _holdingInIncomplete.contains(t.id))
+        ?_groupOf(t),
+  };
+
+  Widget _groupHeading(HabitGroup group, {bool fadeIn = false}) {
+    Widget heading = HpFoldHeading(
+      key: ValueKey('hp-today-group-${group.id}'),
+      title: group.name,
+      open: !_foldedGroups.contains(group.id),
+      onToggle: () => _toggleGroupFold(group),
+    );
+    if (fadeIn) {
+      heading = _SectionHeaderFade(
+        animation: _sectionCtrl,
+        fadeIn: true,
+        child: heading,
+      );
+    }
+    return heading;
+  }
+
+  /// A group heading that just went (its group has nothing left), fading
+  /// out where it stood.
+  Widget _headingGhost(_HeadingGhost g) => Positioned(
+    left: g.rect.left,
+    top: g.rect.top,
+    width: g.rect.width,
+    child: IgnorePointer(
+      child: ExcludeSemantics(
+        child: _SectionHeaderFade(
+          animation: _sectionCtrl,
+          fadeIn: false,
+          child: HpFoldHeading(
+            title: g.group.name,
+            open: !_foldedGroups.contains(g.group.id),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// Folds or opens a group's heading. Outside Edit layout its tiles fade
+  /// out (or in) while the tiles below glide.
+  void _toggleGroupFold(HabitGroup group) {
+    final fold = !_foldedGroups.contains(group.id);
+    final animate =
+        !_editing &&
+        !widget.isFuture &&
+        !hpNoMotion(context) &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (animate) {
+      if (_sectionCtrl.isAnimating) {
+        _sectionCtrl.stop();
+        _sectionCtrl.value = 1.0;
+        _clearSectionTransition();
+      }
+      final prevRects = Map<String, Rect>.of(_incompleteRects);
+      final groupTiles = [
+        for (final t in widget.habits)
+          if ((!t.complete || _holdingInIncomplete.contains(t.id)) &&
+              _groupOf(t) == group.id)
+            t,
+      ];
+      if (fold) {
+        _incompleteGhosts = [
+          for (final t in groupTiles)
+            if (prevRects[t.id] != null)
+              _ExitingTileGhost(tile: t, rect: prevRects[t.id]!),
+        ];
+        _enteringIncomplete = const {};
+      } else {
+        _incompleteGhosts = const [];
+        _enteringIncomplete = {for (final t in groupTiles) t.id};
+        _incompleteEnterFromBelow = false;
+      }
+      _incompleteFlip.arm(prevRects, _enteringIncomplete);
+      _incompleteFromHeight = _incompleteHeight;
+      _sectionCtrl
+        ..duration = const Duration(milliseconds: 280)
+        ..forward(from: 0.0);
+    }
+    setState(
+      () => fold
+          ? _foldedGroups.add(group.id)
+          : _foldedGroups.remove(group.id),
+    );
+    widget.onGroupFoldedChanged?.call(group.id, fold);
+  }
 
   /// Folds (towards 0) and opens (towards 1) the Completed tiles.
   late final AnimationController _foldCtrl = AnimationController(
@@ -243,16 +414,19 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
   }
 
   /// The tiles a lifted tile may move among in Edit layout: those in its own
-  /// part, not done or done (owner, 19 Dec 2026, `G3`), or every tile on a
-  /// future day, which has no Completed section.
+  /// part, not done or done (owner, 19 Dec 2026, `G3`; a future day has no
+  /// Completed section), and of its own group (G25), so a habit's group
+  /// never changes on Today.
   List<TodayHabitTile> _dragPart(
     List<TodayHabitTile> order,
     TodayHabitTile dragged,
   ) {
-    if (widget.isFuture) return order;
+    final group = _groupOf(dragged);
     return [
       for (final t in order)
-        if (t.complete == dragged.complete) t,
+        if ((widget.isFuture || t.complete == dragged.complete) &&
+            _groupOf(t) == group)
+          t,
     ];
   }
 
@@ -304,6 +478,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     _completedClosing = false;
     _closingIncompleteHeight = 0.0;
     _closingCompletedHeight = 0.0;
+    _enteringHeadings = const {};
+    _headingGhosts = const [];
+    _incompleteEnterFromBelow = true;
   }
 
   Map<String, Rect> _visualRectsFor(
@@ -439,6 +616,22 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     _enteringCompleted = enterComp;
     _incompleteGhosts = incGhosts;
     _completedGhosts = compGhosts;
+
+    // A group whose last not-done tile left loses its heading; one whose
+    // tile came back gets it again (G24).
+    final shownGroups = _incompleteGroups();
+    final byId = {for (final g in widget.groups) g.id: g};
+    _enteringHeadings = {
+      for (final g in shownGroups)
+        if (!prevIncompleteRects.containsKey(_headingId(g))) g,
+    };
+    _headingGhosts = [
+      for (final e in prevIncompleteRects.entries)
+        if (e.key.startsWith(_headingPrefix))
+          if (byId[e.key.substring(_headingPrefix.length)] case final g?)
+            if (!shownGroups.contains(g.id))
+              _HeadingGhost(group: g, rect: e.value),
+    ];
     _completedAppearing = !hadCompleted && hasCompleted;
     _incompleteClosing =
         hadIncomplete && !hasIncomplete && incGhosts.isNotEmpty;
@@ -1112,14 +1305,16 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
             ),
           ] else if (!_editing && !widget.isFuture) ...[
             () {
-              final incomplete = [
+              final incomplete = _inParts([
                 for (final t in tiles)
                   if (!t.complete || _holdingInIncomplete.contains(t.id)) t,
-              ];
-              final completed = [
+              ]);
+              // One Completed section, no group headings in it (G24).
+              final completed = _inParts([
                 for (final t in tiles)
                   if (t.complete && !_holdingInIncomplete.contains(t.id)) t,
-              ];
+              ]);
+              final incompleteItems = _withHeadings(incomplete);
               if (incomplete.isEmpty && _incompleteRects.isNotEmpty) {
                 _incompleteRects = const {};
                 _incompleteHeight = 0.0;
@@ -1130,10 +1325,11 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
               }
               final animActive = _sectionCtrl.isAnimating;
 
-              // A part's tiles (not done, or done), padded left and right.
+              // A part's tiles (not done, or done), padded left and right; the
+              // not-done part has its group headings among them.
               Widget buildPartTiles({
                 required GlobalKey masonryKey,
-                required List<TodayHabitTile> list,
+                required List<_GridItem> list,
                 required Map<String, Rect> rects,
                 required void Function(Map<String, Rect> r, double h) onLayout,
                 required _MasonryFlipState flipState,
@@ -1141,7 +1337,39 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                 required List<_ExitingTileGhost> ghosts,
                 required Set<String> enteringIds,
                 required bool enteringFromBelow,
+                List<_HeadingGhost> headingGhosts = const [],
               }) {
+                Widget tileEntry(TodayHabitTile tile, int i) =>
+                    _MasonryTileEntry(
+                      key: ValueKey('hp-masonry-${tile.id}'),
+                      tileId: tile.id,
+                      wide: tile.wide,
+                      child:
+                          !animActive &&
+                              _farTiles.contains(tile.id) &&
+                              rects[tile.id] != null
+                          ? SizedBox(height: rects[tile.id]!.height)
+                          : () {
+                              Widget tileChild = _wrapTile(
+                                tile: tile,
+                                index: i,
+                                total: list.length,
+                                ambientOn: ambientOn,
+                                flipT: 1.0,
+                                isDraggingSlot: false,
+                              );
+                              if (animActive && enteringIds.contains(tile.id)) {
+                                tileChild = _SectionRevealTile(
+                                  animation: _sectionCtrl,
+                                  fromBelow: enteringFromBelow,
+                                  noSlide: noMotion,
+                                  child: tileChild,
+                                );
+                              }
+                              return tileChild;
+                            }(),
+                    );
+
                 final masonry = _HpMasonryLayout(
                   key: masonryKey,
                   gap: _gridGap,
@@ -1156,45 +1384,32 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                   },
                   children: [
                     for (var i = 0; i < list.length; i++)
-                      _MasonryTileEntry(
-                        key: ValueKey('hp-masonry-${list[i].id}'),
-                        tileId: list[i].id,
-                        wide: list[i].wide,
-                        child:
-                            !animActive &&
-                                _farTiles.contains(list[i].id) &&
-                                rects[list[i].id] != null
-                            ? SizedBox(height: rects[list[i].id]!.height)
-                            : () {
-                                Widget tileChild = _wrapTile(
-                                  tile: list[i],
-                                  index: i,
-                                  total: list.length,
-                                  ambientOn: ambientOn,
-                                  flipT: 1.0,
-                                  isDraggingSlot: false,
-                                );
-                                if (animActive &&
-                                    enteringIds.contains(list[i].id)) {
-                                  tileChild = _SectionRevealTile(
-                                    animation: _sectionCtrl,
-                                    fromBelow: enteringFromBelow,
-                                    noSlide: noMotion,
-                                    child: tileChild,
-                                  );
-                                }
-                                return tileChild;
-                              }(),
-                      ),
+                      if (list[i].group case final group?)
+                        _MasonryTileEntry(
+                          key: ValueKey('hp-masonry-${list[i].id}'),
+                          tileId: list[i].id,
+                          wide: true,
+                          breakBefore: _partGap,
+                          child: _groupHeading(
+                            group,
+                            fadeIn:
+                                animActive &&
+                                _enteringHeadings.contains(group.id),
+                          ),
+                        )
+                      else
+                        tileEntry(list[i].tile!, i),
                   ],
                 );
 
                 Widget body = masonry;
-                if (animActive && ghosts.isNotEmpty) {
+                if (animActive &&
+                    (ghosts.isNotEmpty || headingGhosts.isNotEmpty)) {
                   body = Stack(
                     clipBehavior: Clip.none,
                     children: [
                       masonry,
+                      for (final g in headingGhosts) _headingGhost(g),
                       for (final g in ghosts)
                         Positioned(
                           left: g.rect.left,
@@ -1231,8 +1446,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                 required double fromHeight,
                 required List<_ExitingTileGhost> ghosts,
                 required double topSpacing,
+                List<_HeadingGhost> headingGhosts = const [],
               }) {
-                final headingHeight = withHeading ? _FoldHeading.height : 0.0;
+                final headingHeight = withHeading ? HpFoldHeading.height : 0.0;
                 return _AnimatedSectionHeight(
                   fromHeight: fromHeight + topSpacing + headingHeight,
                   targetHeightOverride: 0.0,
@@ -1249,9 +1465,12 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                             _SectionHeaderFade(
                               animation: _sectionCtrl,
                               fadeIn: false,
-                              child: _FoldHeading(
+                              child: HpFoldHeading(
                                 title: 'Completed',
                                 open: !_completedFolded,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: _horizPad,
+                                ),
                               ),
                             ),
                           Padding(
@@ -1263,6 +1482,8 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                               child: Stack(
                                 clipBehavior: Clip.none,
                                 children: [
+                                  for (final g in headingGhosts)
+                                    _headingGhost(g),
                                   for (final g in ghosts)
                                     Positioned(
                                       left: g.rect.left,
@@ -1289,11 +1510,12 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
               final completedTop = incomplete.isNotEmpty ? _partGap : _topPad;
               Widget? completedHeading;
               if (completed.isNotEmpty) {
-                completedHeading = _FoldHeading(
+                completedHeading = HpFoldHeading(
                   key: const ValueKey('hp-habits-section-completed'),
                   title: 'Completed',
                   open: !_completedFolded,
                   onToggle: _toggleCompletedFold,
+                  padding: const EdgeInsets.symmetric(horizontal: _horizPad),
                 );
                 if (animActive && _completedAppearing) {
                   completedHeading = _SectionHeaderFade(
@@ -1320,7 +1542,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                         const SizedBox(height: _topPad),
                         buildPartTiles(
                           masonryKey: _incompleteMasonryKey,
-                          list: incomplete,
+                          list: incompleteItems,
                           rects: _incompleteRects,
                           onLayout: (rects, h) {
                             _incompleteRects = rects;
@@ -1330,8 +1552,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                           flipState: _incompleteFlip,
                           fromHeight: _incompleteFromHeight,
                           ghosts: _incompleteGhosts,
+                          headingGhosts: _headingGhosts,
                           enteringIds: _enteringIncomplete,
-                          enteringFromBelow: true,
+                          enteringFromBelow: _incompleteEnterFromBelow,
                         ),
                       ],
                     )
@@ -1340,6 +1563,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                       withHeading: false,
                       fromHeight: _closingIncompleteHeight,
                       ghosts: _incompleteGhosts,
+                      headingGhosts: _headingGhosts,
                       topSpacing: _topPad,
                     ),
                   if (completedHeading != null) ...[
@@ -1353,7 +1577,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                           opacity: _foldCtrl,
                           child: buildPartTiles(
                             masonryKey: _completedMasonryKey,
-                            list: completed,
+                            list: [for (final t in completed) _GridItem.tile(t)],
                             rects: _completedRects,
                             onLayout: (rects, h) {
                               _completedRects = rects;
@@ -1417,26 +1641,41 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                   }
                 }
 
-                // Edit layout keeps the two parts apart (owner, 19 Dec 2026,
-                // `G3`): not-done tiles, the Completed heading, done tiles.
-                // A future day has no Completed section.
+                // Edit layout keeps the parts apart (owner, 19 Dec 2026, `G3`,
+                // `G25`): not-done tiles (ungrouped, then each group under its
+                // heading), the Completed heading, done tiles. A future day
+                // has no Completed section: every tile in its group (G27).
                 final split = !widget.isFuture;
+                final ordered = _inParts(tiles);
                 final firstPart = split
                     ? [
-                        for (final t in tiles)
+                        for (final t in ordered)
                           if (!t.complete) t,
                       ]
-                    : tiles;
+                    : ordered;
+                final firstItems = _withHeadings(firstPart);
                 final donePart = split
                     ? [
-                        for (final t in tiles)
+                        for (final t in ordered)
                           if (t.complete) t,
                       ]
                     : const <TodayHabitTile>[];
                 final shownDone = _completedFolded
                     ? const <TodayHabitTile>[]
                     : donePart;
-                final shownTiles = [...firstPart, ...shownDone];
+                final shownTiles = [
+                  for (final item in firstItems) ?item.tile,
+                  ...shownDone,
+                ];
+                // Each tile's place in the part it moves within (for the
+                // jiggle's direction and TalkBack's Move earlier / later).
+                final partIds = <String, List<String>>{};
+                String partKey(TodayHabitTile t) =>
+                    '${split && t.complete ? 'done' : 'todo'}:'
+                    '${_groupOf(t) ?? ''}';
+                for (final t in shownTiles) {
+                  (partIds[partKey(t)] ??= []).add(t.id);
+                }
                 final dragOffset =
                     draggingTile != null && _dragStartRect != null
                     ? _clampedDragOffset(
@@ -1445,8 +1684,11 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                       )
                     : _dragOffset;
 
-                Widget tileEntry(TodayHabitTile tile, int index, int total) =>
-                    _MasonryTileEntry(
+                Widget tileEntry(TodayHabitTile tile) {
+                  final part = partIds[partKey(tile)]!;
+                  final index = part.indexOf(tile.id);
+                  final total = part.length;
+                  return _MasonryTileEntry(
                       key: ValueKey('hp-masonry-${tile.id}'),
                       tileId: tile.id,
                       wide: tile.wide,
@@ -1463,7 +1705,8 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                               flipT: flipT,
                               isDraggingSlot: tile.id == _draggingId,
                             ),
-                    );
+                  );
+                }
 
                 return Stack(
                   clipBehavior: Clip.none,
@@ -1480,8 +1723,22 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                         gap: _gridGap,
                         onLayoutRects: _onLayoutRects,
                         children: [
-                          for (var i = 0; i < firstPart.length; i++)
-                            tileEntry(firstPart[i], i, firstPart.length),
+                          for (final item in firstItems)
+                            if (item.group case final group?)
+                              _MasonryTileEntry(
+                                key: ValueKey('hp-masonry-${item.id}'),
+                                tileId: item.id,
+                                wide: true,
+                                breakBefore: _partGap,
+                                child: Transform.translate(
+                                  offset:
+                                      (_flipOffsets[item.id] ?? Offset.zero) *
+                                      (1.0 - flipT),
+                                  child: _groupHeading(group),
+                                ),
+                              )
+                            else
+                              tileEntry(item.tile!),
                           if (donePart.isNotEmpty)
                             _MasonryTileEntry(
                               key: const ValueKey(
@@ -1495,19 +1752,17 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                                     (_flipOffsets[_completedHeadingId] ??
                                         Offset.zero) *
                                     (1.0 - flipT),
-                                child: _FoldHeading(
+                                child: HpFoldHeading(
                                   key: const ValueKey(
                                     'hp-habits-section-completed',
                                   ),
                                   title: 'Completed',
                                   open: !_completedFolded,
                                   onToggle: _toggleCompletedFold,
-                                  inset: false,
                                 ),
                               ),
                             ),
-                          for (var i = 0; i < shownDone.length; i++)
-                            tileEntry(shownDone[i], i, shownDone.length),
+                          for (final t in shownDone) tileEntry(t),
                         ],
                       ),
                     ),
@@ -1784,6 +2039,25 @@ class _MasonryTileEntry extends ParentDataWidget<_MasonryParentData> {
 
   @override
   Type get debugTypicalAncestorWidgetClass => _HpMasonryLayout;
+}
+
+/// One child of a Today grid: a tile, or a group's heading (G24).
+class _GridItem {
+  const _GridItem.tile(TodayHabitTile this.tile) : group = null;
+  const _GridItem.heading(HabitGroup this.group) : tile = null;
+
+  final TodayHabitTile? tile;
+  final HabitGroup? group;
+
+  String get id => tile?.id ?? _TodayHabitGridState._headingId(group!.id);
+}
+
+/// A group heading leaving the not-done part, where it stood.
+class _HeadingGhost {
+  const _HeadingGhost({required this.group, required this.rect});
+
+  final HabitGroup group;
+  final Rect rect;
 }
 
 class _ExitingTileGhost {
@@ -2250,83 +2524,6 @@ class _RenderMasonry extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
-}
-
-/// A part's heading on Today (the Completed section): the title in muted
-/// 14 px bold and, at the right end, the fold arrow of Tiles' Archived fold
-/// (down when open, right when folded). No count (owner, 19 Dec 2026, `G2`).
-/// The whole row, [height] tall, folds or opens the part.
-class _FoldHeading extends StatelessWidget {
-  const _FoldHeading({
-    super.key,
-    required this.title,
-    required this.open,
-    this.onToggle,
-    this.inset = true,
-  });
-
-  /// The row's height: also its tap target.
-  static const height = 48.0;
-
-  final String title;
-  final bool open;
-  final VoidCallback? onToggle;
-
-  /// Whether to add the grid's own left and right padding (off inside Edit
-  /// layout's grid, which is already padded).
-  final bool inset;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.hp;
-    Widget row = SizedBox(
-      height: height,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: HpType.body(
-                14,
-                weight: FontWeight.w700,
-                color: tokens.mute,
-                letterSpacing: 0.2,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          AnimatedRotation(
-            turns: open ? 0.25 : 0.0,
-            duration: hpDuration(context, const Duration(milliseconds: 240)),
-            curve: HpCurves.easeOut,
-            child: HpIcon(
-              HpIconName.cr,
-              size: 16,
-              strokeWidth: 2.2,
-              color: tokens.mute,
-            ),
-          ),
-        ],
-      ),
-    );
-    if (inset) {
-      row = Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: _TodayHabitGridState._horizPad,
-        ),
-        child: row,
-      );
-    }
-    return HpPress(
-      pressedScale: 0.98,
-      semanticLabel: title,
-      toggled: open,
-      onTap: onToggle,
-      child: row,
-    );
-  }
 }
 
 // ---------------------------------------------------------------- Resize Badge

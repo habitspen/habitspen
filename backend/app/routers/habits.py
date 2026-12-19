@@ -1,4 +1,5 @@
-"""Categories, habits, entries and the per-day view used by the web app.
+"""Categories, habits, entries and the per-day view used by the web app
+(groups are in routers/groups.py).
 
 Every change goes through services/store.py, which applies the same rules as
 the phone's sync. A change the store refuses becomes an error reply here.
@@ -12,7 +13,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..deps import AuthDep, DbDep, WriteAuthDep
-from ..models import Category, DayNote, Entry, Habit
+from ..models import Category, DayNote, Entry, Group, Habit
 from ..schemas import (
     CategoryCreate,
     CategoryRow,
@@ -51,6 +52,13 @@ def _get_category(db: Session, user_id: int, category_id: str) -> Category:
     if category is None or category.user_id != user_id or category.deleted:
         raise _not_found("Routine")
     return category
+
+
+def _get_group(db: Session, user_id: int, group_id: str) -> Group:
+    group = db.get(Group, group_id) if is_uuid(group_id) else None
+    if group is None or group.user_id != user_id or group.deleted:
+        raise _not_found("Group")
+    return group
 
 
 def _get_habit(db: Session, user_id: int, habit_id: str) -> Habit:
@@ -183,20 +191,23 @@ def delete_category(category_id: str, auth: WriteAuthDep, db: DbDep) -> None:
 
 
 def _habit_rows(db: Session, user_id: int, habits: list[Habit]) -> list[HabitRow]:
-    """Habits for display: a category that no longer exists is omitted.
+    """Habits for display: a category or group that no longer exists is omitted.
 
-    That can happen when one device deletes a category while another, offline,
-    still assigns habits to it.
+    That can happen when one device deletes a category or group while another,
+    offline, still files habits under it.
     """
     live = set(
         db.scalars(
             select(Category.id).where(Category.user_id == user_id, Category.deleted.is_(False))
         )
     )
+    groups = store.live_group_ids(db, user_id)
     rows = [HabitRow.model_validate(habit) for habit in habits]
     for row in rows:
         row.category_ids = [cid for cid in row.category_ids if cid in live]
         row.category_id = row.category_ids[0] if row.category_ids else None
+        if row.group_id not in groups:
+            row.group_id = None
     return rows
 
 
@@ -221,6 +232,8 @@ def create_habit(body: HabitCreate, auth: WriteAuthDep, db: DbDep):
         payload.pop("category_ids", None)
     if body.category_id is not None:
         _get_category(db, auth.user.id, body.category_id)
+    if body.group_id is not None:
+        _get_group(db, auth.user.id, body.group_id)
     last = db.scalar(
         select(func.max(Habit.position)).where(
             Habit.user_id == auth.user.id, Habit.deleted.is_(False)
@@ -279,6 +292,8 @@ def update_habit(habit_id: str, body: HabitUpdate, auth: WriteAuthDep, db: DbDep
             _get_category(db, auth.user.id, cid)
     if changes.get("category_id") is not None:
         _get_category(db, auth.user.id, changes["category_id"])
+    if changes.get("group_id") is not None:
+        _get_group(db, auth.user.id, changes["group_id"])
 
     if weekdays is not None:
         if effective_from is None:

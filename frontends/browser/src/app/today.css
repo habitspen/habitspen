@@ -742,6 +742,10 @@ html[data-theme="glass"] .hp-sn-cur {
 .hp-hsec-hd {
   margin: 0;
 }
+/* A group's heading on Today lines up with Completed's (G11). */
+.hp-hab-sec .hp-group-hd {
+  padding: 0;
+}
 .hp-hsec-hd__btn {
   width: 100%;
   min-height: 48px;

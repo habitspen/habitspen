@@ -58,6 +58,7 @@ def _sync_over_a(ids: dict) -> dict:
             "categories": [
                 {"id": ids["category_id"], "name": "B hijack", "updated_at": later, "deleted": True}
             ],
+            "groups": [{"id": ids["group_id"], "name": "B hijack", "updated_at": later, "deleted": True}],
             "habits": [
                 {
                     "id": ids["habit_id"],
@@ -75,6 +76,16 @@ def _sync_over_a(ids: dict) -> dict:
                     "kind": "check",
                     "category_id": ids["category_id"],
                     "category_ids": [ids["category_id"]],
+                    "schedule": schedule,
+                    "start_date": MON,
+                    "updated_at": later,
+                },
+                # B's own new habit, put in A's group.
+                {
+                    "id": str(uuid.uuid4()),
+                    "name": "B in A's group",
+                    "kind": "check",
+                    "group_id": ids["group_id"],
                     "schedule": schedule,
                     "start_date": MON,
                     "updated_at": later,
@@ -190,6 +201,20 @@ CASES: dict[tuple[str, str], list[Case]] = {
         Case(404, body={"habit_ids": ["{habit_id}"]}, path={"category_id": "{b_category_id}"}),
     ],
     ("DELETE", "/api/categories/{category_id}"): [Case(404)],
+    # ---- groups
+    ("GET", "/api/groups"): [Case(200)],
+    ("POST", "/api/groups"): [
+        Case(404, body={"id": "{group_id}", "name": "B hijack"}),
+        Case(404, body={"name": "B's group", "habit_ids": ["{habit_id}"]}),
+    ],
+    ("POST", "/api/groups/reorder"): [Case(404, body={"ids": ["{group_id}"]})],
+    ("POST", "/api/groups/move"): [
+        Case(404, body={"habit_ids": ["{habit_id}"], "group_id": None}),
+        # B's own habit moved into A's group.
+        Case(404, body={"habit_ids": ["{b_habit_id}"], "group_id": "{group_id}"}),
+    ],
+    ("PATCH", "/api/groups/{group_id}"): [Case(404, body={"name": "B hijack"})],
+    ("DELETE", "/api/groups/{group_id}"): [Case(404)],
     # ---- habits
     ("GET", "/api/habits"): [Case(200)],
     ("POST", "/api/habits"): [
@@ -202,6 +227,7 @@ CASES: dict[tuple[str, str], list[Case]] = {
             404,
             body={"name": "B's own", "kind": "check", "start_date": MON, "category_ids": ["{category_id}"]},
         ),
+        Case(404, body={"name": "B's own", "kind": "check", "start_date": MON, "group_id": "{group_id}"}),
     ],
     ("POST", "/api/habits/reorder"): [Case(404, body={"ids": ["{habit_id}"]})],
     ("PATCH", "/api/habits/{habit_id}"): [
@@ -209,6 +235,7 @@ CASES: dict[tuple[str, str], list[Case]] = {
         # B's own habit moved into A's category.
         Case(404, body={"category_id": "{category_id}"}, path={"habit_id": "{b_habit_id}"}),
         Case(404, body={"category_ids": ["{category_id}"]}, path={"habit_id": "{b_habit_id}"}),
+        Case(404, body={"group_id": "{group_id}"}, path={"habit_id": "{b_habit_id}"}),
     ],
     ("DELETE", "/api/habits/{habit_id}"): [Case(404)],
     ("GET", "/api/habits/{habit_id}/entries"): [Case(404)],
@@ -332,6 +359,7 @@ def snapshot(user_id: int) -> dict[str, list[str]]:
             models.User,
             models.AuthSession,
             models.Category,
+            models.Group,
             models.Habit,
             models.Entry,
             models.DayNote,
@@ -370,6 +398,7 @@ def accounts(web, phone):
         "/api/categories",
         json={"name": f"{SECRET} category", "color": "red", "start_time": "07:00", "end_time": "08:00", "icon": "sunrise"},
     ).json()
+    a_group = web.post("/api/groups", json={"name": f"{SECRET} group"}).json()
     habit = web.post(
         "/api/habits",
         json={
@@ -380,6 +409,7 @@ def accounts(web, phone):
             "reminder_time": "07:00",
             "color": "sky",
             "category_id": category["id"],
+            "group_id": a_group["id"],
             "start_date": MON,
         },
     ).json()
@@ -415,6 +445,7 @@ def accounts(web, phone):
 
     ids = {
         "category_id": category["id"],
+        "group_id": a_group["id"],
         "habit_id": habit["id"],
         "journal_id": j_journal["id"],
         "entry_id": j_entry["id"],
@@ -431,6 +462,7 @@ def accounts(web, phone):
         SECRET,
         EMAIL,
         category["id"],
+        a_group["id"],
         habit["id"],
         j_journal["id"],
         j_entry["id"],
@@ -452,7 +484,9 @@ def test_every_route_has_a_case():
 def test_b_can_neither_see_nor_touch_a(accounts, web, phone):
     a_id, b_id, ids = accounts["a_id"], accounts["b_id"], accounts["ids"]
     before = snapshot(a_id)
-    a_views = {path: web.get(path).json() for path in ("/api/habits", "/api/categories", f"/api/days/{MON}")}
+    a_views = {
+        path: web.get(path).json() for path in ("/api/habits", "/api/categories", "/api/groups", f"/api/days/{MON}")
+    }
 
     seq = 0
     for (method, path), cases in CASES.items():
@@ -503,7 +537,16 @@ def test_malformed_ids_read_as_unknown(accounts, web, bad_id):
     for (method, path), cases in CASES.items():
         params = [
             p
-            for p in ("habit_id", "category_id", "journal_id", "entry_id", "prompt_id", "session_id", "connection_id")
+            for p in (
+                "habit_id",
+                "category_id",
+                "group_id",
+                "journal_id",
+                "entry_id",
+                "prompt_id",
+                "session_id",
+                "connection_id",
+            )
             if "{" + p + "}" in path
         ]
         if not params:

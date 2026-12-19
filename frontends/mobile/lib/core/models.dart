@@ -277,6 +277,66 @@ List<String> normalizeCategoryIds(List<String>? ids, String? categoryId) {
 
 String normalizeTileSize(String? value) => value == 'wide' ? 'wide' : 'compact';
 
+/// The longest group name a person can type (G16). Sync takes up to 60
+/// characters, so a name typed elsewhere is never refused.
+const maxGroupNameLength = 40;
+
+/// Today's part for done habits: no group may take its name (G16).
+const reservedGroupName = 'Completed';
+
+/// A named, collapsible part of the habit list on Tiles and Today (G5). A
+/// habit is in one group or none ([Habit.groupId]); unlike a routine it has
+/// no time, icon, colour or reminder.
+class HabitGroup {
+  const HabitGroup({
+    required this.id,
+    required this.name,
+    this.position = 0,
+    this.updatedAt = 0,
+    this.deleted = false,
+  });
+
+  final String id;
+  final String name;
+  final int position;
+  final int updatedAt;
+  final bool deleted;
+
+  HabitGroup copyWith({
+    String? name,
+    int? position,
+    int? updatedAt,
+    bool? deleted,
+  }) => HabitGroup(
+    id: id,
+    name: name ?? this.name,
+    position: position ?? this.position,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+  );
+
+  /// What a deletion keeps: the id and the time, nothing else (as the server
+  /// blanks deletions, backend/app/services/store.py).
+  HabitGroup deletion(int at) =>
+      HabitGroup(id: id, name: '', updatedAt: at, deleted: true);
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'position': position,
+    'updated_at': updatedAt,
+    'deleted': deleted,
+  };
+
+  static HabitGroup fromJson(Map<String, dynamic> json) => HabitGroup(
+    id: json['id'] as String,
+    name: json['name'] as String? ?? '',
+    position: json['position'] as int? ?? 0,
+    updatedAt: json['updated_at'] as int? ?? 0,
+    deleted: json['deleted'] as bool? ?? false,
+  );
+}
+
 class Habit {
   const Habit({
     required this.id,
@@ -286,6 +346,7 @@ class Habit {
     required this.startDate,
     this.categoryId,
     this.categoryIds = const [],
+    this.groupId,
     this.description = '',
     this.weight = 2,
     this.reminderTime,
@@ -304,6 +365,10 @@ class Habit {
   /// Ordered, deduplicated routine ids this habit belongs to (from 1.9.0).
   /// [categoryId] mirrors the first entry (or null when empty).
   final List<String> categoryIds;
+
+  /// The habit's group, or null (from 4.1.0, migration 0024). A group that
+  /// no longer exists reads as none.
+  final String? groupId;
   final String name;
   final String description;
   final HabitKind kind;
@@ -361,11 +426,14 @@ class Habit {
     return copyWith(categoryIds: nextIds);
   }
 
-  /// Pass [clearCategory], [clearReminder] or [clearArchived] to set those to null.
+  /// Pass [clearCategory], [clearGroup], [clearReminder] or [clearArchived]
+  /// to set those to null.
   Habit copyWith({
     String? categoryId,
     bool clearCategory = false,
     List<String>? categoryIds,
+    String? groupId,
+    bool clearGroup = false,
     String? name,
     String? description,
     int? weight,
@@ -405,6 +473,7 @@ class Habit {
       kind: kind,
       categoryId: resolvedCategoryId,
       categoryIds: resolvedIds,
+      groupId: clearGroup ? null : groupId ?? this.groupId,
       name: name ?? this.name,
       description: description ?? this.description,
       weight: weight ?? this.weight,
@@ -438,6 +507,7 @@ class Habit {
       'id': id,
       'category_id': ids.isEmpty ? null : ids.first,
       'category_ids': ids,
+      'group_id': deleted ? null : groupId,
       'name': name,
       'description': description,
       'kind': kind.name,
@@ -464,6 +534,8 @@ class Habit {
       id: json['id'] as String,
       categoryId: ids.isEmpty ? null : ids.first,
       categoryIds: ids,
+      // Servers before migration 0024 don't send it.
+      groupId: json['group_id'] as String?,
       name: json['name'] as String,
       description: json['description'] as String? ?? '',
       kind: HabitKind.parse(json['kind'] as String),

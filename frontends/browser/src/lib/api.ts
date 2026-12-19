@@ -155,10 +155,26 @@ export interface CategoryInput {
   habit_ids?: string[];
 }
 
+/** A named, collapsible part of the habit list (Tiles and Today). */
+export interface Group {
+  id: string;
+  name: string;
+  position: number;
+  updated_at: number;
+  deleted?: boolean;
+}
+
+/** The longest group name the apps accept. */
+export const MAX_GROUP_NAME = 40;
+/** Today's heading for done habits: no group can take its name. */
+export const RESERVED_GROUP_NAME = "Completed";
+
 export interface Habit {
   id: string;
   category_id: string | null;
   category_ids?: string[];
+  /** Its group, or null (none). An old server leaves it out. */
+  group_id?: string | null;
   name: string;
   description: string;
   kind: Kind;
@@ -502,6 +518,7 @@ export interface HabitInput {
   tile_size?: TileSize;
   category_id?: string | null;
   category_ids?: string[];
+  group_id?: string | null;
   start_date: string;
 }
 
@@ -705,6 +722,19 @@ export const api = {
     >,
   ) => request<Category>("PATCH", `/categories/${id}`, changes),
   deleteCategory: (id: string) => request<void>("DELETE", `/categories/${id}`),
+
+  // groups (backend/app/routers/groups.py)
+  groups: () => get<Group[]>("/groups"),
+  createGroup: (input: { name: string; habit_ids?: string[] }) =>
+    request<Group>("POST", "/groups", input),
+  renameGroup: (id: string, name: string) =>
+    request<Group>("PATCH", `/groups/${id}`, { name }),
+  deleteGroup: (id: string) => request<void>("DELETE", `/groups/${id}`),
+  reorderGroups: (ids: string[]) =>
+    request<void>("POST", "/groups/reorder", { ids }),
+  /** Put these habits in a group, or in none (null). */
+  moveToGroup: (habit_ids: string[], group_id: string | null) =>
+    request<void>("POST", "/groups/move", { habit_ids, group_id }),
 
   // habits
   habits: () => get<Habit[]>("/habits"),

@@ -5,6 +5,7 @@
 import type {
   Category,
   CategoryInput,
+  Group,
   Habit,
   HabitIcon,
   HabitInput,
@@ -65,6 +66,10 @@ export interface HabitDraft {
   tileSize: TileSize;
   /** Ordered routine ids this habit belongs to. */
   routineIds: string[];
+  /** Its group, or null (none). */
+  groupId: string | null;
+  /** A new group to make with this habit on Save, or null (G21). */
+  newGroupName: string | null;
 }
 
 export interface RoutineDraft {
@@ -138,7 +143,14 @@ export function longNameCaption(name: string, softMax: number): string | null {
 }
 
 /** Initial draft for creating or editing a habit. */
-export function makeHabitDraft(habit: Habit | null): HabitDraft {
+/**
+ * The editor's starting point for [habit] (null: a new one). [groupIds],
+ * the live groups: a habit in a group that no longer exists starts with none.
+ */
+export function makeHabitDraft(
+  habit: Habit | null,
+  groupIds?: ReadonlySet<string>,
+): HabitDraft {
   if (!habit) {
     return {
       id: "",
@@ -154,8 +166,11 @@ export function makeHabitDraft(habit: Habit | null): HabitDraft {
       // New habits get a full-width tile on Today (owner, 16 Dec 2026).
       tileSize: "wide",
       routineIds: [],
+      groupId: null,
+      newGroupName: null,
     };
   }
+  const groupId = habit.group_id ?? null;
   const remMins = clockToMins(habit.reminder_time);
   const weight =
     habit.weight === 1 || habit.weight === 3 ? habit.weight : (2 as const);
@@ -172,6 +187,9 @@ export function makeHabitDraft(habit: Habit | null): HabitDraft {
     mins: remMins ?? 8 * 60,
     tileSize: habit.tile_size === "wide" ? "wide" : "compact",
     routineIds: habitCategoryIds(habit),
+    groupId:
+      groupId !== null && (!groupIds || groupIds.has(groupId)) ? groupId : null,
+    newGroupName: null,
   };
 }
 
@@ -247,7 +265,9 @@ export function isHabitDraftDirty(
     draft.reminder !== orig.reminder ||
     (draft.reminder && draft.mins !== orig.mins) ||
     draft.tileSize !== orig.tileSize ||
-    !sameSet(draft.routineIds, orig.routineIds)
+    !sameSet(draft.routineIds, orig.routineIds) ||
+    draft.groupId !== orig.groupId ||
+    draft.newGroupName !== null
   );
 }
 
@@ -317,6 +337,8 @@ export function buildHabitCreateInput(
     tile_size: draft.tileSize,
     category_id: draft.routineIds[0] ?? null,
     category_ids: draft.routineIds,
+    // A new group is made after the habit, with it inside.
+    group_id: draft.newGroupName === null ? draft.groupId : null,
     start_date: today,
   };
 }
@@ -352,6 +374,10 @@ export function buildHabitUpdatePatch(
   if (!sameSet(draft.routineIds, orig.routineIds)) {
     changes.category_ids = draft.routineIds;
     changes.category_id = draft.routineIds[0] ?? null;
+  }
+  // A new group moves the habit in once it's made (after this patch).
+  if (draft.newGroupName === null && draft.groupId !== orig.groupId) {
+    changes.group_id = draft.groupId;
   }
   return changes;
 }
@@ -543,14 +569,19 @@ export function habitMoreSummary(
   draft: Pick<
     HabitDraft,
     "weight" | "routineIds" | "reminder" | "mins" | "description"
-  >,
+  > &
+    Partial<Pick<HabitDraft, "groupId" | "newGroupName">>,
   categories: readonly Category[],
+  groups: readonly Pick<Group, "id" | "name">[] = [],
 ): string {
   const picked = inDayOrder([...categories]).filter((r) =>
     draft.routineIds.includes(r.id),
   );
+  const groupName =
+    draft.newGroupName ?? groups.find((g) => g.id === draft.groupId)?.name;
   return [
     `${WEIGHT_LABEL[draft.weight]} importance`,
+    ...(groupName ? [groupName] : []),
     picked.length === 0 ? "no routine" : picked.map((r) => r.name).join(", "),
     draft.reminder ? `reminder ${timeText(draft.mins)}` : "no reminder",
     ...(draft.description.trim() ? ["note"] : []),

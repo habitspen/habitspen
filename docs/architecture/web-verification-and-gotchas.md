@@ -13,13 +13,13 @@ For web architecture and component layout, see [web-architecture.md](web-archite
    pnpm lint && pnpm test && pnpm build
    ```
    - `pnpm build` also validates Next.js 16 Cache Components prerendering.
-   - `pnpm test` runs **482 tests across 52 files** (Vitest: plain Node for `src/lib/*.test.ts` + `happy-dom` for `*.test.tsx`, fixed timezone `Europe/London` in `vitest.config.mts` to catch DST bugs):
+   - `pnpm test` runs **488 tests across 53 files** (Vitest: plain Node for `src/lib/*.test.ts` + `happy-dom` for `*.test.tsx`, fixed timezone `Europe/London` in `vitest.config.mts` to catch DST bugs):
      - Shared contracts: `scoring-cases.test.ts` (`shared/scoring-cases.json`), `routine.test.ts` (`shared/routine-cases.json`), `icons.test.tsx` (compares SVG paths directly against Android `hp_icons.dart`), `hp-days.test.ts` (compares WCAG AA contrast & tokens directly against Android `hp_theme.dart`).
      - Domain & screen tests: `dates`, `habits`, `today-view`, `today-screen`, `habits-editor`, `habits-screen`, `habit-detail-screen`, `sound`, `stats-view`, `stats-screen`, `settings`, `settings-view`, `settings-screen`, `appearance`, `startup-boot`, `contrast`, `roving`, `a11y-css`, `*-a11y`, `landing`, `export`, `auth-redirect`, `sign-in-check`, `api`, `nav`, `activity`, `auth-flow`, `otp`, `streak`.
      - Shared test helpers: `src/lib/testing/fake-browser.ts` and `src/lib/testing/habits-server.tsx` (`setWidth()` for breakpoints).
      - Put pure logic in `src/lib/` and unit-test it there.
 
-2. **Full browser E2E (`scripts/test_web_e2e.py` → `e2e/web.mjs`, 215 checks):**
+2. **Full browser E2E (`scripts/test_web_e2e.py` → `e2e/web.mjs`, 221 checks):**
    ```powershell
    backend\.venv\Scripts\python scripts\test_web_e2e.py --built
    ```
@@ -78,3 +78,4 @@ For web architecture and component layout, see [web-architecture.md](web-archite
 21. **Wait for habits before clicking tiles:** Today's `"Today."` heading renders before habit tiles finish loading; wait for a tile control first.
 22. **Duplicate hidden DOM copies & substring labels:** Single-tree responsive screens can render hidden copies of emails/buttons; scope lookups (e.g., `getByRole("region", { name: "Account" })`, `list "Signed-in devices"`). Use `exact: true` on `getByLabel` / `getByRole` when labels overlap (e.g. `"Password"` vs `"Show password"`, `"Habits"` vs `"Habits Pen home"`).
 23. **Emailed links & blocking scripts:** Navigate via `about:blank` before opening a new `#token` on the same route (changing only `#` doesn't reload). Block app scripts only in a separate page/context (blocking in the main page logs console errors that fail the test). Note that Playwright full-page shots of tall Settings sub-pages capture the `transform`-hidden bottom bar below the fold (off-screen on real phones).
+24. **Folded parts still count as visible (19 Dec 2026):** Completed and group folds squeeze `.hp-hsec-body` to `grid-template-rows: 0fr` with `opacity: 0` and `inert`; nothing is removed, so `isVisible()` on a row inside still returns `true`. Check the heading's `aria-expanded`, the body's `is-folded`/`inert`, and that its height is 0 (`foldShut` in section 17b). Also match menu items by the start of their name (`/^Habit/`): the Routine item's hint *Habits for a time of day* contains "Habit" too.

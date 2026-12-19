@@ -70,6 +70,7 @@ from .models import (
     DeletedAccountSession,
     EmailLink,
     Entry,
+    Group,
     Habit,
     Housekeeping,
     Journal,
@@ -126,13 +127,15 @@ _BLANK: dict[str, tuple[str, str, str]] = {
         "name = '', color = 'gray', position = 0, start_time = NULL, end_time = NULL, icon = '',"
         " weekdays = 127, sound = 'chime', vibration = 'pulse'",
     ),
+    "groups": ("id", "x.deleted AND (x.name <> '' OR x.position <> 0)", "name = '', position = 0"),
     "habits": (
         "id",
         "x.deleted AND (x.name <> '' OR x.description <> '' OR x.category_id IS NOT NULL"
-        " OR x.category_ids <> '[]'::jsonb OR x.icon <> '' OR x.weight <> 2"
+        " OR x.category_ids <> '[]'::jsonb OR x.group_id IS NOT NULL OR x.icon <> '' OR x.weight <> 2"
         " OR x.reminder_time IS NOT NULL OR x.color <> 'blue' OR x.tile_size <> 'compact' OR x.position <> 0 OR x.archived_on IS NOT NULL"
         " OR x.schedule <> jsonb_build_array(jsonb_build_object('start', x.start_date::text, 'weekdays', 127)))",
-        "name = '', description = '', category_id = NULL, category_ids = '[]'::jsonb, icon = '', weight = 2,"
+        "name = '', description = '', category_id = NULL, category_ids = '[]'::jsonb, group_id = NULL,"
+        " icon = '', weight = 2,"
         " reminder_time = NULL, color = 'blue', tile_size = 'compact', position = 0, archived_on = NULL,"
         " schedule = jsonb_build_array(jsonb_build_object('start', x.start_date::text, 'weekdays', 127))",
     ),
@@ -187,6 +190,7 @@ def _blank_statement(table: str) -> str:
 _TO_BLANK = " UNION ".join(
     [
         f"SELECT x.user_id FROM categories x WHERE {_BLANK['categories'][1]}",
+        f"SELECT x.user_id FROM groups x WHERE {_BLANK['groups'][1]}",
         f"SELECT x.user_id FROM habits x WHERE {_BLANK['habits'][1]}",
         "SELECT x.user_id FROM entries x WHERE x.deleted AND (x.note <> '' OR x.value <> 0)",
         "SELECT h.user_id FROM habits h JOIN entries x ON x.habit_id = h.id WHERE h.deleted AND NOT x.deleted",
@@ -213,7 +217,7 @@ def blank_account(db: Session, user_id: int) -> int:
 
 # ---------------------------------------------------------------- removing markers
 
-_MARKED = (Entry, DayNote, Habit, Category, Journal, JournalEntry, JournalPrompt)
+_MARKED = (Entry, DayNote, Habit, Category, Group, Journal, JournalEntry, JournalPrompt)
 
 
 def _accounts_with_old_markers(db: Session, cutoff: int) -> list[int]:
@@ -247,6 +251,7 @@ def purge_account(db: Session, user_id: int, cutoff: int) -> dict[str, int]:
         ("day_notes", DayNote),
         ("habits", Habit),
         ("categories", Category),
+        ("groups", Group),
         ("journals", Journal),
         ("journal_entries", JournalEntry),
         ("journal_prompts", JournalPrompt),
@@ -352,6 +357,7 @@ def _run(clock: int) -> dict[str, Any]:
 
         markers = {
             "categories": 0,
+            "groups": 0,
             "habits": 0,
             "entries": 0,
             "day_notes": 0,

@@ -71,7 +71,7 @@ def user_rev(email: str = EMAIL) -> tuple[int, int]:
 
 def all_revs() -> list[int]:
     return [r["rev"] for r in rows(
-        "SELECT rev FROM categories UNION ALL SELECT rev FROM habits"
+        "SELECT rev FROM categories UNION ALL SELECT rev FROM groups UNION ALL SELECT rev FROM habits"
         " UNION ALL SELECT rev FROM entries UNION ALL SELECT rev FROM day_notes"
         " UNION ALL SELECT rev FROM journals"
         " UNION ALL SELECT rev FROM journal_entries UNION ALL SELECT rev FROM journal_prompts"
@@ -81,7 +81,16 @@ def all_revs() -> list[int]:
 def age_deletions(days: int) -> None:
     """Make every deletion marker ``days`` older (as if time had passed)."""
     with OwnerSession() as db:
-        for table in ("categories", "habits", "entries", "day_notes", "journals", "journal_entries", "journal_prompts"):
+        for table in (
+            "categories",
+            "groups",
+            "habits",
+            "entries",
+            "day_notes",
+            "journals",
+            "journal_entries",
+            "journal_prompts",
+        ):
             db.execute(text(f"UPDATE {table} SET updated_at = updated_at - :ms WHERE deleted"), {"ms": days * DAY_MS})
         db.commit()
 
@@ -235,6 +244,7 @@ def test_old_markers_are_removed_and_the_account_remembers_how_far(web):
     counts = housekeeping.run()
     assert counts["deletion_markers"] == {
         "categories": 1,
+        "groups": 0,
         "habits": 1,
         "entries": 3,
         "day_notes": 1,
@@ -248,6 +258,7 @@ def test_old_markers_are_removed_and_the_account_remembers_how_far(web):
     # Nothing old enough is left, so a second run removes nothing.
     assert housekeeping.run()["deletion_markers"] == {
         "categories": 0,
+        "groups": 0,
         "habits": 0,
         "entries": 0,
         "day_notes": 0,
@@ -518,6 +529,7 @@ def test_a_phone_behind_the_purge_is_told_to_start_fresh(web, phone):
     assert result["restart"] == "purged"
     assert result["cursor"] == 0 and result["changes"] == {
         "categories": [],
+        "groups": [],
         "habits": [],
         "entries": [],
         "day_notes": [],
@@ -1005,14 +1017,16 @@ def test_the_csv_export_neutralises_formulas(web):
     for day, note in notes.items():
         web.put(f"/api/entries/{habit['id']}/{day}", json={"value": 50, "note": note})
     reader = list(csv.reader(io.StringIO(web.get("/api/export/entries.csv").text.lstrip("﻿"))))
-    assert reader[0] == ["day", "habit", "kind", "value", "note", "routines", "weight", "color", "icon", "tile_size"]
+    assert reader[0] == [
+        "day", "habit", "kind", "value", "note", "routines", "weight", "color", "icon", "tile_size", "group"
+    ]
     got = {row[0]: row for row in reader[1:]}
     assert {day: row[4] for day, row in got.items()} == {
         "2026-03-02": "'+1", "2026-03-03": "'-2", "2026-03-04": "'@SUM(A1)", "2026-03-05": "'\tx",
         "2026-03-06": "'\rx", "2026-03-07": "fine = ok", "2026-03-08": "'\n=CMD()",
     }
     assert {row[1] for row in got.values()} == {"'=HYPERLINK(\"x\")"}
-    assert {tuple(row[5:]) for row in got.values()} == {("Health", "3", "green", "dumbbell", "wide")}
+    assert {tuple(row[5:]) for row in got.values()} == {("Health", "3", "green", "dumbbell", "wide", "")}
 
 
 @pytest.mark.parametrize("cell", ["=1+1", "+1", "-1", "@A1", "\t1", "\r1", "\n=CMD()"])

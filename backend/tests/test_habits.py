@@ -311,8 +311,8 @@ def test_export(web):
 
     csv_text = web.get("/api/export/entries.csv").text
     lines = csv_text.lstrip("﻿").strip().splitlines()
-    assert lines[0] == "day,habit,kind,value,note,routines,weight,color,icon,tile_size"
-    assert lines[1:] == [f'{MON},Read,check,100,"chapter 3, part ""two""",Morning;Midday,2,blue,book,compact']
+    assert lines[0] == "day,habit,kind,value,note,routines,weight,color,icon,tile_size,group"
+    assert lines[1:] == [f'{MON},Read,check,100,"chapter 3, part ""two""",Morning;Midday,2,blue,book,compact,']
 
 
 def test_rounding_matches_the_other_apps():

@@ -421,8 +421,9 @@ describe("WCAG AA: disabled buttons, placeholders, focus rings", () => {
     expect(off).not.toContain("opacity");
     // The segmented control's disabled look has no fade either.
     expect(css).not.toMatch(/\.hp-seg\.is-disabled[^{]*\{[^}]*opacity/);
-    // The editors' and the note's Save use semantic tokens with AA contrast.
-    expect(readSrc("components/habits/editors.tsx")).toContain(
+    // The editors' and the note's Save use semantic tokens with AA contrast
+    // (the editors' header lives in editor-parts.tsx).
+    expect(readSrc("components/habits/editor-parts.tsx")).toContain(
       'color: ready ? "var(--revi)" : "var(--mute)"',
     );
     expect(

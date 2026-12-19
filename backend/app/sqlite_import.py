@@ -76,13 +76,14 @@ SQLITE_SCHEMA_VERSION = "0001"
 # tile_size: 'compact', migration 0011; icon: '', category_ids: [],
 # migration 0012; routine weekdays: 127, sound: 'chime', vibration: 'pulse',
 # migration 0013; routine icon: '', end_time: null, journal title: '',
-# migration 0020) or none (a collection's start_time, migration 0009).
+# migration 0020) or none (a collection's start_time, migration 0009; a
+# habit's group_id, migration 0024).
 # Deleted rows arrive with their old text; the housekeeping job blanks them
 # (app/housekeeping.py).
 POSTGRES_ONLY = {
     "users": {"email_verified", "purged_rev", "sign_in_emails"},
     "categories": {"start_time", "end_time", "icon", "weekdays", "sound", "vibration"},
-    "habits": {"tile_size", "icon", "category_ids"},
+    "habits": {"tile_size", "icon", "category_ids", "group_id"},
     "journal_entries": {"title"},
 }
 

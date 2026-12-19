@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     max_active_habits: int = 512
     max_habits: int = 1024
     max_categories: int = 128
+    # Groups: named parts of the habit list (migration 0024).
+    max_groups: int = 128
     # Habit-days logged in total. Sized for the server's memory: a full
     # account's JSON export is held in memory while it is made (owner, 16 Dec
     # 2026: 2,000,000 made a 373 MB export, more than the API's 768 MB).

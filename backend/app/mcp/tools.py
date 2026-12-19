@@ -19,6 +19,7 @@ from ..models import (
     Category,
     DayNote,
     Entry,
+    Group,
     Habit,
     Journal,
     JournalEntry,
@@ -125,6 +126,13 @@ def _live_routine_map(db: Session, user_id: int) -> dict[str, Category]:
     return {row.id: row for row in rows}
 
 
+def _live_group_names(db: Session, user_id: int) -> dict[str, str]:
+    """The account's live groups, id to name. AI connections see a habit's
+    group but can't change groups (G17)."""
+    query = select(Group.id, Group.name).where(Group.user_id == user_id, Group.deleted.is_(False))
+    return {group_id: name for group_id, name in db.execute(query)}
+
+
 def _set_routine_habits(db: Session, user_id: int, category_id: str, habit_ids: list[str]) -> None:
     wanted = set(habit_ids)
     for hid in wanted:
@@ -152,13 +160,16 @@ def _set_routine_habits(db: Session, user_id: int, category_id: str, habit_ids: 
         )
 
 
-def _serialize_habit(habit: Habit, routines: dict[str, Category]) -> dict[str, Any]:
+def _serialize_habit(habit: Habit, routines: dict[str, Category], groups: dict[str, str]) -> dict[str, Any]:
     row = HabitRow.model_validate(habit)
     cids = [cid for cid in row.category_ids if cid in routines]
     row.category_ids = cids
     row.category_id = cids[0] if cids else None
+    if row.group_id not in groups:
+        row.group_id = None
     data = row.model_dump(mode="json")
     data["routine_names"] = [routines[cid].name for cid in cids]
+    data["group_name"] = groups[row.group_id] if row.group_id is not None else None
     return data
 
 
@@ -172,6 +183,7 @@ def _get_today(db: Session, auth: McpAuth, args: GetTodayIn) -> dict[str, Any]:
 
     user_id = auth.user_id
     routines = _live_routine_map(db, user_id)
+    groups = _live_group_names(db, user_id)
     habits = list(
         db.scalars(
             select(Habit)
@@ -207,6 +219,7 @@ def _get_today(db: Session, auth: McpAuth, args: GetTodayIn) -> dict[str, Any]:
             slipped += 1
 
         cids = [cid for cid in store.live_category_ids(db, user_id, habit) if cid in routines]
+        group_id = habit.group_id if habit.group_id in groups else None
         due_habits.append(
             {
                 "id": habit.id,
@@ -220,6 +233,8 @@ def _get_today(db: Session, auth: McpAuth, args: GetTodayIn) -> dict[str, Any]:
                 "reminder_time": habit.reminder_time,
                 "category_ids": cids,
                 "routine_names": [routines[cid].name for cid in cids],
+                "group_id": group_id,
+                "group_name": groups[group_id] if group_id is not None else None,
                 "logged": entry is not None,
                 "value": value,
                 "note": entry.note if entry else "",
@@ -251,7 +266,8 @@ def _list_habits(db: Session, auth: McpAuth, args: ListHabitsIn) -> dict[str, An
     if not args.include_archived:
         query = query.where(Habit.archived_on.is_(None))
     habits = db.scalars(query.order_by(Habit.position, func.lower(Habit.name), Habit.name)).all()
-    items = [_serialize_habit(h, routines) for h in habits]
+    groups = _live_group_names(db, auth.user_id)
+    items = [_serialize_habit(h, routines, groups) for h in habits]
     return {"habits": items, "count": len(items)}
 
 
@@ -417,6 +433,7 @@ def _create_habits(db: Session, auth: McpAuth, args: CreateHabitsIn) -> dict[str
         raise ToolError(f"At most {MAX_HABIT_BATCH} habits per call")
 
     routines = _live_routine_map(db, auth.user_id)
+    groups = _live_group_names(db, auth.user_id)
     for item in args.habits:
         for cid in item.category_ids:
             if cid not in routines:
@@ -450,7 +467,7 @@ def _create_habits(db: Session, auth: McpAuth, args: CreateHabitsIn) -> dict[str
             "updated_at": store.now_ms(),
         }
         habit, _ = store.apply_habit(db, auth.user_id, fields, only_new=True)
-        created.append(_serialize_habit(habit, routines))
+        created.append(_serialize_habit(habit, routines, groups))
     return {"habits": created, "count": len(created)}
 
 
@@ -459,6 +476,7 @@ def _update_habits(db: Session, auth: McpAuth, args: UpdateHabitsIn) -> dict[str
         raise ToolError(f"At most {MAX_HABIT_BATCH} habits per call")
 
     routines = _live_routine_map(db, auth.user_id)
+    groups = _live_group_names(db, auth.user_id)
     today = _utc_today()
     updated: list[dict[str, Any]] = []
 
@@ -479,7 +497,7 @@ def _update_habits(db: Session, auth: McpAuth, args: UpdateHabitsIn) -> dict[str
             )
         fields = {**changes, "id": habit.id, "updated_at": store.stamp(habit.updated_at)}
         saved, _ = store.apply_habit(db, auth.user_id, fields)
-        updated.append(_serialize_habit(saved, routines))
+        updated.append(_serialize_habit(saved, routines, groups))
     return {"habits": updated, "count": len(updated)}
 
 
@@ -556,6 +574,7 @@ def _archive_habits(db: Session, auth: McpAuth, args: ArchiveHabitsIn) -> dict[s
         raise ToolError(f"At most {MAX_ARCHIVE_BATCH} habits per call")
 
     routines = _live_routine_map(db, auth.user_id)
+    groups = _live_group_names(db, auth.user_id)
     today = _utc_today()
     out: list[dict[str, Any]] = []
     for item in args.items:
@@ -566,7 +585,7 @@ def _archive_habits(db: Session, auth: McpAuth, args: ArchiveHabitsIn) -> dict[s
             auth.user_id,
             {"id": habit.id, "archived_on": archived_on, "updated_at": store.stamp(habit.updated_at)},
         )
-        out.append(_serialize_habit(saved, routines))
+        out.append(_serialize_habit(saved, routines, groups))
     return {"habits": out, "count": len(out)}
 
 

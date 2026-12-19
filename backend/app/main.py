@@ -19,7 +19,7 @@ from .config import get_settings
 from .errors import Refused
 from .mcp.server import router as mcp_router
 from .observe import RequestObserver
-from .routers import account, auth, habits, imports, journal, mcp_settings, oauth, stats, sync
+from .routers import account, auth, groups, habits, imports, journal, mcp_settings, oauth, stats, sync
 from .security import Busy
 from .versions import AppOutdated, outdated_reply
 
@@ -165,6 +165,7 @@ api = APIRouter(prefix="/api")
 api.include_router(auth.router)
 api.include_router(account.router)
 api.include_router(habits.router)
+api.include_router(groups.router)
 api.include_router(imports.router)
 api.include_router(journal.router)
 api.include_router(mcp_settings.router)

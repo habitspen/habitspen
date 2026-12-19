@@ -44,6 +44,7 @@ from ..models import (
     DayNote,
     EmailLink,
     Entry,
+    Group,
     Habit,
     Journal,
     JournalEntry,
@@ -55,6 +56,7 @@ from ..schemas import (
     CategoryRow,
     Day,
     DayNoteRow,
+    GroupRow,
     HabitRow,
     HabitStats,
     JournalEntryRow,
@@ -434,6 +436,7 @@ EXPORTED_TABLES = {
     "email_links": "emailed_links",
     "activity": "activity",
     "categories": "categories",
+    "groups": "groups",
     "habits": "habits",
     "entries": "entries",
     "day_notes": "day_notes",
@@ -527,7 +530,7 @@ def export_json(auth: AuthDep, request: Request, db: DbDep) -> Response:
         for row in db.scalars(query):
             yield "    " + _indented(schema.model_validate(row).model_dump(mode="json"), 2)
 
-    def exported_habits(live_categories: set[str]) -> Iterator[str]:
+    def exported_habits(live_categories: set[str], live_groups: set[str]) -> Iterator[str]:
         query = (
             select(Habit)
             .where(Habit.user_id == user_id, Habit.deleted.is_(False))
@@ -537,6 +540,8 @@ def export_json(auth: AuthDep, request: Request, db: DbDep) -> Response:
             habit_row = HabitRow.model_validate(row)
             habit_row.category_ids = [cid for cid in habit_row.category_ids if cid in live_categories]
             habit_row.category_id = habit_row.category_ids[0] if habit_row.category_ids else None
+            if habit_row.group_id not in live_groups:
+                habit_row.group_id = None
             yield "    " + _indented(habit_row.model_dump(mode="json"), 2)
 
     def entries() -> Iterator[str]:
@@ -575,6 +580,7 @@ def export_json(auth: AuthDep, request: Request, db: DbDep) -> Response:
         live_habits = set(
             db.scalars(select(Habit.id).where(Habit.user_id == user_id, Habit.deleted.is_(False)))
         )
+        live_groups = store.live_group_ids(db, user_id)
         for n, (key, write) in enumerate(
             [
                 ("format", lambda: json.dumps("habits-pen-backup")),
@@ -585,7 +591,8 @@ def export_json(auth: AuthDep, request: Request, db: DbDep) -> Response:
                     "categories",
                     lambda: rows(Category, CategoryRow, Category.position, func.lower(Category.name), Category.name),
                 ),
-                ("habits", lambda: exported_habits(live_categories)),
+                ("groups", lambda: rows(Group, GroupRow, Group.position, func.lower(Group.name), Group.name)),
+                ("habits", lambda: exported_habits(live_categories, live_groups)),
                 ("entries", entries),
                 ("day_notes", lambda: rows(DayNote, DayNoteRow, DayNote.day)),
                 (
@@ -660,6 +667,10 @@ def export_csv(auth: AuthDep, request: Request, db: DbDep) -> Response:
                 select(Category).where(Category.user_id == user_id, Category.deleted.is_(False))
             )
         }
+        groups = {
+            g.id: g.name
+            for g in db.scalars(select(Group).where(Group.user_id == user_id, Group.deleted.is_(False)))
+        }
         habits = {h.id: h for h in _habits(db, user_id)}
         entries = db.execute(
             select(Entry.habit_id, Entry.day, Entry.value, Entry.note)
@@ -668,7 +679,9 @@ def export_csv(auth: AuthDep, request: Request, db: DbDep) -> Response:
             .execution_options(yield_per=CHUNK_ROWS)
         )
         writer = csv.writer(buffer)
-        writer.writerow(["day", "habit", "kind", "value", "note", "routines", "weight", "color", "icon", "tile_size"])
+        writer.writerow(
+            ["day", "habit", "kind", "value", "note", "routines", "weight", "color", "icon", "tile_size", "group"]
+        )
         for habit_id, day, value, note in entries:
             habit = habits.get(habit_id)
             if habit is None:
@@ -689,6 +702,7 @@ def export_csv(auth: AuthDep, request: Request, db: DbDep) -> Response:
                         habit.color,
                         habit.icon,
                         habit.tile_size,
+                        groups.get(habit.group_id, "") if habit.group_id is not None else "",
                     )
                 ]
             )

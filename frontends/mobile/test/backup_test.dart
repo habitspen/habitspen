@@ -159,6 +159,7 @@ void main() {
       'exported_at',
       'user',
       'categories',
+      'groups',
       'habits',
       'entries',
       'day_notes',

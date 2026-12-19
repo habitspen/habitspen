@@ -59,6 +59,7 @@ class SyncServer {
 
   static const _tables = [
     'categories',
+    'groups',
     'habits',
     'journals',
     'journal_prompts',
@@ -190,8 +191,25 @@ class SyncServer {
           });
           continue;
         }
+        // Like the server: a habit in a group that isn't the account's
+        // (or is gone) is ungrouped, and deleting a group ungroups its
+        // habits.
+        if (table == 'habits' &&
+            !_alive(account.id, 'groups', row['group_id'] as String?)) {
+          row['group_id'] = null;
+        }
         writes['$table:$key'] = (writes['$table:$key'] ?? 0) + 1;
         _store(account.id, table, key, row);
+        if (table == 'groups' && row['deleted'] == true) {
+          for (final e in rowsOf(account.email, 'habits').entries.toList()) {
+            if (e.value['group_id'] != key) continue;
+            _store(account.id, 'habits', e.key, {
+              ...e.value,
+              'group_id': null,
+              'updated_at': (e.value['updated_at'] as int) + 1,
+            });
+          }
+        }
       }
     }
     final cursor = body['cursor'] as int;
@@ -278,6 +296,7 @@ class SyncServer {
         });
       case '/api/habits' ||
           '/api/categories' ||
+          '/api/groups' ||
           '/api/journals' ||
           '/api/journal/prompts':
         final account = _signedIn(request);
@@ -285,6 +304,7 @@ class SyncServer {
         final table = switch (request.url.path) {
           '/api/habits' => 'habits',
           '/api/categories' => 'categories',
+          '/api/groups' => 'groups',
           '/api/journals' => 'journals',
           _ => 'journal_prompts',
         };

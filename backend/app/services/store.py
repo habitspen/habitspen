@@ -10,11 +10,12 @@ through the ``apply_*`` functions here, so both obey exactly the same rules:
 - Business rules: no day more than one day in the future, a habit's kind never
   changes, check and avoid habits take only 0 or 100, an entry needs a habit of
   the same account, and a habit is only ever filed under a category of the
-  same account (otherwise it is uncategorised).
+  same account (otherwise it is uncategorised). The same goes for a habit's
+  group (otherwise it is ungrouped).
 - Every change is checked against the full rules of app/schemas.py after
   merging, so nothing the database's CHECK constraints refuse gets that far.
 - Quotas per account (app/config.py): live active habits, live habits
-  (archived ones count), live categories, journals, daily journal entries, and
+  (archived ones count), live categories, live groups, journals, daily journal entries, and
   a ceiling on all stored rows (deleted ones included), so a script can't fill
   the disk with records it creates already deleted. Entries count every stored
   row. Edits, ticks, archives and deletions are never blocked by quotas.
@@ -80,6 +81,7 @@ from ..models import (
     DatabaseIdentity,
     DayNote,
     Entry,
+    Group,
     Habit,
     Journal,
     JournalEntry,
@@ -91,6 +93,7 @@ from ..schemas import (
     CategoryIn,
     DayNoteIn,
     EntryIn,
+    GroupIn,
     HabitIn,
     JournalEntryIn,
     JournalIn,
@@ -281,6 +284,8 @@ def blanked(model, record: dict[str, Any]) -> dict[str, Any]:
             "sound": DEFAULT_ROUTINE_SOUND,
             "vibration": DEFAULT_ROUTINE_VIBRATION,
         }
+    if model is Group:
+        return {**record, "name": "", "position": 0}
     if model is Habit:
         return {
             **record,
@@ -288,6 +293,7 @@ def blanked(model, record: dict[str, Any]) -> dict[str, Any]:
             "description": "",
             "category_id": None,
             "category_ids": [],
+            "group_id": None,
             "icon": "",
             "weight": 2,
             "reminder_time": None,
@@ -392,6 +398,9 @@ def _quota_numbers(model) -> tuple[int, str, str]:
     if model is Category:
         n = settings.max_categories
         return n, "categories", f"You can have up to {n:,} routines. Delete a routine to add a new one."
+    if model is Group:
+        n = settings.max_groups
+        return n, "groups", f"You can have up to {n:,} groups. Delete a group to add a new one."
     if model is Journal:
         n = settings.max_journals
         return n, "journals", f"You can have up to {n:,} journals. Delete a journal to add a new one."
@@ -588,12 +597,83 @@ def uncategorise_habits(db: Session, user_id: int, category_id: str) -> None:
     db.flush()
 
 
+# ---------------------------------------------------------------- groups
+
+_GROUP = ("id", "name", "position", "updated_at", "deleted")
+
+
+def apply_group(
+    db: Session, user_id: int, fields: dict[str, Any], *, only_new: bool = False
+) -> tuple[Group, bool]:
+    """``only_new``: create it, or leave an existing one of this account alone.
+
+    Two groups may share a name here: a phone that made one offline must never
+    lose it. The routes refuse a second name themselves (routers/groups.py)."""
+    rev = lock_user(db, user_id) + 1
+    existing, merged = _merge(
+        db,
+        Group,
+        fields["id"],
+        user_id,
+        fields,
+        defaults={"position": 0, "deleted": False},
+        required=("name",),
+        columns=_GROUP,
+        what="Group",
+        only_new=only_new,
+    )
+    if merged is None:
+        return existing, False
+    row = _checked_row(Group, GroupIn, merged)
+    delta = _quota(db, Group, user_id, existing, row)
+    values = {name: row[name] for name in _GROUP} | {"user_id": user_id}
+    saved = _save(db, Group, user_id, rev, values, ["id"], existed=existing is not None, only_new=only_new)
+    if saved is not None:
+        _counted(db, Group, user_id, delta)
+    return _finish(db, Group, row["id"], user_id, saved, "Group")
+
+
+def ungroup_habits(db: Session, user_id: int, group_id: str) -> None:
+    """Take every live habit (archived ones too) out of a group that was just
+    deleted, each with a revision of its own, so every device sees them ungrouped."""
+    lock_user(db, user_id)
+    habits = db.scalars(
+        select(Habit)
+        .where(Habit.user_id == user_id, Habit.deleted.is_(False), Habit.group_id == group_id)
+        .execution_options(populate_existing=True)
+    ).all()
+    for habit in habits:
+        habit.group_id = None
+        habit.updated_at = stamp(habit.updated_at)
+        habit.rev = _next_rev(db, user_id)
+    db.flush()
+
+
+def _own_group(db: Session, user_id: int, group_id: str | None) -> str | None:
+    """The group, if it is a live one of this account; otherwise none.
+
+    A phone may still put a habit in a group another device deleted; the habit
+    is kept, ungrouped."""
+    if group_id is None:
+        return None
+    group = db.get(Group, group_id)
+    if group is None or group.user_id != user_id or group.deleted:
+        return None
+    return group_id
+
+
+def live_group_ids(db: Session, user_id: int) -> set[str]:
+    """Ids of the account's live groups (a habit pointing elsewhere reads as ungrouped)."""
+    return set(db.scalars(select(Group.id).where(Group.user_id == user_id, Group.deleted.is_(False))))
+
+
 # ---------------------------------------------------------------- habits
 
 _HABIT = (
     "id",
     "category_id",
     "category_ids",
+    "group_id",
     "name",
     "description",
     "kind",
@@ -719,6 +799,7 @@ def apply_habit(
         defaults={
             "category_id": None,
             "category_ids": [],
+            "group_id": None,
             "description": "",
             "weight": 2,
             "reminder_time": None,
@@ -783,6 +864,7 @@ def apply_habit(
         "user_id": user_id,
         "category_id": category_id,
         "category_ids": category_ids,
+        "group_id": None if row["deleted"] else _own_group(db, user_id, row["group_id"]),
         "schedule": [{"start": s["start"].isoformat(), "weekdays": s["weekdays"]} for s in row["schedule"]],
     }
     saved = _save(db, Habit, user_id, rev, values, ["id"], existed=existing is not None, only_new=only_new)

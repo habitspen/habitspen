@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -19,6 +20,7 @@ import { useCelebrations } from "@/lib/appearance";
 import { useBrowserOnly, vibrate } from "@/lib/browser";
 import { addDays, isDayString } from "@/lib/dates";
 import { applyLogChange, type LogChange } from "@/lib/habits";
+import { liveGroupId, orderedGroups } from "@/lib/groups";
 import { moveNextTo, reorderedHabitIds } from "@/lib/habits-editor";
 import { showHpToast } from "@/lib/hp-toast";
 import { HpIcon as Icon } from "@/lib/icons";
@@ -27,6 +29,7 @@ import {
   prefetchScreens,
   useCategories,
   useDay,
+  useGroups,
   useHabits,
   useHabitStats,
   useJournalEntries,
@@ -142,6 +145,11 @@ export function TodayScreen() {
 
   const categoriesQuery = useCategories();
   const habitsQuery = useHabits();
+  const groupsQuery = useGroups();
+  const groups = useMemo(
+    () => orderedGroups(groupsQuery.data ?? []),
+    [groupsQuery.data],
+  );
   const allHabits = habitsQuery.data ?? [];
   const categories = categoriesQuery.data ?? [];
 
@@ -556,7 +564,12 @@ export function TodayScreen() {
 
   /** Keyboard / step reorder: move past the neighbouring tile in the same part (not done or done, G3). */
   function handleMove(habit: TodayHabitTile, delta: -1 | 1) {
-    const part = tiles.filter((t) => t.complete === habit.complete);
+    // A tile moves within its own part: done or not, and its group (G24).
+    const ids = new Set(groups.map((g) => g.id));
+    const groupOf = (t: TodayHabitTile) => liveGroupId(t.habit, ids);
+    const part = tiles.filter(
+      (t) => t.complete === habit.complete && groupOf(t) === groupOf(habit),
+    );
     const i = part.findIndex((t) => t.id === habit.id);
     const neighbour = part[i + delta];
     if (i < 0 || !neighbour) return;
@@ -670,6 +683,7 @@ export function TodayScreen() {
                   onMove={isSelectedFuture ? undefined : handleMove}
                   onReorder={isSelectedFuture ? undefined : handleReorder}
                   onAddHabit={() => setAddingHabit(true)}
+                  groups={groups}
                 />
               )}
             </div>
@@ -717,7 +731,7 @@ export function TodayScreen() {
               </span>
               <span className="hp-addm__text">
                 <b>Routine</b>
-                <span className="hp-addm__hint">Timed group of habits</span>
+                <span className="hp-addm__hint">Habits for a time of day</span>
               </span>
               <span className="hp-addm__chev" aria-hidden="true">
                 <Icon name="cr" size={18} width={2} />

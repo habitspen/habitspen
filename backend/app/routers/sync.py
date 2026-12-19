@@ -37,7 +37,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import select, union_all
 
 from ..deps import AuthDep, DbDep
-from ..models import Category, DayNote, Entry, Habit, Journal, JournalEntry, JournalPrompt, User
+from ..models import Category, DayNote, Entry, Group, Habit, Journal, JournalEntry, JournalPrompt, User
 from ..schemas import (
     CategoryIn,
     CategoryRow,
@@ -46,6 +46,8 @@ from ..schemas import (
     DayNoteRow,
     EntryIn,
     EntryRow,
+    GroupIn,
+    GroupRow,
     HabitIn,
     HabitRow,
     JournalEntryIn,
@@ -70,10 +72,11 @@ DOWNLOAD_PAGE_ROWS = 1000
 # The first phone app that can start fresh after a purge.
 RESTART_ANDROID_VERSION = "1.3.0"
 
-# Order matters: habits refer to categories, entries refer to habits,
-# journal_entries refer to journals/habits/categories.
+# Order matters: habits refer to categories and groups, entries refer to
+# habits, journal_entries refer to journals/habits/categories.
 TABLES: list[tuple[str, type, type[BaseModel], type[BaseModel], Any]] = [
     ("categories", Category, CategoryIn, CategoryRow, store.apply_category),
+    ("groups", Group, GroupIn, GroupRow, store.apply_group),
     ("habits", Habit, HabitIn, HabitRow, store.apply_habit),
     ("entries", Entry, EntryIn, EntryRow, store.apply_entry),
     ("day_notes", DayNote, DayNoteIn, DayNoteRow, store.apply_day_note),
@@ -102,7 +105,7 @@ def _key(table: str, raw: Any, user_id: int):
     """The database key of an uploaded row, if it has a usable one."""
     if not isinstance(raw, dict):
         return None
-    if table in ("categories", "habits", "journals", "journal_prompts", "journal_entries"):
+    if table in ("categories", "groups", "habits", "journals", "journal_prompts", "journal_entries"):
         value = raw.get("id")
         return value if isinstance(value, str) and is_uuid(value) else None
     day = _day(raw.get("day"))
@@ -116,7 +119,7 @@ def _key(table: str, raw: Any, user_id: int):
 
 def _row_key(table: str, row: Any) -> Any:
     """The primary key of a database model instance for deduplication."""
-    if table in ("categories", "habits", "journals", "journal_prompts", "journal_entries"):
+    if table in ("categories", "groups", "habits", "journals", "journal_prompts", "journal_entries"):
         return row.id
     if table == "entries":
         return (row.habit_id, row.day)
@@ -161,6 +164,7 @@ def sync(body: SyncIn, request: Request, auth: AuthDep, db: DbDep) -> SyncOut:
     stale: dict[str, list] = {table: [] for table, *_ in TABLES}
     rejected: list[Rejection] = []
     deleted_categories: list[str] = []
+    deleted_groups: list[str] = []
 
     for table, model, schema, row_schema, apply in TABLES:
         for index, raw in enumerate(getattr(body.changes, table)):
@@ -188,12 +192,16 @@ def sync(body: SyncIn, request: Request, auth: AuthDep, db: DbDep) -> SyncOut:
                 stale[table].append(server_row)
                 if table == "categories":
                     deleted_categories.append(server_row.id)
+                elif table == "groups":
+                    deleted_groups.append(server_row.id)
 
     if deleted_categories:
         # Run after all tables so simultaneous category + habit/journal deletions
         # leave deleted rows deleted and only clean live habits and journal entries.
         for cid in deleted_categories:
             store.uncategorise_habits(db, user_id, cid)
+    for gid in deleted_groups:
+        store.ungroup_habits(db, user_id, gid)
 
     # The newest cursor is read BEFORE the changed rows, never after. Every
     # revision up to it is already committed (services/store.py, rule 2), so
@@ -234,6 +242,7 @@ def sync(body: SyncIn, request: Request, auth: AuthDep, db: DbDep) -> SyncOut:
 
     changes = SyncChanges(
         categories=[CategoryRow.model_validate(r) for r in changed(Category, "categories")],
+        groups=[GroupRow.model_validate(r) for r in changed(Group, "groups")],
         habits=[HabitRow.model_validate(r) for r in changed(Habit, "habits")],
         entries=[EntryRow.model_validate(r) for r in changed(Entry, "entries")],
         day_notes=[DayNoteRow.model_validate(r) for r in changed(DayNote, "day_notes")],

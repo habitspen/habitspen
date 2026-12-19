@@ -516,7 +516,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('hp-create-menu')), findsOneWidget);
         expect(find.text('Routine'), findsOneWidget);
-        expect(find.text('Timed group of habits'), findsOneWidget);
+        expect(find.text('Habits for a time of day'), findsOneWidget);
         expect(find.text('Habit'), findsOneWidget);
         expect(find.text('Something to do or avoid'), findsOneWidget);
         expect(find.text('Task'), findsNothing);
