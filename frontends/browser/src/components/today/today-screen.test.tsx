@@ -888,10 +888,12 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     const { container, unmount } = mountToday(server);
     await flush();
 
-    // "Write about today" row displays live count for the selected day
+    // The centred "Write about today · N" pill shows the day's live count
     const qjBtn = container.querySelector<HTMLButtonElement>(".hp-qj")!;
-    expect(qjBtn.textContent).toContain("Write about today");
-    expect(qjBtn.textContent).toContain("2 entries");
+    expect(qjBtn.textContent).toBe("Write about today · 2");
+    expect(qjBtn.getAttribute("aria-label")).toBe(
+      "Write about today, 2 entries",
+    );
 
     const fab = container.querySelector<HTMLButtonElement>(
       'button[aria-label="Create new"]',
@@ -1063,10 +1065,20 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     act(() => editBtn.click());
     await flush();
 
-    expect(container.textContent).toContain(
-      "Drag to reorder. Tap Done when finished.",
-    );
+    // No hint line pushes the tiles down (as on Android)
+    expect(container.textContent).not.toContain("Drag to reorder");
     expect(container.querySelector(".hp-hpg.is-jig")).toBeTruthy();
+    // The top button hides in place (nothing moves) and the + button turns
+    // into a floating Done.
+    expect(editBtn.style.visibility).toBe("hidden");
+    expect(editBtn.getAttribute("aria-hidden")).toBe("true");
+    expect(
+      container.querySelector('button[aria-label="Create new"]'),
+    ).toBeNull();
+    const floatingDone = container.querySelector<HTMLButtonElement>(
+      "button.hp-edit-done",
+    )!;
+    expect(floatingDone.textContent).toBe("Done");
 
     // Controls are locked while editing
     const clean = container.querySelector<HTMLButtonElement>(
@@ -1114,6 +1126,16 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     expect(
       server.mutations.filter((m) => m.path.startsWith("/api/entries")),
     ).toEqual([]);
+
+    // Done ends Edit layout and brings the + button back
+    act(() => floatingDone.click());
+    await flush();
+    expect(container.querySelector(".hp-hpg.is-jig")).toBeNull();
+    expect(container.querySelector("button.hp-edit-done")).toBeNull();
+    expect(
+      container.querySelector('button[aria-label="Create new"]'),
+    ).toBeTruthy();
+    expect(editBtn.style.visibility).toBe("");
     unmount();
   });
 
@@ -1328,6 +1350,15 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     expect(mRest.container.textContent).toContain(
       "Rest day — nothing scheduled",
     );
+    // Centred, no box: Create habit and Write about today side by side, and
+    // no second Write pill below.
+    const restEmpty = mRest.container.querySelector(".hp-today-empty")!;
+    expect(
+      Array.from(restEmpty.querySelectorAll("button")).map(
+        (b) => b.textContent,
+      ),
+    ).toEqual(["Create habit", "Write about today"]);
+    expect(mRest.container.querySelector(".hp-a-qj")).toBeNull();
     mRest.unmount();
 
     const mNew = mountToday({ ...server, failDays: false, habits: [] });
@@ -1398,7 +1429,7 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     unmount();
   });
 
-  it("splits Today into Incomplete and Completed sections (outside Edit layout & Future) and supports hold-to-edit-layout", async () => {
+  it("splits Today into a not-done part and a Completed part (also in Edit layout, not on Future days) and supports hold-to-edit-layout", async () => {
     vi.setSystemTime(new Date(2026, 10, 18, 14, 0, 0)); // Wed Nov 18, 2:00 PM
     const server: MockServer = {
       habits: [
@@ -1451,23 +1482,23 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     expect(morningCard.classList.contains("is-full")).toBe(true);
     expect(morningCard.querySelector(".hp-sn-st--done")).toBeTruthy();
 
-    // Incomplete has Study (45% < 100%) and Stretch (0%); Completed has Read (100%)
+    // The not-done part (Study 45%, Stretch 0%) has no heading; the
+    // Completed part (Read 100%) has a heading with no count (G2).
     const incSec = () =>
       container.querySelector<HTMLElement>('[data-habit-section="incomplete"]');
     const compSec = () =>
       container.querySelector<HTMLElement>('[data-habit-section="completed"]');
-    expect(incSec()?.querySelector(".hp-hsec-hd__title")?.textContent).toBe(
-      "Incomplete",
-    );
-    expect(incSec()?.querySelector(".hp-hsec-hd__count")?.textContent).toBe(
-      "2",
-    );
-    expect(compSec()?.querySelector(".hp-hsec-hd__title")?.textContent).toBe(
+    const idsIn = (el: HTMLElement | null) =>
+      Array.from(el?.querySelectorAll<HTMLElement>(".hp-hpi") ?? []).map(
+        (t) => t.dataset.habitId,
+      );
+    expect(container.textContent).not.toContain("Incomplete");
+    expect(incSec()?.querySelector(".hp-hsec-hd")).toBeNull();
+    expect(idsIn(incSec())).toEqual(["h2", "h3"]);
+    expect(compSec()?.querySelector(".hp-hsec-hd")?.textContent).toBe(
       "Completed",
     );
-    expect(compSec()?.querySelector(".hp-hsec-hd__count")?.textContent).toBe(
-      "1",
-    );
+    expect(idsIn(compSec())).toEqual(["h1"]);
 
     // Holding a slider or tick button does NOT enter Edit layout
     const slider = container.querySelector<HTMLInputElement>(
@@ -1489,7 +1520,7 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     });
     expect(container.querySelector(".hp-hpg.is-jig")).toBeNull();
 
-    // Holding a tile body for 420ms enters Edit layout, hides sections, and suppresses tile open
+    // Holding a tile body for 420ms enters Edit layout, keeps the two parts apart, and suppresses tile open
     const tileCard = container.querySelector<HTMLElement>(
       '[data-habit-id="h3"] .hp-hcard',
     )!;
@@ -1510,9 +1541,37 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     });
     await flush();
     expect(container.querySelector(".hp-hpg.is-jig")).toBeTruthy();
-    expect(incSec()).toBeNull();
-    expect(compSec()).toBeNull();
+    expect(idsIn(incSec())).toEqual(["h2", "h3"]);
+    expect(idsIn(compSec())).toEqual(["h1"]);
     expect(pushSpy).not.toHaveBeenCalled();
+
+    // Step moves stay inside a part: Stretch is last of the not-done part,
+    // Read is alone in the done part, and Study moves past Stretch only.
+    const moveBtn = (label: string) =>
+      container.querySelector<HTMLButtonElement>(
+        `button[aria-label="${label}"]`,
+      )!;
+    expect(moveBtn("Move Stretch later").getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    expect(moveBtn("Move Study earlier").getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    expect(moveBtn("Move Read earlier").getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    expect(moveBtn("Move Read later").getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    act(() => moveBtn("Move Study later").click());
+    await flush();
+    expect(server.mutations.at(-1)).toEqual({
+      method: "POST",
+      path: "/api/habits/reorder",
+      body: { ids: ["h1", "h3", "h2"] },
+    });
+    expect(idsIn(incSec())).toEqual(["h3", "h2"]);
+    expect(idsIn(compSec())).toEqual(["h1"]);
 
     // Future preview also shows unsplit grid
     const doneBtn = Array.from(container.querySelectorAll("button")).find((b) =>
@@ -1528,6 +1587,51 @@ describe("TodayScreen rebuilt UI & parity regressions", () => {
     expect(incSec()).toBeNull();
     expect(compSec()).toBeNull();
     unmount();
+  });
+
+  it("folds the Completed part from its heading and remembers it in this browser", async () => {
+    vi.setSystemTime(new Date(2026, 10, 18, 12, 0, 0));
+    const server: MockServer = {
+      habits: [
+        makeHabit({ id: "h1", name: "Read", kind: "check", position: 0 }),
+        makeHabit({ id: "h2", name: "Walk", kind: "check", position: 1 }),
+      ],
+      categories: [],
+      entries: new Map([["h1:2026-11-18", { value: 100, note: "" }]]),
+      mutations: [],
+      dayRequests: [],
+      stats: [],
+    };
+    const first = mountToday(server);
+    await flush();
+    const heading = () =>
+      first.container.querySelector<HTMLButtonElement>(".hp-hsec-hd__btn")!;
+    const body = () =>
+      first.container.querySelector<HTMLElement>(".hp-hsec-body")!;
+    expect(heading().getAttribute("aria-expanded")).toBe("true");
+    expect(body().classList.contains("is-folded")).toBe(false);
+
+    act(() => heading().click());
+    await flush();
+    expect(heading().getAttribute("aria-expanded")).toBe("false");
+    expect(body().classList.contains("is-folded")).toBe(true);
+    expect(body().hasAttribute("inert")).toBe(true);
+    expect(window.localStorage.getItem("hp-today-completed-folded")).toBe("on");
+    // Folding saves nothing on the server
+    expect(server.mutations).toEqual([]);
+    first.unmount();
+
+    // A fresh visit starts folded; opening it forgets the choice
+    const second = mountToday(server);
+    await flush();
+    const heading2 =
+      second.container.querySelector<HTMLButtonElement>(".hp-hsec-hd__btn")!;
+    expect(heading2.getAttribute("aria-expanded")).toBe("false");
+    act(() => heading2.click());
+    await flush();
+    expect(heading2.getAttribute("aria-expanded")).toBe("true");
+    expect(window.localStorage.getItem("hp-today-completed-folded")).toBeNull();
+    second.unmount();
   });
 
   it("restores untapped completed habits to their exact original index in Incomplete", async () => {

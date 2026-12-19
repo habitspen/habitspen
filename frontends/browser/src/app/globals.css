@@ -42,6 +42,10 @@ html[data-theme="light"] {
   --off: #555662; /* AA >= 6:1 on --srf */
   --tint: rgba(24, 24, 27, 0.07);
   --hov: #e4e4e9;
+  /* Selected day in the week strip and month calendar: light grey in
+     Light (owner, 19 Dec 2026, G27), reversed in the dark themes. */
+  --seld: var(--hov);
+  --seldi: var(--ink);
   --del: #dc2626;
   --del-fill: #b91c1c;
   --cor: #b4443b;
@@ -151,6 +155,8 @@ html[data-theme="dark"] {
   --off: #9f9faa;
   --tint: rgba(255, 255, 255, 0.08);
   --hov: #232327;
+  --seld: var(--rev);
+  --seldi: var(--revi);
   --del: #f87171;
   --del-fill: #dc2626;
   --cor: #fca5a5;
@@ -241,6 +247,8 @@ html[data-theme="black"] {
   --off: #9696a2; /* strong AA contrast on #000000 */
   --tint: rgba(255, 255, 255, 0.08);
   --hov: #141416;
+  --seld: var(--rev);
+  --seldi: var(--revi);
   --del: #f87171;
   --del-fill: #dc2626;
   --cor: #fca5a5;
@@ -344,6 +352,8 @@ html[data-theme="glass"] {
   --off: #b4b4c0;
   --tint: rgba(255, 255, 255, 0.09);
   --hov: rgba(255, 255, 255, 0.08);
+  --seld: var(--rev);
+  --seldi: var(--revi);
   --del: #f87171;
   --del-fill: #dc2626;
   --cor: #fca5a5;

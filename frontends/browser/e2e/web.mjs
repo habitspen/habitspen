@@ -679,8 +679,50 @@ await page
   .locator('.hp-hpi[data-size="compact"]')
   .filter({ hasText: "Study" })
   .waitFor();
+// Edit layout hides its button in place, swaps the + for a floating Done,
+// and keeps the done part under its heading (owner, 19 Dec 2026, G3/G4).
+check(
+  "Edit layout: a floating Done replaces the + and the parts stay apart",
+  (await page.locator(".hp-edit-done").isVisible()) &&
+    (await page.locator(".hp-addb").count()) === 0 &&
+    !(await page.locator(".hp-edit-btn").isVisible()) &&
+    (await page
+      .locator('[data-habit-section="completed"] .hp-hpi')
+      .filter({ hasText: "Read 20 pages" })
+      .count()) === 1 &&
+    (await page
+      .locator('[data-habit-section="incomplete"] .hp-hpi')
+      .filter({ hasText: "Study" })
+      .count()) === 1,
+);
+await shot("03b-today-edit-layout");
 await page.getByRole("button", { name: "Done", exact: true }).click();
 await page.waitForTimeout(500);
+
+// The count-free Completed heading folds its habits away and opens them
+// again (G2).
+{
+  const fold = page.locator(".hp-hsec-hd__btn");
+  const readTicks = () =>
+    page.getByRole("checkbox", { name: "Read 20 pages, done" }).count();
+  const openBefore = (await fold.getAttribute("aria-expanded")) === "true";
+  await fold.click();
+  await page.waitForTimeout(400);
+  const folded =
+    (await fold.getAttribute("aria-expanded")) === "false" &&
+    (await readTicks()) === 0;
+  await shot("03c-today-completed-folded");
+  await fold.click();
+  await page.waitForTimeout(400);
+  check(
+    "Completed (no count) folds away from its heading and opens again",
+    openBefore &&
+      folded &&
+      (await fold.innerText()).trim() === "Completed" &&
+      (await fold.getAttribute("aria-expanded")) === "true" &&
+      (await readTicks()) >= 1,
+  );
+}
 
 // 8. Everything survives a reload (i.e. it really was saved on the server).
 await page.reload();

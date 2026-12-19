@@ -702,20 +702,15 @@ export function JournalScreen() {
             </button>
           </div>
         ) : groups.length === 0 ? (
+          // Centred, no box: one quiet line and one button, as on Android
+          // (19 Dec 2026).
           <div className="hp-j-empty">
-            <strong>
-              {hasAnyFilter ? "No matches" : "Your journal is empty"}
-            </strong>
-            <p>
-              {hasAnyFilter
-                ? "Try clearing a filter or searching for a different word."
-                : "Write a quick reflection, tag your mood, or link an entry to a habit."}
-            </p>
+            <p>{hasAnyFilter ? "No matches" : "Your journal is empty"}</p>
             {hasAnyFilter ? (
               <button
                 type="button"
                 onClick={clearFilters}
-                className="hp-j-chip hp-press-btn"
+                className="hp-pill is-on hp-press-btn hp-hit"
               >
                 Clear filters
               </button>
@@ -727,9 +722,10 @@ export function JournalScreen() {
                   setComposerDay(dayFilter ?? today);
                   setComposerOpen(true);
                 }}
-                className="hp-fw__save hp-press-btn"
+                className="hp-pill is-on hp-press-btn hp-hit"
               >
-                Write first entry
+                <Icon name="pen" size={18} />
+                New entry
               </button>
             )}
           </div>

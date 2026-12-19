@@ -932,7 +932,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('hp-edit-layout-btn')));
     await _shot(tester, '20-today-edit-layout-light');
-    await tester.tap(find.byKey(const ValueKey('hp-edit-layout-btn')));
+    // The top button hides while editing; the floating Done ends it.
+    await tester.tap(find.byKey(const ValueKey('hp-edit-layout-done')));
     await tester.pumpAndSettle();
 
     // 4. Create FAB + blurred scrim + 2-row menu
@@ -1882,7 +1883,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump(const Duration(milliseconds: 300));
       await _shot(tester, '20-today-edit-layout-glass', settle: false);
-      await tester.tap(find.byKey(const ValueKey('hp-edit-layout-btn')));
+      await tester.tap(find.byKey(const ValueKey('hp-edit-layout-done')));
       await tester.pumpAndSettle();
 
       // 2. Journal with 25 entries in Light & Liquid Glass (single right-side jump button above Pen FAB)

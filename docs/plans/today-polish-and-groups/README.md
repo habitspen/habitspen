@@ -1,13 +1,13 @@
 # Today Polish & Groups: Agreed Design
 
-Agreed with the owner in the design session of 19 Dec 2026 (branch `docs/grill-habit-groups`). Every decision has a row in [decisions-ui-and-product.md](../../trackers/decisions-ui-and-product.md) (`G1`–`G27`), the words are defined in [GLOSSARY.md](../../../GLOSSARY.md), and [ADR 0001](../../adr/0001-groups-separate-from-routines.md) explains why Groups sit beside Routines. **Nothing is built until the owner approves this design.**
+Agreed with the owner in the design session of 19 Dec 2026 (branch `docs/grill-habit-groups`). Every decision has a row in [decisions-ui-and-product.md](../../trackers/decisions-ui-and-product.md) (`G1`–`G27`), the words are defined in [GLOSSARY.md](../../../GLOSSARY.md), and [ADR 0001](../../adr/0001-groups-separate-from-routines.md) explains why Groups sit beside Routines. The owner approved it on 19 Dec 2026; step 1 is built (log: [2026-12-19-today-completed-fold-and-edit-parts.md](../../logs/work/2026-12/2026-12-19-today-completed-fold-and-edit-parts.md)).
 
 Two pieces of work, each on its own branch from `main`, in this order (`G1`):
 
-| Step | Branch | Covers | Release |
-|---|---|---|---|
-| 1 | `fix/today-polish` | Part 1 on Android, then the web (`G2`–`G4`) | Android `4.0.22+41`; web on push |
-| 2 | `feat/groups` | Groups: server, then Android, then the web (`G5`–`G27`) | Android `4.1.0+42`; server migration `0024`; web on push |
+| Step | Branch | Covers | Release | Status |
+|---|---|---|---|---|
+| 1 | `fix/today-polish` | Part 1 on Android, then the web (`G2`–`G4`) | Android `4.0.22+41`; web on push | Built 19 Dec 2026 |
+| 2 | `feat/groups` | Groups: server, then Android, then the web (`G5`–`G27`) | Android `4.1.0+42`; server migration `0024`; web on push | Not started |
 
 ---
 

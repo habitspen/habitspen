@@ -2,7 +2,13 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   HabitEditorSheet,
   RoutineEditorSheet,
@@ -50,7 +56,7 @@ import {
   type TodayHabitTile,
 } from "@/lib/today-view";
 import { useMinute, useToday } from "@/lib/use-today";
-import { HabitGrid } from "./habit-grid";
+import { HabitGrid, TodayWritePill } from "./habit-grid";
 import { RoutineCarousel } from "./routine-carousel";
 import { WeekHeader } from "./week-header";
 
@@ -95,6 +101,9 @@ export function TodayScreen() {
   // Create FAB + popup menu (U1: Routine + Habit only).
   const [fabOpen, setFabOpen] = useState(false);
   const fabRef = useRef<HTMLButtonElement | null>(null);
+  // Edit layout: the + button becomes a floating Done while it is on.
+  const [editingLayout, setEditingLayout] = useState(false);
+  const doneRef = useRef<HTMLButtonElement | null>(null);
 
   const [addingHabit, setAddingHabit] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
@@ -274,6 +283,33 @@ export function TodayScreen() {
       else window.clearTimeout(id);
     };
   }, [client, today]);
+
+  // Edit layout: focus starts on the floating Done; Done (or Escape) ends it,
+  // handing focus back to "Edit layout".
+  const finishEditingLayout = useCallback(() => {
+    setEditingLayout(false);
+    window.requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLButtonElement>(".hp-edit-btn")
+        ?.focus({ preventScroll: true }),
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!editingLayout) return;
+    doneRef.current?.focus({ preventScroll: true });
+    const onEsc = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const hasOpenDialog = Array.from(
+        document.querySelectorAll("[role=dialog], [role=alertdialog]"),
+      ).some((el) => !el.closest('[aria-hidden="true"], [inert]'));
+      if (hasOpenDialog) return;
+      event.preventDefault();
+      finishEditingLayout();
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [editingLayout, finishEditingLayout]);
 
   // Escape closes the Create FAB menu and restores focus to the FAB.
   useEffect(() => {
@@ -518,10 +554,11 @@ export function TodayScreen() {
     setTileSize.mutate({ id: habitId, tile_size });
   }
 
-  /** Keyboard / step reorder: move past the neighbouring visible tile. */
+  /** Keyboard / step reorder: move past the neighbouring tile in the same part (not done or done, G3). */
   function handleMove(habit: TodayHabitTile, delta: -1 | 1) {
-    const i = tiles.findIndex((t) => t.id === habit.id);
-    const neighbour = tiles[i + delta];
+    const part = tiles.filter((t) => t.complete === habit.complete);
+    const i = part.findIndex((t) => t.id === habit.id);
+    const neighbour = part[i + delta];
     if (i < 0 || !neighbour) return;
     const activeOrder = allHabits
       .filter((h) => !h.archived_on)
@@ -623,6 +660,10 @@ export function TodayScreen() {
                   hasAnyHabits={hasAnyHabits}
                   selectedDay={effectiveSelectedDay}
                   isFuture={isSelectedFuture}
+                  editing={editingLayout}
+                  onEditingChange={setEditingLayout}
+                  journalEntryCount={dayJournalCount}
+                  onWriteToday={() => setJournalOpen(true)}
                   onTick={handleTick}
                   onSetValue={applyValue}
                   onSetTileSize={handleSetTileSize}
@@ -633,20 +674,13 @@ export function TodayScreen() {
               )}
             </div>
 
-            {!loading && !isSelectedFuture && (
+            {/* An empty day has this pill in its empty state instead. */}
+            {!loading && !isSelectedFuture && tiles.length > 0 && (
               <div className="hp-a-qj">
-                <button
-                  type="button"
-                  className="hp-qj hp-press-btn"
+                <TodayWritePill
+                  count={dayJournalCount}
                   onClick={() => setJournalOpen(true)}
-                >
-                  <Icon name="pen" size={20} />
-                  <span className="hp-qj__label">Write about today</span>
-                  <span className="hp-qj__count">
-                    {dayJournalCount}{" "}
-                    {dayJournalCount === 1 ? "entry" : "entries"}
-                  </span>
-                </button>
+                />
               </div>
             )}
           </>
@@ -719,17 +753,29 @@ export function TodayScreen() {
         </>
       )}
 
-      <button
-        ref={fabRef}
-        type="button"
-        className={`hp-addb${fabOpen ? " is-open" : ""}`}
-        aria-label={fabOpen ? "Close create menu" : "Create new"}
-        aria-expanded={fabOpen}
-        aria-haspopup="menu"
-        onClick={() => setFabOpen((o) => !o)}
-      >
-        <Icon name="plus" size={26} width={2} />
-      </button>
+      {editingLayout ? (
+        <button
+          ref={doneRef}
+          type="button"
+          className="hp-edit-done hp-tlt hp-press-btn"
+          onClick={finishEditingLayout}
+        >
+          <Icon name="check" size={19} width={2.2} color="var(--bacc)" />
+          Done
+        </button>
+      ) : (
+        <button
+          ref={fabRef}
+          type="button"
+          className={`hp-addb${fabOpen ? " is-open" : ""}`}
+          aria-label={fabOpen ? "Close create menu" : "Create new"}
+          aria-expanded={fabOpen}
+          aria-haspopup="menu"
+          onClick={() => setFabOpen((o) => !o)}
+        >
+          <Icon name="plus" size={26} width={2} />
+        </button>
+      )}
 
       <HabitEditorSheet
         open={addingHabit}

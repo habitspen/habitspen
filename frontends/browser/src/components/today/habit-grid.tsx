@@ -18,11 +18,56 @@ import type { TileSize } from "@/lib/api";
 import { motionReduced, useMotionChoice } from "@/lib/appearance";
 import { vibrate } from "@/lib/browser";
 import { HpIcon as Icon } from "@/lib/icons";
-import { longWeekdayMonthDay, type TodayHabitTile } from "@/lib/today-view";
+import type { TodayHabitTile } from "@/lib/today-view";
 
 const EASE_SLIDE = "cubic-bezier(0.3, 0.8, 0.25, 1)";
 const HOLD_EDIT_MS = 420;
 const HOLD_MOVE_SLOP_PX = 8;
+/** How far a dragged tile may lift past the edge of its own part (Edit layout). */
+const PART_EDGE_SLACK_PX = 16;
+/** Remembered per browser: whether Today's Completed part is folded (G2). */
+export const COMPLETED_FOLDED_KEY = "hp-today-completed-folded";
+
+function readCompletedFolded(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(COMPLETED_FOLDED_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+function writeCompletedFolded(folded: boolean): void {
+  try {
+    if (folded) window.localStorage.setItem(COMPLETED_FOLDED_KEY, "on");
+    else window.localStorage.removeItem(COMPLETED_FOLDED_KEY);
+  } catch {}
+}
+
+/** Today's centred "Write about today · N" pill (also in the empty state). */
+export function TodayWritePill({
+  count,
+  onClick,
+}: {
+  count: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="hp-qj hp-surf hp-press-btn hp-hit"
+      aria-label={
+        count === 0
+          ? "Write about today"
+          : `Write about today, ${count} ${count === 1 ? "entry" : "entries"}`
+      }
+      onClick={onClick}
+    >
+      <Icon name="pen" size={18} />
+      {count === 0 ? "Write about today" : `Write about today · ${count}`}
+    </button>
+  );
+}
 
 /** Where a habit tile's body leads: its page, with Back returning to Today. */
 export function habitPageHref(habitId: string): string {
@@ -44,6 +89,12 @@ export interface HabitGridProps {
   hasAnyHabits?: boolean;
   selectedDay: string;
   isFuture?: boolean;
+  /** Edit layout on or off: Today owns it, swapping its + button for a floating Done. */
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  /** The day's journal entries, for the empty state's Write pill. */
+  journalEntryCount?: number;
+  onWriteToday?: () => void;
   onTick: (habit: TodayHabitTile) => void;
   onSetValue: (habit: TodayHabitTile, value: number) => void;
   onSetTileSize: (habitId: string, size: TileSize) => void;
@@ -74,12 +125,22 @@ interface DragState {
  * streaks, Check/Avoid/Percent tiles, Habit Detail tap navigation, and Edit
  * Layout mode (jiggle, top-right resize badge, pointer FLIP drag + keyboard
  * reorder).
+ *
+ * Two parts (owner, 19 Dec 2026, G2/G3): habits not done yet, with no
+ * heading, then a count-free "Completed" heading that folds its part away
+ * (remembered per browser). Edit layout keeps the same two parts: a drag or a
+ * step move stays inside its own part and stops at its edge. Future days show
+ * one part.
  */
 export function HabitGrid({
   habits,
   hasAnyHabits = true,
   selectedDay,
   isFuture = false,
+  editing,
+  onEditingChange,
+  journalEntryCount = 0,
+  onWriteToday,
   onTick,
   onSetValue,
   onSetTileSize,
@@ -96,11 +157,22 @@ export function HabitGrid({
     [motionPref],
   );
 
-  const [editing, setEditing] = useState(false);
-  const [editTilting, setEditTilting] = useState(false);
-  const [editTiltSeq, setEditTiltSeq] = useState(0);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOrder, setDragOrder] = useState<string[] | null>(null);
+  const [completedFolded, setCompletedFolded] = useState(readCompletedFolded);
+  // Clips the Completed part only while it folds or opens, so tile badges
+  // and shadows are never cut off at rest.
+  const [foldMoving, setFoldMoving] = useState(false);
+
+  // Leaving Edit layout (Today's floating Done) drops any half-made drag.
+  const [prevEditing, setPrevEditing] = useState(editing);
+  if (prevEditing !== editing) {
+    setPrevEditing(editing);
+    if (!editing) {
+      setDraggingId(null);
+      setDragOrder(null);
+    }
+  }
 
   const gridRef = useRef<HTMLDivElement | null>(null);
   const incompleteGridRef = useRef<HTMLDivElement | null>(null);
@@ -129,11 +201,21 @@ export function HabitGrid({
   }, [dragOrder]);
 
   useEffect(() => {
-    if (!editTilting) return;
-    const id = window.setTimeout(() => setEditTilting(false), 450);
+    if (!foldMoving) return;
+    const id = window.setTimeout(() => setFoldMoving(false), 320);
     return () => window.clearTimeout(id);
-  }, [editTilting, editTiltSeq]);
+  }, [foldMoving, completedFolded]);
 
+  const toggleCompletedFold = () => {
+    const next = !completedFolded;
+    setCompletedFolded(next);
+    setFoldMoving(true);
+    writeCompletedFolded(next);
+  };
+
+  // Future days show one part; other days keep not-done and done apart,
+  // in Edit layout too.
+  const split = !isFuture;
   const splitSections = !editing && !isFuture;
 
   const displayHabits = useMemo<TodayHabitTile[]>(() => {
@@ -148,22 +230,26 @@ export function HabitGrid({
   }, [dragOrder, habits]);
 
   const incompleteHabits = useMemo<TodayHabitTile[]>(
-    () => (splitSections ? habits.filter((h) => !h.complete) : []),
-    [habits, splitSections],
+    () => (split ? displayHabits.filter((h) => !h.complete) : []),
+    [displayHabits, split],
   );
   const completedHabits = useMemo<TodayHabitTile[]>(
-    () => (splitSections ? habits.filter((h) => h.complete) : []),
-    [habits, splitSections],
+    () => (split ? displayHabits.filter((h) => h.complete) : []),
+    [displayHabits, split],
+  );
+
+  const allGrids = useCallback(
+    () =>
+      [
+        gridRef.current,
+        incompleteGridRef.current,
+        completedGridRef.current,
+      ].filter((g): g is HTMLDivElement => Boolean(g)),
+    [],
   );
 
   const packMasonry = useCallback(() => {
-    const grids = [
-      gridRef.current,
-      incompleteGridRef.current,
-      completedGridRef.current,
-    ];
-    for (const grid of grids) {
-      if (!grid) continue;
+    for (const grid of allGrids()) {
       const unit = Number.parseFloat(getComputedStyle(grid).gridAutoRows) || 2;
       Array.from(grid.children).forEach((child) => {
         const item = child as HTMLElement;
@@ -174,35 +260,46 @@ export function HabitGrid({
         }
       });
     }
-  }, []);
+  }, [allGrids]);
 
   const snapshotRects = useCallback(() => {
-    const grid = gridRef.current;
-    if (!grid || isReduced()) return;
+    if (isReduced()) return;
     const map = new Map<string, DOMRect>();
-    Array.from(grid.children).forEach((child) => {
-      const el = child as HTMLElement;
-      const id = el.dataset.habitId;
-      if (id) map.set(id, el.getBoundingClientRect());
-    });
+    for (const grid of allGrids()) {
+      Array.from(grid.children).forEach((child) => {
+        const el = child as HTMLElement;
+        const id = el.dataset.habitId;
+        if (id) map.set(id, el.getBoundingClientRect());
+      });
+    }
     flipBeforeRef.current = map;
-  }, [isReduced]);
+  }, [allGrids, isReduced]);
 
+  /** Follows the pointer, held inside the tile's own part (G3). */
   const positionDragged = useCallback(() => {
     const d = dragRef.current;
     if (!d || !d.active) return;
     d.el.style.transform = "";
     const r = d.el.getBoundingClientRect();
-    d.el.style.transform = `translate(${d.px - d.ox - r.left}px, ${d.py - d.oy - r.top}px)`;
+    let left = d.px - d.ox;
+    let top = d.py - d.oy;
+    const part = d.el.parentElement;
+    if (part) {
+      const g = part.getBoundingClientRect();
+      const s = PART_EDGE_SLACK_PX;
+      top = Math.min(Math.max(top, g.top - s), g.bottom - r.height + s);
+      left = Math.min(Math.max(left, g.left - s), g.right - r.width + s);
+    }
+    d.el.style.transform = `translate(${left - r.left}px, ${top - r.top}px)`;
   }, []);
 
   const runFlip = useCallback(
     (skipId: string | null) => {
       const before = flipBeforeRef.current;
       flipBeforeRef.current = null;
-      const grid = gridRef.current;
-      if (!before || !grid || isReduced()) return;
-      Array.from(grid.children).forEach((child) => {
+      if (!before || isReduced()) return;
+      const children = allGrids().flatMap((grid) => Array.from(grid.children));
+      children.forEach((child) => {
         const el = child as HTMLElement;
         const id = el.dataset.habitId;
         if (!id || id === skipId) return;
@@ -223,7 +320,7 @@ export function HabitGrid({
         }
       });
     },
-    [isReduced],
+    [allGrids, isReduced],
   );
 
   // Pack masonry + apply FLIP transitions after layout/order/size updates.
@@ -312,11 +409,12 @@ export function HabitGrid({
     if (dropSettleRef.current && !draggingId) {
       const settle = dropSettleRef.current;
       dropSettleRef.current = null;
-      const grid = gridRef.current;
-      if (grid && !isReduced()) {
-        const el = grid.querySelector<HTMLElement>(
-          `.hp-hpi[data-habit-id="${CSS.escape ? CSS.escape(settle.id) : settle.id}"]`,
-        );
+      if (!isReduced()) {
+        const selector = `.hp-hpi[data-habit-id="${CSS.escape ? CSS.escape(settle.id) : settle.id}"]`;
+        const el =
+          allGrids()
+            .map((grid) => grid.querySelector<HTMLElement>(selector))
+            .find((found) => found !== null) ?? null;
         if (el) {
           const r1 = el.getBoundingClientRect();
           const dx = settle.rect.left - r1.left;
@@ -335,6 +433,7 @@ export function HabitGrid({
       }
     }
   }, [
+    allGrids,
     displayHabits,
     draggingId,
     editing,
@@ -349,11 +448,7 @@ export function HabitGrid({
 
   // Re-pack on ResizeObserver and once web fonts finish loading.
   useEffect(() => {
-    const grids = [
-      gridRef.current,
-      incompleteGridRef.current,
-      completedGridRef.current,
-    ].filter((g): g is HTMLDivElement => Boolean(g));
+    const grids = allGrids();
     if (grids.length === 0) return;
     packMasonry();
 
@@ -378,6 +473,7 @@ export function HabitGrid({
       ro?.disconnect();
     };
   }, [
+    allGrids,
     habits.length,
     incompleteHabits.length,
     completedHabits.length,
@@ -392,17 +488,29 @@ export function HabitGrid({
 
     const evaluateSwap = () => {
       const d = dragRef.current;
-      const grid = gridRef.current;
+      // Only tiles in the dragged tile's own part are targets (G3).
+      const grid = d?.el.parentElement;
       if (!d || !d.active || !grid) return;
       positionDragged();
       const children = Array.from(grid.children) as HTMLElement[];
-      const target = children.find((x) => {
-        if (x === d.el) return false;
-        const r = x.getBoundingClientRect();
-        return (
-          d.px >= r.left && d.px <= r.right && d.py >= r.top && d.py <= r.bottom
-        );
-      });
+      const bounds = grid.getBoundingClientRect();
+      let target: HTMLElement | undefined;
+      if (d.py < bounds.top) {
+        target = children[0]; // past the top edge: first in the part
+      } else if (d.py > bounds.bottom) {
+        target = children[children.length - 1]; // past the bottom: last
+      } else {
+        target = children.find((x) => {
+          const r = x.getBoundingClientRect();
+          return (
+            d.px >= r.left &&
+            d.px <= r.right &&
+            d.py >= r.top &&
+            d.py <= r.bottom
+          );
+        });
+      }
+      if (target === d.el) target = undefined;
       if (!target) {
         d.lastTargetId = null;
         return;
@@ -492,26 +600,9 @@ export function HabitGrid({
     };
   }, [editing, habits, onReorder, positionDragged, snapshotRects]);
 
-  const enterEditing = useCallback(() => {
-    setEditing((prev) => {
-      if (prev) return prev;
-      return true;
-    });
-    setEditTilting(true);
-    setEditTiltSeq((n) => n + 1);
-  }, []);
-
-  const toggleEdit = () => {
+  const enterEditing = () => {
     cancelHold();
-    const next = !editing;
-    setEditing(next);
-    if (next) {
-      setEditTilting(true);
-      setEditTiltSeq((n) => n + 1);
-    } else {
-      setDraggingId(null);
-      setDragOrder(null);
-    }
+    onEditingChange(true);
   };
 
   const toggleSize = (habit: TodayHabitTile) => {
@@ -553,7 +644,7 @@ export function HabitGrid({
       cancelHold();
       suppressClickUntilRef.current = Date.now() + 500;
       vibrate(10);
-      enterEditing();
+      onEditingChange(true);
     }, HOLD_EDIT_MS);
     window.addEventListener("pointermove", onMoveWin);
     window.addEventListener("pointerup", onEndWin);
@@ -600,10 +691,12 @@ export function HabitGrid({
     } catch {}
   };
 
+  /** Arrow keys move a tile one place, within its own part. */
   const handleItemKeyDown = (
     e: KeyboardEvent<HTMLDivElement>,
     habit: TodayHabitTile,
     index: number,
+    listLength: number,
   ) => {
     if (!editing || !onMove) return;
     if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
@@ -613,7 +706,7 @@ export function HabitGrid({
     } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
       e.preventDefault();
       e.stopPropagation();
-      if (index < displayHabits.length - 1) handleStepMove(habit, 1);
+      if (index < listLength - 1) handleStepMove(habit, 1);
     }
   };
 
@@ -651,7 +744,7 @@ export function HabitGrid({
         onContextMenu={(e) => {
           if (isClickSuppressed()) e.preventDefault();
         }}
-        onKeyDown={(e) => handleItemKeyDown(e, h, index)}
+        onKeyDown={(e) => handleItemKeyDown(e, h, index, listLength)}
       >
         <HabitCard
           h={h}
@@ -719,27 +812,31 @@ export function HabitGrid({
     );
   };
 
+  const partClass = `hp-hpg${editing ? " is-jig" : ""}`;
+
   return (
     <section aria-label="Habits" className="hp-hab-sec">
       <div className="hp-sec-row">
         <h2 className="hp-sec-h">Habits</h2>
         {habits.length > 0 && (
+          // Hidden, not removed, while editing (Today's floating Done ends
+          // it), so the tiles below never move.
           <button
             type="button"
-            aria-pressed={editing}
-            onClick={toggleEdit}
-            className={`${editing ? "hp-raised hp-eon" : "hp-surf"}${editing && editTilting ? " hp-tlt" : ""} hp-press-btn hp-hit hp-edit-btn`}
+            onClick={enterEditing}
+            aria-hidden={editing || undefined}
+            tabIndex={editing ? -1 : undefined}
+            style={editing ? { visibility: "hidden" } : undefined}
+            className="hp-surf hp-press-btn hp-hit hp-edit-btn"
           >
-            <Icon name={editing ? "check" : "layout"} size={20} />
-            {editing ? "Done" : "Edit layout"}
+            <Icon name="layout" size={20} />
+            Edit layout
           </button>
         )}
       </div>
 
-      {editing && (
-        <div className="hp-fut">Drag to reorder. Tap Done when finished.</div>
-      )}
-
+      {/* No hint line while editing (as on Android): nothing above the tiles
+          moves. Each tile's label tells screen readers how to move it. */}
       {isFuture && (
         <div className="hp-fut">Future days are view-only previews.</div>
       )}
@@ -749,57 +846,73 @@ export function HabitGrid({
           className="hp-today-empty"
           data-empty={hasAnyHabits ? "rest" : "new"}
         >
-          <span className="hp-display hp-today-empty__title">
+          <p className="hp-today-empty__hint">
             {hasAnyHabits
               ? "Rest day — nothing scheduled"
               : "No habits yet — add your first habit"}
-          </span>
-          <span className="hp-today-empty__sub">
-            {hasAnyHabits
-              ? `Nothing is due on ${longWeekdayMonthDay(selectedDay)}. Enjoy the day off.`
-              : "Habits you add show up here, ready to tick off."}
-          </span>
-          <button
-            type="button"
-            onClick={onAddHabit}
-            className="hp-pill is-on hp-press-btn hp-hit"
-          >
-            <Icon name="plus" size={18} width={2.4} color="var(--acc)" />
-            New habit
-          </button>
+          </p>
+          <div className="hp-today-empty__acts">
+            <button
+              type="button"
+              onClick={onAddHabit}
+              className="hp-pill is-on hp-press-btn hp-hit"
+            >
+              <Icon name="plus" size={18} width={2.4} />
+              Create habit
+            </button>
+            {!isFuture && onWriteToday && (
+              <TodayWritePill
+                count={journalEntryCount}
+                onClick={onWriteToday}
+              />
+            )}
+          </div>
         </div>
-      ) : splitSections ? (
+      ) : split ? (
         <div className="hp-hsec-groups">
           {incompleteHabits.length > 0 && (
-            <div className="hp-hsec-group" data-habit-section="incomplete">
-              <div className="hp-hsec-hd">
-                <h3 className="hp-hsec-hd__title">Incomplete</h3>
-                <span className="hp-hsec-hd__count">
-                  {incompleteHabits.length}
-                </span>
-                <span className="hp-hsec-hd__line" aria-hidden="true" />
-              </div>
-              <div ref={incompleteGridRef} className="hp-hpg">
-                {incompleteHabits.map((h, index) =>
-                  renderTileItem(h, index, incompleteHabits.length),
-                )}
-              </div>
+            <div
+              ref={incompleteGridRef}
+              className={partClass}
+              data-habit-section="incomplete"
+            >
+              {incompleteHabits.map((h, index) =>
+                renderTileItem(h, index, incompleteHabits.length),
+              )}
             </div>
           )}
 
           {completedHabits.length > 0 && (
             <div className="hp-hsec-group" data-habit-section="completed">
-              <div className="hp-hsec-hd">
-                <h3 className="hp-hsec-hd__title">Completed</h3>
-                <span className="hp-hsec-hd__count">
-                  {completedHabits.length}
-                </span>
-                <span className="hp-hsec-hd__line" aria-hidden="true" />
-              </div>
-              <div ref={completedGridRef} className="hp-hpg">
-                {completedHabits.map((h, index) =>
-                  renderTileItem(h, index, completedHabits.length),
-                )}
+              <h3 className="hp-hsec-hd">
+                <button
+                  type="button"
+                  className="hp-hsec-hd__btn hp-hit"
+                  aria-expanded={!completedFolded}
+                  onClick={toggleCompletedFold}
+                >
+                  <span className="hp-hsec-hd__title">Completed</span>
+                  <Icon
+                    name="right"
+                    size={18}
+                    width={2.2}
+                    color="var(--mute)"
+                    className="hp-hsec-hd__arrow"
+                  />
+                </button>
+              </h3>
+              <div
+                className={`hp-hsec-body${completedFolded ? " is-folded" : ""}${foldMoving ? " is-moving" : ""}`}
+                inert={completedFolded}
+                aria-hidden={completedFolded || undefined}
+              >
+                <div className="hp-hsec-clip">
+                  <div ref={completedGridRef} className={partClass}>
+                    {completedHabits.map((h, index) =>
+                      renderTileItem(h, index, completedHabits.length),
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )}

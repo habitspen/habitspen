@@ -214,8 +214,8 @@
   color: var(--mute);
 }
 .hp-dn.is-sel {
-  background: var(--rev);
-  color: var(--revi);
+  background: var(--seld);
+  color: var(--seldi);
   box-shadow: none;
 }
 
@@ -284,8 +284,8 @@
   box-shadow: inset 0 0 0 1.5px var(--acc);
 }
 .hp-mcal__day.is-sel {
-  background: var(--rev);
-  color: var(--revi);
+  background: var(--seld);
+  color: var(--seldi);
   box-shadow: none;
 }
 .hp-mcal__day:not(.is-sel):not(:disabled):hover {
@@ -728,23 +728,35 @@ html[data-theme="glass"] .hp-sn-cur {
   padding: 10px 14px;
 }
 
+/* Not-done tiles (no heading), then a count-free "Completed" heading whose
+   arrow folds its part away (owner, 19 Dec 2026, G2). The last tile row's
+   10px gap is the space above the heading. */
 .hp-hsec-groups {
   display: flex;
   flex-direction: column;
-  gap: 18px;
 }
 .hp-hsec-group {
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 .hp-hsec-hd {
+  margin: 0;
+}
+.hp-hsec-hd__btn {
+  width: 100%;
+  min-height: 48px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mute);
+  cursor: pointer;
+  text-align: left;
 }
 .hp-hsec-hd__title {
-  margin: 0;
   font-family: var(--hp-font-body);
   font-size: 14px;
   font-weight: 700;
@@ -752,23 +764,31 @@ html[data-theme="glass"] .hp-sn-cur {
   line-height: 1.2;
   color: var(--mute);
 }
-.hp-hsec-hd__count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--tint);
-  color: var(--mute);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
+/* Points right when folded, down when open (the Archived fold's arrow). */
+.hp-hsec-hd__arrow {
+  flex: none;
+  transition: transform 240ms var(--ease-slide);
 }
-.hp-hsec-hd__line {
-  flex: 1;
-  height: 1px;
-  background: var(--line);
+.hp-hsec-hd__btn[aria-expanded="true"] .hp-hsec-hd__arrow {
+  transform: rotate(90deg);
+}
+.hp-hsec-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 280ms var(--ease-slide),
+    opacity 280ms ease;
+}
+.hp-hsec-body.is-folded {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.hp-hsec-clip {
+  min-height: 0;
+}
+.hp-hsec-body.is-folded .hp-hsec-clip,
+.hp-hsec-body.is-moving .hp-hsec-clip {
+  overflow: hidden;
 }
 
 .hp-hpg {
@@ -1390,37 +1410,59 @@ html[data-theme="glass"] .hp-rs.hp-hit {
   cursor: default;
 }
 
-/* ---------- "Write about today" dashed row ---------- */
-.hp-qj {
+/* ---------- "Write about today · N" centred pill ---------- */
+/* About 36px below the tiles: 16px column gap + 10px here + the last tile
+   row's 10px (owner, 19 Dec 2026, G2). */
+.hp-a-qj {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  border: 1.5px dashed var(--line);
-  background: none;
-  border-radius: 20px;
-  padding: 14px;
-  margin-top: 2px;
-  text-align: left;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--mute);
-  cursor: pointer;
+  justify-content: center;
+  margin-top: 10px;
 }
-html[data-theme="glass"] .hp-qj {
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
-}
-.hp-qj__label {
-  flex: 1;
-  min-width: 0;
-}
-.hp-qj__count {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--mute);
+.hp-qj {
+  padding: 8px 14px;
   white-space: nowrap;
+}
+
+/* ---------- Edit layout's floating Done (in place of the + button) ---------- */
+.hp-edit-done {
+  position: fixed;
+  right: 14px;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  z-index: 62;
+  height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--raise);
+  color: var(--ink);
+  font-family: var(--hp-font-body);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow:
+    0 6px 18px -4px rgba(0, 0, 0, 0.18),
+    inset 0 0 0 1px rgba(10, 10, 10, 0.05);
+}
+html[data-theme="dark"] .hp-edit-done {
+  box-shadow:
+    0 6px 18px -4px rgba(0, 0, 0, 0.6),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+html[data-theme="black"] .hp-edit-done {
+  background: var(--srf);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+html[data-theme="glass"] .hp-edit-done {
+  background: rgba(40, 40, 46, 0.55);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 6px 18px -4px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 /* ---------- Create FAB & Popup Menu (U1: Routine + Habit only) ---------- */
@@ -1547,7 +1589,8 @@ html[data-theme="glass"] .hp-addm {
   padding: 8px 12px 6px;
 }
 @media (min-width: 1024px) {
-  .hp-addb {
+  .hp-addb,
+  .hp-edit-done {
     right: 20px;
     bottom: 24px;
   }
@@ -1648,25 +1691,27 @@ html[data-theme="glass"] .hp-addm__mi {
 }
 
 /* ---------- Empty, Error & Skeleton States ---------- */
+/* Centred, no box: a quiet line, then Create habit and Write about today. */
 .hp-today-empty {
-  border-radius: 24px;
-  background: var(--card);
-  box-shadow: var(--hair);
-  padding: 24px 20px;
+  padding: 28px 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
 }
-.hp-today-empty__title {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--ink);
-}
-.hp-today-empty__sub {
-  font-size: 14px;
+.hp-today-empty__hint {
+  margin: 0;
+  font-size: 15px;
   font-weight: 500;
+  line-height: 1.4;
   color: var(--mute);
+}
+.hp-today-empty__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
 }
 .hp-today-error {
   border-radius: 24px;

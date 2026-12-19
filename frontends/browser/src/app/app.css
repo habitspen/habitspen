@@ -733,10 +733,7 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
   }
   .hp-a-qj {
     grid-area: qj;
-  }
-  .hp-a-qj .hp-qj {
-    background: var(--panel);
-    border-color: var(--line2);
+    margin-top: 0;
   }
   /* U6: Stack Snap Cards vertically at full column width on desktop so titles
      and status pills never overlap. */
@@ -762,7 +759,8 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
   .hp-a-rout .hp-sn-foot {
     display: none;
   }
-  .hp-addb {
+  .hp-addb,
+  .hp-edit-done {
     right: 28px;
     bottom: 28px;
   }
@@ -3762,30 +3760,18 @@ html[data-theme="glass"] .hp-j-jump {
   background: var(--card);
 }
 .hp-j-empty {
-  background: var(--card);
-  border-radius: 24px;
-  padding: 28px 20px;
+  padding: 48px 24px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-@media (min-width: 1024px) {
-  .hp-j-empty {
-    background: var(--panel);
-    box-shadow: var(--hair);
-  }
-}
-.hp-j-empty strong {
-  font-family: var(--hp-font-display);
-  font-size: 18px;
-  font-weight: 600;
+  gap: 16px;
 }
 .hp-j-empty p {
   margin: 0;
   font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
   color: var(--mute);
 }
 .hp-j-group {
@@ -4388,7 +4374,6 @@ html[data-theme="glass"] .hp-mood {
 /* Liquid Glass frosted surfaces */
 html[data-theme="glass"] .hp-j-srch,
 html[data-theme="glass"] .hp-j-write,
-html[data-theme="glass"] .hp-j-empty,
 html[data-theme="glass"] .hp-j-chip {
   backdrop-filter: blur(18px) saturate(1.5);
   -webkit-backdrop-filter: blur(18px) saturate(1.5);

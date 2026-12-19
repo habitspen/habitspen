@@ -1115,7 +1115,7 @@ void main() {
     );
 
     testWidgets(
-      'Today divides habits into Incomplete and Completed sections and merges while editing',
+      'Today divides habits into not-done and Completed parts and keeps them apart while editing',
       (tester) async {
         _pinClock(DateTime(2026, 12, 16, 12));
         final app = _makeApp();
@@ -1156,11 +1156,12 @@ void main() {
         expect(_key('hp-habits-section-incomplete'), findsNothing);
         expect(_key('hp-habits-section-completed'), findsOneWidget);
 
-        // Entering Edit layout merges into one grid.
+        // Edit layout keeps the Completed heading between the two parts
+        // (owner, 19 Dec 2026, G3).
         await tester.tap(_key('hp-edit-layout-btn'));
         await tester.pumpAndSettle();
         expect(_key('hp-habits-section-incomplete'), findsNothing);
-        expect(_key('hp-habits-section-completed'), findsNothing);
+        expect(_key('hp-habits-section-completed'), findsOneWidget);
       },
     );
 
@@ -2087,7 +2088,7 @@ void main() {
     );
 
     testWidgets(
-      'Incomplete/Completed divider extends to 18 dp right padding and Archive pill restores archived habit',
+      'Completed heading has no count and spans to the 18 dp padding, and Today has no Archive pill',
       (tester) async {
         _pinClock(DateTime(2026, 12, 16, 12));
         final app = _makeApp();
@@ -2119,12 +2120,15 @@ void main() {
         repo.archiveHabit(archived, '2026-12-16');
         await _pumpPhone(tester, app);
 
-        // Divider spans full width up to 18 dp right padding (390 - 18 = 372).
-        final incRect = tester.getRect(
+        // No Incomplete heading; the Completed heading has no count, and its
+        // row (title left, fold arrow right) spans to the 18 dp padding.
+        expect(find.text('Incomplete'), findsNothing);
+        expect(
           find.descendant(
-            of: _key('hp-habits-section-incomplete'),
-            matching: find.byType(Row),
+            of: _key('hp-habits-section-completed'),
+            matching: find.text('1'),
           ),
+          findsNothing,
         );
         final compRect = tester.getRect(
           find.descendant(
@@ -2132,11 +2136,9 @@ void main() {
             matching: find.byType(Row),
           ),
         );
-        // Divider spans full width up to 18 dp right padding.
         final screenWidth =
             tester.view.physicalSize.width / tester.view.devicePixelRatio;
-        expect(incRect.left, closeTo(18.0, 1.0));
-        expect(incRect.right, closeTo(screenWidth - 18.0, 1.0));
+        expect(compRect.left, closeTo(18.0, 1.0));
         expect(compRect.right, closeTo(screenWidth - 18.0, 1.0));
 
         // Today no longer shows an Archive pill; Write about today stays centered.

@@ -96,8 +96,8 @@ From the top:
 1. **Header:** the big month title ("Dec."), a **calendar** button that folds a month calendar open under the header, and the **score ring** (shows "–" when nothing is logged yet).
 2. **Week strip:** Monday to Sunday, today in a black circle, gold crowns over perfect days. It follows your finger to other weeks. A **Today** pill appears when you're elsewhere.
 3. **Routine carousel:** one large card per routine, in its colour, centred on the routine happening now. It shows the icon, name, a status pill (*"1 left"*, *"Starts in 40 min"*, *"Done"*, *"Later"*), the time window (*"9:30 – 10:45 PM · 1 h 15 m"*) and *"2 of 3 habits · Tap to open"*. Tapping opens it in place into a tickable list of its habits. Dots plus a **Current** button jump back to now.
-4. **Habits** grid with **Edit layout:** two columns of tiles, each with an icon, name, flame + streak number and a control. A **compact** tile is half width; a **wide** tile spans both columns. Check-off tiles have a round tick; percentage tiles show "80%" and a slider bar; avoid tiles have **Clean** and **Slip**. Tapping a tile's body opens the habit page. Edit layout makes tiles jiggle so they can be resized and moved.
-5. **Write about today:** a dashed row that opens the journal composer (it shows *"2 entries"* once there are some).
+4. **Habits** grid with **Edit layout:** two columns of tiles, each with an icon, name, flame + streak number and a control. A **compact** tile is half width; a **wide** tile spans both columns. Check-off tiles have a round tick; percentage tiles show "80%" and a slider bar; avoid tiles have **Clean** and **Slip**. Tapping a tile's body opens the habit page. Habits not done yet come first with no heading; done ones sit under a **Completed** heading whose arrow folds them away. Edit layout makes tiles jiggle so they can be resized and moved, each within its own part, with a floating **Done** in place of the +.
+5. **Write about today:** a centred pill that opens the journal composer (*"Write about today · 2"* once there are entries).
 6. A floating orange **+** opens the **Create** menu (blurred background): **Routine** *"Timed group of habits"* or **Habit** *"Something to do or avoid"*.
 
 - **Empty (fresh install):** the routine carousel is missing, and a grey card says *"No habits yet — add your first habit"*, *"Habits you add show up here, ready to tick off."*, with a black **New habit** button. Most of the screen is blank.
@@ -125,7 +125,7 @@ The title *"Journal."* with a dropdown arrow (switch journals), *"All journals �
 - **Journal switcher** (sheet): **All journals** with a count, one row per journal (colour dot, count, edit pencil), **New journal**.
 - **Composer** (full-screen "focus writer"): **Cancel**, a journal picker, **Add**; the date and time (*"Today, 16 Dec · now"*, can be backdated); Title; *"What's on your mind? Type #tag to tag it. - for a list."*; a bottom toolbar: **Mood · Link · Prompt · #**.
 - **Search:** *"Search entries, prompts, or #tags"*, with a result count.
-- **Empty:** *"Your journal is empty. Write a quick reflection, tag your mood, or link an entry to a habit."* plus **New entry**.
+- **Empty:** centred, with no box: *"Your journal is empty"* plus **New entry** (or *"No matches"* plus **Clear filters** when filtered).
 
 ### 5.7 Stats (`12-stats-empty`, `19-stats-day-one`, `18`–`21`)
 

@@ -289,6 +289,14 @@ class AppController extends ChangeNotifier {
   /// (default on). Kept on this phone.
   bool get hapticsEnabled => repository.db.meta('haptics') != 'off';
 
+  /// Whether Today's Completed section is folded (default open). Kept on this
+  /// phone, across sign-out, like the theme (owner, 19 Dec 2026, `G2`).
+  bool get todayCompletedFolded =>
+      repository.db.meta(todayCompletedFoldedKey) == 'on';
+
+  /// The `meta` key of [todayCompletedFolded].
+  static const todayCompletedFoldedKey = 'today_completed_folded';
+
   /// Persisted theme choice in local `meta` (default [HpThemeId.light]).
   HpThemeId get savedTheme => HpThemeId.parse(repository.db.meta(themeMetaKey));
 
@@ -344,6 +352,7 @@ class AppController extends ChangeNotifier {
     'celebrations',
     'reduce_motion',
     'haptics',
+    todayCompletedFoldedKey,
     themeMetaKey,
     accentMetaKey,
     welcomeSeenKey,
@@ -566,6 +575,12 @@ class AppController extends ChangeNotifier {
     if (on == celebrationsEnabled) return;
     repository.db.setMeta('celebrations', on ? null : 'off');
     notifyListeners();
+  }
+
+  /// Saves Today's Completed fold. No [notifyListeners]: only the grid that
+  /// was tapped shows it, and it already has.
+  void setTodayCompletedFolded(bool folded) {
+    repository.db.setMeta(todayCompletedFoldedKey, folded ? 'on' : null);
   }
 
   void setReduceMotion(bool on) {

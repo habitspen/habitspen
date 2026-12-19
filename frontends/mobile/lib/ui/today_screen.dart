@@ -12,8 +12,7 @@ import '../data/repository.dart';
 import 'collection_sheet.dart';
 import 'habit_detail_screen.dart';
 import 'habit_form_screen.dart';
-import 'hp_controls.dart'
-    show HpPillButton, HpPillVariant, hpMoveNextTo;
+import 'hp_controls.dart' show HpPillButton, HpPillVariant, hpMoveNextTo;
 import 'hp_form_parts.dart' show HpRevealIn;
 import 'hp_icons.dart';
 import 'hp_skeleton.dart';
@@ -154,7 +153,8 @@ class _DayVisualSnapshot {
   final int entryCount;
 
   bool routinesSameAs(_DayVisualSnapshot other) {
-    if (isFuture != other.isFuture || routines.length != other.routines.length) {
+    if (isFuture != other.isFuture ||
+        routines.length != other.routines.length) {
       return false;
     }
     for (var i = 0; i < routines.length; i++) {
@@ -711,16 +711,22 @@ class _TodayScreenState extends State<TodayScreen>
     TodayHabitTile tile,
     int delta,
   ) {
-    final i = tiles.indexWhere((t) => t.id == tile.id);
+    // A tile moves only among the tiles of its own part, not done or done
+    // (owner, 19 Dec 2026, `G3`); a future day has only not-done tiles.
+    final part = [
+      for (final t in tiles)
+        if (t.complete == tile.complete) t,
+    ];
+    final i = part.indexWhere((t) => t.id == tile.id);
     final j = i + delta;
-    if (i < 0 || j < 0 || j >= tiles.length) return;
+    if (i < 0 || j < 0 || j >= part.length) return;
     final repo = AppScope.read(context).repository;
     final all = repo.habits;
     final active = [
       for (final h in all)
         if (!h.archived) h.id,
     ];
-    final order = hpMoveNextTo(active, tile.id, tiles[j].id, after: delta > 0);
+    final order = hpMoveNextTo(active, tile.id, part[j].id, after: delta > 0);
     final byId = {for (final h in all) h.id: h};
     repo.reorderHabits([
       for (final id in order) byId[id]!,
@@ -1255,11 +1261,16 @@ class _TodayScreenState extends State<TodayScreen>
                                     _reorderVisibleHabits(context, ordered),
                                 onMove: (tile, delta) =>
                                     _moveHabit(context, tiles, tile, delta),
+                                completedFolded: app.todayCompletedFolded,
+                                onCompletedFoldedChanged:
+                                    app.setTodayCompletedFolded,
                               ),
                             ),
 
                             if (!isFuture && tiles.isNotEmpty) ...[
-                              const SizedBox(height: HpSpace.xl),
+                              // A little more room above the pill (owner,
+                              // 19 Dec 2026, `G2`).
+                              const SizedBox(height: HpSpace.xl + HpSpace.m),
                               HpRevealIn(
                                 animation: _footerRevealCurve,
                                 slideOffset: 10.0,

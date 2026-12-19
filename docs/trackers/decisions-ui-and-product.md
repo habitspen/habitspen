@@ -4,14 +4,14 @@ Active product and UX decisions for the open-source Habits Pen repo. Decisions m
 
 ## Today Polish & Habit Groups (design session, 19 Dec 2026)
 
-Agreed in the design grill on branch `docs/grill-habit-groups`. Nothing is built until the owner approves the complete design.
+Agreed in the design grill on branch `docs/grill-habit-groups` and approved by the owner on 19 Dec 2026. Step 1 (`G1`–`G4`) is built; Groups (`G5`–`G27`) come next.
 
 | ID | Question | Chosen | Status |
 |---|---|---|---|
-| **G1** | Ship the Today polish (spacing, headings, Edit layout fix) before Groups? | **Yes**: its own small release first; Groups follow as a separate piece of work | Agreed |
-| **G2** | The Completed heading | **No number badge; a collapse arrow at the right end** where the divider was (down when open, right when closed, the Archived fold's arrow); tapping the heading row collapses/expands; remembered on this device; starts open. The Incomplete heading, its badge, its divider and its spacing are removed. About 12 dp more space above "Write about today" (agent's choice) | Agreed |
-| **G3** | Edit layout and done/not-done tiles | **Kept apart**: Edit layout shows the not-done tiles, the Completed heading, then the done tiles; a dragged tile (and the ‹ › buttons) only moves within its own part and stops at the edge; ticking stays off while editing | Agreed |
-| **G4** | Part 1 on the web too? | **Yes**, together with the 19 Dec Android-only Today changes the web is missing (no Archive button, centred empty states, floating Done pill) | Agreed |
+| **G1** | Ship the Today polish (spacing, headings, Edit layout fix) before Groups? | **Yes**: its own small release first; Groups follow as a separate piece of work | Done (19 Dec 2026, Android `4.0.22+41` + web) |
+| **G2** | The Completed heading | **No number badge; a collapse arrow at the right end** where the divider was (down when open, right when closed, the Archived fold's arrow); tapping the heading row collapses/expands; remembered on this device; starts open. The Incomplete heading, its badge, its divider and its spacing are removed. About 12 dp more space above "Write about today" (agent's choice) | Done (19 Dec 2026, Android `4.0.22+41` + web) |
+| **G3** | Edit layout and done/not-done tiles | **Kept apart**: Edit layout shows the not-done tiles, the Completed heading, then the done tiles; a dragged tile (and the ‹ › buttons) only moves within its own part and stops at the edge; ticking stays off while editing | Done (19 Dec 2026, Android `4.0.22+41` + web) |
+| **G4** | Part 1 on the web too? | **Yes**, together with the 19 Dec Android-only Today changes the web is missing (no Archive button, centred empty states, floating Done pill) | Done (19 Dec 2026, Android `4.0.22+41` + web) |
 | **G5** | What a Group is | **A new, separate, name-only thing** (no colour, icon, time or reminders) that only organises how habits are listed. Routines stay about *when*; Groups are about *what part of life*. Not chosen: sectioning the grid by routine; no groups at all | Agreed |
 | **G6** | Platforms, sync, backups | **Server, Android and web in one piece of work** (Android built and tested first, web before anything is pushed). Groups sync to every device, work offline and in guest mode, and go into backup files and JSON/CSV exports; older app versions show habits ungrouped and never erase groups | Agreed |
 | **G7** | How Groups and Routines relate (the owner: routines are really *timed actions*, different from habits, and are broken today) | **Groups beside routines; routines untouched** in this work (times, ringing, carousel and the habits inside them stay as they are). Whether routines stop holding habits is decided when routines are redesigned. Not chosen: routines shown as the groups; turning each routine's habits into a group and emptying routines now. See [ADR 0001](../adr/0001-groups-separate-from-routines.md) | Agreed |

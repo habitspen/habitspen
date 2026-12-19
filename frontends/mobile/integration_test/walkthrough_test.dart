@@ -930,7 +930,8 @@ class _Walk {
       await tapKey('hp-edit-layout-btn', wait: 900);
       await flick(500);
       await flick(-500);
-      await tapKey('hp-edit-layout-btn', wait: 900);
+      // The top button hides while editing; the floating Done ends it.
+      await tapKey('hp-edit-layout-done', wait: 900);
     });
     await home();
     await jumpScrollTop();
