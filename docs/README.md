@@ -45,7 +45,11 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [security-nginx-and-limits.md](operations/security-nginx-and-limits.md) — Measured traffic, nginx/API rate limits, 2 workers, forced-command deploy key, nginx headers
 - [vps-hardening.md](operations/vps-hardening.md) — Ubuntu VPS host firewall (`ufw`), SSH hardening, `fail2ban`, `sysctl`, swap, and DDoS/Cloudflare notes
 
-### 4. Living Trackers (`docs/trackers/`)
+### 4. Living Trackers (`docs/trackers/`), Glossary & ADRs
+- [decisions-ui-and-product.md](trackers/decisions-ui-and-product.md) — Product & UX decisions made in this repository (from 19 Dec 2026: Today polish & Groups, `G1`–`G27`)
+- [../GLOSSARY.md](../GLOSSARY.md) — The project's words (Habit, Routine, Group, Completed section, Edit layout…) and the ones to avoid
+- [adr/](adr/) — Architecture decision records (`0001`: Groups are separate from Routines)
+- **Not in this repository** (they stayed in the old private repo when it was ported on 16 Dec 2026; their decisions still apply unless a newer row replaces them): the tracker rules `README.md` and the files below.
 - [README.md](trackers/README.md) — Rules for maintaining decisions and problem trackers
 - [decisions-active.md](trackers/decisions-active.md) — Pre-launch second-look items and all currently active owner decisions (incl. bug-fix D1–D7)
 - [decisions-history.md](trackers/decisions-history.md) — Superseded/changed decisions and all declined options
