@@ -940,9 +940,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen>
                 itemCount: sections.length,
                 itemBuilder: (context, index) {
                   final child = sections[index](context);
-                  if (showBelowFold &&
-                      index >= deferredStart &&
-                      !_revealCtrl.isCompleted) {
+                  if (showBelowFold && index >= deferredStart) {
                     return HpRevealIn(animation: _revealAnim, child: child);
                   }
                   return child;

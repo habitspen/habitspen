@@ -764,6 +764,7 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
                         // it again is no change.
                         value: _icon.isNotEmpty ? _icon : previewIcon.name,
                         color: palette.color,
+                        horizontalPadding: HpSpace.page,
                         onChanged: (key) => setState(() => _icon = key),
                       ),
                       (_) => const SizedBox(height: HpSpace.xl),
@@ -867,17 +868,26 @@ class _HabitEditorSheetBodyState extends State<HabitEditorSheetBody>
                   }
                   return ListView.builder(
                     padding: EdgeInsets.fromLTRB(
-                      HpSpace.page,
+                      0,
                       HpSpace.l,
-                      HpSpace.page,
+                      0,
                       HpSpace.xxl + MediaQuery.paddingOf(context).bottom,
                     ),
                     itemCount: sections.length,
                     itemBuilder: (context, index) {
-                      final child = sections[index](context);
-                      if (_bodyReady &&
-                          index >= deferredStart &&
-                          !_revealCtrl.isCompleted) {
+                      final raw = sections[index](context);
+                      // HpIconPicker pads its own header/grid while letting
+                      // its group chip row scroll full-bleed across the sheet
+                      // without margin clipping during fade-in reveals.
+                      final child = raw is HpIconPicker
+                          ? raw
+                          : Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: HpSpace.page,
+                              ),
+                              child: raw,
+                            );
+                      if (_bodyReady && index >= deferredStart) {
                         return HpRevealIn(animation: _revealAnim, child: child);
                       }
                       return child;

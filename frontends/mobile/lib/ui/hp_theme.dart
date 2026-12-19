@@ -43,8 +43,9 @@ abstract final class HpColors {
   static const muted = Color(0xFF505262);
   static const subtle = Color(0xFFA3A3A3);
 
-  /// Placeholder text in inputs (≥ 4.5:1 on page and card).
-  static const placeholder = Color(0xFF5B5D6B);
+  /// Soft hint placeholder text in inputs (~3.1:1 on card, ~3.4:1 on page;
+  /// visible field labels above inputs stay ≥ 4.5:1).
+  static const placeholder = Color(0xFF888A98);
 
   /// Decorative orange: rings, icons, full stops, active dots, focus borders.
   static const accent = Color(0xFFEA580C);
@@ -488,7 +489,7 @@ class HpTokens extends ThemeExtension<HpTokens> {
     card: Color(0xFFF4F4F5),
     ink: Color(0xFF0A0A0A),
     mute: Color(0xFF505262),
-    placeholder: Color(0xFF5B5D6B),
+    placeholder: Color(0xFF888A98),
     line: Color(0xFFDFDFE5),
     line2: Color(0xFFBFC0C9),
     acc: Color(0xFFEA580C),
@@ -561,7 +562,7 @@ class HpTokens extends ThemeExtension<HpTokens> {
     card: Color(0xFF19191C),
     ink: Color(0xFFF5F5F5),
     mute: Color(0xFFB2B2BC),
-    placeholder: Color(0xFFA2A2AE),
+    placeholder: Color(0xFF6F6F7D),
     line: Color(0xFF303036),
     line2: Color(0xFF4B4B54),
     acc: Color(0xFFFB923C),
@@ -633,7 +634,7 @@ class HpTokens extends ThemeExtension<HpTokens> {
     card: Color(0xFF0E0E10),
     ink: Color(0xFFF5F5F5),
     mute: Color(0xFFB4B4BE),
-    placeholder: Color(0xFFA4A4B0),
+    placeholder: Color(0xFF6B6B78),
     line: Color(0xFF28282E),
     line2: Color(0xFF43434C),
     acc: Color(0xFFFB923C),
@@ -692,7 +693,7 @@ class HpTokens extends ThemeExtension<HpTokens> {
     card: Color(0x16FFFFFF),
     ink: Color(0xFFF5F5F5),
     mute: Color(0xFFB8B8C4),
-    placeholder: Color(0xFFB0B0BC),
+    placeholder: Color(0xFF787886),
     line: Color(0x26FFFFFF),
     line2: Color(0x4DFFFFFF),
     acc: Color(0xFFFB923C),

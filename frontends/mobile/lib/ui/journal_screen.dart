@@ -2727,6 +2727,9 @@ class _FilterOptionChip extends StatelessWidget {
 /// GPU-lightweight hidden-to-reveal animation for the Journal search bar:
 /// unveils full-height content cleanly with opacity + subtle glide and
 /// unmounts completely when closed so hidden search fields never hold focus.
+/// Keeps an identical widget tree structure across `0.0..1.0` so the mounted
+/// [TextField] is never disposed when the reveal finishes (which would tear
+/// down the IME connection and close the keyboard right after opening it).
 class _JournalSearchReveal extends StatelessWidget {
   const _JournalSearchReveal({
     required this.animation,
@@ -2747,17 +2750,22 @@ class _JournalSearchReveal extends StatelessWidget {
       builder: (context, inner) {
         final raw = noMotion ? (open ? 1.0 : 0.0) : animation.value;
         if (raw <= 0.001 && !open) return const SizedBox.shrink();
-        if (raw >= 0.999 && open) return child;
-        final t = HpCurves.easeSlide.transform(raw.clamp(0.0, 1.0));
-        final fade = Curves.easeOut.transform((raw * 1.25).clamp(0.0, 1.0));
+        final settled = raw >= 0.999 && open;
+        final t = settled
+            ? 1.0
+            : HpCurves.easeSlide.transform(raw.clamp(0.0, 1.0));
+        final fade = settled
+            ? 1.0
+            : Curves.easeOut.transform((raw * 1.25).clamp(0.0, 1.0));
         return ClipRect(
+          clipBehavior: settled ? Clip.none : Clip.hardEdge,
           child: Align(
             alignment: Alignment.topCenter,
             heightFactor: t,
             child: FadeTransition(
               opacity: AlwaysStoppedAnimation<double>(fade),
               child: Transform.translate(
-                offset: Offset(0, -6.0 * (1.0 - t)),
+                offset: Offset(0, settled ? 0.0 : -6.0 * (1.0 - t)),
                 child: inner,
               ),
             ),

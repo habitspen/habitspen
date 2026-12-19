@@ -955,4 +955,49 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'tapping Journal search keeps the TextField mounted, focused, and keyboard open after reveal settles',
+    (tester) async {
+      final realClock = clock;
+      clock = () => DateTime(2026, 12, 8, 12);
+      addTearDown(() => clock = realClock);
+
+      final app = _makeApp();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(app.sync.stop);
+
+      await tester.pumpWidget(HabitsApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('hp-journal-search-toggle')));
+      // Frame 1: search bar mounted and post-frame focus requested.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+
+      final searchFinder = find.byKey(const ValueKey('hp-journal-search'));
+      expect(searchFinder, findsOneWidget);
+      final editableFinder = find.descendant(
+        of: searchFinder,
+        matching: find.byType(EditableText),
+      );
+      final stateDuringReveal = tester.state<EditableTextState>(editableFinder);
+      final fieldDuring = tester.widget<TextField>(searchFinder);
+      expect(fieldDuring.focusNode?.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      // Finish the 240 ms reveal animation and settle: EditableText must stay
+      // the exact same mounted state (never disposed/recreated), focus must
+      // remain in the search bar, and the keyboard must stay open.
+      await tester.pumpAndSettle();
+      final stateAfterSettle = tester.state<EditableTextState>(editableFinder);
+      expect(identical(stateDuringReveal, stateAfterSettle), isTrue);
+      expect(fieldDuring.focusNode?.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+    },
+  );
 }

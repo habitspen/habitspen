@@ -433,7 +433,7 @@ describe("WCAG AA: disabled buttons, placeholders, focus rings", () => {
     );
   });
 
-  it("makes placeholder text 4.5:1 on page and card across all 4 themes", () => {
+  it("keeps placeholder text clearly softer than muted labels while staying legible (>= 3:1) across all 4 themes", () => {
     const placeholder = declaration(
       ruleBody(readSrc("app/app.css"), ".hp-input::placeholder"),
       "color",
@@ -443,12 +443,17 @@ describe("WCAG AA: disabled buttons, placeholders, focus rings", () => {
       const bg = parseColor(themeVar(theme, "--bg"));
       const card = composite(themeVar(theme, "--card"), bg);
       const ph = themeVar(theme, "--hp-placeholder");
+      const mute = themeVar(theme, "--mute");
       expect(contrastRatio(ph, bg), `${theme} bg`).toBeGreaterThanOrEqual(
-        AA_TEXT,
+        AA_UI,
       );
       expect(contrastRatio(ph, card), `${theme} card`).toBeGreaterThanOrEqual(
-        AA_TEXT,
+        AA_UI,
       );
+      expect(
+        contrastRatio(ph, card),
+        `${theme} placeholder softer than --mute`,
+      ).toBeLessThan(contrastRatio(mute, card));
     }
   });
 

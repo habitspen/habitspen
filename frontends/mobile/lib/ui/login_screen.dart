@@ -764,10 +764,11 @@ class _LoginScreenState extends State<LoginScreen> {
             dy: 6,
             delayMs: 160,
             child: Padding(
-              padding: const EdgeInsets.only(top: 14),
+              padding: const EdgeInsets.only(top: 14, bottom: 4),
               child: Wrap(
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 2,
                 children: [
                   Text(
                     'By signing up you agree to the ',
@@ -775,21 +776,25 @@ class _LoginScreenState extends State<LoginScreen> {
                       14,
                       weight: FontWeight.w500,
                       color: tokens.mute,
+                      height: 1.4,
                     ),
                   ),
-                  HpPress(
-                    pressedScale: 0.96,
-                    minTap: 48,
-                    semanticLabel: 'Terms',
-                    onTap: _openTerms,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                  HpHitSlop(
+                    slop: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
+                    ),
+                    child: HpPress(
+                      pressedScale: 0.96,
+                      semanticLabel: 'Terms',
+                      onTap: _openTerms,
                       child: Text(
                         'Terms',
                         style: HpType.body(
                           14,
                           weight: FontWeight.w600,
                           color: tokens.acct,
+                          height: 1.4,
                         ),
                       ),
                     ),
@@ -800,21 +805,25 @@ class _LoginScreenState extends State<LoginScreen> {
                       14,
                       weight: FontWeight.w500,
                       color: tokens.mute,
+                      height: 1.4,
                     ),
                   ),
-                  HpPress(
-                    pressedScale: 0.96,
-                    minTap: 48,
-                    semanticLabel: 'Privacy Policy',
-                    onTap: _openPrivacy,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                  HpHitSlop(
+                    slop: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
+                    ),
+                    child: HpPress(
+                      pressedScale: 0.96,
+                      semanticLabel: 'Privacy Policy',
+                      onTap: _openPrivacy,
                       child: Text(
                         'Privacy Policy',
                         style: HpType.body(
                           14,
                           weight: FontWeight.w600,
                           color: tokens.acct,
+                          height: 1.4,
                         ),
                       ),
                     ),
@@ -825,6 +834,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       14,
                       weight: FontWeight.w500,
                       color: tokens.mute,
+                      height: 1.4,
                     ),
                   ),
                 ],

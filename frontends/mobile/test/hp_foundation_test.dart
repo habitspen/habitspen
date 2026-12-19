@@ -199,7 +199,10 @@ void main() {
       // U3: Light --rev is charcoal dark grey (#2E2E33) with --revi #FFFFFF.
       expect(HpTokens.light.rev, const Color(0xFF2E2E33));
       expect(HpTokens.light.revi, Colors.white);
-      expect(_contrast(HpTokens.light.revi, HpTokens.light.rev), greaterThanOrEqualTo(4.5));
+      expect(
+        _contrast(HpTokens.light.revi, HpTokens.light.rev),
+        greaterThanOrEqualTo(4.5),
+      );
 
       for (final id in HpThemeId.values) {
         final t = HpTokens.forTheme(id);
@@ -226,6 +229,16 @@ void main() {
           _contrast(t.mute, cardSurface),
           greaterThanOrEqualTo(4.5),
           reason: '${id.name} --mute on --card must reach WCAG AA 4.5:1',
+        );
+        expect(
+          _contrast(t.placeholder, cardSurface),
+          greaterThanOrEqualTo(3.0),
+          reason: '${id.name} placeholder on --card stays legible (>= 3.0:1)',
+        );
+        expect(
+          _contrast(t.placeholder, cardSurface),
+          lessThan(_contrast(t.mute, cardSurface)),
+          reason: '${id.name} placeholder is softer than --mute',
         );
         expect(
           _contrast(t.ctaFg, t.ctaBg),

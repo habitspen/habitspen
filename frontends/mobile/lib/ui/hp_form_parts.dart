@@ -109,6 +109,7 @@ class HpIconPicker extends StatefulWidget {
     this.lead,
     this.label = 'Icon',
     this.keyPrefix = 'hp-icon',
+    this.horizontalPadding = 0.0,
   });
 
   final List<({String name, List<HpIconChoice> icons})> groups;
@@ -126,6 +127,11 @@ class HpIconPicker extends StatefulWidget {
   /// `<keyPrefix>-grid` and a group chip `<keyPrefix>-group-<n>`.
   final String keyPrefix;
 
+  /// Side padding applied to the header, icon grid, and inside the scrollable
+  /// group chip row so the chip row scrolls edge-to-edge without overflowing
+  /// its own paint bounds (preventing margin clipping during fade-in reveals).
+  final double horizontalPadding;
+
   @override
   State<HpIconPicker> createState() => _HpIconPickerState();
 }
@@ -136,26 +142,38 @@ class _HpIconPickerState extends State<HpIconPicker> {
   static const _rowGap = 10.0;
 
   late int _group = _groupOf(widget.value);
+  final ScrollController _groupScroll = ScrollController();
 
-  /// On the open group's chip, to scroll it into view as the picker appears.
-  final _openChip = GlobalKey();
+  /// Stable per-group keys so switching groups never reparents a shared key.
+  late List<GlobalKey> _chipKeys = List<GlobalKey>.generate(
+    widget.groups.length,
+    (_) => GlobalKey(),
+  );
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final chip = _openChip.currentContext;
-      if (!mounted || chip == null || _group == 0) return;
-      // Only the chip row moves (the sheet stays put): the chip's own
-      // scrollable is the row.
-      final row = Scrollable.maybeOf(chip);
-      if (row == null || row.position.axis != Axis.horizontal) return;
-      row.position.ensureVisible(
-        chip.findRenderObject()!,
-        alignment: 0.5,
-        duration: Duration.zero,
-      );
+      if (!mounted || _group == 0) return;
+      _scrollGroupIntoView(_group, animate: false);
     });
+  }
+
+  void _scrollGroupIntoView(int g, {required bool animate}) {
+    if (g < 0 || g >= _chipKeys.length || !_groupScroll.hasClients) return;
+    final chip = _chipKeys[g].currentContext;
+    if (chip == null) return;
+    final renderObj = chip.findRenderObject();
+    if (renderObj == null || !renderObj.attached) return;
+    final dur = animate
+        ? hpDuration(context, const Duration(milliseconds: 200))
+        : Duration.zero;
+    _groupScroll.position.ensureVisible(
+      renderObj,
+      alignment: 0.5,
+      duration: dur,
+      curve: HpCurves.easeSlide,
+    );
   }
 
   /// The choice whose name is showing, and where in the grid it is.
@@ -172,12 +190,19 @@ class _HpIconPickerState extends State<HpIconPicker> {
   @override
   void didUpdateWidget(covariant HpIconPicker old) {
     super.didUpdateWidget(old);
+    if (widget.groups.length != _chipKeys.length) {
+      _chipKeys = List<GlobalKey>.generate(
+        widget.groups.length,
+        (_) => GlobalKey(),
+      );
+    }
     if (_group >= widget.groups.length) _group = 0;
   }
 
   @override
   void dispose() {
     _hintTimer?.cancel();
+    _groupScroll.dispose();
     super.dispose();
   }
 
@@ -211,10 +236,21 @@ class _HpIconPickerState extends State<HpIconPicker> {
       pressedScale: 0.96,
       semanticLabel: '${widget.groups[g].name} icons',
       selected: on,
-      onTap: () => setState(() {
-        _group = g;
-        _hint = null;
-      }),
+      onTap: () {
+        if (_group != g) {
+          setState(() {
+            _group = g;
+            _hint = null;
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _group == g) {
+              _scrollGroupIntoView(g, animate: true);
+            }
+          });
+        } else if (_hint != null) {
+          setState(() => _hint = null);
+        }
+      },
       child: Container(
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -262,35 +298,43 @@ class _HpIconPickerState extends State<HpIconPicker> {
     ];
     final rows = (choices.length + _columns - 1) ~/ _columns;
 
+    final hPad = EdgeInsets.symmetric(horizontal: widget.horizontalPadding);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        HpFieldHeader(
-          label: widget.label,
-          trailing: picked == null
-              ? null
-              : HpFieldValue(
-                  picked.label,
-                  valueKey: ValueKey('${widget.keyPrefix}-name'),
-                ),
+        Padding(
+          padding: hPad,
+          child: HpFieldHeader(
+            label: widget.label,
+            trailing: picked == null
+                ? null
+                : HpFieldValue(
+                    picked.label,
+                    valueKey: ValueKey('${widget.keyPrefix}-name'),
+                  ),
+          ),
         ),
         if (widget.groups.length > 1) ...[
           const SizedBox(height: HpSpace.m),
           SizedBox(
             height: 40,
             // A dozen chips: one row, built at once, so the open group's chip
-            // can be scrolled into view when the picker appears.
+            // can be scrolled into view cleanly without overflowing the widget
+            // bounds during fade-in reveals.
             child: SingleChildScrollView(
               key: ValueKey('${widget.keyPrefix}-groups'),
+              controller: _groupScroll,
               scrollDirection: Axis.horizontal,
-              // Lets the chips scroll to the sheet's edges.
-              clipBehavior: Clip.none,
+              padding: hPad,
+              clipBehavior: widget.horizontalPadding > 0
+                  ? Clip.hardEdge
+                  : Clip.none,
               child: Row(
                 children: [
                   for (var g = 0; g < widget.groups.length; g++) ...[
                     if (g > 0) const SizedBox(width: HpSpace.s),
                     KeyedSubtree(
-                      key: g == _group ? _openChip : null,
+                      key: _chipKeys[g],
                       child: _groupChip(tokens, g),
                     ),
                   ],
@@ -300,59 +344,65 @@ class _HpIconPickerState extends State<HpIconPicker> {
           ),
         ],
         const SizedBox(height: HpSpace.m),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final step = width / _columns;
-            final hint = _hint;
-            return AnimatedSize(
-              duration: hpDuration(context, const Duration(milliseconds: 200)),
-              curve: HpCurves.easeSlide,
-              alignment: Alignment.topCenter,
-              child: SizedBox(
-                key: ValueKey('${widget.keyPrefix}-grid'),
-                height: rows * _cell + (rows - 1) * _rowGap,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    for (final (i, choice) in choices.indexed)
-                      Positioned(
-                        left: (i % _columns) * step + (step - _cell) / 2,
-                        top: (i ~/ _columns) * (_cell + _rowGap),
-                        width: _cell,
-                        height: _cell,
-                        child: _IconCell(
-                          key: ValueKey(
-                            '${widget.keyPrefix}-'
-                            '${choice.key.isEmpty ? 'auto' : choice.key}',
-                          ),
-                          choice: choice,
-                          on: choice.key == widget.value,
-                          color: widget.color,
-                          onTap: () {
-                            if (choice.key != widget.value) {
-                              widget.onChanged(choice.key);
-                            }
-                          },
-                          onLongPress: () => _showName(choice, i),
-                        ),
-                      ),
-                    if (hint != null)
-                      _NameBubble(
-                        key: ValueKey('${widget.keyPrefix}-bubble'),
-                        text: hint.choice.label,
-                        centerX: (hint.index % _columns) * step + step / 2,
-                        cellTop: (hint.index ~/ _columns) * (_cell + _rowGap),
-                        cellHeight: _cell,
-                        // Above the held icon; below it on the first row,
-                        // where above could be hidden under the header.
-                        below: hint.index < _columns,
-                      ),
-                  ],
+        Padding(
+          padding: hPad,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final step = width / _columns;
+              final hint = _hint;
+              return AnimatedSize(
+                duration: hpDuration(
+                  context,
+                  const Duration(milliseconds: 200),
                 ),
-              ),
-            );
-          },
+                curve: HpCurves.easeSlide,
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  key: ValueKey('${widget.keyPrefix}-grid'),
+                  height: rows * _cell + (rows - 1) * _rowGap,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (final (i, choice) in choices.indexed)
+                        Positioned(
+                          left: (i % _columns) * step + (step - _cell) / 2,
+                          top: (i ~/ _columns) * (_cell + _rowGap),
+                          width: _cell,
+                          height: _cell,
+                          child: _IconCell(
+                            key: ValueKey(
+                              '${widget.keyPrefix}-'
+                              '${choice.key.isEmpty ? 'auto' : choice.key}',
+                            ),
+                            choice: choice,
+                            on: choice.key == widget.value,
+                            color: widget.color,
+                            onTap: () {
+                              if (choice.key != widget.value) {
+                                widget.onChanged(choice.key);
+                              }
+                            },
+                            onLongPress: () => _showName(choice, i),
+                          ),
+                        ),
+                      if (hint != null)
+                        _NameBubble(
+                          key: ValueKey('${widget.keyPrefix}-bubble'),
+                          text: hint.choice.label,
+                          centerX: (hint.index % _columns) * step + step / 2,
+                          cellTop: (hint.index ~/ _columns) * (_cell + _rowGap),
+                          cellHeight: _cell,
+                          // Above the held icon; below it on the first row,
+                          // where above could be hidden under the header.
+                          below: hint.index < _columns,
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ],
     );
@@ -518,8 +568,9 @@ class HpDeferredFormPlaceholder extends StatelessWidget {
 
 /// Lightweight pure-GPU hide-to-reveal animation for deferred editor and
 /// detail sections: fades `0 → 1` and glides upward by [slideOffset] dp over
-/// [animation] using a [RepaintBoundary], then passes [child] through directly
-/// once settled so scrolling pays zero extra layer cost.
+/// [animation] using a stable widget tree so stateful children (such as
+/// [HpIconPicker]) are never unmounted and re-initialized when settled. At
+/// `opacity == 1.0` and `Offset.zero`, Flutter skips allocating extra layers.
 class HpRevealIn extends StatelessWidget {
   const HpRevealIn({
     super.key,
@@ -534,24 +585,23 @@ class HpRevealIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (animation.value >= 0.999 || MediaQuery.disableAnimationsOf(context)) {
-      return child;
-    }
-    final noSlide = hpNoMotion(context);
-    final faded = FadeTransition(
-      opacity: animation,
-      child: RepaintBoundary(child: child),
-    );
-    if (noSlide || slideOffset == 0.0) return faded;
+    final disableAll = MediaQuery.disableAnimationsOf(context);
+    final noSlide = disableAll || hpNoMotion(context) || slideOffset == 0.0;
     return AnimatedBuilder(
       animation: animation,
-      child: faded,
+      child: child,
       builder: (context, inner) {
-        final t = animation.value.clamp(0.0, 1.0);
-        if (t >= 0.999) return child;
+        final t = disableAll ? 1.0 : animation.value.clamp(0.0, 1.0);
+        final settled = t >= 0.999;
         return Transform.translate(
-          offset: Offset(0, slideOffset * (1.0 - t)),
-          child: inner,
+          offset: Offset(
+            0,
+            (noSlide || settled) ? 0.0 : slideOffset * (1.0 - t),
+          ),
+          child: FadeTransition(
+            opacity: AlwaysStoppedAnimation<double>(settled ? 1.0 : t),
+            child: inner,
+          ),
         );
       },
     );

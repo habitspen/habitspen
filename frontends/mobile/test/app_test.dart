@@ -621,6 +621,10 @@ void main() {
       await pumpApp(tester, controller);
       await tester.tap(find.text('Sign up'));
       await tester.pumpAndSettle();
+      final termsRect = tester.getRect(find.text('Terms'));
+      final privacyRect = tester.getRect(find.text('Privacy Policy'));
+      // Wrapped inline links keep tight natural line spacing (no 48 dp box gap).
+      expect((privacyRect.top - termsRect.bottom).abs(), lessThan(26));
       await tester.tap(find.text('Privacy Policy'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Terms'));
@@ -1144,9 +1148,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        tester
-            .widget<TodayWeekHeader>(find.byType(TodayWeekHeader))
-            .weekOffset,
+        tester.widget<TodayWeekHeader>(find.byType(TodayWeekHeader)).weekOffset,
         -1,
       );
       expect(

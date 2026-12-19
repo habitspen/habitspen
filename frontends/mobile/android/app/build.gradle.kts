@@ -20,6 +20,35 @@ val uploadKey = Properties().apply {
 val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all {
     !uploadKey.getProperty(it).isNullOrBlank()
 }
+// Phone-test release installs (tool/install_phone_build.ps1) pass a throwaway
+// key via Gradle's injected signing properties so they never touch the upload
+// key or require android/key.properties on a fresh machine.
+val hasInjectedSigning = listOf(
+    "android.injected.signing.store.file",
+    "android.injected.signing.store.password",
+    "android.injected.signing.key.alias",
+    "android.injected.signing.key.password",
+).all { !(project.findProperty(it) as? String).isNullOrBlank() }
+
+// Map Flutter's -Ptarget-platform values to Android ABIs so single-ABI direct
+// installs never bundle stray third-party .so files (like libdartjni.so) for
+// other ABIs, which would trick Android into installing a 64-bit APK on a
+// 32-bit phone and crashing immediately on launch.
+val targetPlatformProp = (project.findProperty("target-platform") as? String).orEmpty()
+val targetAbis: Set<String> = targetPlatformProp
+    .split(",")
+    .map { it.trim() }
+    .mapNotNull {
+        when (it) {
+            "android-arm" -> "armeabi-v7a"
+            "android-arm64" -> "arm64-v8a"
+            "android-x64" -> "x86_64"
+            "android-x86" -> "x86"
+            else -> null
+        }
+    }
+    .toSet()
+val allAndroidAbis = setOf("armeabi-v7a", "arm64-v8a", "x86_64", "x86")
 
 android {
     namespace = "com.habitspen.app"
@@ -67,6 +96,16 @@ android {
         }
     }
 
+    if (targetAbis.isNotEmpty() && targetAbis.size < allAndroidAbis.size) {
+        packaging {
+            jniLibs {
+                for (abi in allAndroidAbis - targetAbis) {
+                    excludes += "lib/$abi/*.so"
+                }
+            }
+        }
+    }
+
     // Weak-phone measurements (docs/architecture/mobile-gotchas.md): a
     // profile build can draw with Impeller's OpenGL ES path, the one phones
     // with older graphics drivers get, instead of Vulkan. Set
@@ -81,7 +120,7 @@ android {
 // upload key isn't set up (see the top of this file).
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     doFirst {
-        if (!hasUploadKey) {
+        if (!hasUploadKey && !hasInjectedSigning) {
             throw GradleException(
                 "Release builds are signed with the upload key, and android/key.properties " +
                     "is missing or incomplete (storeFile, storePassword, keyAlias, keyPassword). " +

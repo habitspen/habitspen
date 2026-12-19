@@ -2210,5 +2210,61 @@ void main() {
         expect(ordered.map((h) => h.id).toList(), [h2.id, h1.id]);
       },
     );
+
+    testWidgets(
+      'Habit editor keeps HpIconPicker mounted across reveal without resetting or clipping the group chip row',
+      (tester) async {
+        _pinClock(DateTime(2026, 12, 16, 12));
+        final app = _makeApp();
+        final h = app.repository.addHabit(
+          name: 'Morning sun',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+          icon: 'sun',
+          color: 'yellow',
+        );
+        await _pumpPhone(tester, app);
+
+        // Open Edit habit from Tiles tab.
+        await tester.tap(_key('hp-nav-tiles'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('hp-habit-row-${h.id}'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        // Wait until deferred body mounts mid-reveal (~230 ms total).
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(_key('hp-icon-picker'), findsOneWidget);
+        final stateDuringReveal = tester.state(_key('hp-icon-picker'));
+        final groupsScroll = tester.widget<SingleChildScrollView>(
+          _key('hp-icon-groups'),
+        );
+        expect(groupsScroll.clipBehavior, Clip.hardEdge);
+
+        // Finish reveal: HpIconPicker must remain the exact same State instance
+        // (never unmounted/re-initialized when HpRevealIn settles) and its chip
+        // row scroll offset must stay on the active group rather than snapping
+        // back to 0.
+        final offsetDuring = groupsScroll.controller!.offset;
+        expect(offsetDuring, greaterThan(0));
+        await tester.pumpAndSettle();
+        final stateAfterSettle = tester.state(_key('hp-icon-picker'));
+        expect(identical(stateDuringReveal, stateAfterSettle), isTrue);
+        expect(groupsScroll.controller!.offset, closeTo(offsetDuring, 1.0));
+
+        // Switching group chips keeps HpIconPicker stable and updates icons.
+        await tester.ensureVisible(_key('hp-icon-group-0'));
+        await tester.pumpAndSettle();
+        await tester.tap(_key('hp-icon-group-0'));
+        await tester.pumpAndSettle();
+        expect(
+          identical(stateDuringReveal, tester.state(_key('hp-icon-picker'))),
+          isTrue,
+        );
+        expect(_key('hp-icon-heart'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

@@ -106,7 +106,7 @@ html[data-theme="light"] {
   --hp-error: #b91c1c;
   --hp-bnav-bg: var(--srf);
   --hp-bnav-icon: var(--off);
-  --hp-placeholder: #5b5d6b;
+  --hp-placeholder: #888a98;
 
   /* 4-theme Stats & Habit Detail calendar/heatmap ramp (WCAG AA >= 4.5:1) */
   --hp-cal-s0: var(--line);
@@ -192,7 +192,7 @@ html[data-theme="dark"] {
 
   --hp-ink-2: #d4d4d8;
   --hp-error: #f87171;
-  --hp-placeholder: #a2a2ae;
+  --hp-placeholder: #6f6f7d;
   --hp-cal-s0: var(--line);
   --hp-cal-t0: #f5f5f5;
   --hp-cal-s1: #3a2215;
@@ -279,7 +279,7 @@ html[data-theme="black"] {
 
   --hp-ink-2: #d4d4d8;
   --hp-error: #f87171;
-  --hp-placeholder: #a4a4b0;
+  --hp-placeholder: #6b6b78;
   --hp-cal-s0: var(--line);
   --hp-cal-t0: #f5f5f5;
   --hp-cal-s1: #3a2215;
@@ -393,7 +393,7 @@ html[data-theme="glass"] {
 
   --hp-ink-2: #d4d4d8;
   --hp-error: #f87171;
-  --hp-placeholder: #b0b0bc;
+  --hp-placeholder: #787886;
   --hp-cal-s0: var(--line);
   --hp-cal-t0: #f5f5f5;
   --hp-cal-s1: #3a2215;
@@ -447,7 +447,7 @@ html:has(.hp-doc-page),
   --hp-accent: #ea580c;
   --hp-accent-text: #c2410c;
   --hp-error: #b91c1c;
-  --hp-placeholder: #5b5d6b;
+  --hp-placeholder: #888a98;
 }
 
 /* Dual Light/Dark habit & routine colour resolution (--hcl / --hcd -> --c). */

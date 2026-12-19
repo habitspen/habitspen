@@ -1028,9 +1028,7 @@ class _RoutineEditorSheetBodyState extends State<RoutineEditorSheetBody>
                     itemCount: sections.length,
                     itemBuilder: (context, index) {
                       final child = sections[index](context);
-                      if (_bodyReady &&
-                          index >= deferredStart &&
-                          !_revealCtrl.isCompleted) {
+                      if (_bodyReady && index >= deferredStart) {
                         return HpRevealIn(animation: _revealAnim, child: child);
                       }
                       return child;
