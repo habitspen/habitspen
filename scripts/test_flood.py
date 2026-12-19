@@ -101,7 +101,7 @@ OWNER = ("owner@example.com", "owner password 1")
 FRIEND = ("friend@example.com", "friend password 1")
 BIG = ("big@example.com", "big account password 1")
 LOAD_ACCOUNTS = [(f"load{i}@example.com", "load password 1") for i in range(8)]
-PHONE = {"X-Habits-Client": "android/3.0.0+15"}
+PHONE = {"X-Habits-Client": "android/4.0.0+19"}
 
 
 # ======================================================================

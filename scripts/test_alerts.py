@@ -289,7 +289,7 @@ def main() -> int:
                 for n in range(40):
                     body = json.dumps({"email": f"someone{n % 4}@example.com", "password": "a wrong guess"}).encode()
                     req = request.Request(f"http://127.0.0.1:{stack.api_port}/api/auth/login", body,
-                                          {"Content-Type": "application/json", "X-Habits-Client": "web/1.4.0"})
+                                          {"Content-Type": "application/json", "X-Habits-Client": "web/2.0.0"})
                     try:
                         request.urlopen(req, timeout=10)
                     except error.HTTPError:
