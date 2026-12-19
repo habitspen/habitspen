@@ -9,7 +9,7 @@
 # the phone.
 #
 #   cd frontends\mobile
-#   powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 [-Serial RF8WC04AAZY]
+#   powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 [-Serial RF8WC04AAZY | R9PN108PDGJ]
 param(
     [string]$Serial = ''
 )
@@ -27,9 +27,17 @@ if (-not (Test-Path $store)) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not make the phone-test key.' }
 }
 
+# Build for the phone's own chip: the Galaxy A01 (owner, 18 Dec 2026) is
+# 32-bit (armeabi-v7a); the A15 is 64-bit.
+$target = @()
+if ($Serial) { $target = @('-s', $Serial) }
+$abi = (adb @target shell getprop ro.product.cpu.abi | Out-String).Trim()
+$platform = if ($abi -eq 'armeabi-v7a') { 'android-arm' } else { 'android-arm64' }
+Write-Output "Phone chip: $abi -> building for $platform."
+
 # Android Gradle's injected signing replaces the release signing config, so the
 # upload key is never used here.
-flutter build apk --release --target-platform android-arm64 `
+flutter build apk --release --target-platform $platform `
     -P "android.injected.signing.store.file=$store" `
     -P "android.injected.signing.store.password=$pass" `
     -P "android.injected.signing.key.alias=phonetest" `
@@ -37,8 +45,6 @@ flutter build apk --release --target-platform android-arm64 `
 if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 
 $apk = 'build\app\outputs\flutter-apk\app-release.apk'
-$target = @()
-if ($Serial) { $target = @('-s', $Serial) }
 # -r keeps the app's data; -d allows a lower version code than an older test copy.
 adb @target install -r -d $apk
 if ($LASTEXITCODE -ne 0) {

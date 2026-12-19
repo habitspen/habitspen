@@ -40,9 +40,10 @@ class _GuestAccountButtons extends StatelessWidget {
       );
     }
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
+          flex: 2,
           child: _GuestButton(
             key: const ValueKey('hp-guest-log-in'),
             label: 'Log in',
@@ -52,6 +53,7 @@ class _GuestAccountButtons extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Expanded(
+          flex: 3,
           child: _GuestButton(
             key: const ValueKey('hp-guest-create-account'),
             label: 'Create account',
@@ -86,7 +88,7 @@ class _GuestButton extends StatelessWidget {
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: reversed ? tokens.rev : tokens.raise,
@@ -97,13 +99,18 @@ class _GuestButton extends StatelessWidget {
                     : null
               : Border.all(color: tokens.line2, width: 1.5),
         ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: HpType.body(
-            15,
-            weight: FontWeight.w700,
-            color: reversed ? tokens.revi : tokens.ink,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            textAlign: TextAlign.center,
+            style: HpType.body(
+              15,
+              weight: FontWeight.w700,
+              color: reversed ? tokens.revi : tokens.ink,
+            ),
           ),
         ),
       ),

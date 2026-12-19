@@ -1136,11 +1136,26 @@ void main() {
       final semantics = tester.ensureSemantics();
       await pumpApp(tester, controller);
 
-      // Swipe right on week strip to move back 1 week.
+      // Swipe right on week strip to browse back 1 week (nothing selected yet),
+      // then tap lastWeekSameDay to select it.
       await tester.drag(
         find.byKey(const ValueKey('hp-week-strip')),
         const Offset(180, 0),
       );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TodayWeekHeader>(find.byType(TodayWeekHeader))
+            .weekOffset,
+        -1,
+      );
+      expect(
+        tester
+            .widget<TodayWeekHeader>(find.byType(TodayWeekHeader))
+            .selectedIndex,
+        -1,
+      );
+      await tester.tap(find.byKey(ValueKey('hp-week-day-$lastWeekSameDay')));
       await tester.pumpAndSettle();
       expect(
         tester

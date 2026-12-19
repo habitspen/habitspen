@@ -196,9 +196,10 @@ void main() {
       expect(HpTokens.black.acc, const Color(0xFFFB923C));
       expect(HpTokens.glass.acc, const Color(0xFFFB923C));
 
-      // U3: Light --rev is #0A0A0A with --revi #FFFFFF.
-      expect(HpTokens.light.rev, const Color(0xFF0A0A0A));
+      // U3: Light --rev is charcoal dark grey (#2E2E33) with --revi #FFFFFF.
+      expect(HpTokens.light.rev, const Color(0xFF2E2E33));
       expect(HpTokens.light.revi, Colors.white);
+      expect(_contrast(HpTokens.light.revi, HpTokens.light.rev), greaterThanOrEqualTo(4.5));
 
       for (final id in HpThemeId.values) {
         final t = HpTokens.forTheme(id);

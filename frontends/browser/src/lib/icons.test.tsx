@@ -65,6 +65,73 @@ describe("role-based HpIcon system (SPEC-tokens-and-icons.md §4)", () => {
     );
   });
 
+  it("draws every habit & routine icon and archive exactly like hp_icons.dart, part by part", () => {
+    const dart = readFileSync(
+      new URL("../../../mobile/lib/ui/hp_icons.dart", import.meta.url),
+      "utf8",
+    ).replace(/\r\n/g, "\n");
+    const n = (v: string | number) => String(Number(v));
+    const phoneParts = (name: string): string[] => {
+      const entry = new RegExp(
+        `\\n  HpIconName\\.${name}:\\s*\\[([\\s\\S]*?)\\n  \\],`,
+      ).exec(dart)?.[1];
+      expect(entry, `hp_icons.dart has ${name}`).toBeDefined();
+      return [
+        ...(entry ?? "").matchAll(
+          /_PartSpec\.(path|rect|circle)\(([\s\S]*?)\)/g,
+        ),
+      ].map(([, kind, args]) => {
+        const role = /role: HpIconRole\.(\w+)/.exec(args)?.[1] ?? "";
+        const positional = args.replace(/,?\s*\w+:\s*[\w.]+/g, "");
+        if (kind === "path") {
+          const d = [...positional.matchAll(/'([^']*)'/g)]
+            .map((m) => m[1])
+            .join("");
+          return `path|${role}|${d}`;
+        }
+        const nums = positional
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map(n);
+        return `${kind}|${role}|${nums.join(",")}`;
+      });
+    };
+    const webParts = (name: IconName): string[] =>
+      (ICON_PARTS[name] ?? []).map((p) => {
+        const role = "cls" in p && p.cls ? p.cls : "";
+        switch (p.tag) {
+          case "path":
+            return `path|${role}|${p.d}`;
+          case "rect":
+            return `rect|${role}|${[p.x, p.y, p.width, p.height, p.rx ?? 0].map(n).join(",")}`;
+          case "circle":
+            return `circle|${role}|${[p.cx, p.cy, p.r].map(n).join(",")}`;
+          default:
+            return `${p.tag}|unsupported`;
+        }
+      });
+
+    const names = new Set<IconName>([
+      ...HABIT_ICON_CHOICES.map((c) => c.name as IconName),
+      ...ROUTINE_ICON_CHOICES.map((c) => c.name as IconName),
+      "archive",
+    ]);
+    for (const name of names) {
+      // The bar & header icons themselves (animated on the web) are checked
+      // by the other tests.
+      if (name === "calendar" || name === "journal") continue;
+      const web = webParts(name);
+      expect(web.length, `${name} has web parts`).toBeGreaterThan(0);
+      expect(web, `${name} matches the phone`).toEqual(phoneParts(name));
+      // Bottom-bar style: every icon lights an accent part when done.
+      expect(
+        web.some((p) => /^\w+\|(?:o|os|ko)\|/.test(p)),
+        `${name} has an accent part`,
+      ).toBe(true);
+    }
+  });
+
   it("keeps all 24 habit icons, 4 routine icons, 5 bar icons & ai/copy in sync with hp_icons.dart", () => {
     const dart = readFileSync(
       new URL("../../../mobile/lib/ui/hp_icons.dart", import.meta.url),

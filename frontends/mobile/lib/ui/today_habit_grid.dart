@@ -2237,38 +2237,42 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
       bg = Color.lerp(tokens.hsrf, habitColor, 0.09)!;
     }
 
-    final Widget iconVisual = Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: slipOn
-            ? tokens.tint
-            : habitColor.withValues(alpha: tokens.isDark ? 0.22 : 0.16),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      alignment: Alignment.center,
-      child: HpIcon(
-        h.icon,
-        size: 24,
-        strokeWidth: 1.8,
-        color: slipOn ? tokens.mute : habitColor,
-        active: iconActive && !slipOn,
-        fillColor: habitColor.withValues(alpha: 0.28),
-        accentColor: habitColor,
-      ),
-    );
+    // [box] is 44 dp, or 36 dp on a compact tile of a narrow phone (360 dp
+    // Galaxy A01 and smaller) so the name keeps room for whole words.
+    Widget iconTileOf(double box) {
+      final Widget iconVisual = Container(
+        width: box,
+        height: box,
+        decoration: BoxDecoration(
+          color: slipOn
+              ? tokens.tint
+              : habitColor.withValues(alpha: tokens.isDark ? 0.22 : 0.16),
+          borderRadius: BorderRadius.circular(box * 14 / 44),
+        ),
+        alignment: Alignment.center,
+        child: HpIcon(
+          h.icon,
+          size: box >= 44 ? 24 : 22,
+          strokeWidth: 1.8,
+          color: slipOn ? tokens.mute : habitColor,
+          active: iconActive && !slipOn,
+          fillColor: habitColor.withValues(alpha: 0.28),
+          accentColor: habitColor,
+        ),
+      );
+      return !widget.editing && !widget.isGhost && widget.onOpenHabit != null
+          ? HpPress(
+              key: ValueKey('hp-tile-icon-${h.id}'),
+              pressedScale: 0.90,
+              minTap: 48,
+              semanticLabel: 'Open ${h.name}',
+              onTap: widget.onOpenHabit,
+              child: iconVisual,
+            )
+          : iconVisual;
+    }
 
-    final Widget iconTile =
-        !widget.editing && !widget.isGhost && widget.onOpenHabit != null
-        ? HpPress(
-            key: ValueKey('hp-tile-icon-${h.id}'),
-            pressedScale: 0.90,
-            minTap: 48,
-            semanticLabel: 'Open ${h.name}',
-            onTap: widget.onOpenHabit,
-            child: iconVisual,
-          )
-        : iconVisual;
+    final iconTile = iconTileOf(44);
 
     // Any percent progress (> 0%) lights & increments the streak flame live
     // while dragging, and dims back cleanly if dragged back to 0%.
@@ -2361,7 +2365,7 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
         slipOn: slipOn,
         pct: pct,
         locked: locked,
-        iconTile: iconTile,
+        iconTileOf: iconTileOf,
         streak: streak,
         nameStyle: nameStyle,
         checkButton: checkButton,
@@ -2564,25 +2568,42 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
     required bool slipOn,
     required int pct,
     required bool locked,
-    required Widget iconTile,
+    required Widget Function(double box) iconTileOf,
     required Widget streak,
     required TextStyle nameStyle,
     required Widget Function() checkButton,
   }) {
-    final topRow = Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        iconTile,
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            h.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: nameStyle,
-          ),
-        ),
-      ],
+    final topRow = Builder(
+      builder: (context) {
+        // Narrow phones (< 380 dp, e.g. the 360 dp Galaxy A01) use a smaller
+        // icon box so names wrap at spaces rather than mid-word; on the
+        // narrowest (< 340 dp) the name goes under the icon and gets the
+        // tile's whole width. Screen width, not a LayoutBuilder: the welcome
+        // preview sizes tiles with IntrinsicHeight.
+        final screenW = MediaQuery.sizeOf(context).width;
+        final narrow = screenW < 380;
+        final name = Text(
+          h.name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: nameStyle,
+        );
+        if (screenW < 340) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [iconTileOf(36), const SizedBox(height: 8), name],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            iconTileOf(narrow ? 36 : 44),
+            SizedBox(width: narrow ? 8 : 10),
+            Expanded(child: name),
+          ],
+        );
+      },
     );
 
     if (h.kind == HabitKind.check) {

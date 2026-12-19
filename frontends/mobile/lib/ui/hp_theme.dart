@@ -502,7 +502,7 @@ class HpTokens extends ThemeExtension<HpTokens> {
     glassGlows: _orangeGlassGlows,
     gold: Color(0xFFE0A100),
     good: Color(0xFF15803D),
-    rev: Color(0xFF0A0A0A),
+    rev: Color(0xFF2E2E33),
     revi: Color(0xFFFFFFFF),
     srf: Color(0xF2EAEAEF),
     hsrf: Color(0xF2EFEFF3),

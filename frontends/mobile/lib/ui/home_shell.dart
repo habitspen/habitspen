@@ -85,15 +85,17 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   );
   late final Widget _settingsTab = SettingsScreen(onOpenHabits: _openHabits);
   Widget? _todayTab;
-  ({String? day, int refresh})? _todayTabFor;
+  ({String? day, int refresh, int jump})? _todayTabFor;
   int _todayRefresh = 0;
+  int _todayJumpSeq = 0;
 
   Widget _today() {
-    final key = (day: _day, refresh: _todayRefresh);
+    final key = (day: _day, refresh: _todayRefresh, jump: _todayJumpSeq);
     if (_todayTab == null || _todayTabFor != key) {
       _todayTabFor = key;
       _todayTab = TodayScreen(
         day: _day,
+        jumpTodaySeq: _todayJumpSeq,
         onDayChanged: _onDayChanged,
         onEditingChanged: (editing) => _editingToday = editing,
       );
@@ -414,6 +416,7 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
           // Tapping "Today" while on it returns to the current day.
           _day = null;
           _todayRefresh++;
+          _todayJumpSeq++;
         }
         _tab = index;
       });

@@ -650,6 +650,8 @@ void main() {
           const Offset(180, 0),
         );
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey('hp-week-day-$lastWeekDay')));
+        await tester.pumpAndSettle();
         expect(
           tester
               .widget<Text>(find.byKey(const ValueKey('hp-score-ring-value')))

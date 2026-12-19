@@ -28,10 +28,22 @@ void main() {
     }
     await urbanist.load();
 
-    final spec =
-        jsonDecode(File('../../shared/habit-icons.json').readAsStringSync())
-            as Map<String, dynamic>;
+    final spec = jsonDecode(
+      File('../../shared/habit-icons.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
     final groups = [
+      // The bottom bar sets the style every other icon follows.
+      (
+        'Bottom bar & archive (the style reference)',
+        [
+          ('today', 'Today'),
+          ('tiles', 'Tiles'),
+          ('journal', 'Journal'),
+          ('stats', 'Stats'),
+          ('settings', 'Settings'),
+          ('archive', 'Archive'),
+        ],
+      ),
       for (final g in spec['habit_groups'] as List)
         (
           g['name'] as String,

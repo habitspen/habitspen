@@ -823,6 +823,25 @@ Finder tappable(String key) => find
     )
     .first;
 
+/// The Samsung Galaxy A01 (owner's small, slow test phone, 18 Dec 2026):
+/// 720 x 1520 px at 320 dpi = 360 x 760 dp, 24 dp status bar, 48 dp nav bar.
+Future<void> _showA01(WidgetTester tester, AppController controller) async {
+  tester.view.physicalSize = const Size(720, 1520);
+  tester.view.devicePixelRatio = 2.0;
+  const pad = FakeViewPadding(top: 48, bottom: 96);
+  tester.view.padding = pad;
+  tester.view.viewPadding = pad;
+  addTearDown(tester.view.reset);
+  addTearDown(controller.sync.stop);
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: _boundary,
+      child: HabitsApp(key: UniqueKey(), controller: controller),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _tab(WidgetTester tester, String label) async {
   await tester.tap(find.byKey(ValueKey('hp-nav-${label.toLowerCase()}')));
   await tester.pumpAndSettle();
@@ -1911,6 +1930,63 @@ void main() {
       }
     },
   );
+
+  testWidgets('A01 small phone (360 x 760): screens & editors', (tester) async {
+    clock = () => DateTime(2026, 12, 8, 12, 30);
+    addTearDown(() => clock = DateTime.now);
+
+    for (final theme in [HpThemeId.light, HpThemeId.glass]) {
+      final ctrl = await _controller();
+      ctrl.selectTheme(theme);
+      await _showA01(tester, ctrl);
+      final tag = 'a01-${theme.name}';
+      const scale = 2.0;
+
+      final screens = <ui.Image>[await _grab(tester, scale)];
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+      await tester.pumpAndSettle();
+      screens.add(await _grab(tester, scale));
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      screens.add(await _grab(tester, scale));
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-today-cal-toggle')));
+      await tester.pumpAndSettle();
+      screens.add(await _grab(tester, scale));
+      await tester.tap(find.byKey(const ValueKey('hp-today-cal-toggle')));
+      await tester.pumpAndSettle();
+      for (final t in ['Tiles', 'Journal', 'Stats', 'Settings']) {
+        await _tab(tester, t);
+        screens.add(await _grab(tester, scale));
+      }
+      await _tab(tester, 'Tiles');
+      await tester.tap(find.text('Routines'));
+      await tester.pumpAndSettle();
+      screens.add(await _grab(tester, scale));
+      await _strips(tester, '60-screens-$tag', screens);
+
+      await _tab(tester, 'Today');
+      await tester.tap(find.byKey(const ValueKey('hp-today-fab')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-create-habit')));
+      await tester.pumpAndSettle();
+      await _openMore(tester);
+      await _sheetStrips(tester, '61-new-habit-$tag', scale);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('hp-today-fab')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hp-create-routine')));
+      await tester.pumpAndSettle();
+      await _openMore(tester);
+      await _sheetStrips(tester, '62-new-routine-$tag', scale);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
 }
 
 class _FoundationShowcase extends StatelessWidget {

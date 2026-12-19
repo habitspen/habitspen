@@ -2098,7 +2098,7 @@ class _JournalScrollButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final radius = BorderRadius.circular(16);
+    final radius = BorderRadius.circular(24);
     final bg = switch (tokens.id) {
       HpThemeId.light => tokens.raise,
       HpThemeId.dark => tokens.raise,
@@ -2158,7 +2158,7 @@ class _JournalScrollButton extends StatelessWidget {
             height: 48,
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: radius,
+              shape: BoxShape.circle,
               border: Border.all(color: borderColor, width: 1),
             ),
             alignment: Alignment.center,
@@ -2188,7 +2188,7 @@ class _JournalPenFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final radius = BorderRadius.circular(18);
+    final radius = BorderRadius.circular(28);
     final bg = switch (tokens.id) {
       HpThemeId.light => tokens.raise,
       HpThemeId.dark => tokens.raise,
@@ -2245,7 +2245,7 @@ class _JournalPenFab extends StatelessWidget {
           height: 56,
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: radius,
+            shape: BoxShape.circle,
             border: Border.all(color: borderColor, width: 1),
           ),
           alignment: Alignment.center,

@@ -215,7 +215,7 @@ void main() {
         await _pumpPhone(tester, app);
 
         // Mid-drag: this week and last week side by side, and last week
-        // already marks Wednesday 9 Dec (same weekday as the 16th).
+        // leaves every day unselected until the user taps one.
         final g = await _holdDrag(
           tester,
           _key('hp-week-strip'),
@@ -227,11 +227,17 @@ void main() {
         expect(now.left, greaterThan(40));
         expect(
           tester.widget<HpPress>(_key('hp-week-day-2026-12-09')).selected,
-          isTrue,
+          isFalse,
         );
         await g.up();
         await tester.pumpAndSettle();
         expect(_weekOffset(tester), -1);
+        expect(
+          tester
+              .widget<TodayWeekHeader>(find.byType(TodayWeekHeader))
+              .selectedIndex,
+          -1,
+        );
 
         // Two more weeks back, then the Today pill slides the strip home.
         for (var i = 0; i < 2; i++) {

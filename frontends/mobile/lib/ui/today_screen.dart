@@ -44,6 +44,7 @@ class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
     required this.day,
+    this.jumpTodaySeq = 0,
     required this.onDayChanged,
     this.onEditingChanged,
   });
@@ -55,11 +56,134 @@ class TodayScreen extends StatefulWidget {
 
   /// The day to show, or null for today.
   final String? day;
+
+  /// Incremented when the user taps the Today tab while already on it, so an
+  /// off-week browse glides back to this week even if `day` is already today.
+  final int jumpTodaySeq;
   final ValueChanged<String?> onDayChanged;
   final ValueChanged<bool>? onEditingChanged;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
+}
+
+@immutable
+class _RoutineVisualSnap {
+  const _RoutineVisualSnap({
+    required this.id,
+    required this.name,
+    required this.icon,
+    required this.paletteKey,
+    required this.time,
+    required this.ampm,
+    required this.duration,
+    required this.days,
+    required this.state,
+    required this.statusKind,
+    required this.status,
+    required this.isFeatured,
+    required this.total,
+    required this.finished,
+    required this.habitCount,
+    required this.itemSignature,
+  });
+
+  factory _RoutineVisualSnap.from(TodayRoutineCard r) => _RoutineVisualSnap(
+    id: r.id,
+    name: r.name,
+    icon: r.icon,
+    paletteKey: r.palette.key,
+    time: r.time,
+    ampm: r.ampm,
+    duration: r.duration,
+    days: r.days,
+    state: r.state,
+    statusKind: r.statusKind,
+    status: r.status,
+    isFeatured: r.isFeatured,
+    total: r.total,
+    finished: r.finished,
+    habitCount: r.habitCount,
+    itemSignature: [
+      for (final it in r.items) '${it.habit.id}:${it.entry?.value ?? -1}',
+    ].join(','),
+  );
+
+  final String id;
+  final String name;
+  final HpIconName icon;
+  final String paletteKey;
+  final String time;
+  final String ampm;
+  final String? duration;
+  final String days;
+  final RoutineCardState state;
+  final RoutineStatusKind statusKind;
+  final String status;
+  final bool isFeatured;
+  final int total;
+  final int finished;
+  final int habitCount;
+  final String itemSignature;
+
+  bool sameAs(_RoutineVisualSnap o) =>
+      id == o.id &&
+      name == o.name &&
+      icon == o.icon &&
+      paletteKey == o.paletteKey &&
+      time == o.time &&
+      ampm == o.ampm &&
+      duration == o.duration &&
+      days == o.days &&
+      state == o.state &&
+      statusKind == o.statusKind &&
+      status == o.status &&
+      isFeatured == o.isFeatured &&
+      total == o.total &&
+      finished == o.finished &&
+      habitCount == o.habitCount &&
+      itemSignature == o.itemSignature;
+}
+
+class _DayVisualSnapshot {
+  const _DayVisualSnapshot({
+    required this.isFuture,
+    required this.routines,
+    required this.tiles,
+    required this.entryCount,
+    required this.archivedCount,
+  });
+
+  final bool isFuture;
+  final List<_RoutineVisualSnap> routines;
+  final List<TodayHabitTile> tiles;
+  final int entryCount;
+  final int archivedCount;
+
+  bool routinesSameAs(_DayVisualSnapshot other) {
+    if (isFuture != other.isFuture || routines.length != other.routines.length) {
+      return false;
+    }
+    for (var i = 0; i < routines.length; i++) {
+      if (!routines[i].sameAs(other.routines[i])) return false;
+    }
+    return true;
+  }
+
+  bool habitsSameAs(_DayVisualSnapshot other) {
+    if (isFuture != other.isFuture || tiles.length != other.tiles.length) {
+      return false;
+    }
+    for (var i = 0; i < tiles.length; i++) {
+      if (!tiles[i].sameAs(other.tiles[i])) return false;
+    }
+    return true;
+  }
+
+  bool footerSameAs(_DayVisualSnapshot other) =>
+      isFuture == other.isFuture &&
+      entryCount == other.entryCount &&
+      archivedCount == other.archivedCount;
 }
 
 class _TodayScreenState extends State<TodayScreen>
@@ -69,17 +193,39 @@ class _TodayScreenState extends State<TodayScreen>
   late String _selectedDay;
   late bool _followingToday;
   late String _lastToday;
+
+  /// Week offset currently shown in the week strip when browsing another week
+  /// without selecting a day yet (`null` follows `_selectedDay`'s week).
+  int? _viewWeekOffset;
   bool _draggingTile = false;
 
-  /// Smooth GPU fade-and-lift reveal for the Routines & Habits sections when
-  /// switching between days via the week strip or expanded month calendar.
-  late final AnimationController _dayRevealCtrl = AnimationController(
+  /// Per-section GPU fade-and-lift reveals when switching days: each section
+  /// animates only if something visible in it actually changed.
+  late final AnimationController _routinesRevealCtrl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 240),
     value: 1.0,
   );
-  late final CurvedAnimation _dayRevealCurve = CurvedAnimation(
-    parent: _dayRevealCtrl,
+  late final CurvedAnimation _routinesRevealCurve = CurvedAnimation(
+    parent: _routinesRevealCtrl,
+    curve: Curves.easeOutCubic,
+  );
+  late final AnimationController _habitsRevealCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    value: 1.0,
+  );
+  late final CurvedAnimation _habitsRevealCurve = CurvedAnimation(
+    parent: _habitsRevealCtrl,
+    curve: Curves.easeOutCubic,
+  );
+  late final AnimationController _footerRevealCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    value: 1.0,
+  );
+  late final CurvedAnimation _footerRevealCurve = CurvedAnimation(
+    parent: _footerRevealCtrl,
     curve: Curves.easeOutCubic,
   );
 
@@ -121,10 +267,21 @@ class _TodayScreenState extends State<TodayScreen>
   void didUpdateWidget(covariant TodayScreen old) {
     super.didUpdateWidget(old);
     if (widget.day != old.day) {
-      final prevDay = _selectedDay;
+      final today = todayString();
+      final prevDay = _followingToday ? _lastToday : _selectedDay;
       _syncFromProp(widget.day);
+      _viewWeekOffset = null;
       if (_selectedDay != prevDay) {
-        _triggerDayReveal();
+        _triggerChangedDayReveals(prevDay, _selectedDay, today);
+      }
+    } else if (widget.jumpTodaySeq != old.jumpTodaySeq) {
+      final today = todayString();
+      final prevDay = _followingToday ? _lastToday : _selectedDay;
+      _selectedDay = today;
+      _followingToday = true;
+      _viewWeekOffset = null;
+      if (prevDay != today) {
+        _triggerChangedDayReveals(prevDay, today, today);
       }
     } else {
       _reconcileToday(todayString());
@@ -142,22 +299,105 @@ class _TodayScreenState extends State<TodayScreen>
     _lifecycle.dispose();
     _scrollController.dispose();
     _menuAnim.dispose();
-    _dayRevealCurve.dispose();
-    _dayRevealCtrl.dispose();
+    _routinesRevealCurve.dispose();
+    _routinesRevealCtrl.dispose();
+    _habitsRevealCurve.dispose();
+    _habitsRevealCtrl.dispose();
+    _footerRevealCurve.dispose();
+    _footerRevealCtrl.dispose();
     super.dispose();
   }
 
-  void _triggerDayReveal() {
+  void _triggerReveal(AnimationController ctrl) {
     if (!mounted) return;
     if (MediaQuery.disableAnimationsOf(context)) {
-      _dayRevealCtrl.value = 1.0;
+      ctrl.value = 1.0;
       return;
     }
-    _dayRevealCtrl
+    ctrl
       ..duration = hpNoMotion(context)
           ? const Duration(milliseconds: 120)
           : const Duration(milliseconds: 240)
       ..forward(from: 0.0);
+  }
+
+  _DayVisualSnapshot _snapshotForDay(
+    Repository repo,
+    String day,
+    String today, {
+    required bool isDark,
+    required bool use24Hour,
+  }) {
+    final allHabits = repo.habits;
+    final categories = repo.categories;
+    final isToday = day == today;
+    final isFuture = day.compareTo(today) > 0;
+    final view = isFuture
+        ? buildFutureDayView(day, allHabits)
+        : repo.dayView(day);
+    final statsByHabit = isFuture || isToday
+        ? repo.habitStats(today)
+        : repo.streakStats(day);
+    final weekDays = weekDates(today, weekOffsetFor(today, day));
+    final weekViews = [
+      for (final d in weekDays) d.compareTo(today) > 0 ? null : repo.dayView(d),
+    ];
+    final now = clock();
+    final minute = isToday ? now.hour * 60 + now.minute : null;
+    final routines = buildTodayRoutines(
+      view.items,
+      categories,
+      allHabits,
+      minute,
+      isFuture: isFuture,
+      use24Hour: use24Hour,
+      isDark: isDark,
+    );
+    final tiles = buildTodayHabitTiles(
+      view,
+      statsByHabit,
+      weekViews,
+      today: today,
+      isDark: isDark,
+      isFuture: isFuture,
+    );
+    return _DayVisualSnapshot(
+      isFuture: isFuture,
+      routines: [for (final r in routines) _RoutineVisualSnap.from(r)],
+      tiles: tiles,
+      entryCount: isFuture ? 0 : repo.journalEntriesOn(day).length,
+      archivedCount: allHabits.where((h) => h.archived).length,
+    );
+  }
+
+  void _triggerChangedDayReveals(String prevDay, String nextDay, String today) {
+    if (!mounted || prevDay == nextDay) return;
+    final app = AppScope.maybeOf(context);
+    if (app == null) {
+      _triggerReveal(_routinesRevealCtrl);
+      _triggerReveal(_habitsRevealCtrl);
+      _triggerReveal(_footerRevealCtrl);
+      return;
+    }
+    final isDark = context.hp.isDark;
+    final use24 = MediaQuery.alwaysUse24HourFormatOf(context);
+    final before = _snapshotForDay(
+      app.repository,
+      prevDay,
+      today,
+      isDark: isDark,
+      use24Hour: use24,
+    );
+    final after = _snapshotForDay(
+      app.repository,
+      nextDay,
+      today,
+      isDark: isDark,
+      use24Hour: use24,
+    );
+    if (!before.routinesSameAs(after)) _triggerReveal(_routinesRevealCtrl);
+    if (!before.habitsSameAs(after)) _triggerReveal(_habitsRevealCtrl);
+    if (!before.footerSameAs(after)) _triggerReveal(_footerRevealCtrl);
   }
 
   int _warmedRevision = -1;
@@ -358,14 +598,16 @@ class _TodayScreenState extends State<TodayScreen>
   }
 
   void _selectDate(String day, String today) {
-    final changed = day != _selectedDay;
+    final prevDay = _followingToday ? today : _selectedDay;
+    final changed = day != prevDay;
+    if (changed) {
+      _triggerChangedDayReveals(prevDay, day, today);
+    }
     setState(() {
       _selectedDay = day;
       _followingToday = day == today;
+      _viewWeekOffset = null;
     });
-    if (changed) {
-      _triggerDayReveal();
-    }
     widget.onDayChanged(day == today ? null : day);
   }
 
@@ -375,14 +617,13 @@ class _TodayScreenState extends State<TodayScreen>
 
   void _changeWeek(String today, int minOffset, int maxOffset, int nextOffset) {
     final currentDay = _followingToday ? today : _selectedDay;
-    final currentWeek = weekOffsetFor(today, currentDay);
+    final selectedWeek = weekOffsetFor(today, currentDay);
+    final currentWeek = _viewWeekOffset ?? selectedWeek;
     final clamped = nextOffset.clamp(minOffset, maxOffset);
     if (clamped == currentWeek) return;
-    final nextDays = weekDates(today, clamped);
-    final nextIdx = clamped == 0
-        ? weekdayIndex(today)
-        : weekdayIndex(currentDay);
-    _selectDate(nextDays[nextIdx], today);
+    setState(() {
+      _viewWeekOffset = clamped == selectedWeek ? null : clamped;
+    });
   }
 
   void _checkCelebration(
@@ -825,7 +1066,11 @@ class _TodayScreenState extends State<TodayScreen>
                       final selectedDay = _followingToday
                           ? today
                           : _selectedDay;
-                      final weekOffset = weekOffsetFor(today, selectedDay);
+                      final selectedWeekOffset = weekOffsetFor(
+                        today,
+                        selectedDay,
+                      );
+                      final weekOffset = _viewWeekOffset ?? selectedWeekOffset;
                       final minOffset = minWeekOffsetFor(
                         today,
                         allHabits,
@@ -842,7 +1087,12 @@ class _TodayScreenState extends State<TodayScreen>
                         earliestDataDay: repo.earliestDataDay(today),
                       );
                       final days = weekDates(today, weekOffset);
-                      final selIdx = weekdayIndex(selectedDay);
+                      final selectedWeekDays = weekOffset == selectedWeekOffset
+                          ? days
+                          : weekDates(today, selectedWeekOffset);
+                      final selIdx = weekOffset == selectedWeekOffset
+                          ? weekdayIndex(selectedDay)
+                          : -1;
                       final isToday = selectedDay == today;
                       final isFuture = selectedDay.compareTo(today) > 0;
 
@@ -866,7 +1116,7 @@ class _TodayScreenState extends State<TodayScreen>
 
                       _ensureWeekBarsCacheValid(repo.revision, today);
                       final weekViews = [
-                        for (final d in days)
+                        for (final d in selectedWeekDays)
                           d.compareTo(today) > 0 ? null : repo.dayView(d),
                       ];
 
@@ -874,7 +1124,7 @@ class _TodayScreenState extends State<TodayScreen>
                         repo.revision,
                         today,
                         weekOffset,
-                        selectedDay,
+                        weekOffset == selectedWeekOffset ? selectedDay : '',
                       );
                       final List<WeekBarData> bars;
                       if (_currentWeekBarsKey == currentBarsKey &&
@@ -895,7 +1145,9 @@ class _TodayScreenState extends State<TodayScreen>
                           days,
                           today,
                           scoresByDay,
-                          isFuture ? null : view,
+                          weekOffset == selectedWeekOffset && !isFuture
+                              ? view
+                              : null,
                           allHabits,
                         );
                         _currentWeekBarsKey = currentBarsKey;
@@ -1030,12 +1282,13 @@ class _TodayScreenState extends State<TodayScreen>
                               ),
 
                             // Routines, Habits & quick action pills reveal smoothly
-                            // on date switches (week strip & expanded calendar) while
-                            // staying direct ListView children for keep-alive & semantics.
+                            // on date switches only when that section visually
+                            // changed, while staying direct ListView children for
+                            // keep-alive & semantics.
                             if (routines.isNotEmpty) ...[
                               const SizedBox(height: HpSpace.xl),
                               HpRevealIn(
-                                animation: _dayRevealCurve,
+                                animation: _routinesRevealCurve,
                                 slideOffset: 10.0,
                                 child: TodayRoutineCarousel(
                                   key: const ValueKey(
@@ -1063,7 +1316,7 @@ class _TodayScreenState extends State<TodayScreen>
                             const SizedBox(height: HpSpace.xl),
 
                             HpRevealIn(
-                              animation: _dayRevealCurve,
+                              animation: _habitsRevealCurve,
                               slideOffset: 10.0,
                               child: TodayHabitGrid(
                                 key: const ValueKey('hp-today-habit-grid'),
@@ -1106,7 +1359,7 @@ class _TodayScreenState extends State<TodayScreen>
                             if (!isFuture) ...[
                               const SizedBox(height: HpSpace.xl),
                               HpRevealIn(
-                                animation: _dayRevealCurve,
+                                animation: _footerRevealCurve,
                                 slideOffset: 10.0,
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -1328,7 +1581,7 @@ class _CreateFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final radius = BorderRadius.circular(18);
+    final radius = BorderRadius.circular(28);
     final noMotion = hpNoMotion(context);
     final t = (noMotion ? (open ? 1.0 : 0.0) : progress).clamp(0.0, 1.0);
     // The plus turns a quarter of the way into a cross (owner, 16 Dec 2026:
@@ -1413,7 +1666,7 @@ class _CreateFab extends StatelessWidget {
           height: 56,
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: radius,
+            shape: BoxShape.circle,
             border: open ? null : Border.all(color: restBorder, width: 1),
           ),
           alignment: Alignment.center,

@@ -373,8 +373,6 @@ class _PartSpec {
     this.d, {
     this.role = HpIconRole.stroke,
     this.motion = HpIconMotion.none,
-    this.dx = 0,
-    this.dy = 0,
   }) : x = 0,
        y = 0,
        w = 0,
@@ -393,8 +391,6 @@ class _PartSpec {
     this.motion = HpIconMotion.none,
     this.motionIndex = 0,
   }) : d = '',
-       dx = 0,
-       dy = 0,
        kind = _PartKind.rect;
 
   const _PartSpec.circle(
@@ -406,8 +402,6 @@ class _PartSpec {
   }) : d = '',
        w = 0,
        h = 0,
-       dx = 0,
-       dy = 0,
        motionIndex = 0,
        kind = _PartKind.circle;
 
@@ -418,8 +412,6 @@ class _PartSpec {
   final double w;
   final double h;
   final double r;
-  final double dx;
-  final double dy;
   final HpIconRole role;
   final HpIconMotion motion;
   final int motionIndex;
@@ -427,8 +419,7 @@ class _PartSpec {
   Path compile() {
     switch (kind) {
       case _PartKind.path:
-        final p = parseSvgPath(d);
-        return (dx != 0 || dy != 0) ? p.shift(Offset(dx, dy)) : p;
+        return parseSvgPath(d);
       case _PartKind.rect:
         return Path()..addRRect(
           RRect.fromRectAndRadius(
@@ -462,27 +453,15 @@ const _svgPaths = <HpIconName, String>{
   HpIconName.bell:
       'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
   HpIconName.later: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
-  HpIconName.pencil:
-      'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z',
   HpIconName.sound: 'M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14',
   HpIconName.vibe: 'M8 4h8a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM3 9v6M21 9v6',
   HpIconName.left: 'm14.5 6-6 6 6 6',
   HpIconName.right: 'm9.5 6 6 6-6 6',
   HpIconName.arrow: 'M5 12h14M13 6l6 6-6 6',
   HpIconName.list: 'M10 6h11M10 12h11M10 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17',
-  HpIconName.globe: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z',
   HpIconName.offline: 'M1 1l22 22M16.72 11.06A10.94 10.94 0 0 1 19 12.55M5 12.55a10.94 10.94 0 0 1 5.17-2.39M10.71 5.05A16 16 0 0 1 22.58 9M1.42 9a15.91 15.91 0 0 1 4.7-2.88M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01',
   HpIconName.finger: 'M12 11v4M8 8.5a5 5 0 0 1 8.5 2.5c0 3-1 5-2 7M6.5 12c0 3.5.8 5.5 2 7.5M12 3a8 8 0 0 1 8 8c0 2.5-.3 4.5-1 6.5M4.3 8A8 8 0 0 1 8 4',
   HpIconName.sync: 'M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15',
-  HpIconName.star: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
-  HpIconName.flame: 'M12 2.3c2.1 4.2 6.3 7 6.3 12.88A6.3 6.3 0 0 1 12 21.48a6.3 6.3 0 0 1-6.3-6.3c0-2.8 1.4-4.62 2.8-6.16.28 2.24 1.4 3.36 2.8 3.64-.56-3.22-.42-6.44.7-10.36z',
-  HpIconName.heart: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z',
-  HpIconName.coffee: 'M18 8h1a4 4 0 0 1 0 8h-1M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8zM6 1v3M10 1v3M14 1v3',
-  HpIconName.music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
-  HpIconName.leaf: 'M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10zM2 21c0-3 1.85-5.36 5.08-6',
-  HpIconName.bed: 'M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9',
-  HpIconName.archive: 'M21 8v13H3V8M1 3h22v5H1zM10 12h4',
-  HpIconName.mail: 'M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zM22 6l-10 7L2 6',
   HpIconName.key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.78 7.78 5.5 5.5 0 0 1 7.78-7.78zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
   HpIconName.signin:
       'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3',
@@ -493,7 +472,6 @@ const _svgPaths = <HpIconName, String>{
   HpIconName.info:
       'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
   HpIconName.external: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3',
-  HpIconName.laptop: 'M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1zM1 19h22',
   HpIconName.down: 'M6 9l6 6 6-6',
   HpIconName.close: 'M18 6L6 18M6 6l12 12',
   HpIconName.shieldAlert:
@@ -503,7 +481,6 @@ const _svgPaths = <HpIconName, String>{
       'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9zM9 14l2 2 4-4',
   HpIconName.refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
   HpIconName.bellOff: 'M13.73 21a2 2 0 0 1-3.46 0M18.63 13A17.9 17.9 0 0 1 18 8M6.26 6.26A5.9 5.9 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.33-5M1 1l22 22',
-  HpIconName.code: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
   HpIconName.user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   HpIconName.sparkle:
       'M12 2.5l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z',
@@ -512,16 +489,6 @@ const _svgPaths = <HpIconName, String>{
   HpIconName.arrowDownRight: 'M7 7l10 10M17 8v9H8',
   HpIconName.play: 'M7 4l13 8-13 8z',
   HpIconName.minus: 'M5 12h14',
-  HpIconName.dumbbell: 'M7 12h10M5 6h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM18 6h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM2 9.5v5M22 9.5v5',
-  HpIconName.utensils:
-      'M4 2v6a3 3 0 0 0 6 0V2M7 2v20M19 22V2c-2.2 1.2-3.5 3.8-3.5 7v4.5H19',
-  HpIconName.prayer: 'M2 21h20M5 21v-9h14v9M6 12a6 6 0 0 1 12 0M12 6V3M10 21v-3a2 2 0 0 1 4 0v3',
-  HpIconName.wallet: 'M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2M3 7v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2zM17 14.5h.01',
-  HpIconName.pill:
-      'M10.5 20.5a4.95 4.95 0 0 1-7-7l10-10a4.95 4.95 0 0 1 7 7zM8.5 8.5l7 7',
-  HpIconName.broom: 'M21 3l-8.5 8.5M10.5 9.5l4 4M10.5 9.5C7 10.5 4.5 13.5 3 18l3 3c4.5-1.5 7.5-4 8.5-7.5M7.5 14.5L5 17M10 16.5l-2 2',
-  HpIconName.graduation:
-      'M12 4L2 9l10 5 10-5zM6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5M22 9v6',
   HpIconName.grip: 'M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01',
   HpIconName.up: 'M18 15l-6-6-6 6',
   HpIconName.search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
@@ -682,55 +649,15 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     _PartSpec.path('M6.5 4.5h11l3 4.5L12 20 3.5 9z', role: HpIconRole.f),
     _PartSpec.path('M3.5 9h17M10 4.5 8.5 9 12 20l3.5-11L14 4.5'),
   ],
-  HpIconName.sunrise: [
-    _PartSpec.path('M3 19h18'),
-    _PartSpec.path('M6.5 19a5.5 5.5 0 0 1 11 0z', role: HpIconRole.f),
-    _PartSpec.path(
-      'M12 5v3M5.3 8.8l1.8 1.8M18.7 8.8l-1.8 1.8',
-      role: HpIconRole.os,
-    ),
-  ],
-  HpIconName.sun: [
-    _PartSpec.circle(12, 12, 4, role: HpIconRole.f),
-    _PartSpec.path(
-      'M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6',
-      role: HpIconRole.os,
-    ),
-  ],
-  HpIconName.moon: [
-    _PartSpec.path(
-      'M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.circle(17.5, 5.5, 1.2, role: HpIconRole.o),
-  ],
-  HpIconName.clock: [
-    _PartSpec.circle(12, 12, 8.5, role: HpIconRole.f),
-    _PartSpec.path('M12 7.5V12'),
-    _PartSpec.path('m12 12 3 2', role: HpIconRole.os),
-  ],
   HpIconName.filter: [_PartSpec.path('M4 6h16M7 12h10M10 18h4')],
   // Also a habit icon since 0023: face fills and the smile takes the accent
   // when done (web's ICON_PARTS.smile).
-  HpIconName.smile: [
-    _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
-    _PartSpec.circle(9, 10, 0.8),
-    _PartSpec.circle(15, 10, 0.8),
-    _PartSpec.path('M8.5 14.5a4.2 4.2 0 0 0 7 0', role: HpIconRole.os),
-  ],
   HpIconName.link: [
     _PartSpec.path(
       'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71',
     ),
     _PartSpec.path(
       'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
-    ),
-  ],
-  HpIconName.lightbulb: [
-    _PartSpec.path('M9 18h6M10 21.5h4', role: HpIconRole.os),
-    _PartSpec.path(
-      'M9 14.5c0-1-.6-1.9-1.4-2.6A6 6 0 1 1 16.4 11.9c-.8.7-1.4 1.6-1.4 2.6v.5H9v-.5z',
-      role: HpIconRole.f,
     ),
   ],
   HpIconName.hash: [_PartSpec.path('M4 9h16M4 15h16M10 3L8 21M16 3l-2 18')],
@@ -756,196 +683,60 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
   ],
 
   // ---- Verbatim Prototype Habit Icons (HPI) + Avoid Slip ----
-  HpIconName.run: [
-    _PartSpec.path('M3 12.5h3.5L9 6l5 12.5 2.5-6H18'),
-    _PartSpec.circle(20, 12.5, 1.5, role: HpIconRole.o),
-  ],
-  HpIconName.water: [
-    _PartSpec.path(
-      'M12 3.5s6.5 6.4 6.5 10.9a6.5 6.5 0 0 1-13 0C5.5 9.9 12 3.5 12 3.5z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M9 14.5a3 3 0 0 0 3 3', role: HpIconRole.os),
-  ],
-  HpIconName.calm: [
-    _PartSpec.path('M3.5 9h9.5a2.5 2.5 0 1 0-2.5-2.5'),
-    _PartSpec.path('M3.5 13h13.5a2.5 2.5 0 1 1-2.5 2.5', role: HpIconRole.os),
-    _PartSpec.path('M3.5 17h5'),
-  ],
-  HpIconName.shield: [
-    _PartSpec.path(
-      'M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M9 12.25l2 2 4-4.25', role: HpIconRole.ko),
-  ],
   HpIconName.slip: [
     _PartSpec.circle(12, 12, 8.5, role: HpIconRole.f),
     _PartSpec.path('M9.5 9.5l5 5M14.5 9.5l-5 5', role: HpIconRole.os),
   ],
-  HpIconName.phone: [
-    _PartSpec.rect(6.5, 3, 11, 18, 3.5, role: HpIconRole.f),
-    _PartSpec.path('M10.5 17.5h3', role: HpIconRole.os),
-  ],
-  HpIconName.book: [
-    _PartSpec.path(
-      'M3.5 5.5h5A3.5 3.5 0 0 1 12 9v11.5a2.5 2.5 0 0 0-2.5-2.5h-6z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path(
-      'M20.5 5.5h-5A3.5 3.5 0 0 0 12 9v11.5a2.5 2.5 0 0 1 2.5-2.5h6z',
-    ),
-    _PartSpec.path('M15 9.5h2.5', role: HpIconRole.os),
-  ],
-  HpIconName.walk: [
-    _PartSpec.path(
-      'M8 3.5c1.66 0 2.75 2 2.75 4.5S9.66 12 8 12 5.25 10.5 5.25 8 6.34 3.5 8 3.5z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M5.75 14.25h4.5V16a2.25 2.25 0 0 1-4.5 0z'),
-    _PartSpec.path(
-      'M8 3.5c1.66 0 2.75 2 2.75 4.5S9.66 12 8 12 5.25 10.5 5.25 8 6.34 3.5 8 3.5z',
-      role: HpIconRole.f,
-      dx: 8,
-      dy: 2.75,
-    ),
-    _PartSpec.path(
-      'M5.75 14.25h4.5V16a2.25 2.25 0 0 1-4.5 0z',
-      role: HpIconRole.o,
-      dx: 8,
-      dy: 2.75,
-    ),
-  ],
-
   // ---- Remaining 15 Server Habit Icons with Active .f / .os Roles (U5) ----
-  HpIconName.pencil: [
-    _PartSpec.path(
-      'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M12 20h9', role: HpIconRole.os),
-  ],
+  // ---- Habit & routine icons added with migration 0023 (shared/habit-icons.json)
+
+  // ---- Habit & routine icons + archive, bottom-bar style (18 Dec 2026).
+  // One rounded body (`f`) and one accent (`o` solid piece, else `os`/`ko`).
+  // Same shapes as the web's icons.tsx (icons.test.tsx compares them).
+
+  // ---- Habit & routine icons + archive, bottom-bar style (18 Dec 2026).
+  // One rounded body (`f`) and one accent (`o` solid piece, else `os`/`ko`).
+  // Same shapes as the web's icons.tsx (icons.test.tsx compares them).
+
+  // ---- Habit & routine icons + archive, bottom-bar style (18 Dec 2026).
+  // One rounded body (`f`) and one accent (`o` solid piece, else `os`/`ko`).
+  // Same shapes as the web's icons.tsx (icons.test.tsx compares them).
   HpIconName.heart: [
     _PartSpec.path(
-      'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z',
-      role: HpIconRole.f,
-    ),
-  ],
-  HpIconName.coffee: [
-    _PartSpec.path(
-      'M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M18 8h1a4 4 0 0 1 0 8h-1'),
-    _PartSpec.path('M6 1v3M10 1v3M14 1v3', role: HpIconRole.os),
-  ],
-  HpIconName.music: [
-    _PartSpec.path('M9 18V5l12-2v13'),
-    _PartSpec.path(
-      'M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
-      role: HpIconRole.f,
-    ),
-  ],
-  HpIconName.leaf: [
-    _PartSpec.path(
-      'M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M2 21c0-3 1.85-5.36 5.08-6', role: HpIconRole.os),
-  ],
-  HpIconName.bed: [
-    _PartSpec.path('M6 8h14a2 2 0 0 1 2 2v7H6z', role: HpIconRole.fFillOnly),
-    _PartSpec.path('M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20'),
-    _PartSpec.path('M6 8v9', role: HpIconRole.os),
-  ],
-  HpIconName.dumbbell: [
-    _PartSpec.path(
-      'M5 6h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM18 6h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M7 12h10', role: HpIconRole.os),
-    _PartSpec.path('M2 9.5v5M22 9.5v5'),
-  ],
-  HpIconName.utensils: [
-    _PartSpec.path(
-      'M19 22V2c-2.2 1.2-3.5 3.8-3.5 7v4.5H19',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M4 2v6a3 3 0 0 0 6 0V2M7 2v20', role: HpIconRole.os),
-  ],
-  HpIconName.prayer: [
-    _PartSpec.path('M6 12a6 6 0 0 1 12 0z', role: HpIconRole.f),
-    _PartSpec.path('M2 21h20M5 21v-9h14v9'),
-    _PartSpec.path('M12 6V3M10 21v-3a2 2 0 0 1 4 0v3', role: HpIconRole.os),
-  ],
-  HpIconName.laptop: [
-    _PartSpec.path(
-      'M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M1 19h22', role: HpIconRole.os),
-  ],
-  HpIconName.wallet: [
-    _PartSpec.path(
-      'M3 7v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2'),
-    _PartSpec.path('M17 14.5h.01', role: HpIconRole.os),
-  ],
-  HpIconName.pill: [
-    _PartSpec.path(
-      'M10.5 20.5a4.95 4.95 0 0 1-7-7l10-10a4.95 4.95 0 0 1 7 7z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M8.5 8.5l7 7', role: HpIconRole.os),
-  ],
-  HpIconName.broom: [
-    _PartSpec.path(
-      'M10.5 9.5C7 10.5 4.5 13.5 3 18l3 3c4.5-1.5 7.5-4 8.5-7.5',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M21 3l-8.5 8.5M10.5 9.5l4 4'),
-    _PartSpec.path('M7.5 14.5L5 17M10 16.5l-2 2', role: HpIconRole.os),
-  ],
-  HpIconName.graduation: [
-    _PartSpec.path('M12 4L2 9l10 5 10-5z', role: HpIconRole.f),
-    _PartSpec.path('M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5'),
-    _PartSpec.path('M22 9v6', role: HpIconRole.os),
-  ],
-  HpIconName.flame: [
-    _PartSpec.path(
-      'M12 2.3c2.1 4.2 6.3 7 6.3 12.88A6.3 6.3 0 0 1 12 21.48a6.3 6.3 0 0 1-6.3-6.3c0-2.8 1.4-4.62 2.8-6.16.28 2.24 1.4 3.36 2.8 3.64-.56-3.22-.42-6.44.7-10.36z',
-      role: HpIconRole.f,
-    ),
-  ],
-
-  // ---- Habit & routine icons added with migration 0023 (shared/habit-icons.json)
-  HpIconName.star: [
-    _PartSpec.path(
-      'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
-      role: HpIconRole.f,
-    ),
-  ],
-  HpIconName.code: [
-    _PartSpec.path('M16 18l6-6-6-6M8 6l-6 6 6 6', role: HpIconRole.os),
-  ],
-  HpIconName.mail: [
-    _PartSpec.path(
-      'M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z',
-      role: HpIconRole.f,
-    ),
-    _PartSpec.path('M22 6l-10 7L2 6', role: HpIconRole.os),
-  ],
-  HpIconName.globe: [
-    _PartSpec.path(
-      'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
+      'M12 20c-4.9-3-8.5-6.4-8.5-10.6A4.4 4.4 0 0 1 7.9 5c1.75 0 3.2.9 4.1 2.3.9-1.4 2.35-2.3 4.1-2.3a4.4 4.4 0 0 1 4.4 4.4c0 4.2-3.6 7.6-8.5 10.6z',
       role: HpIconRole.f,
     ),
     _PartSpec.path(
-      'M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z',
+      'M7 11.5h2.25l1.5-2.5 2.5 5 1.5-2.5H17',
       role: HpIconRole.os,
     ),
+  ],
+  HpIconName.water: [
+    _PartSpec.path(
+      'M12 3.5c2.9 3.3 6.5 7 6.5 10.75a6.5 6.5 0 0 1-13 0C5.5 10.5 9.1 6.8 12 3.5z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M12 17.75a3.25 3.25 0 0 1-3.25-3.25', role: HpIconRole.os),
+  ],
+  HpIconName.pill: [
+    _PartSpec.rect(3.5, 8.25, 17, 7.5, 3.75, role: HpIconRole.f),
+    _PartSpec.path(
+      'M12 8.25h4.75a3.75 3.75 0 0 1 0 7.5H12z',
+      role: HpIconRole.o,
+    ),
+  ],
+  HpIconName.bed: [
+    _PartSpec.path('M3.5 5.5v14M20.5 17.5v2'),
+    _PartSpec.path(
+      'M3.5 11.5H18a2.5 2.5 0 0 1 2.5 2.5v3.5h-17z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.rect(6.25, 7.5, 5.5, 4, 1.75, role: HpIconRole.o),
+  ],
+  HpIconName.alarm: [
+    _PartSpec.circle(12, 13, 7, role: HpIconRole.f),
+    _PartSpec.path('M4 6.75 6.75 4M20 6.75 17.25 4'),
+    _PartSpec.path('M12 9.5V13l2.5 1.75', role: HpIconRole.os),
   ],
   HpIconName.tooth: [
     _PartSpec.path(
@@ -956,90 +747,159 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
   ],
   HpIconName.eye: [
     _PartSpec.path(
-      'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z',
+      'M3 12c2-3.85 5.25-6 9-6s7 2.15 9 6c-2 3.85-5.25 6-9 6s-7-2.15-9-6z',
       role: HpIconRole.f,
     ),
     _PartSpec.circle(12, 12, 2.75, role: HpIconRole.o),
   ],
   HpIconName.scale: [
-    _PartSpec.rect(3.5, 3.5, 17, 17, 4.5, role: HpIconRole.f),
-    _PartSpec.path('M8 10.5a5 5 0 0 1 8 0'),
-    _PartSpec.path('M12 12l1.6-2.6', role: HpIconRole.os),
+    _PartSpec.rect(3.5, 3.5, 17, 17, 4, role: HpIconRole.f),
+    _PartSpec.path('M7.75 11a4.25 4.25 0 0 1 8.5 0'),
+    _PartSpec.path('M12 11l1.75-2.5', role: HpIconRole.os),
   ],
   HpIconName.bath: [
     _PartSpec.path(
-      'M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z',
+      'M3.5 12h17v1.5a5.5 5.5 0 0 1-5.5 5.5H9a5.5 5.5 0 0 1-5.5-5.5z',
       role: HpIconRole.f,
     ),
-    _PartSpec.path('M6 12V6.5a2.5 2.5 0 0 1 4.6-1.4'),
-    _PartSpec.path('M7 19l-1 2M17 19l1 2', role: HpIconRole.os),
-  ],
-  HpIconName.alarm: [
-    _PartSpec.circle(12, 13, 7.5, role: HpIconRole.f),
-    _PartSpec.path('M12 9.5V13l2.5 1.75', role: HpIconRole.os),
-    _PartSpec.path('M3.5 5.5L6.5 3M20.5 5.5L17.5 3'),
-  ],
-  HpIconName.bike: [
-    _PartSpec.circle(5.5, 16.5, 3.5, role: HpIconRole.f),
-    _PartSpec.circle(18.5, 16.5, 3.5, role: HpIconRole.f),
     _PartSpec.path(
-      'M5.5 16.5L9 9h6.5l3 7.5M9 9l3.5 7.5 3-7.5',
+      'M6.5 12V7.25a2.5 2.5 0 0 1 4.6-1.35M7.5 19l-1 1.5M16.5 19l1 1.5',
+    ),
+    _PartSpec.circle(16, 8, 1.5, role: HpIconRole.o),
+  ],
+  HpIconName.run: [
+    _PartSpec.path(
+      'M3.5 6.5h4l1.75 4 6.25 2A5 5 0 0 1 20.5 17.25v.75a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M3.5 15.75h16.75'),
+    _PartSpec.path(
+      'M10.25 12.75l1.25-1.5M13 13.5l1.25-1.5',
       role: HpIconRole.os,
     ),
-    _PartSpec.path('M7.5 6h3'),
+  ],
+  HpIconName.walk: [
+    _PartSpec.rect(4.5, 3.5, 5.5, 9.5, 2.75, role: HpIconRole.f),
+    _PartSpec.rect(5, 15, 4.5, 3.5, 1.75),
+    _PartSpec.rect(14, 6.5, 5.5, 9.5, 2.75, role: HpIconRole.f),
+    _PartSpec.rect(14.5, 18, 4.5, 3, 1.5, role: HpIconRole.o),
+  ],
+  HpIconName.dumbbell: [
+    _PartSpec.rect(4, 6.5, 4, 11, 1.75, role: HpIconRole.f),
+    _PartSpec.rect(16, 6.5, 4, 11, 1.75, role: HpIconRole.o),
+    _PartSpec.path('M8 12h8M2.5 10v4M21.5 10v4'),
+  ],
+  HpIconName.bike: [
+    _PartSpec.circle(6, 16, 3.5, role: HpIconRole.f),
+    _PartSpec.circle(18, 16, 3.5, role: HpIconRole.f),
+    _PartSpec.path(
+      'M6 16l3.5-7.5h5.5L18 16M9.5 8.5 12 16l3-7.5M9.5 8.5V6.5M8 6.5h3',
+    ),
+    _PartSpec.circle(12, 16, 1.25, role: HpIconRole.o),
   ],
   HpIconName.swim: [
-    _PartSpec.circle(16.5, 6, 2, role: HpIconRole.o),
-    _PartSpec.path('M4.5 13l4.5-4 3 2.5 3-2', role: HpIconRole.os),
+    _PartSpec.circle(17, 6.5, 2.25, role: HpIconRole.o),
+    _PartSpec.path('M4 13l4.5-4 3 2.5 3.5-2.5'),
     _PartSpec.path(
-      'M2.5 17.5c1.5 0 2.25-1 3.5-1s2 1 3.5 1 2.25-1 3.5-1 2 1 3.5 1 2.25-1 3.5-1',
-    ),
-    _PartSpec.path(
-      'M2.5 21c1.5 0 2.25-1 3.5-1s2 1 3.5 1 2.25-1 3.5-1 2 1 3.5 1 2.25-1 3.5-1',
+      'M2.5 17.5c1.5 0 2.25-1 3.5-1s2 1 3.5 1 2.25-1 3.5-1 2 1 3.5 1 2.25-1 3.5-1M2.5 21c1.5 0 2.25-1 3.5-1s2 1 3.5 1 2.25-1 3.5-1 2 1 3.5 1 2.25-1 3.5-1',
     ),
   ],
   HpIconName.stretch: [
-    _PartSpec.circle(12, 4.5, 2.25, role: HpIconRole.o),
-    _PartSpec.path('M3.5 10l8.5 1.75L20.5 10', role: HpIconRole.os),
-    _PartSpec.path('M12 11.75v4.25M8 21l4-5 4 5'),
+    _PartSpec.circle(12, 4.75, 2.25, role: HpIconRole.o),
+    _PartSpec.path('M3.5 10l8.5 1.75L20.5 10M12 11.75v4.25M8 20.5l4-4.5 4 4.5'),
   ],
   HpIconName.ball: [
-    _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
-    _PartSpec.path('M3 12h18M12 3v18'),
+    _PartSpec.circle(12, 12, 8.5, role: HpIconRole.f),
+    _PartSpec.path('M3.5 12h17M12 3.5v17'),
     _PartSpec.path(
-      'M5.6 5.6c3 3 3 9.8 0 12.8M18.4 5.6c-3 3-3 9.8 0 12.8',
+      'M6 6c2.75 2.75 2.75 9.25 0 12M18 6c-2.75 2.75-2.75 9.25 0 12',
       role: HpIconRole.os,
     ),
   ],
   HpIconName.hike: [
-    _PartSpec.path('M2.5 20.5L9 9l4 6 2.5-3.5 6 9z', role: HpIconRole.f),
-    _PartSpec.path('M7.1 12.4l1.2.9 1.4-1.1', role: HpIconRole.os),
-    _PartSpec.path('M15 3.5v4.5l2.5-1.25L15 5.5', role: HpIconRole.os),
+    _PartSpec.path('M2.5 20 9 9l3.75 6L15 12l6.5 8z', role: HpIconRole.f),
+    _PartSpec.path('M15 12V3.5'),
+    _PartSpec.path('M15 3.5h4.25L18 5.25 19.25 7H15z', role: HpIconRole.o),
   ],
   HpIconName.timer: [
-    _PartSpec.circle(12, 13.5, 7.5, role: HpIconRole.f),
-    _PartSpec.path('M10 2.5h4M12 2.5V6M18.5 7l1.5-1.5'),
-    _PartSpec.path('M12 13.5l3-3', role: HpIconRole.os),
+    _PartSpec.circle(12, 13.5, 7, role: HpIconRole.f),
+    _PartSpec.path('M10 3h4M12 3v3.5M18.25 7.75 19.5 6.5'),
+    _PartSpec.path('M12 13.5V9.5a4 4 0 0 1 4 4z', role: HpIconRole.o),
   ],
-  HpIconName.target: [
-    _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
-    _PartSpec.circle(12, 12, 5),
-    _PartSpec.circle(12, 12, 1.5, role: HpIconRole.o),
-  ],
-  HpIconName.hourglass: [
-    _PartSpec.path('M6 2.5h12M6 21.5h12'),
+  HpIconName.flame: [
     _PartSpec.path(
-      'M7.5 2.5v3.25c0 2.25 4.5 4 4.5 6.25 0-2.25 4.5-4 4.5-6.25V2.5M7.5 21.5v-3.25c0-2.25 4.5-4 4.5-6.25 0 2.25 4.5 4 4.5 6.25v3.25',
+      'M12 3c1.6 3.4 6.5 6 6.5 11a6.5 6.5 0 0 1-13 0c0-2.5 1.2-4.3 2.6-5.8.3 2 1.3 3.1 2.6 3.4-.4-3-.2-5.8 1.3-8.6z',
       role: HpIconRole.f,
     ),
-    _PartSpec.path('M9.5 19.5h5', role: HpIconRole.os),
+    _PartSpec.path(
+      'M12 18.5a2.5 2.5 0 0 1-2.5-2.5c0-1.5 1.2-2.6 2.5-4.25 1.3 1.65 2.5 2.75 2.5 4.25a2.5 2.5 0 0 1-2.5 2.5z',
+      role: HpIconRole.o,
+    ),
+  ],
+  HpIconName.calm: [
+    _PartSpec.path('M3.5 9h9.5a2.5 2.5 0 1 0-2.5-2.5'),
+    _PartSpec.path('M3.5 13h13.5a2.5 2.5 0 1 1-2.5 2.5', role: HpIconRole.os),
+    _PartSpec.path('M3.5 17h5'),
+  ],
+  HpIconName.prayer: [
+    _PartSpec.path('M6 12a6 6 0 0 1 12 0z', role: HpIconRole.f),
+    _PartSpec.path('M3 20.5h18M5 20.5V12h14v8.5M12 6V3.5'),
+    _PartSpec.path('M10 20.5v-3a2 2 0 0 1 4 0v3z', role: HpIconRole.o),
+  ],
+  HpIconName.smile: [
+    _PartSpec.circle(12, 12, 8.5, role: HpIconRole.f),
+    _PartSpec.circle(9, 10, 0.8),
+    _PartSpec.circle(15, 10, 0.8),
+    _PartSpec.path('M8.5 14.25a4.2 4.2 0 0 0 7 0', role: HpIconRole.os),
+  ],
+  HpIconName.target: [
+    _PartSpec.circle(12, 12, 8.5, role: HpIconRole.f),
+    _PartSpec.circle(12, 12, 4.75),
+    _PartSpec.circle(12, 12, 1.75, role: HpIconRole.o),
+  ],
+  HpIconName.hourglass: [
+    _PartSpec.path('M6 3.5h12M6 20.5h12'),
+    _PartSpec.path(
+      'M7.5 3.5v3c0 2.5 4.5 3.5 4.5 5.5 0-2 4.5-3 4.5-5.5v-3zM7.5 20.5v-3c0-2.5 4.5-3.5 4.5-5.5 0 2 4.5 3 4.5 5.5v3z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path(
+      'M9.5 20.5v-1c0-1 1.25-1.75 2.5-2.25 1.25.5 2.5 1.25 2.5 2.25v1z',
+      role: HpIconRole.o,
+    ),
+  ],
+  HpIconName.star: [
+    _PartSpec.path(
+      'M12 3.5l2.6 5.3 5.9.85-4.25 4.15 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.65l5.9-.85z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.circle(12, 12.25, 1.75, role: HpIconRole.o),
+  ],
+  HpIconName.utensils: [
+    _PartSpec.path('M5.5 3.5v5a2.5 2.5 0 0 0 5 0v-5M8 3.5v17'),
+    _PartSpec.path(
+      'M18.5 3.5c-2 1-3.25 3.5-3.25 6.5v4h3.25z',
+      role: HpIconRole.o,
+    ),
+    _PartSpec.path('M18.5 13.5v7'),
+  ],
+  HpIconName.coffee: [
+    _PartSpec.path(
+      'M4 8.5h12v5.5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M16 10.25h1.25a2.75 2.75 0 0 1 0 5.5H16'),
+    _PartSpec.path('M8 3.5v2M12 3.5v2', role: HpIconRole.os),
   ],
   HpIconName.fruit: [
     _PartSpec.path(
-      'M12 7.5c-1-1.5-2.75-2-4.25-2C5 5.5 3.5 8 3.5 11c0 4.5 3 9.5 6 9.5 1 0 1.5-.5 2.5-.5s1.5.5 2.5.5c3 0 6-5 6-9.5 0-3-1.5-5.5-4.25-5.5-1.5 0-3.25.5-4.25 2z',
+      'M12 8c-1-1.5-2.75-2-4.25-2C5 6 3.5 8.5 3.5 11.5c0 4.5 3 9 6 9 1 0 1.5-.5 2.5-.5s1.5.5 2.5.5c3 0 6-4.5 6-9 0-3-1.5-5.5-4.25-5.5-1.5 0-3.25.5-4.25 2z',
       role: HpIconRole.f,
     ),
-    _PartSpec.path('M12 7.5c0-2 1-3.5 2.5-4.5', role: HpIconRole.os),
+    _PartSpec.path(
+      'M12 8c0-2.4 1.5-4 4-4.5 0 2.4-1.5 4-4 4.5z',
+      role: HpIconRole.o,
+    ),
   ],
   HpIconName.veggies: [
     _PartSpec.path(
@@ -1053,12 +913,12 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     _PartSpec.path('M8 13.5l1.5 1.5M10.5 11l1 1'),
   ],
   HpIconName.salad: [
-    _PartSpec.path('M2.5 11h19a9.5 9.5 0 0 1-19 0z', role: HpIconRole.f),
+    _PartSpec.path('M3 11.5h18a9 9 0 0 1-18 0z', role: HpIconRole.f),
+    _PartSpec.path('M7.5 11.5c0-2.5 1.5-4.25 4-4.75'),
     _PartSpec.path(
-      'M7 11c0-2.75 1.75-4.5 4.5-5M11.5 11c0-3.25 2.25-6 5.75-6.5',
-      role: HpIconRole.os,
+      'M12 11.5c0-3.5 2.5-6 6-6.5.5 3.5-2 6-6 6.5z',
+      role: HpIconRole.o,
     ),
-    _PartSpec.path('M8.5 20.5h7'),
   ],
   HpIconName.drink: [
     _PartSpec.path(
@@ -1078,46 +938,81 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
       role: HpIconRole.os,
     ),
   ],
-  HpIconName.sweets: [
-    _PartSpec.circle(12, 12, 4.75, role: HpIconRole.f),
-    _PartSpec.path('M7.25 12L3 8v8zM16.75 12L21 8v8z', role: HpIconRole.os),
-    _PartSpec.path('M10 9.5l3.5 5'),
+  HpIconName.book: [
+    _PartSpec.path(
+      'M3.5 5.5h5A3.5 3.5 0 0 1 12 9v11.5a2.5 2.5 0 0 0-2.5-2.5h-6z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path(
+      'M20.5 5.5h-5A3.5 3.5 0 0 0 12 9v11.5a2.5 2.5 0 0 1 2.5-2.5h6z',
+    ),
+    _PartSpec.path('M15.5 5.5h3v5.5l-1.5-1.25-1.5 1.25z', role: HpIconRole.o),
   ],
-  HpIconName.alcohol: [
-    _PartSpec.path('M7.5 2.5h9v4.5a4.5 4.5 0 0 1-9 0z', role: HpIconRole.f),
-    _PartSpec.path('M12 11.5v9.5M8.5 21h7'),
-    _PartSpec.path('M7.75 5.5h8.5', role: HpIconRole.os),
+  HpIconName.graduation: [
+    _PartSpec.path('M12 4.5 2.5 9.25 12 14l9.5-4.75z', role: HpIconRole.f),
+    _PartSpec.path(
+      'M6.5 11.5v4.25c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3V11.5M20.75 9.5v3.5',
+    ),
+    _PartSpec.circle(20.75, 14.5, 1.1, role: HpIconRole.o),
+  ],
+  HpIconName.pencil: [
+    _PartSpec.path(
+      'M15.5 4a2.12 2.12 0 0 1 3 3L8 17.5l-4 1 1-4z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M13.5 6l3 3', role: HpIconRole.os),
+  ],
+  HpIconName.laptop: [
+    _PartSpec.rect(4.5, 5, 15, 10.5, 2, role: HpIconRole.f),
+    _PartSpec.rect(2.5, 17.5, 19, 2.5, 1.25, role: HpIconRole.o),
   ],
   HpIconName.briefcase: [
-    _PartSpec.rect(2.5, 7, 19, 13.5, 2.5, role: HpIconRole.f),
-    _PartSpec.path('M8.5 7V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 5v2'),
-    _PartSpec.path('M2.5 13h19M12 12v2', role: HpIconRole.os),
-  ],
-  HpIconName.checklist: [
-    _PartSpec.rect(4, 3, 16, 18, 3, role: HpIconRole.f),
+    _PartSpec.rect(3, 7.5, 18, 12.5, 3, role: HpIconRole.f),
     _PartSpec.path(
-      'M7.75 8.75l1.5 1.5 2.5-2.5M7.75 14.75l1.5 1.5 2.5-2.5',
+      'M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3 13h7.5M13.5 13H21',
+    ),
+    _PartSpec.rect(10.5, 11.5, 3, 3, 1, role: HpIconRole.o),
+  ],
+  HpIconName.lightbulb: [
+    _PartSpec.path(
+      'M9 14.5c0-1-.6-1.9-1.4-2.6A6 6 0 1 1 16.4 11.9c-.8.7-1.4 1.6-1.4 2.6v.5H9z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.rect(9, 17.5, 6, 3.5, 1.5, role: HpIconRole.o),
+  ],
+  HpIconName.code: [
+    _PartSpec.rect(3, 4.5, 18, 15, 3.5, role: HpIconRole.f),
+    _PartSpec.path(
+      'M9.5 9.5 7 12l2.5 2.5M14.5 9.5 17 12l-2.5 2.5',
       role: HpIconRole.os,
     ),
-    _PartSpec.path('M14 9.25h2.5M14 15.25h2.5'),
+  ],
+  HpIconName.checklist: [
+    _PartSpec.rect(4, 3.5, 16, 17, 3.5, role: HpIconRole.f),
+    _PartSpec.path('M7.75 9.25l1.5 1.5 2.75-2.75', role: HpIconRole.ko),
+    _PartSpec.path('M14 9.5h2.25M7.75 15h8.5'),
+  ],
+  HpIconName.mail: [
+    _PartSpec.rect(3, 5, 18, 14, 3.5, role: HpIconRole.f),
+    _PartSpec.path('M7 9.5l5 3.5 5-3.5', role: HpIconRole.os),
   ],
   HpIconName.house: [
     _PartSpec.path(
-      'M3.5 10.5L12 3.5l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z',
+      'M3.5 10.5 12 3.75l8.5 6.75V18a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18z',
       role: HpIconRole.f,
     ),
-    _PartSpec.path('M9.5 20.5v-5.5h5v5.5', role: HpIconRole.os),
+    _PartSpec.path(
+      'M9.75 20.5v-4.25a2.25 2.25 0 0 1 4.5 0v4.25z',
+      role: HpIconRole.o,
+    ),
   ],
-  HpIconName.plant: [
+  HpIconName.broom: [
     _PartSpec.path(
-      'M6.5 13.5h11l-1.4 6.6a1.5 1.5 0 0 1-1.5 1.4H9.4a1.5 1.5 0 0 1-1.5-1.4z',
+      'M10.5 9.5C7 10.5 4.5 13.5 3 18l3 3c4.5-1.5 7.5-4 8.5-7.5',
       role: HpIconRole.f,
     ),
-    _PartSpec.path('M12 13.5V8'),
-    _PartSpec.path(
-      'M12 10c0-3-2-5-5.5-5 0 3 2 5 5.5 5zM12 8.5c0-2.5 2-4.5 5-4.5 0 2.5-2 4.5-5 4.5z',
-      role: HpIconRole.os,
-    ),
+    _PartSpec.path('M21 3l-8.5 8.5M10.5 9.5l4 4'),
+    _PartSpec.path('M7.5 14.5L5 17M10 16.5l-2 2', role: HpIconRole.os),
   ],
   HpIconName.laundry: [
     _PartSpec.path(
@@ -1130,34 +1025,46 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
     _PartSpec.circle(12, 12, 5, role: HpIconRole.o),
   ],
-  HpIconName.groceries: [
+  HpIconName.plant: [
     _PartSpec.path(
-      'M2.5 3.5h3l2.3 11a1.5 1.5 0 0 0 1.5 1.2h8.5a1.5 1.5 0 0 0 1.5-1.2L21 7.5H6.3',
+      'M6.5 13.5h11l-1.4 6.6a1.5 1.5 0 0 1-1.5 1.4H9.4a1.5 1.5 0 0 1-1.5-1.4z',
       role: HpIconRole.f,
     ),
-    _PartSpec.circle(9.5, 20, 1.4, role: HpIconRole.o),
-    _PartSpec.circle(17.5, 20, 1.4, role: HpIconRole.o),
+    _PartSpec.path('M12 13.5V8'),
+    _PartSpec.path(
+      'M12 10c0-3-2-5-5.5-5 0 3 2 5 5.5 5zM12 8.5c0-2.5 2-4.5 5-4.5 0 2.5-2 4.5-5 4.5z',
+      role: HpIconRole.o,
+    ),
+  ],
+  HpIconName.groceries: [
+    _PartSpec.path('M3 4h2.5l.7 3.5'),
+    _PartSpec.path(
+      'M6.2 7.5h14.3l-1.8 6.9a1.5 1.5 0 0 1-1.45 1.1H8.9a1.5 1.5 0 0 1-1.47-1.2z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.circle(9.5, 19.5, 1.5, role: HpIconRole.o),
+    _PartSpec.circle(17, 19.5, 1.5, role: HpIconRole.o),
+  ],
+  HpIconName.wallet: [
+    _PartSpec.rect(3.5, 6.5, 17, 13, 3, role: HpIconRole.f),
+    _PartSpec.path('M6.5 6.5v-1A1.5 1.5 0 0 1 8 4h8.5A1.5 1.5 0 0 1 18 5.5v1'),
+    _PartSpec.rect(14, 10.75, 6.5, 4.5, 2.25, role: HpIconRole.o),
   ],
   HpIconName.savings: [
     _PartSpec.path(
       'M12 7.5c4.15 0 7.5-1.1 7.5-2.5S16.15 2.5 12 2.5 4.5 3.6 4.5 5s3.35 2.5 7.5 2.5z',
+      role: HpIconRole.o,
+    ),
+    _PartSpec.path(
+      'M4.5 5v14c0 1.4 3.35 2.5 7.5 2.5s7.5-1.1 7.5-2.5V5',
       role: HpIconRole.f,
     ),
-    _PartSpec.path('M4.5 5v14c0 1.4 3.35 2.5 7.5 2.5s7.5-1.1 7.5-2.5V5'),
-    _PartSpec.path(
-      'M4.5 12c0 1.4 3.35 2.5 7.5 2.5s7.5-1.1 7.5-2.5',
-      role: HpIconRole.os,
-    ),
+    _PartSpec.path('M4.5 12c0 1.4 3.35 2.5 7.5 2.5s7.5-1.1 7.5-2.5'),
   ],
   HpIconName.card: [
-    _PartSpec.rect(2.5, 5, 19, 14, 2.5, role: HpIconRole.f),
-    _PartSpec.path('M2.5 10h19'),
-    _PartSpec.path('M6 15h4', role: HpIconRole.os),
-  ],
-  HpIconName.investing: [
-    _PartSpec.path('M3.5 20.5h17'),
-    _PartSpec.path('M3.5 16.5l5.5-5.5 4 4 7.5-8', role: HpIconRole.os),
-    _PartSpec.path('M15.5 7h5v5'),
+    _PartSpec.rect(3, 5.5, 18, 13, 3, role: HpIconRole.f),
+    _PartSpec.path('M3 10h18'),
+    _PartSpec.rect(6.25, 13.5, 4.5, 2, 1, role: HpIconRole.o),
   ],
   HpIconName.budget: [
     _PartSpec.path(
@@ -1167,9 +1074,21 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     _PartSpec.path('M8.5 7.5h7M8.5 11.5h7', role: HpIconRole.os),
     _PartSpec.path('M8.5 15.5h4'),
   ],
+  HpIconName.investing: [
+    _PartSpec.rect(3.5, 3.5, 17, 17, 4, role: HpIconRole.f),
+    _PartSpec.path('M7.5 15l3-3 2.5 2.5 3.5-4', role: HpIconRole.os),
+    _PartSpec.path('M13.75 10.5h2.75v2.75'),
+  ],
   HpIconName.shopping: [
-    _PartSpec.path('M5 8h14l-1 12.5H6z', role: HpIconRole.f),
+    _PartSpec.path(
+      'M5 8h14l-.9 11a1.5 1.5 0 0 1-1.5 1.5H7.4A1.5 1.5 0 0 1 5.9 19z',
+      role: HpIconRole.f,
+    ),
     _PartSpec.path('M9 8V6.5a3 3 0 0 1 6 0V8', role: HpIconRole.os),
+  ],
+  HpIconName.phone: [
+    _PartSpec.rect(6.5, 3, 11, 18, 3.5, role: HpIconRole.f),
+    _PartSpec.path('M10.5 17.5h3', role: HpIconRole.os),
   ],
   HpIconName.friends: [
     _PartSpec.circle(9, 7.5, 3.5, role: HpIconRole.f),
@@ -1181,10 +1100,10 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
   ],
   HpIconName.chat: [
     _PartSpec.path(
-      'M4 4.5h16A1.5 1.5 0 0 1 21.5 6v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4v-4A1.5 1.5 0 0 1 2.5 16V6A1.5 1.5 0 0 1 4 4.5z',
+      'M7 4.5h10A3.5 3.5 0 0 1 20.5 8v6a3.5 3.5 0 0 1-3.5 3.5h-7l-4.5 3.5v-3.65A3.5 3.5 0 0 1 3.5 14V8A3.5 3.5 0 0 1 7 4.5z',
       role: HpIconRole.f,
     ),
-    _PartSpec.path('M7.5 9.5h9M7.5 13h5.5', role: HpIconRole.os),
+    _PartSpec.path('M8 9.5h8M8 13h5', role: HpIconRole.os),
   ],
   HpIconName.gift: [
     _PartSpec.rect(5, 12, 14, 8.5, 1.5, role: HpIconRole.f),
@@ -1205,11 +1124,20 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
     _PartSpec.circle(14.5, 5.5, 1.75, role: HpIconRole.o),
     _PartSpec.circle(18.5, 10, 1.75, role: HpIconRole.o),
   ],
+  HpIconName.music: [
+    _PartSpec.path('M9 17.5V6l11-2.5v12'),
+    _PartSpec.circle(6.5, 17.5, 2.5, role: HpIconRole.f),
+    _PartSpec.circle(17.5, 15.5, 2.5, role: HpIconRole.o),
+  ],
   HpIconName.headphones: [
     _PartSpec.path('M3.5 18v-6a8.5 8.5 0 0 1 17 0v6'),
     _PartSpec.path(
-      'M3.5 14h3a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1h-1a2 2 0 0 1-2-2zM20.5 14h-3a1 1 0 0 0-1 1v4.5a1 1 0 0 0 1 1h1a2 2 0 0 0 2-2z',
+      'M3.5 14h3a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1h-1a2 2 0 0 1-2-2z',
       role: HpIconRole.f,
+    ),
+    _PartSpec.path(
+      'M20.5 14h-3a1 1 0 0 0-1 1v4.5a1 1 0 0 0 1 1h1a2 2 0 0 0 2-2z',
+      role: HpIconRole.o,
     ),
   ],
   HpIconName.mic: [
@@ -1241,7 +1169,7 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
       role: HpIconRole.f,
     ),
     _PartSpec.path('M7 9.75v4M5 11.75h4'),
-    _PartSpec.path('M15.5 10.5h.01M17.5 12.75h.01', role: HpIconRole.os),
+    _PartSpec.circle(16.25, 11.75, 1.25, role: HpIconRole.o),
   ],
   HpIconName.movies: [
     _PartSpec.rect(3, 4, 18, 16, 2.5, role: HpIconRole.f),
@@ -1251,29 +1179,98 @@ const _roleIcons = <HpIconName, List<_PartSpec>>{
       role: HpIconRole.os,
     ),
   ],
+  HpIconName.sun: [
+    _PartSpec.circle(12, 12, 4, role: HpIconRole.f),
+    _PartSpec.path(
+      'M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.sunrise: [
+    _PartSpec.path('M3 19h18'),
+    _PartSpec.path('M6.5 19a5.5 5.5 0 0 1 11 0z', role: HpIconRole.f),
+    _PartSpec.path(
+      'M12 5v3M5.3 8.8l1.8 1.8M18.7 8.8l-1.8 1.8',
+      role: HpIconRole.os,
+    ),
+  ],
+  HpIconName.moon: [
+    _PartSpec.path(
+      'M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.circle(17.5, 5.5, 1.2, role: HpIconRole.o),
+  ],
+  HpIconName.leaf: [
+    _PartSpec.path(
+      'M19.5 4.5c0 9-4.5 15-11 15-1.4 0-2.6-.3-3.5-.9-.6-.9-.9-2.1-.9-3.5 0-6.5 6-10.6 15.4-10.6z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M3.5 20.5 12 12', role: HpIconRole.os),
+  ],
   HpIconName.tree: [
     _PartSpec.path('M12 2.5l6 8h-2.5l4 5.5h-15l4-5.5H6z', role: HpIconRole.f),
     _PartSpec.path('M12 16v5.5', role: HpIconRole.os),
   ],
+  HpIconName.globe: [
+    _PartSpec.circle(12, 12, 8.5, role: HpIconRole.f),
+    _PartSpec.path(
+      'M3.5 12h17M12 3.5c2.3 2.3 3.5 5.2 3.5 8.5s-1.2 6.2-3.5 8.5c-2.3-2.3-3.5-5.2-3.5-8.5s1.2-6.2 3.5-8.5z',
+      role: HpIconRole.os,
+    ),
+  ],
   HpIconName.car: [
-    _PartSpec.path('M5 11l1.6-4.5A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.5L19 11'),
-    _PartSpec.rect(3, 11, 18, 6.5, 2, role: HpIconRole.f),
-    _PartSpec.path('M6 17.5v2M18 17.5v2M3 11h18'),
-    _PartSpec.path('M7 14.25h1.5M15.5 14.25H17', role: HpIconRole.os),
+    _PartSpec.path(
+      'M5.5 10.5l1.75-4.25A2 2 0 0 1 9.1 5h5.8a2 2 0 0 1 1.85 1.25l1.75 4.25',
+    ),
+    _PartSpec.rect(3, 10.5, 18, 7, 2.5, role: HpIconRole.f),
+    _PartSpec.path('M6.5 17.5v2M17.5 17.5v2'),
+    _PartSpec.circle(7.25, 14, 1.1, role: HpIconRole.o),
+    _PartSpec.circle(16.75, 14, 1.1, role: HpIconRole.o),
+  ],
+  HpIconName.shield: [
+    _PartSpec.path(
+      'M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M9 12.25l2 2 4-4.25', role: HpIconRole.ko),
   ],
   HpIconName.ban: [
-    _PartSpec.circle(12, 12, 9, role: HpIconRole.f),
-    _PartSpec.path('M5.65 5.65l12.7 12.7', role: HpIconRole.os),
+    _PartSpec.circle(12, 12, 8.5, role: HpIconRole.f),
+    _PartSpec.path('M6 6l12 12', role: HpIconRole.os),
   ],
   HpIconName.smoking: [
-    _PartSpec.rect(2.5, 14.5, 15, 4, 1, role: HpIconRole.f),
-    _PartSpec.path('M20 14.5v4'),
-    _PartSpec.path('M17 11.5c0-2 2-2 2-4s-2-2-2-4', role: HpIconRole.os),
+    _PartSpec.rect(2.5, 14.5, 11.5, 4, 1.5, role: HpIconRole.f),
+    _PartSpec.rect(14, 14.5, 3.5, 4, 1, role: HpIconRole.o),
+    _PartSpec.path('M20.5 14.5v4M17.5 11.5c0-2 2-2 2-4s-2-2-2-4'),
+  ],
+  HpIconName.alcohol: [
+    _PartSpec.path('M7.5 2.5h9v4.5a4.5 4.5 0 0 1-9 0z', role: HpIconRole.f),
+    _PartSpec.path('M12 11.5v9.5M8.5 21h7'),
+    _PartSpec.path('M7.75 5.5h8.5', role: HpIconRole.os),
+  ],
+  HpIconName.sweets: [
+    _PartSpec.circle(12, 12, 4.75, role: HpIconRole.f),
+    _PartSpec.path('M7.25 12L3 8v8zM16.75 12L21 8v8z', role: HpIconRole.os),
+    _PartSpec.path('M10 9.5l3.5 5'),
   ],
   HpIconName.tv: [
     _PartSpec.rect(2.5, 6, 19, 13, 2.5, role: HpIconRole.f),
     _PartSpec.path('M8 21.5h8'),
     _PartSpec.path('M8.5 2.5L12 6l3.5-3.5', role: HpIconRole.os),
+  ],
+  HpIconName.clock: [
+    _PartSpec.circle(12, 12, 8.5, role: HpIconRole.f),
+    _PartSpec.path('M12 7.5V12'),
+    _PartSpec.path('m12 12 3 2', role: HpIconRole.os),
+  ],
+  HpIconName.archive: [
+    _PartSpec.rect(3, 4, 18, 5, 1.75, role: HpIconRole.o),
+    _PartSpec.path(
+      'M4.5 9h15v8.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3z',
+      role: HpIconRole.f,
+    ),
+    _PartSpec.path('M10 13h4'),
   ],
 };
 

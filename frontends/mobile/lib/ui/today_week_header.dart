@@ -123,10 +123,15 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
     value: 1.0,
   );
 
+  String _headerAnchorDay(TodayWeekHeader w) {
+    if (w.selectedIndex >= 0 || w.bars.length < 4) return w.selectedDay;
+    return w.bars[3].day;
+  }
+
   @override
   void initState() {
     super.initState();
-    final d = parseDay(widget.selectedDay);
+    final d = parseDay(_headerAnchorDay(widget));
     _viewMonth = (year: d.year, month: d.month);
   }
 
@@ -135,8 +140,14 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
     super.didUpdateWidget(old);
     if (widget.selectedDay != old.selectedDay) {
       _weekGlide = widget.selectedDay == widget.today;
-      final oldD = parseDay(old.selectedDay);
-      final newD = parseDay(widget.selectedDay);
+    } else if (widget.weekOffset != old.weekOffset) {
+      _weekGlide = widget.weekOffset == 0 && widget.selectedDay == widget.today;
+    }
+    final oldAnchor = _headerAnchorDay(old);
+    final newAnchor = _headerAnchorDay(widget);
+    if (newAnchor != oldAnchor) {
+      final oldD = parseDay(oldAnchor);
+      final newD = parseDay(newAnchor);
       if (oldD.year != newD.year || oldD.month != newD.month) {
         _titleSlideDir =
             compareYearMonth(
@@ -204,6 +215,7 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
   }
 
   void _jumpToday() {
+    _weekGlide = true;
     if (_calendarOpen) {
       final t = parseDay(widget.today);
       setState(() => _viewMonth = (year: t.year, month: t.month));
@@ -211,32 +223,40 @@ class _TodayWeekHeaderState extends State<TodayWeekHeader>
     widget.onJumpToday();
   }
 
-  /// The day a week shows picked while it slides in: the same weekday as the
-  /// day shown now, or today in this week (as Today picks once it lands).
+  /// The day a week shows picked while it slides in: only the week that
+  /// actually contains [widget.selectedDay] highlights a day; other weeks
+  /// stay unselected until the user taps a day.
   int _selectedIndexFor(int offset) {
     if (offset == widget.weekOffset) return widget.selectedIndex;
-    if (offset == 0) return weekdayIndex(widget.today);
-    return weekdayIndex(widget.selectedDay);
+    if (offset == weekOffsetFor(widget.today, widget.selectedDay)) {
+      return weekdayIndex(widget.selectedDay);
+    }
+    return -1;
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
     final noMotion = hpNoMotion(context);
-    final monthShortText = shortMonthName(widget.selectedDay);
-    final selDate = parseDay(widget.selectedDay);
-    final showTodayPill = widget.selectedDay != widget.today;
+    final headerDay = _headerAnchorDay(widget);
+    final monthShortText = shortMonthName(headerDay);
+    final headerDate = parseDay(headerDay);
+    final showTodayPill =
+        widget.selectedDay != widget.today || widget.weekOffset != 0;
     final screenW = MediaQuery.sizeOf(context).width;
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14.0;
-    final wrapTodayPill = showTodayPill && (screenW < 380 || textScale > 1.35);
-    final titleKey = ValueKey('month-${selDate.year}-${selDate.month}');
+    final wrapTodayPill = showTodayPill && (screenW < 320 || textScale > 1.35);
+    final titleKey = ValueKey('month-${headerDate.year}-${headerDate.month}');
 
     final todayPill = HpPillButton(
       key: const ValueKey('hp-today-jump-pill'),
       label: 'Today',
       variant: HpPillVariant.reversed,
       minHeight: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: EdgeInsets.symmetric(
+        horizontal: screenW < 380 ? 12 : 14,
+        vertical: 6,
+      ),
       semanticLabel: 'Back to today',
       onTap: _jumpToday,
     );
@@ -594,31 +614,41 @@ class TodayWeekStripRow extends StatefulWidget {
 
 class _TodayWeekStripRowState extends State<TodayWeekStripRow>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _pillCtrl = AnimationController.unbounded(
+  /// Fade swap (owner, 18 Dec 2026): the old day's highlight fades out where it
+  /// is while the new day's fades in with a slight grow; nothing slides.
+  late final AnimationController _fade = AnimationController(
     vsync: this,
-    value: widget.selectedIndex.toDouble(),
+    duration: const Duration(milliseconds: 180),
+    value: 1.0,
   );
+  late int _from = widget.selectedIndex;
+  late int _to = widget.selectedIndex;
 
   @override
   void didUpdateWidget(covariant TodayWeekStripRow old) {
     super.didUpdateWidget(old);
-    final next = widget.selectedIndex.toDouble();
-    if ((_pillCtrl.value - next).abs() < 0.0001) return;
+    final next = widget.selectedIndex;
+    if (next == _to) return;
+    // Mid-fade taps start from whichever day was showing more.
+    _from = _fade.value >= 0.5 ? _to : _from;
+    _to = next;
     if (hpNoMotion(context)) {
-      _pillCtrl.value = next;
+      _fade.value = 1.0;
     } else {
-      _pillCtrl.animateTo(
-        next,
-        duration: const Duration(milliseconds: 260),
-        curve: HpCurves.navGlide,
-      );
+      _fade.forward(from: 0.0);
     }
   }
 
   @override
   void dispose() {
-    _pillCtrl.dispose();
+    _fade.dispose();
     super.dispose();
+  }
+
+  double _weight(int i, double t) {
+    if (i == _to) return _from == _to ? 1.0 : t;
+    if (i == _from) return 1.0 - t;
+    return 0.0;
   }
 
   @override
@@ -659,58 +689,26 @@ class _TodayWeekStripRowState extends State<TodayWeekStripRow>
           ],
         ),
         const SizedBox(height: 4),
-        // Sliding pill covering both weekday initial & date number
+        // Each day draws its own highlight; a new pick fades in place.
         AnimatedBuilder(
-          animation: _pillCtrl,
+          animation: _fade,
           builder: (context, _) {
-            final pos = _pillCtrl.value.clamp(0.0, (count - 1).toDouble());
-            return Stack(
-              alignment: Alignment.centerLeft,
+            final t = Curves.easeOut.transform(_fade.value);
+            return Row(
               children: [
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
-                        widthFactor: 1.0 / count,
-                        heightFactor: 1.0,
-                        child: RepaintBoundary(
-                          child: FractionalTranslation(
-                            translation: Offset(pos, 0.0),
-                            child: Center(
-                              child: Container(
-                                key: const ValueKey('hp-week-focus-pill'),
-                                width: 42,
-                                height: 54,
-                                decoration: BoxDecoration(
-                                  color: tokens.rev,
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                for (var i = 0; i < count; i++)
+                  Expanded(
+                    child: TodayWeekDayCell(
+                      bar: widget.bars[i],
+                      selected: i == widget.selectedIndex,
+                      activeWeight: _weight(i, t),
+                      showCrown: false,
+                      animateCrown: widget.animateCrown,
+                      onTap: widget.onSelectDay == null
+                          ? null
+                          : () => widget.onSelectDay!(i),
                     ),
                   ),
-                ),
-                Row(
-                  children: [
-                    for (var i = 0; i < count; i++)
-                      Expanded(
-                        child: TodayWeekDayCell(
-                          bar: widget.bars[i],
-                          selected: i == widget.selectedIndex,
-                          activeWeight: (1.0 - (pos - i).abs()).clamp(0.0, 1.0),
-                          showCrown: false,
-                          animateCrown: widget.animateCrown,
-                          onTap: widget.onSelectDay == null
-                              ? null
-                              : () => widget.onSelectDay!(i),
-                        ),
-                      ),
-                  ],
-                ),
               ],
             );
           },
@@ -753,16 +751,15 @@ class TodayWeekDayCell extends StatelessWidget {
     final dateRestColor = bar.isFuture ? tokens.mute : tokens.ink;
     final dateColor = Color.lerp(dateRestColor, tokens.revi, w)!;
 
-    final pillContent = Container(
-      width: 42,
+    final fading = activeWeight != null;
+    final pillLabels = Container(
+      width: 34,
       height: 54,
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
       decoration: BoxDecoration(
-        color: activeWeight == null && selected
-            ? tokens.rev
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
-        border: !selected && bar.isToday
+        color: !fading && selected ? tokens.rev : Colors.transparent,
+        borderRadius: BorderRadius.circular(17),
+        border: !selected && bar.isToday && w < 0.5
             ? Border.all(color: tokens.acc, width: 1.5)
             : null,
       ),
@@ -799,6 +796,40 @@ class TodayWeekDayCell extends StatelessWidget {
         ),
       ),
     );
+
+    // The fading highlight sits behind the letters: it fades and grows a
+    // touch (0.92 → 1.0) on the new day and fades out on the old one.
+    final pill = fading && w > 0.0
+        ? Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: w,
+                    child: Transform.scale(
+                      scale: 0.92 + 0.08 * w,
+                      child: DecoratedBox(
+                        key: selected
+                            ? const ValueKey('hp-week-focus-pill')
+                            : null,
+                        decoration: BoxDecoration(
+                          color: tokens.rev,
+                          borderRadius: BorderRadius.circular(17),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              pillLabels,
+            ],
+          )
+        : pillLabels;
+
+    // Very narrow phones (< 42 dp per day) shrink the pill to the column;
+    // elsewhere it keeps its size (scaleDown never grows it).
+    final pillContent = FittedBox(fit: BoxFit.scaleDown, child: pill);
 
     final body = Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -958,8 +989,8 @@ class _MonthDayCell extends StatelessWidget {
     final circle = AnimatedContainer(
       duration: noMotion ? Duration.zero : const Duration(milliseconds: 220),
       curve: HpCurves.easeSlide,
-      width: 40,
-      height: 40,
+      width: 36,
+      height: 36,
       decoration: BoxDecoration(
         color: isSelected ? tokens.rev : Colors.transparent,
         shape: BoxShape.circle,

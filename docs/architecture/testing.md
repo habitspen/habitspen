@@ -31,9 +31,11 @@ All backend tests and `scripts/` runners create and drop their own temporary Pos
 | **CVE vulnerability scan** | `bash scripts/scan_vulnerabilities.sh <image>...` (Git Bash) | Docker Desktop; internet. Build images first; matches CI Trivy gate. |
 | **Workflow & shellcheck lint** (Git Bash) | `MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/repo -w /repo <actionlint-image> -no-color`<br>`MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/mnt -w /mnt <shellcheck-image> deploy/*.sh deploy/habits-deploy deploy/habits-switch-slot deploy/postgres/*.sh scripts/*.sh` | Pinned tool images live in [scripts/images/Dockerfile](../../scripts/images/Dockerfile). |
 
-### Connected Test Phone (Galaxy A15)
+### Connected Test Phones (Galaxy A15 & A01)
 
 The connected **Samsung Galaxy A15** (`SM_A155F`, serial **`RF8WC04AAZY`**) is a proper dedicated testing device, and **`adb` is installed** on this PC. Agents are free to use the A15 however they like and run any `adb` command needed for their task — installing or uninstalling builds, switching signatures, running `flutter drive --profile` walk-throughs, driving UI via `adb shell input`, inspecting `dumpsys gfxinfo` / `logcat`, toggling device settings (e.g., `stay_on_while_plugged_in`, `tool/weak_phone.ps1`), taking screenshots/recordings, or forwarding ports with `adb reverse`. Restore any temporary device settings afterwards and reinstall the latest release build via `frontends/mobile/tool/install_phone_build.ps1 -Serial RF8WC04AAZY`.
+
+Since 18 Dec 2026 the owner's small, slow **Samsung Galaxy A01** (`SM-A015F`, serial **`R9PN108PDGJ`**, 360×760 dp, 32-bit, joined 18 Dec 2026 for small-screen and speed checks) is a second test phone with the same freedom. Android 12, Snapdragon 439, 1.9 GB RAM, about 5× slower than the A15 ([baseline log](../logs/work/2026-12/2026-12-18-samsung-a01-low-end-test.md)). `install_phone_build.ps1 -Serial R9PN108PDGJ` reads the phone's chip and builds `android-arm` for it. It has a screen-lock PIN agents don't have. `tool/screenshots_test.dart` has an A01-sized pass (`--plain-name "A01 small phone"`, 360×760 dp, Light and Liquid Glass: Today, month calendar, every tab, both editors).
 
 ### Manual Test Accounts
 
