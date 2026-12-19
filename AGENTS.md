@@ -18,7 +18,15 @@ Each app folder has its own `AGENTS.md` (and `CLAUDE.md` importing `@AGENTS.md`)
 
 ## Non-Negotiable Rules from the Owner
 
-- **Never commit** in any form (`commit`, `amend`, `merge`, `rebase`, `stash`, `cherry-pick`). Leave changes in the working tree (on a new branch when it is a separate piece of work) and list changed files. The owner commits, merges, and pushes.
+- **Never commit** in any form (`commit`, `amend`, `merge`, `rebase`, `stash`, `cherry-pick`), and never delete a branch. Leave changes in the working tree of the work's branch and list changed files. The owner commits, merges, deletes branches, and pushes.
+- **Every piece of work starts on a new branch (owner, 19 Dec 2026):** Before changing anything, switch to `main` and create a fresh branch from it: `git switch main`, then `git switch -c <type>/<short-name>` (e.g. `fix/journal-scroll`, same types as the commit message). Stay on that branch when continuing the same work. If the working tree already holds uncommitted changes from earlier work, stop and tell the owner (giving the commands below for that earlier work) instead of carrying them onto the new branch. When done, end the report with ready-to-run PowerShell commands that the owner runs (never run them yourself, and never include `git push`):
+  ```powershell
+  git add -A
+  git commit -m "<suggested commit message>"
+  git switch main
+  git merge --no-edit <branch>
+  git branch -d <branch>
+  ```
 - **Suggest a Conventional Commit message (suggest only, never commit):** At the end of every completed prompt or action requested by the owner, include a **"Suggested commit message"** line using Conventional Commits: `<type>(<scope>): <short imperative lowercase summary>` (no trailing period, ≤ 72 characters; omit `(<scope>)` when repo-wide).
   - **Types:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `build`, `style`, `perf`.
   - **Scopes:** `backend`, `web`, `mobile`, `deploy`, `nginx`, `docs`, `ci`, `deps`, `security` (or comma-separated pairs like `web,mobile` or `backend,nginx`).
