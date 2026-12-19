@@ -1700,42 +1700,28 @@ class _JournalScreenState extends State<JournalScreen>
                       ),
                     ],
                   ];
-                  Widget emptyCard() => Container(
+                  Widget emptyCard() => Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
-                      vertical: 32,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.card,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: tokens.hairBorder),
+                      vertical: 48,
                     ),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           _hasFilters ? 'No matches' : 'Your journal is empty',
-                          textAlign: TextAlign.center,
-                          style: HpType.display(
-                            22,
-                            weight: FontWeight.w600,
-                            color: tokens.ink,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _hasFilters
-                              ? 'Try clearing a filter or searching for a different word.'
-                              : 'Write a quick reflection, tag your mood, or link an entry to a habit.',
                           textAlign: TextAlign.center,
                           style: HpType.body(
                             15,
                             weight: FontWeight.w500,
                             color: tokens.mute,
-                            height: 1.45,
+                            height: 1.4,
                           ),
                         ),
                         const SizedBox(height: 16),
                         HpPillButton(
+                          key: const ValueKey('hp-journal-empty-cta'),
+                          icon: _hasFilters ? null : HpIconName.pen,
                           label: _hasFilters ? 'Clear filters' : 'New entry',
                           variant: HpPillVariant.reversed,
                           onTap: _hasFilters

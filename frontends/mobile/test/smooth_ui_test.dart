@@ -2139,24 +2139,15 @@ void main() {
         expect(incRect.right, closeTo(screenWidth - 18.0, 1.0));
         expect(compRect.right, closeTo(screenWidth - 18.0, 1.0));
 
-        // Open Archive sheet from Today footer pill and restore 'Old habit'.
-        final archiveBtn = _key('hp-today-archive-btn');
-        await tester.scrollUntilVisible(archiveBtn, 200);
-        await tester.tap(archiveBtn);
-        await tester.pumpAndSettle();
-        expect(find.text('Archived habits'), findsOneWidget);
-        expect(find.text('Old habit'), findsOneWidget);
-
-        await tester.tap(
-          find.descendant(
-            of: _key('hp-today-archived-${archived.id}'),
-            matching: find.text('Restore'),
-          ),
-        );
-        await tester.pumpAndSettle();
+        // Today no longer shows an Archive pill; Write about today stays centered.
+        expect(_key('hp-today-archive-btn'), findsNothing);
+        final writeBtn = _key('hp-today-journal-add');
+        await tester.scrollUntilVisible(writeBtn, 200);
+        final writeRect = tester.getRect(writeBtn);
+        expect(writeRect.center.dx, closeTo(screenWidth / 2, 2.0));
         expect(
           repo.habits.firstWhere((x) => x.id == archived.id).archived,
-          isFalse,
+          isTrue,
         );
         expect(h1.archived, isFalse);
       },

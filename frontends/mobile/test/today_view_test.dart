@@ -504,11 +504,11 @@ void main() {
         repo.addJournalEntry(day: '2026-12-08', body: 'Entry 2');
         await _pumpPhone(tester, app);
 
-        // Compact journal pill shows live entry count, with Archive pill beside it.
+        // Compact journal pill shows live entry count, with no Archive pill on Today.
         expect(find.text('Write about today · 2'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('hp-today-archive-btn')),
-          findsOneWidget,
+          findsNothing,
         );
 
         // Tap FAB -> opens Create menu with Routine & Habit ONLY (no Task).

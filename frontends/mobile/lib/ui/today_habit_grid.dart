@@ -26,6 +26,9 @@ class TodayHabitGrid extends StatefulWidget {
     required this.hasAnyHabits,
     this.selectedDay,
     this.isFuture = false,
+    this.editing,
+    this.journalEntryCount = 0,
+    this.onWriteToday,
     this.scrollController,
     required this.onTick,
     required this.onSetValue,
@@ -42,6 +45,9 @@ class TodayHabitGrid extends StatefulWidget {
   final bool hasAnyHabits;
   final String? selectedDay;
   final bool isFuture;
+  final bool? editing;
+  final int journalEntryCount;
+  final VoidCallback? onWriteToday;
   final ScrollController? scrollController;
   final ValueChanged<TodayHabitTile> onTick;
   final void Function(TodayHabitTile tile, int value) onSetValue;
@@ -162,6 +168,8 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
   Offset? _pendingCarryGlobal;
   bool _carryDragging = false;
   DateTime? _lastSwapAt;
+  String? _lastSwappedId;
+  Offset? _lastSwapCenter;
 
   List<TodayHabitTile> get _visibleTiles => _draftOrder ?? widget.habits;
 
@@ -177,6 +185,8 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
   @override
   void initState() {
     super.initState();
+    _editing = widget.editing ?? false;
+    if (_editing) _editAnim.value = 1.0;
     widget.scrollController?.addListener(_checkFarTiles);
     _sectionCtrl.addStatusListener(_onSectionAnimStatus);
   }
@@ -536,6 +546,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
       }
       _tileSlotKeys.removeWhere((id, _) => !now.containsKey(id));
     }
+    if (widget.editing != null && widget.editing != _editing) {
+      _applyEditing(widget.editing!, notifyParent: false);
+    }
     if (_draggingId != null && !widget.habits.any((t) => t.id == _draggingId)) {
       _cancelDrag();
     }
@@ -566,13 +579,15 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     _toggleEditing();
   }
 
-  void _toggleEditing() {
+  void _toggleEditing() => _applyEditing(!_editing, notifyParent: true);
+
+  void _applyEditing(bool next, {required bool notifyParent}) {
+    if (next == _editing) return;
     if (_draggingId != null) _cancelDrag();
     _cancelHoldTimers();
     _sectionCtrl.stop();
     _sectionCtrl.value = 1.0;
     _clearSectionTransition();
-    final next = !_editing;
     if (!next) {
       _pendingCarryDragId = null;
       _pendingCarryGlobal = null;
@@ -583,7 +598,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
       _cards.clear();
       _farTiles = const {};
     });
-    widget.onEditingChanged?.call(next);
+    if (notifyParent) {
+      widget.onEditingChanged?.call(next);
+    }
     _syncJiggle();
     if (next) {
       if (hpNoMotion(context)) {
@@ -664,6 +681,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     final rect = _tileRects[tileId];
     if (rect == null) return;
     final startGlobal = globalOrigin ?? _activePointerGlobal;
+    _lastSwapAt = null;
+    _lastSwappedId = null;
+    _lastSwapCenter = null;
     setState(() {
       _draggingId = tileId;
       _carryDragging = true;
@@ -700,6 +720,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     final rect = _tileRects[tile.id];
     if (rect == null) return;
     DeviceFeedback.tick(enabled: hpHapticsOn(context));
+    _lastSwapAt = null;
+    _lastSwappedId = null;
+    _lastSwapCenter = null;
     setState(() {
       _draggingId = tile.id;
       _carryDragging = false;
@@ -734,7 +757,7 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
 
     final now = DateTime.now();
     if (_lastSwapAt != null &&
-        now.difference(_lastSwapAt!) < const Duration(milliseconds: 80)) {
+        now.difference(_lastSwapAt!) < const Duration(milliseconds: 150)) {
       return;
     }
 
@@ -742,38 +765,63 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     if (currentIdx < 0) return;
 
     final draggedCenter = startRect.center + _dragOffset;
+    // Never swap while the dragged tile's center is still inside its own slot.
+    final ownRect = _tileRects[dragId];
+    if (ownRect != null && ownRect.contains(draggedCenter)) {
+      return;
+    }
+
     int? targetIdx;
-    const hitInflate = _gridGap / 2 + 4.0;
     for (var i = 0; i < order.length; i++) {
       if (i == currentIdx) continue;
       final r = _tileRects[order[i].id];
-      if (r != null && r.inflate(hitInflate).contains(draggedCenter)) {
+      if (r == null) continue;
+      final hit = r.width > 16 && r.height > 16 ? r.deflate(4.0) : r;
+      if (hit.contains(draggedCenter)) {
         targetIdx = i;
         break;
       }
     }
-    // Fallback when dragging over outer gaps or past the bottom edge: pick the
-    // nearest candidate whose vertical band overlaps the dragged center.
-    if (targetIdx == null) {
-      var bestDist = double.infinity;
-      for (var i = 0; i < order.length; i++) {
-        if (i == currentIdx) continue;
-        final r = _tileRects[order[i].id];
-        if (r == null) continue;
-        if (draggedCenter.dy >= r.top - 24 &&
-            draggedCenter.dy <= r.bottom + 24) {
-          final dist = (r.center - draggedCenter).distance;
-          if (dist < bestDist) {
-            bestDist = dist;
-            targetIdx = i;
-          }
-        }
+    // Only clamp when dragged past the very top or bottom edge of the grid;
+    // never force a swap with a neighbour while hovering over a gap.
+    if (targetIdx == null && _tileRects.isNotEmpty) {
+      var maxBottom = 0.0;
+      for (final r in _tileRects.values) {
+        if (r.bottom > maxBottom) maxBottom = r.bottom;
+      }
+      if (draggedCenter.dy < 0 && currentIdx != 0) {
+        targetIdx = 0;
+      } else if (draggedCenter.dy > maxBottom &&
+          currentIdx != order.length - 1) {
+        targetIdx = order.length - 1;
       }
     }
     if (targetIdx == null) return;
 
+    final targetId = order[targetIdx].id;
+    // Hysteresis: don't immediately ping-pong back onto the tile we just
+    // swapped with until the pointer moves at least 16 dp away.
+    if (targetId == _lastSwappedId &&
+        _lastSwapCenter != null &&
+        (draggedCenter - _lastSwapCenter!).distance < 16.0) {
+      return;
+    }
+
+    // Snapshot each tile's current painted visual rect so back-to-back swaps
+    // redirect smoothly mid-flight instead of jumping back to layout origins.
+    final curFlipT = hpNoMotion(context)
+        ? 1.0
+        : HpCurves.easeSlide.transform(_flipCtrl.value.clamp(0.0, 1.0));
+    final remain = 1.0 - curFlipT;
+    _beforeFlipRects = {
+      for (final entry in _tileRects.entries)
+        entry.key: _flipOffsets.containsKey(entry.key)
+            ? entry.value.shift(_flipOffsets[entry.key]! * remain)
+            : entry.value,
+    };
     _lastSwapAt = now;
-    _beforeFlipRects = Map<String, Rect>.of(_tileRects);
+    _lastSwappedId = targetId;
+    _lastSwapCenter = draggedCenter;
     _pendingFlip = true;
     final next = List<TodayHabitTile>.of(order);
     final moved = next.removeAt(currentIdx);
@@ -793,6 +841,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     _lastCarryGlobal = null;
     _pendingCarryDragId = null;
     _pendingCarryGlobal = null;
+    _lastSwapAt = null;
+    _lastSwappedId = null;
+    _lastSwapCenter = null;
     setState(() {
       _draggingId = null;
       _draftOrder = null;
@@ -817,6 +868,9 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
     _lastCarryGlobal = null;
     _pendingCarryDragId = null;
     _pendingCarryGlobal = null;
+    _lastSwapAt = null;
+    _lastSwappedId = null;
+    _lastSwapCenter = null;
     setState(() {
       _draggingId = null;
       _draftOrder = null;
@@ -908,60 +962,44 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Heading "Habits" + Edit layout ↔ Done button
+          // Heading "Habits" + Edit layout button (hidden while editing; floating Done pill takes over)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: _horizPad),
-            child: SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  Text(
-                    'Habits',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: HpType.display(
-                      22,
-                      weight: FontWeight.w600,
-                      color: tokens.ink,
-                      height: 1.2,
-                    ),
-                  ),
-                  if (widget.habits.isNotEmpty)
-                    AnimatedBuilder(
-                      animation: _editAnim,
-                      builder: (context, _) {
-                        if (!_editing) {
-                          return HpSurfaceButton(
-                            key: const ValueKey('hp-edit-layout-btn'),
-                            icon: HpIconName.layout,
-                            iconSize: 19,
-                            label: 'Edit layout',
-                            semanticLabel: 'Edit layout',
-                            onTap: _toggleEditing,
-                          );
-                        }
-                        final t = noMotion
-                            ? 1.0
-                            : HpCurves.easeTilt.transform(_editAnim.value);
-                        return HpRaisedButton(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Text(
+                        'Habits',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: HpType.display(
+                          22,
+                          weight: FontWeight.w600,
+                          color: tokens.ink,
+                          height: 1.2,
+                        ),
+                      ),
+                      if (widget.habits.isNotEmpty && !_editing)
+                        HpSurfaceButton(
                           key: const ValueKey('hp-edit-layout-btn'),
-                          icon: HpIconName.check,
+                          icon: HpIconName.layout,
                           iconSize: 19,
-                          iconActive: true,
-                          iconColor: tokens.bacc,
-                          iconAccentColor: tokens.bacc,
-                          iconDrawProgress: t,
-                          label: 'Done',
-                          semanticLabel: 'Done editing layout',
+                          label: 'Edit layout',
+                          semanticLabel: 'Edit layout',
                           onTap: _toggleEditing,
-                        );
-                      },
-                    ),
-                ],
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -970,10 +1008,12 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
             const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: _horizPad),
-              child: _EmptyHabitsCard(
+              child: _EmptyHabitsState(
                 hasAnyHabits: widget.hasAnyHabits,
-                selectedDay: widget.selectedDay,
+                isFuture: widget.isFuture,
+                journalEntryCount: widget.journalEntryCount,
                 onAddHabit: widget.onAddHabit,
+                onWriteToday: widget.onWriteToday,
               ),
             ),
           ] else if (!_editing && !widget.isFuture) ...[
@@ -1329,15 +1369,26 @@ class _TodayHabitGridState extends State<TodayHabitGrid>
                               top: top,
                               width: 48,
                               height: 48,
-                              child: Transform.scale(
-                                scale: badgeScale,
-                                child: _ResizeBadge(
-                                  key: ValueKey('hp-resize-${tile.id}'),
-                                  habitName: tile.name,
-                                  wide: tile.wide,
-                                  onTap: () => widget.onSetTileSize(
-                                    tile,
-                                    tile.wide ? 'compact' : 'wide',
+                              child: IgnorePointer(
+                                ignoring: _draggingId != null,
+                                child: AnimatedOpacity(
+                                  opacity: _draggingId == null ? 1.0 : 0.0,
+                                  duration: hpFadeDuration(
+                                    context,
+                                    const Duration(milliseconds: 140),
+                                  ),
+                                  curve: Curves.easeOut,
+                                  child: Transform.scale(
+                                    scale: badgeScale,
+                                    child: _ResizeBadge(
+                                      key: ValueKey('hp-resize-${tile.id}'),
+                                      habitName: tile.name,
+                                      wide: tile.wide,
+                                      onTap: () => widget.onSetTileSize(
+                                        tile,
+                                        tile.wide ? 'compact' : 'wide',
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2260,7 +2311,8 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
           accentColor: habitColor,
         ),
       );
-      return !widget.editing && !widget.isGhost && widget.onOpenHabit != null
+      if (widget.onOpenHabit == null) return iconVisual;
+      return !widget.editing && !widget.isGhost
           ? HpPress(
               key: ValueKey('hp-tile-icon-${h.id}'),
               pressedScale: 0.90,
@@ -2269,7 +2321,7 @@ class _TodayHabitTileCardState extends State<TodayHabitTileCard> {
               onTap: widget.onOpenHabit,
               child: iconVisual,
             )
-          : iconVisual;
+          : SizedBox(width: 48, height: 48, child: Center(child: iconVisual));
     }
 
     final iconTile = iconTileOf(44);
@@ -3581,67 +3633,83 @@ class _PercentFillPainter extends CustomPainter {
 
 // ---------------------------------------------------------------- Empty State
 
-class _EmptyHabitsCard extends StatelessWidget {
-  const _EmptyHabitsCard({
+class _EmptyHabitsState extends StatelessWidget {
+  const _EmptyHabitsState({
     required this.hasAnyHabits,
-    required this.selectedDay,
+    required this.isFuture,
+    required this.journalEntryCount,
     required this.onAddHabit,
+    this.onWriteToday,
   });
 
   final bool hasAnyHabits;
-  final String? selectedDay;
+  final bool isFuture;
+  final int journalEntryCount;
   final VoidCallback onAddHabit;
+  final VoidCallback? onWriteToday;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final radius = BorderRadius.circular(22);
-    return HpFrost(
-      borderRadius: radius,
-      sigma: tokens.surfaceBlurSigma,
-      topHighlight: tokens.hairTopHighlight,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: tokens.card,
-          borderRadius: radius,
-          border: Border.all(color: tokens.hairBorder),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              hasAnyHabits
-                  ? 'Rest day — nothing scheduled'
-                  : 'No habits yet — add your first habit',
-              style: HpType.display(
-                18,
-                weight: FontWeight.w600,
-                color: tokens.ink,
+    final writeLabel = journalEntryCount == 0
+        ? 'Write about today'
+        : 'Write about today · $journalEntryCount';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            hasAnyHabits
+                ? 'Rest day — nothing scheduled'
+                : 'No habits yet — add your first habit',
+            textAlign: TextAlign.center,
+            style: HpType.body(
+              15,
+              weight: FontWeight.w500,
+              color: tokens.mute,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              HpPillButton(
+                key: const ValueKey('hp-today-create-habit'),
+                label: 'Create habit',
+                icon: HpIconName.plus,
+                variant: HpPillVariant.reversed,
+                minHeight: 40,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                semanticLabel: 'Create habit',
+                onTap: onAddHabit,
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              hasAnyHabits
-                  ? 'Nothing is due${selectedDay != null ? ' on ${longWeekdayMonthDay(selectedDay!)}' : ''}. Enjoy the day off.'
-                  : 'Habits you add show up here, ready to tick off.',
-              style: HpType.body(
-                14,
-                weight: FontWeight.w500,
-                color: tokens.mute,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 14),
-            HpPillButton(
-              label: 'New habit',
-              icon: HpIconName.plus,
-              variant: HpPillVariant.reversed,
-              semanticLabel: 'New habit',
-              onTap: onAddHabit,
-            ),
-          ],
-        ),
+              if (!isFuture && onWriteToday != null)
+                HpPillButton(
+                  key: const ValueKey('hp-today-journal-add'),
+                  icon: HpIconName.pen,
+                  label: writeLabel,
+                  variant: HpPillVariant.surface,
+                  minHeight: 40,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  semanticLabel: journalEntryCount == 0
+                      ? 'Write about today'
+                      : 'Write about today, $journalEntryCount ${journalEntryCount == 1 ? 'entry' : 'entries'}',
+                  onTap: onWriteToday!,
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

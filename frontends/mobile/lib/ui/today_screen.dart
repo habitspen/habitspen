@@ -13,12 +13,7 @@ import 'collection_sheet.dart';
 import 'habit_detail_screen.dart';
 import 'habit_form_screen.dart';
 import 'hp_controls.dart'
-    show
-        HpPillButton,
-        HpPillVariant,
-        HpRaisedButton,
-        hpMoveNextTo,
-        showHpBottomSheet;
+    show HpPillButton, HpPillVariant, hpMoveNextTo;
 import 'hp_form_parts.dart' show HpRevealIn;
 import 'hp_icons.dart';
 import 'hp_skeleton.dart';
@@ -151,14 +146,12 @@ class _DayVisualSnapshot {
     required this.routines,
     required this.tiles,
     required this.entryCount,
-    required this.archivedCount,
   });
 
   final bool isFuture;
   final List<_RoutineVisualSnap> routines;
   final List<TodayHabitTile> tiles;
   final int entryCount;
-  final int archivedCount;
 
   bool routinesSameAs(_DayVisualSnapshot other) {
     if (isFuture != other.isFuture || routines.length != other.routines.length) {
@@ -183,7 +176,7 @@ class _DayVisualSnapshot {
   bool footerSameAs(_DayVisualSnapshot other) =>
       isFuture == other.isFuture &&
       entryCount == other.entryCount &&
-      archivedCount == other.archivedCount;
+      tiles.isEmpty == other.tiles.isEmpty;
 }
 
 class _TodayScreenState extends State<TodayScreen>
@@ -198,6 +191,7 @@ class _TodayScreenState extends State<TodayScreen>
   /// without selecting a day yet (`null` follows `_selectedDay`'s week).
   int? _viewWeekOffset;
   bool _draggingTile = false;
+  bool _editingLayout = false;
 
   /// Per-section GPU fade-and-lift reveals when switching days: each section
   /// animates only if something visible in it actually changed.
@@ -366,7 +360,6 @@ class _TodayScreenState extends State<TodayScreen>
       routines: [for (final r in routines) _RoutineVisualSnap.from(r)],
       tiles: tiles,
       entryCount: isFuture ? 0 : repo.journalEntriesOn(day).length,
-      archivedCount: allHabits.where((h) => h.archived).length,
     );
   }
 
@@ -867,115 +860,13 @@ class _TodayScreenState extends State<TodayScreen>
   Future<void> _openHabitDetail(BuildContext context, TodayHabitTile tile) =>
       _openHabitDetailById(context, tile.id);
 
-  Future<void> _openArchivedHabitsSheet(
-    BuildContext outerContext,
-    Repository repo,
-  ) async {
-    await showHpBottomSheet<void>(
-      context: outerContext,
-      tall: false,
-      builder: (sheetCtx) => ListenableBuilder(
-        listenable: repo,
-        builder: (context, _) {
-          final tokens = context.hp;
-          final archived = [
-            for (final h in repo.habits)
-              if (h.archived) h,
-          ];
-          return SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              key: const ValueKey('hp-today-archive-sheet'),
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Archived habits',
-                          style: HpType.display(
-                            22,
-                            weight: FontWeight.w600,
-                            color: tokens.ink,
-                          ),
-                        ),
-                      ),
-                      HpPillButton(
-                        label: 'Done',
-                        variant: HpPillVariant.reversed,
-                        onTap: () => Navigator.of(sheetCtx).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  if (archived.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 22,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.card,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: tokens.hairBorder),
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            'No archived habits',
-                            textAlign: TextAlign.center,
-                            style: HpType.body(
-                              16,
-                              weight: FontWeight.w700,
-                              color: tokens.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Archived habits appear here so you can check their history or restore them anytime.',
-                            textAlign: TextAlign.center,
-                            style: HpType.body(
-                              14,
-                              weight: FontWeight.w500,
-                              color: tokens.mute,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    for (var i = 0; i < archived.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 10),
-                      _TodayArchivedHabitRow(
-                        habit: archived[i],
-                        onOpen: () {
-                          Navigator.of(sheetCtx).pop();
-                          _openHabitDetailById(outerContext, archived[i].id);
-                        },
-                        onRestore: () {
-                          try {
-                            repo.restoreHabit(archived[i]);
-                            showHpToast(
-                              outerContext,
-                              '${archived[i].name} restored',
-                            );
-                          } on QuotaReached catch (e) {
-                            showHpToast(outerContext, e.message, isError: true);
-                          }
-                        },
-                      ),
-                    ],
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
+  void _setEditingLayout(bool editing) {
+    if (_editingLayout == editing) return;
+    if (editing && _menuOpen) {
+      _closeCreateMenu(immediate: true);
+    }
+    setState(() => _editingLayout = editing);
+    widget.onEditingChanged?.call(editing);
   }
 
   void _openCreateMenu() {
@@ -1017,9 +908,14 @@ class _TodayScreenState extends State<TodayScreen>
     final bottomPad = MediaQuery.paddingOf(outerContext).bottom;
 
     return PopScope(
-      canPop: !_menuOpen,
+      canPop: !_menuOpen && !_editingLayout,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _menuOpen) _closeCreateMenu();
+        if (didPop) return;
+        if (_menuOpen) {
+          _closeCreateMenu();
+        } else if (_editingLayout) {
+          _setEditingLayout(false);
+        }
       },
       child: HpSurface(
         child: Scaffold(
@@ -1197,9 +1093,9 @@ class _TodayScreenState extends State<TodayScreen>
                       final hasAnyActiveHabits = allHabits.any(
                         (h) => !h.archived,
                       );
-                      final archivedCount = allHabits
-                          .where((h) => h.archived)
-                          .length;
+                      final dayJournalCount = isFuture
+                          ? 0
+                          : repo.journalEntriesOn(selectedDay).length;
 
                       return ListView(
                         controller: _scrollController,
@@ -1324,8 +1220,14 @@ class _TodayScreenState extends State<TodayScreen>
                                 hasAnyHabits: hasAnyActiveHabits,
                                 selectedDay: selectedDay,
                                 isFuture: isFuture,
+                                editing: _editingLayout,
+                                journalEntryCount: dayJournalCount,
+                                onWriteToday: () => openJournalComposer(
+                                  context,
+                                  initialDay: selectedDay,
+                                ),
                                 scrollController: _scrollController,
-                                onEditingChanged: widget.onEditingChanged,
+                                onEditingChanged: _setEditingLayout,
                                 onDraggingChanged: (dragging) {
                                   if (_draggingTile != dragging && mounted) {
                                     setState(() => _draggingTile = dragging);
@@ -1356,7 +1258,7 @@ class _TodayScreenState extends State<TodayScreen>
                               ),
                             ),
 
-                            if (!isFuture) ...[
+                            if (!isFuture && tiles.isNotEmpty) ...[
                               const SizedBox(height: HpSpace.xl),
                               HpRevealIn(
                                 animation: _footerRevealCurve,
@@ -1365,18 +1267,13 @@ class _TodayScreenState extends State<TodayScreen>
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 18,
                                   ),
-                                  child: _TodayFooterPills(
-                                    entryCount: repo
-                                        .journalEntriesOn(selectedDay)
-                                        .length,
-                                    archivedCount: archivedCount,
-                                    onWrite: () => openJournalComposer(
-                                      context,
-                                      initialDay: selectedDay,
-                                    ),
-                                    onArchive: () => _openArchivedHabitsSheet(
-                                      outerContext,
-                                      repo,
+                                  child: Center(
+                                    child: _TodayWritePill(
+                                      entryCount: dayJournalCount,
+                                      onWrite: () => openJournalComposer(
+                                        context,
+                                        initialDay: selectedDay,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1389,16 +1286,20 @@ class _TodayScreenState extends State<TodayScreen>
                   ),
                 ),
 
-                // Floating 56×56 Create FAB (hidden while open FAB sits above scrim)
+                // Floating Create FAB (or floating Done pill while in Edit layout)
                 if (!_menuOpen)
                   Positioned(
                     right: 14,
                     bottom: 96 + bottomPad,
-                    child: _CreateFab(
-                      open: false,
-                      progress: 0.0,
-                      onTap: _openCreateMenu,
-                    ),
+                    child: _editingLayout
+                        ? _EditLayoutDoneFab(
+                            onTap: () => _setEditingLayout(false),
+                          )
+                        : _CreateFab(
+                            open: false,
+                            progress: 0.0,
+                            onTap: _openCreateMenu,
+                          ),
                   ),
               ],
             ),
@@ -1409,150 +1310,123 @@ class _TodayScreenState extends State<TodayScreen>
   }
 }
 
-// ---------------------------------------------------------------- Footer Pills & Archive
+// ---------------------------------------------------------------- Footer Pill & Edit Done FAB
 
-class _TodayFooterPills extends StatelessWidget {
-  const _TodayFooterPills({
-    required this.entryCount,
-    required this.archivedCount,
-    required this.onWrite,
-    required this.onArchive,
-  });
+class _TodayWritePill extends StatelessWidget {
+  const _TodayWritePill({required this.entryCount, required this.onWrite});
 
   final int entryCount;
-  final int archivedCount;
   final VoidCallback onWrite;
-  final VoidCallback onArchive;
 
   @override
   Widget build(BuildContext context) {
     final writeLabel = entryCount == 0
         ? 'Write about today'
         : 'Write about today · $entryCount';
-    final archiveLabel = archivedCount == 0
-        ? 'Archive'
-        : 'Archive · $archivedCount';
 
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        HpPillButton(
-          key: const ValueKey('hp-today-journal-add'),
-          icon: HpIconName.pen,
-          label: writeLabel,
-          variant: HpPillVariant.surface,
-          minHeight: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          semanticLabel: entryCount == 0
-              ? 'Write about today'
-              : 'Write about today, $entryCount ${entryCount == 1 ? 'entry' : 'entries'}',
-          onTap: onWrite,
-        ),
-        HpPillButton(
-          key: const ValueKey('hp-today-archive-btn'),
-          icon: HpIconName.archive,
-          label: archiveLabel,
-          variant: HpPillVariant.surface,
-          minHeight: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          semanticLabel: archivedCount == 0
-              ? 'Archived habits'
-              : 'Archived habits, $archivedCount',
-          onTap: onArchive,
-        ),
-      ],
+    return HpPillButton(
+      key: const ValueKey('hp-today-journal-add'),
+      icon: HpIconName.pen,
+      label: writeLabel,
+      variant: HpPillVariant.surface,
+      minHeight: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      semanticLabel: entryCount == 0
+          ? 'Write about today'
+          : 'Write about today, $entryCount ${entryCount == 1 ? 'entry' : 'entries'}',
+      onTap: onWrite,
     );
   }
 }
 
-class _TodayArchivedHabitRow extends StatelessWidget {
-  const _TodayArchivedHabitRow({
-    required this.habit,
-    required this.onOpen,
-    required this.onRestore,
-  });
+class _EditLayoutDoneFab extends StatelessWidget {
+  const _EditLayoutDoneFab({required this.onTap});
 
-  final Habit habit;
-  final VoidCallback onOpen;
-  final VoidCallback onRestore;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
-    final radius = BorderRadius.circular(20);
-    return Container(
-      key: ValueKey('hp-today-archived-${habit.id}'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-      decoration: BoxDecoration(
-        color: tokens.card,
+    final radius = BorderRadius.circular(28);
+    final List<BoxShadow> shadows = switch (tokens.id) {
+      HpThemeId.light => const [
+        BoxShadow(
+          color: Color(0x2E000000),
+          blurRadius: 18,
+          spreadRadius: -4,
+          offset: Offset(0, 6),
+        ),
+      ],
+      HpThemeId.dark => const [
+        BoxShadow(
+          color: Color(0x99000000),
+          blurRadius: 18,
+          spreadRadius: -4,
+          offset: Offset(0, 6),
+        ),
+      ],
+      HpThemeId.black => const [],
+      HpThemeId.glass => const [
+        BoxShadow(
+          color: Color(0x80000000),
+          blurRadius: 18,
+          spreadRadius: -4,
+          offset: Offset(0, 6),
+        ),
+      ],
+    };
+    final bg = switch (tokens.id) {
+      HpThemeId.light => tokens.raise,
+      HpThemeId.dark => tokens.raise,
+      HpThemeId.black => tokens.srf,
+      HpThemeId.glass => tokens.sheetBg,
+    };
+    final borderColor = tokens.id == HpThemeId.black
+        ? tokens.hairBorder
+        : tokens.raiseBorder;
+
+    return HpPress(
+      key: const ValueKey('hp-edit-layout-done'),
+      pressedScale: 0.94,
+      minTap: 48,
+      semanticLabel: 'Done editing layout',
+      onTap: onTap,
+      child: HpFrost(
         borderRadius: radius,
-        border: Border.all(color: tokens.line),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: HpPress(
-              pressedScale: 0.98,
-              minTap: 48,
-              semanticLabel: '${habit.name}, archived. Open its history',
-              onTap: onOpen,
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: tokens.tint,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    alignment: Alignment.center,
-                    child: HpIcon(
-                      hpHabitIcon(habit),
-                      size: 20,
-                      color: tokens.off,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          habit.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: HpType.body(
-                            16,
-                            weight: FontWeight.w700,
-                            color: tokens.mute,
-                          ),
-                        ),
-                        Text(
-                          'History and streaks kept',
-                          style: HpType.body(
-                            14,
-                            weight: FontWeight.w500,
-                            color: tokens.mute,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+        sigma: 0.0,
+        topHighlight: tokens.raiseTopHighlight,
+        shadows: shadows,
+        child: Container(
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: radius,
+            border: Border.all(color: borderColor, width: 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              HpIcon(
+                HpIconName.check,
+                size: 19,
+                strokeWidth: 2.2,
+                color: tokens.bacc,
+                active: true,
+                accentColor: tokens.bacc,
               ),
-            ),
+              const SizedBox(width: 8),
+              Text(
+                'Done',
+                style: HpType.body(
+                  15,
+                  weight: FontWeight.w700,
+                  color: tokens.ink,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          HpRaisedButton(
-            label: 'Restore',
-            minHeight: 40,
-            minTap: 48,
-            semanticLabel: 'Restore ${habit.name}',
-            onTap: onRestore,
-          ),
-        ],
+        ),
       ),
     );
   }

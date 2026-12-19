@@ -742,14 +742,15 @@ class TodayWeekDayCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.hp;
+    final selFill = tokens.isDark ? tokens.rev : tokens.hov;
+    final selText = tokens.isDark ? tokens.revi : tokens.ink;
+    final selInitial = tokens.isDark
+        ? tokens.revi.withValues(alpha: 0.78)
+        : tokens.ink.withValues(alpha: 0.72);
     final w = (activeWeight ?? (selected ? 1.0 : 0.0)).clamp(0.0, 1.0);
-    final initialColor = Color.lerp(
-      tokens.mute,
-      tokens.revi.withValues(alpha: 0.78),
-      w,
-    )!;
+    final initialColor = Color.lerp(tokens.mute, selInitial, w)!;
     final dateRestColor = bar.isFuture ? tokens.mute : tokens.ink;
-    final dateColor = Color.lerp(dateRestColor, tokens.revi, w)!;
+    final dateColor = Color.lerp(dateRestColor, selText, w)!;
 
     final fading = activeWeight != null;
     final pillLabels = Container(
@@ -757,7 +758,7 @@ class TodayWeekDayCell extends StatelessWidget {
       height: 54,
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
       decoration: BoxDecoration(
-        color: !fading && selected ? tokens.rev : Colors.transparent,
+        color: !fading && selected ? selFill : Colors.transparent,
         borderRadius: BorderRadius.circular(17),
         border: !selected && bar.isToday && w < 0.5
             ? Border.all(color: tokens.acc, width: 1.5)
@@ -814,7 +815,7 @@ class TodayWeekDayCell extends StatelessWidget {
                             ? const ValueKey('hp-week-focus-pill')
                             : null,
                         decoration: BoxDecoration(
-                          color: tokens.rev,
+                          color: selFill,
                           borderRadius: BorderRadius.circular(17),
                         ),
                       ),
@@ -986,13 +987,16 @@ class _MonthDayCell extends StatelessWidget {
         '${isToday ? ', today' : ''}'
         '${isFuture ? ', future preview' : ''}';
 
+    final selFill = tokens.isDark ? tokens.rev : tokens.hov;
+    final selText = tokens.isDark ? tokens.revi : tokens.ink;
+
     final circle = AnimatedContainer(
       duration: noMotion ? Duration.zero : const Duration(milliseconds: 220),
       curve: HpCurves.easeSlide,
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: isSelected ? tokens.rev : Colors.transparent,
+        color: isSelected ? selFill : Colors.transparent,
         shape: BoxShape.circle,
         border: !isSelected && isToday
             ? Border.all(color: tokens.acc, width: 1.5)
@@ -1011,7 +1015,7 @@ class _MonthDayCell extends StatelessWidget {
               weight: isSelected || isToday ? FontWeight.w700 : FontWeight.w600,
               tabular: true,
               color: isSelected
-                  ? tokens.revi
+                  ? selText
                   : isFuture
                   ? tokens.mute
                   : tokens.ink,

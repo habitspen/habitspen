@@ -1185,7 +1185,8 @@ void main() {
     testWidgets('shows what to do when there are no habits', (tester) async {
       await pumpApp(tester, makeController());
       expect(find.text('No habits yet — add your first habit'), findsOneWidget);
-      expect(find.text('New habit'), findsOneWidget);
+      expect(find.text('Create habit'), findsOneWidget);
+      expect(find.text('Write about today'), findsOneWidget);
     });
 
     testWidgets('a habit that is not due today is not listed', (tester) async {

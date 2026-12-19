@@ -250,9 +250,9 @@ void main() {
     );
   });
 
-  group('Visual polish: calendar sizing, charcoal grey, and circular FABs', () {
+  group('Visual polish: calendar sizing, light grey selection, and circular FABs', () {
     testWidgets(
-      'week pill is 34 dp, month circle is 36 dp, Light rev is #2E2E33, and FABs are circles',
+      'week pill is 34 dp, month circle is 36 dp, Light date selection is #E4E4E9, and FABs are circles',
       (tester) async {
         final realClock = clock;
         clock = () => DateTime(2026, 12, 10, 12, 0);
@@ -261,14 +261,24 @@ void main() {
         final app = _makeController();
         await _pumpShell(tester, app, size: const Size(360, 760));
 
-        // Week focus pill: 34 dp wide, charcoal #2E2E33.
+        // Week focus pill: 34 dp wide, soft light grey #E4E4E9 in Light mode.
         final focusPillFinder = find.byKey(const ValueKey('hp-week-focus-pill'));
         expect(tester.getRect(focusPillFinder).width, moreOrLessEquals(34, epsilon: 0.5));
         final focusBox = tester.widget<DecoratedBox>(focusPillFinder);
         expect(
           (focusBox.decoration as BoxDecoration).color,
-          const Color(0xFF2E2E33),
+          const Color(0xFFE4E4E9),
         );
+        // Selected date text uses dark ink #0A0A0A on light grey.
+        final selectedDayText = tester
+            .widgetList<Text>(
+              find.descendant(
+                of: find.byKey(const ValueKey('hp-week-day-2026-12-10')),
+                matching: find.text('10'),
+              ),
+            )
+            .single;
+        expect(selectedDayText.style?.color, const Color(0xFF0A0A0A));
 
         // Today + Create FAB is a complete circle.
         final todayFabContainers = tester
@@ -285,7 +295,7 @@ void main() {
           BoxShape.circle,
         );
 
-        // Open full-scale month calendar: selected circle is 36×36 and #2E2E33.
+        // Open full-scale month calendar: selected circle is 36×36 and #E4E4E9.
         await tester.tap(find.byKey(const ValueKey('hp-today-cal-toggle')));
         await tester.pumpAndSettle();
         final calDayAnim = tester.widget<AnimatedContainer>(
@@ -298,10 +308,31 @@ void main() {
         expect(calDayAnim.constraints?.maxHeight, 36);
         expect(
           (calDayAnim.decoration as BoxDecoration).color,
+          const Color(0xFFE4E4E9),
+        );
+        final calDayText = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(const ValueKey('hp-cal-day-2026-12-10')),
+            matching: find.text('10'),
+          ),
+        );
+        expect(calDayText.style?.color, const Color(0xFF0A0A0A));
+
+        // Dark mode keeps its dark-theme selection highlight (#2E2E33 + light ink).
+        app.selectTheme(HpThemeId.dark);
+        await tester.pumpAndSettle();
+        final darkCalAnim = tester.widget<AnimatedContainer>(
+          find.descendant(
+            of: find.byKey(const ValueKey('hp-cal-day-2026-12-10')),
+            matching: find.byType(AnimatedContainer),
+          ),
+        );
+        expect(
+          (darkCalAnim.decoration as BoxDecoration).color,
           const Color(0xFF2E2E33),
         );
 
-        // Switch to Journal tab: Pen FAB is a complete circle.
+        // Switch to Journal tab: Pen FAB is a complete circle and empty CTA is centered.
         await tester.tap(find.byKey(const ValueKey('hp-nav-journal')));
         await tester.pumpAndSettle();
         final journalFabContainers = tester
@@ -317,6 +348,152 @@ void main() {
           (journalFabContainers.first.decoration as BoxDecoration).shape,
           BoxShape.circle,
         );
+        final emptyJournalCta = find.byKey(const ValueKey('hp-journal-empty-cta'));
+        expect(emptyJournalCta, findsOneWidget);
+        expect(tester.getCenter(emptyJournalCta).dx, closeTo(180.0, 2.0));
+      },
+    );
+  });
+
+  group('Today empty states & Edit layout stability (4.0.21+40)', () {
+    testWidgets(
+      'empty Today shows centered Create habit + Write about today without Archive',
+      (tester) async {
+        final realClock = clock;
+        clock = () => DateTime(2026, 12, 19, 11, 0);
+        addTearDown(() => clock = realClock);
+
+        final app = _makeController();
+        await _pumpShell(tester, app, size: const Size(360, 760));
+
+        expect(find.byKey(const ValueKey('hp-today-archive-btn')), findsNothing);
+        final createBtn = find.byKey(const ValueKey('hp-today-create-habit'));
+        final writeBtn = find.byKey(const ValueKey('hp-today-journal-add'));
+        expect(createBtn, findsOneWidget);
+        expect(writeBtn, findsOneWidget);
+        // Combined group is horizontally centered on the 360 dp screen.
+        final cRect = tester.getRect(createBtn);
+        final wRect = tester.getRect(writeBtn);
+        final groupCenter = (cRect.left + wRect.right) / 2;
+        if ((cRect.center.dy - wRect.center.dy).abs() < 4) {
+          expect(groupCenter, closeTo(180.0, 4.0));
+        } else {
+          expect(cRect.center.dx, closeTo(180.0, 4.0));
+          expect(wRect.center.dx, closeTo(180.0, 4.0));
+        }
+      },
+    );
+
+    testWidgets(
+      'Edit layout keeps compact tile columns stable on 360 dp, prevents own-slot ping-pong, hides resize badges during drag, and swaps FAB to Done pill',
+      (tester) async {
+        final realClock = clock;
+        clock = () => DateTime(2026, 12, 19, 11, 0);
+        addTearDown(() => clock = realClock);
+
+        final app = _makeController();
+        final repo = app.repository;
+        final morningRun = repo.addHabit(
+          name: 'Morning run',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+        );
+        final meditate = repo.addHabit(
+          name: 'Meditate',
+          kind: HabitKind.check,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+        );
+        final drinkWater = repo.addHabit(
+          name: 'Drink water',
+          kind: HabitKind.percent,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+        );
+        final noSugar = repo.addHabit(
+          name: 'No sugar',
+          kind: HabitKind.avoid,
+          weight: 2,
+          weekdays: 127,
+          startDate: '2026-12-01',
+        );
+
+        await _pumpShell(tester, app, size: const Size(360, 760));
+
+        final beforeDrink = tester.getRect(
+          find.byKey(ValueKey('hp-tile-${drinkWater.id}')),
+        );
+        final beforeSugar = tester.getRect(
+          find.byKey(ValueKey('hp-tile-${noSugar.id}')),
+        );
+        expect(beforeDrink.left, lessThan(beforeSugar.left));
+
+        // Tap Edit layout: top Edit button hides, + FAB turns into floating Done pill,
+        // and Drink water / No sugar stay in the exact same left/right columns!
+        await tester.tap(find.byKey(const ValueKey('hp-edit-layout-btn')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('hp-edit-layout-btn')), findsNothing);
+        expect(find.byKey(const ValueKey('hp-today-fab')), findsNothing);
+        expect(find.byKey(const ValueKey('hp-edit-layout-done')), findsOneWidget);
+
+        final editDrink = tester.getRect(
+          find.byKey(ValueKey('hp-tile-${drinkWater.id}')),
+        );
+        final editSugar = tester.getRect(
+          find.byKey(ValueKey('hp-tile-${noSugar.id}')),
+        );
+        expect(editDrink.left, closeTo(beforeDrink.left, 1.0));
+        expect(editSugar.left, closeTo(beforeSugar.left, 1.0));
+
+        // Hold Morning run and nudge slightly inside its own slot: zero swaps,
+        // and resize badges fade out while dragging.
+        final runCenter = tester.getCenter(
+          find.byKey(ValueKey('hp-tile-${morningRun.id}')),
+        );
+        final medCenter = tester.getCenter(
+          find.byKey(ValueKey('hp-tile-${meditate.id}')),
+        );
+        final drag = await tester.startGesture(runCenter);
+        await tester.pump(const Duration(milliseconds: 220));
+        await drag.moveBy(const Offset(8, 4));
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final badgeOpacities = tester
+            .widgetList<AnimatedOpacity>(
+              find.ancestor(
+                of: find.byKey(ValueKey('hp-resize-${meditate.id}')),
+                matching: find.byType(AnimatedOpacity),
+              ),
+            )
+            .toList();
+        expect(badgeOpacities.first.opacity, 0.0);
+
+        // Drag onto Meditate -> swaps cleanly once, then stays put.
+        await drag.moveTo(medCenter);
+        await tester.pump(const Duration(milliseconds: 220));
+        await drag.up();
+        await tester.pumpAndSettle();
+
+        final ordered = repo.habits.where((h) => !h.archived).toList()
+          ..sort((a, b) => a.position.compareTo(b.position));
+        expect(ordered.map((h) => h.id).toList(), [
+          meditate.id,
+          morningRun.id,
+          drinkWater.id,
+          noSugar.id,
+        ]);
+
+        // Tapping floating Done pill exits Edit layout and restores + FAB & Edit layout button.
+        await tester.tap(find.byKey(const ValueKey('hp-edit-layout-done')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('hp-edit-layout-done')), findsNothing);
+        expect(find.byKey(const ValueKey('hp-today-fab')), findsOneWidget);
+        expect(find.byKey(const ValueKey('hp-edit-layout-btn')), findsOneWidget);
       },
     );
   });
