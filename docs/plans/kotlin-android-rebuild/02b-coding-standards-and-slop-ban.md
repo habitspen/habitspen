@@ -13,7 +13,7 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | **G1** Compiler | Kotlin with `allWarningsAsErrors` and `progressiveMode`; explicit API mode in every library module | any warning; a library declaration without a visibility modifier |
 | **G2** Format | ktlint rules (`ktlint_official`, `.editorconfig`, 120 columns) through detekt's ktlint wrapper; `./gradlew detekt --auto-correct` fixes them | any difference from the format |
 | **G3** detekt | detekt with type resolution (`detektMain`, `detektTest`), `config/detekt/detekt.yml` on top of the defaults, `maxIssues: 0` | any finding (§2, §6) |
-| **G4** Android Lint | every module (JVM ones through `com.android.lint`) with `warningsAsErrors`, `abortOnError`, `checkTestSources`, and `checkDependencies` from `:app`, `:widget`, `:wear`; built-in checks, the Compose libraries' own checks, HP01–HP12 (§4) | any warning, including `NewApi` against `minSdk 26` |
+| **G4** Android Lint | every module (JVM ones through `com.android.lint`) with `warningsAsErrors`, `abortOnError`, `checkTestSources`, and `checkDependencies` from `:app`, `:widget`, `:wear`; built-in checks, the Compose libraries' own checks, HP01–HP13 (§4) | any warning, including `NewApi` against `minSdk 26` |
 | **G5** Module rules | `ModuleRules` and banned dependencies at configuration time ([02 §4](02-system-architecture.md#4-module-dependency-allowlist), [§6](02-system-architecture.md#6-tech-stack)) | a forbidden edge or coordinate |
 | **G6** Compose stability | `checkComposeStability` reads the Compose compiler's class reports | a `*UiState` class, or a type it holds, is reported `unstable` |
 | **G7** Tests | JVM, Robolectric and Compose host tests; Kover floors and the test-count ratchet (§3.8) | a failure, coverage below a floor, fewer tests than recorded |
@@ -32,7 +32,7 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | F03 | `runBlocking`, in any source set | `suspend` all the way; `runTest` in tests | detekt `ForbiddenMethodCall` |
 | F04 | catching `CancellationException`, `Exception`, `Throwable` or `RuntimeException`; `runCatching`; an empty or log-only `catch` | catch the specific type at the boundary that can handle it (§3.5) | detekt `SuspendFunSwallowedCancellation`, `TooGenericExceptionCaught`, `SwallowedException`, `ForbiddenMethodCall` |
 | F05 | `SimpleDateFormat`, `DateFormat`, `Date`, `Calendar`, `TimeZone`, Android's `DateFormat` and `DateUtils`, `java.util.Timer` | `java.time` and `:core:model`'s formatter | detekt `ForbiddenImport` |
-| F06 | reading the wall clock: `*.now()`, `System.currentTimeMillis()`, `Clock.system*()` | the injected `Clock`; only `SystemZoneClock` reads the system (X2) | detekt `ForbiddenMethodCall` |
+| F06 | reading the wall clock: `now()` and `now(ZoneId)` on the `java.time` types, `Clock.system*()`, `ZoneId.systemDefault()`, `System.currentTimeMillis()` | the injected `Clock`: `LocalDate.now(clock)`, `clock.instant()`; only `SystemZoneClock` reads the system (X2; [03 §4](03-domain-core-spec.md#4-days-times-and-the-clock)) | detekt `ForbiddenMethodCall` |
 | F07 | `Thread.sleep`; real-time waits in tests | virtual time: `runTest`, `advanceUntilIdle`, Compose `mainClock` | detekt `ForbiddenMethodCall`, `SleepInsteadOfDelay` |
 | F08 | naming `Dispatchers.IO`, `Default` or `Unconfined` | an injected `CoroutineDispatcher` ([02 §5.3](02-system-architecture.md#53-threads)) | detekt `InjectDispatcher`; `AppGraph.kt` and `WearGraph.kt` exempt |
 | F09 | god classes: one ViewModel for several screens, one class doing storage, rules and UI | one ViewModel per screen; rules in the pure modules; the limits in §6 | detekt `LargeClass`, `TooManyFunctions`, `LongParameterList`, `CognitiveComplexMethod`; HP09, HP12 |
@@ -54,6 +54,7 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | F25 | `else` in a `when` over a sealed type | list every case, so a new case fails to compile | detekt `ElseCaseInsteadOfExhaustiveWhen` |
 | F26 | animation specs outside the design system | `HpMotion`, which obeys Remove animations and Reduce motion (SH-10) | HP10 |
 | F27 | the glossary's avoided words in code names: `Category` (outside server and table shapes), `Task`, `Goal`, `EditMode`, `SelectMode`, `HabitGroup`, `IconGroup`, `DoneSection`, `IncompleteSection`, `SortOrder`, `Rearrange` | `Routine`, `Group`, `IconSet`, `EditLayout`, `GroupMode`, `CompletedSection`, `HabitOrder`, `Reorder` | HP11 |
+| F28 | Kotlin's own text rules: `trim()`, `trimStart()`, `trimEnd()`, `isBlank()`, `isNotBlank()`, `lowercase()`, `equals(…, ignoreCase = true)`; `String.length` against a limit | `:core:model`'s `trimWhiteSpace()`, `foldCase()`, `codePointLength()`, which behave as Flutter does ([ADR 0006](adr/0006-text-follows-flutter.md)) | detekt `ForbiddenMethodCall` (main sources); HP13 |
 
 ---
 
@@ -134,7 +135,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 1. Days are `LocalDate`, times of day `LocalTime`, moments `Instant`; server strings are parsed only in `:core:sync-protocol`.
 2. "Now" comes from the injected `Clock`: `SystemZoneClock` in production (it re-reads the zone, so time-zone changes apply at once), `MutableClock` from `:core:testing` in tests (F06).
 3. Weeks start on Monday, and every date shown goes through `:core:model`'s formatter (month always, year when not this year); its tests cover month starts, year ends and leap days, as Flutter's do.
-4. Numbers shown to people use `groupDigits` (comma groups, as Flutter), never locale formatting.
+4. Numbers shown to people use `groupDigits` (comma groups, as Flutter), never locale formatting. Text is trimmed, folded, measured and sorted with `:core:model`'s functions (F28, [03 §5](03-domain-core-spec.md#5-text)).
 5. Every visible string is a resource, with `<plurals>` for counts (F14).
 
 ### 3.7 Compose
@@ -167,11 +168,12 @@ Android Lint checks written for this project (official Lint API, type-aware, run
 | HP05 | `HpInterfaceAllowlist` | a non-`sealed`, non-`fun` interface missing from §5 | main sources |
 | HP06 | `HpExposedMutableState` | F15 | all |
 | HP07 | `HpLogMessage` | a `Log.*` call whose message isn't a constant string | main sources |
-| HP08 | `HpSuppressReason` | `@Suppress`, `@SuppressLint` or `@OptIn` without `// Reason:` on the line above; suppressing a gate rule (G5–G9, HP01–HP12) | all |
+| HP08 | `HpSuppressReason` | `@Suppress`, `@SuppressLint` or `@OptIn` without `// Reason:` on the line above; suppressing a gate rule (G5–G9, HP01–HP13) | all |
 | HP09 | `HpFileLength` | a Kotlin file over 400 lines (600 in tests) | all |
 | HP10 | `HpApiOwner` | an API used outside its owner (table below) | all |
 | HP11 | `HpGlossaryWords` | F27 | main sources |
 | HP12 | `HpViewModelShape` | a `ViewModel` that isn't `internal`, has public members other than `state` and `onEvent`, or more than 6 constructor parameters | `:feature:*` |
+| HP13 | `HpCodePointLength` | `String.length` or `CharSequence.length` compared with, or passed as, a `MAX_*` constant (F28) | main sources |
 
 **HP10 owners:**
 
@@ -233,6 +235,7 @@ Always allowed, with no row: `sealed interface` (results, events, states, naviga
 | **X1** | detekt from its **2.0 pre-release line** (2.0.0-alpha.5 was the newest seen when this was written, June 2026), pinned to one exact version | the stable 1.23 line analyses Kotlin 2.0 code, not the 2.4 this app is written in; detekt runs only at build time and never reaches the APK | 2.0.0 stable: the monthly update moves to it |
 | **X2** | `SystemZoneClock` reads the system clock (`@Suppress` with a reason) | the one real clock (F06) | never |
 | **X3** | `:core:security`'s Flutter session reader uses `SharedPreferences` | it reads the plugin's file once ([ADR 0001](adr/0001-directory-and-cutover.md) rule 8) | it is removed with the Flutter code (C4) |
+| **X4** | the 24 built-in journal prompts are Kotlin data in `:core:model` (`BUILT_IN_PROMPTS`), not `strings.xml` (F14) | a prompt's text is stored on the entry and synced, so it must equal `shared/journal-prompts.json` on every phone language; `BuiltInPromptsTest` reads that file ([03 §2.2](03-domain-core-spec.md#22-the-records)) | never |
 
 ---
 

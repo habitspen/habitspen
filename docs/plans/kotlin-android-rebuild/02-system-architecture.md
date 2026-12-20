@@ -25,7 +25,7 @@ frontends/android/                     one Gradle build: phone, widgets, watch
 ├── gradle/            libs.versions.toml · verification-metadata.xml · gradle-daemon-jvm.properties · wrapper/
 ├── build-logic/       included build: convention plugins and module rules (§7.3)
 ├── config/            detekt/ · lint/ · compose/stability.conf · test-counts.properties · size-budget.properties
-├── tooling/lint-rules/   :tooling:lint-rules       JVM  Android Lint checks HP01–HP12 (02b §4)
+├── tooling/lint-rules/   :tooling:lint-rules       JVM  Android Lint checks HP01–HP13 (02b §4)
 ├── core/
 │   ├── model/            :core:model               JVM  records, IDs, dates, icon and colour keys
 │   ├── scoring/          :core:scoring             JVM  day score, perfect day, streaks
@@ -61,11 +61,11 @@ frontends/android/                     one Gradle build: phone, widgets, watch
 
 | Module | Holds (main public types) | Never holds |
 |---|---|---|
-| `:core:model` | `Habit`, `Routine`, `Group`, `Entry`, `DayNote`, `Journal`, `JournalEntry`, `JournalPrompt`; IDs as value classes; `HabitKind`; Monday-first day maths; the one date formatter (month in every date, year when not this year); `groupDigits`; icon names (checked against `shared/habit-icons.json`) and colour keys; `SystemZoneClock` | any library except the Kotlin standard library |
-| `:core:scoring` | `core/scoring.dart` ported: success, day score, perfect day, streaks, perfect-day streak, history window | state, I/O |
+| `:core:model` | `Habit`, `Routine`, `Group`, `Entry`, `DayNote`, `Journal`, `JournalEntry`, `JournalPrompt`; IDs as value classes; `HabitKind`; Monday-first day maths; the one date formatter (month in every date, year when not this year); `groupDigits` and the text functions ([ADR 0006](adr/0006-text-follows-flutter.md)); journal tags; the 24 built-in prompts; icon names (checked against `shared/habit-icons.json`) and colour keys; `SystemZoneClock` ([03](03-domain-core-spec.md)) | any library except the Kotlin standard library |
+| `:core:scoring` | `core/scoring.dart` ported: success, day score, perfect day, streaks, perfect-day streak, history window; weekday changes and schedule compaction ([03b](03b-domain-rules-spec.md)) | state, I/O |
 | `:core:routine` | `data/routine.dart` ported: finished, times, durations, current routine, membership; the reminder **plan** (`planReminders`: due days, *first 3 + N more*, the 450 cap, the two ID ranges) | scheduling alarms |
 | `:core:groups` | `core/groups.dart` ported: name rules (40 characters, unique ignoring capitals, never "Completed"), list parts, Habit order, same-name Groups joining on a guest move | UI |
-| `:core:limits` | the limits as constants, equal to [`backend/app/config.py`](../../../backend/app/config.py); checks returning `LimitRefusal` | text shown to people |
+| `:core:limits` | the limits as constants, equal to [`backend/app/config.py`](../../../backend/app/config.py); checks returning `LimitRefusal` or `TextProblem`; typing caps ([03 §7](03-domain-core-spec.md#7-limits-corelimits)) | text shown to people |
 | `:core:sync-protocol` | `@Serializable` shapes for every endpoint, shape↔record mapping, upload chunks (≤500 rows, ~512 KB), refused-row and restore decisions, the `X-Habits-Client` value | HTTP |
 | `:core:importer` | backup v2 write and read (v1 accepted, 50 MB cap, the server's validation), Habits Pen JSON/CSV and Loop `.csv`/`.zip` parsing with preview, habits-log and journal CSV export | files and URIs: it takes bytes or streams |
 | `:core:network` | `HabitsApi`: one `suspend` function per endpoint returning `ApiResult`; HTTPS rule, timeouts, `401`/`426`/`429` mapping, streamed decoding ([ADR 0003](adr/0003-networking-and-serialization.md)) | storage, retries across rounds |
@@ -74,7 +74,7 @@ frontends/android/                     one Gradle build: phone, widgets, watch
 | `:core:security` | `AppLock` (lock state; fingerprint or phone PIN through `Authenticator`), `KeystoreSessionStore : SessionStore`, the one-time Flutter session move ([ADR 0001](adr/0001-directory-and-cutover.md) rule 8) | habit data |
 | `:core:reminders` | `Reminders` (follows `HabitStore.state`, carries out the plan with `AlarmManager`), the alarm, boot, time and time-zone receivers, channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, the 4 WAVs, 5 vibration patterns and editor previews, the Flutter alarm replacement (ADR 0001 rule 9) | planning rules |
 | `:core:designsystem` | `HpTheme` (4 themes × 4 accents), tokens (colour, type, spacing, radii, durations), `HpMotion` (Remove animations / Reduce motion), Outfit and Urbanist, icon painters (81 habit, 20 routine, 5 bar), primitive controls (press, buttons, switch, segmented control, guarded sheet, toast host, score ring), haptic ticks | habit logic |
-| `:core:ui` | composables two or more modules share: Tiles, week strip, month calendar, trend chart, perfect-day celebration (Today, Habit page, Stats, the "Try it first" preview) | ViewModels |
+| `:core:ui` | composables two or more modules share: Tiles, week strip, month calendar, trend chart, perfect-day celebration (Today, Habit page, Stats, the "Try it first" preview); the texts shown for `LimitRefusal` and `TextProblem` | ViewModels |
 
 | Module | Screens and parts (IDs from [01 §6](01-charter-and-parity.md#6-parity-inventory)) |
 |---|---|
@@ -112,7 +112,7 @@ A module may depend only on what its row lists. `core:` prefixes are dropped in 
 | `:core:security` | model, data |
 | `:core:reminders` | model, routine, data |
 | `:core:designsystem` | model |
-| `:core:ui` | model, designsystem |
+| `:core:ui` | model, limits, designsystem |
 | `:feature:*` (each) | model, scoring, routine, groups, limits, importer, data, security, reminders, designsystem, ui |
 | `:widget` | model, scoring, routine, data, security, designsystem |
 | `:app` | every non-test `:core:*` module, every `:feature:*`, `:widget`; `:wearlink` in the `play` flavour (M2) |
