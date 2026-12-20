@@ -52,11 +52,11 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 | **M1** | `5.0.0` | Phone app at 100% parity + Home Screen widgets + the lock-privacy switch | All gates in §1 pass, then a staged Play rollout |
 | **M2** | `5.1.0` | Wear OS app + the phone's watch link | Right after M1 is fully rolled out and stable |
 
-**Day-1 obligations so M2 never forces a rewrite** (each enforced by a check named in the architecture documents):
+**Day-1 obligations so M2 never forces a rewrite** (how each is met and checked: [02 §5](02-system-architecture.md#5-run-time-architecture)):
 
 - The data core (`:core:data`) runs without any screen: a widget tap, an alarm or a watch message can read and write while no Activity exists, in the same process, through the same single writer.
 - Lock state and the "show on widgets and watch while locked" switch are readable from that core, not from a screen.
-- The phone↔watch message shapes live in the pure-Kotlin `:core:model`, so the watch never depends on phone UI.
+- The phone↔watch message shapes live in the pure-Kotlin `:core:watch-protocol` (added in M2; its place is reserved in [02 §4](02-system-architecture.md#4-module-dependency-allowlist)), so the watch never depends on phone UI.
 - Google Play services (needed for the watch link) are confined to `:wearlink` and `:wear`; the phone core, widgets and every M1 feature build and run without them, keeping F-Droid and direct-APK builds possible ([android-distribution-and-self-hosting.md](../../product/android-distribution-and-self-hosting.md)).
 
 ---
@@ -84,11 +84,7 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 ```text
 frontends/
 ├── mobile/            Flutter 4.x — untouched, still the shipping app until 5.0.0 passes every gate
-└── android/           Kotlin — one Gradle build for phone, widgets and watch (new)
-    ├── app/  widget/  wear/  wearlink/  benchmark/
-    ├── core/   model/ database/ network/ data/ device/ designsystem/
-    ├── feature/ today/ tiles/ editors/ habit/ journal/ stats/ settings/ account/
-    └── build-logic/   gradle/libs.versions.toml
+└── android/           Kotlin — one Gradle build for phone, widgets and watch (new; module tree in 02 §2)
 ```
 
 - **Co-existence rules:** the two apps share nothing at build time except `shared/` fixtures and the bundled assets copied once (fonts, WAVs, launcher icons). The Flutter app keeps its CI jobs and releases until the owner approves its removal ([ADR 0001](adr/0001-directory-and-cutover.md)).
@@ -99,20 +95,7 @@ frontends/
 
 ## 5. Module Map
 
-| Module | Holds | May depend on |
-|---|---|---|
-| `:core:model` | Pure Kotlin (no Android): records, dates (Monday weeks, month-in-every-date), scoring, routine and group rules, limits, backup/import validation rules, phone↔watch messages | nothing in the app |
-| `:core:database` | The `habits.db` file: schema `v9` → newer, queries, transactions, upgrade from Flutter | model |
-| `:core:network` | HTTPS client, request/response shapes, `X-Habits-Client`, `401`/`426`/`429` handling | model |
-| `:core:data` | The single writer: in-memory read model, local limits, sync, guest mode and guest move, backup, import, CSV export, account actions | model, database, network |
-| `:core:device` | Reminders (alarms, channels, boot/time changes), sounds and vibration, App Lock, session token store, file picker, recents privacy, 60 Hz request | model, data |
-| `:core:designsystem` | 4 themes × 4 accents, fonts, habit and routine icons, controls, motion rules, toasts, sheets, calendars | model |
-| `:feature:*` | One screen family each (table below); never depend on each other — `:app` wires navigation | core modules |
-| `:app` | Phone application: Activity, 5-tab shell, navigation, wiring, manifest, Flutter upgrade steps | everything above |
-| `:widget` | Home Screen widgets (M1) | data, device, designsystem, model |
-| `:wearlink` | Phone side of the watch link (M2, Play builds only) | data, device, model |
-| `:wear` | Wear OS app (M2) | model (+ shared design tokens) |
-| `:benchmark` | Startup and frame benchmarks, baseline profiles | app |
+Moved to [02-system-architecture.md](02-system-architecture.md): the module tree (§2), what each module holds (§3) and which module may depend on which (§4). [02 §8](02-system-architecture.md#8-changes-to-the-01-sketch) lists how the names changed from this charter's first sketch; the module column of §6 below uses the new names.
 
 ---
 
@@ -120,7 +103,7 @@ frontends/
 
 Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutter source" is under `frontends/mobile/lib/`. Behaviour details are in the linked specs, not repeated here.
 
-### 6.1 Shell, look & shared rules — `:app`, `:core:designsystem`, `:core:model`
+### 6.1 Shell, look & shared rules — `:app`, `:core:designsystem`, the pure rule modules
 
 | ID | What the person gets | Flutter source | Kotlin module |
 |---|---|---|---|
@@ -132,18 +115,18 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | SH-06 | 4 accents per device (Orange default `#EA580C`/`#FB923C`, Blue, Green, Magenta) | `ui/hp_theme.dart`, `app_controller.dart` | designsystem, data |
 | SH-07 | Theme/accent change cross-fades (360 ms; 120 ms Reduce; instant with Remove animations) | `main.dart` | app |
 | SH-08 | Outfit + Urbanist bundled, text ≥14 px, never weight 800, titles end with an accent full stop | `ui/hp_theme.dart` | designsystem |
-| SH-09 | 81 habit icons in 11 Icon sets, 20 routine icons, body tints when done, name on long-press | `ui/hp_icons.dart`, `ui/hp_controls.dart` | designsystem (list from `shared/habit-icons.json`) |
+| SH-09 | 81 habit icons in 11 Icon sets, 20 routine icons, body tints when done, name on long-press | `ui/hp_icons.dart`, `ui/hp_controls.dart` | model (names, from `shared/habit-icons.json`), designsystem (drawings) |
 | SH-10 | Motion rules: OS Remove animations → none; **Reduce motion** → 120 ms fades only | `ui/hp_theme.dart` | designsystem |
 | SH-11 | Toasts (`#0A0A0A`, 4.5 s; Undo 6 s / 6.5 s), sheets (28 dp radius, guarded swipe-down) | `ui/hp_theme.dart`, `ui/hp_controls.dart` | designsystem |
 | SH-12 | WCAG AA colours in every theme; 48 dp touch targets; TalkBack labels everywhere | `ui/hp_*.dart` | designsystem |
 | SH-13 | Dates always show the month (year when not this year), weeks start Monday | `core/dates.dart` | model |
-| SH-14 | Steady 60 Hz requested on start, resume and focus | `data/system_channel.dart`, `MainActivity.kt` | device |
-| SH-15 | Notification tap opens Today on the routine, or the Habit page (`routine:<id>`, `habit:<id>`) after unlock | `ui/home_shell.dart`, `data/reminders.dart` | app, device |
+| SH-14 | Steady 60 Hz requested on start, resume and focus | `data/system_channel.dart`, `MainActivity.kt` | app |
+| SH-15 | Notification tap opens Today on the routine, or the Habit page (`routine:<id>`, `habit:<id>`) after unlock | `ui/home_shell.dart`, `data/reminders.dart` | app, reminders |
 | SH-16 | Memory warnings drop derived figures, never data | `data/repository.dart` | data |
-| SH-17 | Scoring (daily score, perfect day, streaks, perfect-day streak) identical to the server | `core/scoring.dart` | model (`shared/scoring-cases.json`) |
-| SH-18 | Routine rules (current routine, membership) | `data/routine.dart` | model (`shared/routine-cases.json`) |
-| SH-19 | Group rules (names, list parts, order) | `core/groups.dart` | model |
-| SH-20 | One set of limits for everyone (512 + 512 habits, 128 routines, 128 groups, 32 journals, 128 entries a day, 50,000 entries, 365,000 logged habit-days, 100 prompts, 50,000-char entries), refusals with comma-grouped numbers | `data/repository.dart` | model, data |
+| SH-17 | Scoring (daily score, perfect day, streaks, perfect-day streak) identical to the server | `core/scoring.dart` | scoring (`shared/scoring-cases.json`) |
+| SH-18 | Routine rules (current routine, membership) | `data/routine.dart` | routine (`shared/routine-cases.json`) |
+| SH-19 | Group rules (names, list parts, order) | `core/groups.dart` | groups |
+| SH-20 | One set of limits for everyone (512 + 512 habits, 128 routines, 128 groups, 32 journals, 128 entries a day, 50,000 entries, 365,000 logged habit-days, 100 prompts, 50,000-char entries), refusals with comma-grouped numbers | `data/repository.dart` | limits, data |
 
 ### 6.2 Today — `:feature:today` ([behaviour.md › Today](../../product/behaviour.md#today), `G1`–`G4`, `G24`–`G27`)
 
@@ -170,7 +153,7 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | T-19 | **Update required** card after a `426`, app keeps working offline | `ui/hp_theme.dart`, `data/sync_service.dart` |
 | T-20 | Countdown refresh every minute; day rollover at midnight and on resume | `ui/today_screen.dart` |
 
-### 6.3 Tiles, editors & Habit page — `:feature:tiles`, `:feature:editors`, `:feature:habit`
+### 6.3 Tiles, editors & Habit page — `:feature:tiles` (Tiles, editors), `:feature:stats` (Habit page)
 
 | ID | What the person gets | Flutter source | Module |
 |---|---|---|---|
@@ -178,21 +161,21 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | TL-02 | Habit rows: icon, name, schedule/type/reminder line, Routine chips, importance | `ui/habits_screen.dart` | tiles |
 | TL-03 | **Reorder**: drag handles and ↑ ↓ for habits and Group headings; a Group moves with its habits; a habit dragged past a heading changes Group | `ui/habits_screen.dart`, `ui/group_ui.dart` | tiles |
 | TL-04 | **Group mode**: select rows, **Move N to a group** (New group…, Groups, No group), *"Moved 2 habits to Health"*, pencil to rename or delete (asks first) | `ui/habits_screen.dart`, `ui/group_ui.dart` | tiles |
-| TL-05 | Group names: 40 characters, unique ignoring capitals, never "Completed"; empty Groups show *"No habits"* | `core/groups.dart`, `ui/group_ui.dart` | tiles, model |
+| TL-05 | Group names: 40 characters, unique ignoring capitals, never "Completed"; empty Groups show *"No habits"* | `core/groups.dart`, `ui/group_ui.dart` | tiles, groups |
 | TL-06 | **Archived · N** fold with **Restore** (back into its Group) | `ui/habits_screen.dart` | tiles |
 | TL-07 | Routines list: done shading + check badge, *"Won't ring without habits"* | `ui/habits_screen.dart` | tiles |
 | TL-08 | Today's timeline rail under both lists, ticking live | `ui/today_timeline.dart` | tiles |
-| E-01 | Habit editor: live preview, Name (code-point limit as in Flutter), Type locked after saving, Icon by Icon set, Colour (5 + 4), Days | `ui/habit_form_screen.dart`, `ui/hp_form_parts.dart` | editors |
-| E-02 | **More options** with summary line: Description (100), Importance, Group (+ New group), Routines, Reminder (15-min stepper, tap for exact minute) | `ui/habit_form_screen.dart` | editors |
-| E-03 | New habits get a wide Tile; **View history & stats**, **Archive** (Undo), **Delete** (asks) | `ui/habit_form_screen.dart` | editors |
-| E-04 | Routine editor: preview, Name, **Start time** switch + stepper, Habits, Icon (Auto + 20), Colour | `ui/collection_sheet.dart` | editors |
-| E-05 | Routine **More options**: End time, **Rings on** days (0 mutes), Sound (5, plays a preview), Vibration (5, buzzes a preview); Delete keeps its habits | `ui/collection_sheet.dart` | editors, device |
-| E-06 | *"Discard unsaved changes?"* on Back, swipe-down, tapping outside, Cancel | `ui/hp_controls.dart` | editors |
-| H-01 | Habit page: contextual Back, **Edit**, Archived banner + Restore | `ui/habit_detail_screen.dart` | habit |
-| H-02 | 2×2 tiles (percentage habits: *30-day average*, *Days with progress*) | `ui/habit_detail_screen.dart` | habit |
-| H-03 | Swipeable month calendar (Done/Missed/Not due or 6 shades), **Open day** | `ui/habit_detail_screen.dart` | habit |
-| H-04 | Add/edit the note of a logged day inline; Notes list selects its day | `ui/habit_detail_screen.dart` | habit |
-| H-05 | 7 / 30 / 90-day bars; linked journal entries card | `ui/habit_detail_screen.dart` | habit |
+| E-01 | Habit editor: live preview, Name (code-point limit as in Flutter), Type locked after saving, Icon by Icon set, Colour (5 + 4), Days | `ui/habit_form_screen.dart`, `ui/hp_form_parts.dart` | tiles |
+| E-02 | **More options** with summary line: Description (100), Importance, Group (+ New group), Routines, Reminder (15-min stepper, tap for exact minute) | `ui/habit_form_screen.dart` | tiles |
+| E-03 | New habits get a wide Tile; **View history & stats**, **Archive** (Undo), **Delete** (asks) | `ui/habit_form_screen.dart` | tiles |
+| E-04 | Routine editor: preview, Name, **Start time** switch + stepper, Habits, Icon (Auto + 20), Colour | `ui/collection_sheet.dart` | tiles |
+| E-05 | Routine **More options**: End time, **Rings on** days (0 mutes), Sound (5, plays a preview), Vibration (5, buzzes a preview); Delete keeps its habits | `ui/collection_sheet.dart` | tiles, reminders |
+| E-06 | *"Discard unsaved changes?"* on Back, swipe-down, tapping outside, Cancel | `ui/hp_controls.dart` | tiles |
+| H-01 | Habit page: contextual Back, **Edit**, Archived banner + Restore | `ui/habit_detail_screen.dart` | stats |
+| H-02 | 2×2 tiles (percentage habits: *30-day average*, *Days with progress*) | `ui/habit_detail_screen.dart` | stats |
+| H-03 | Swipeable month calendar (Done/Missed/Not due or 6 shades), **Open day** | `ui/habit_detail_screen.dart` | stats |
+| H-04 | Add/edit the note of a logged day inline; Notes list selects its day | `ui/habit_detail_screen.dart` | stats |
+| H-05 | 7 / 30 / 90-day bars; linked journal entries card | `ui/habit_detail_screen.dart` | stats |
 
 ### 6.4 Journal & Stats — `:feature:journal`, `:feature:stats`
 
@@ -210,34 +193,34 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | S-04 | Completion by habit (percentage habits show 30-day average), opens the Habit page | `ui/stats_screen.dart` | stats |
 | S-05 | Mood & Journal card for the chosen range | `ui/stats_screen.dart` | stats |
 
-### 6.5 Settings, account & guest — `:feature:settings`, `:feature:account`, `:core:data`
+### 6.5 Settings, account & guest — `:feature:settings`, `:feature:auth`, `:feature:onboarding`, `:core:data`
 
 | ID | What the person gets | Flutter source | Module |
 |---|---|---|---|
 | ST-01 | Profile card (email, *"No account · this phone only"* or the pending address) + 7 rows with live values; sub-pages pin "← Settings" | `ui/settings_screen.dart` | settings |
 | ST-02 | **Account**: display name, email, Change email (password, confirm by email), Change password (signs out others), Sign out, Delete account | `ui/settings_cards.dart`, `ui/settings_sheets.dart` | settings |
 | ST-03 | **Appearance**: Theme 2×2, Accent colour, Celebrate perfect days, Motion (Match device / Reduce), Vibrate on ticks | `ui/settings_cards.dart` | settings |
-| ST-04 | **Notifications**: permission state, allow once (never on cold start), on-time (exact) reminders, **What rings** in time order opening each editor | `ui/settings_cards.dart` | settings, device |
-| ST-05 | **Privacy & security**: Fingerprint lock (asks first), New sign-in emails, Signed-in devices N of M (sign out one / all others), Recent activity + Show all (90 days) | `ui/settings_cards.dart`, `ui/activity.dart` | settings |
-| ST-06 | **Data & sync**: status, **Sync now**, refused changes until dismissed; Export everything (JSON), habits log CSV (with `group`), journal CSV; Import (JSON, CSV, Loop `.csv`/`.zip`) with preview, merge or replace (asks) | `ui/settings_screen.dart`, `ui/import_sheet.dart`, `data/csv_export.dart`, `data/importers/` | settings, data |
+| ST-04 | **Notifications**: permission state, allow once (never on cold start), on-time (exact) reminders, **What rings** in time order opening each editor | `ui/settings_cards.dart` | settings, reminders |
+| ST-05 | **Privacy & security**: Fingerprint lock (asks first), New sign-in emails, Signed-in devices N of M (sign out one / all others), Recent activity + Show all (90 days) | `ui/settings_cards.dart`, `ui/activity.dart` | settings, security |
+| ST-06 | **Data & sync**: status, **Sync now**, refused changes until dismissed; Export everything (JSON), habits log CSV (with `group`), journal CSV; Import (JSON, CSV, Loop `.csv`/`.zip`) with preview, merge or replace (asks) | `ui/settings_screen.dart`, `ui/import_sheet.dart`, `data/csv_export.dart`, `data/importers/` | settings, data, importer |
 | ST-07 | **AI & MCP**: server address + Copy, quick setup (Claude, ChatGPT, Cursor, Antigravity, Other), connected apps and keys, new key shown once, 5 permission switches, Revoke | `ui/settings_ai.dart` | settings |
 | ST-08 | **About**: Privacy policy, Terms of use, Help & support, Open-source licences, Version, Server | `ui/settings_cards.dart`, `ui/links.dart` | settings |
-| AC-01 | Welcome screen on first install only: **Start without an account**, **Log in / Sign up**, "Try it first" live Today preview | `ui/welcome_screen.dart`, `ui/welcome_preview.dart` | account |
-| AC-02 | Log in \| Sign up in place (Name optional), password dots, Show/Hide, unconfirmed email → **Resend** | `ui/login_screen.dart`, `ui/account_screens.dart` | account |
-| AC-03 | **Self-hosted server** on Log in (HTTPS only in release builds; server checked first) | `ui/login_screen.dart` | account, network |
-| AC-04 | Forgot password: email → 6-digit code boxes (*FAILED* with tries left / *ACCEPT*) → new password twice | `ui/reset_code_screen.dart` | account |
-| AC-05 | *"Welcome"* / *"Welcome back"* while the first sync runs (≤12 s), *"Moving your phone's data…"* | `ui/welcome_back_screen.dart` | account |
-| AC-06 | Lock screen (fingerprint or phone PIN) on open and resume; recents preview blanked while locked | `ui/lock_screen.dart`, `data/app_lock.dart` | account, device |
+| AC-01 | Welcome screen on first install only: **Start without an account**, **Log in / Sign up**, "Try it first" live Today preview | `ui/welcome_screen.dart`, `ui/welcome_preview.dart` | onboarding |
+| AC-02 | Log in \| Sign up in place (Name optional), password dots, Show/Hide, unconfirmed email → **Resend** | `ui/login_screen.dart`, `ui/account_screens.dart` | auth |
+| AC-03 | **Self-hosted server** on Log in (HTTPS only in release builds; server checked first) | `ui/login_screen.dart` | auth, network |
+| AC-04 | Forgot password: email → 6-digit code boxes (*FAILED* with tries left / *ACCEPT*) → new password twice | `ui/reset_code_screen.dart` | auth |
+| AC-05 | *"Welcome"* / *"Welcome back"* while the first sync runs (≤12 s), *"Moving your phone's data…"* | `ui/welcome_back_screen.dart` | auth |
+| AC-06 | Lock screen (fingerprint or phone PIN) on open and resume; recents preview blanked while locked | `ui/lock_screen.dart`, `data/app_lock.dart` | auth, security |
 | AC-07 | *"You were signed out"*: plain `401` keeps data and clears reminders; `account_deleted` wipes; another account or server wipes at log-in, the same account keeps unsynced edits | `app_controller.dart` | data |
 | GU-01 | Guest: full app offline, same limits, main journal made, **zero** server calls | `app_controller.dart` | data |
 | GU-02 | Guest Settings pages: Account (Log in / Create account), Privacy (lock only), AI (*"Needs an account."*), Data & sync (backup, CSV exports, import, **Delete guest data**) | `ui/settings_guest.dart` | settings |
-| GU-03 | Create account from guest (phone's main journal ID sent; *"An account already exists…"* + Log in; **Log in to finish** while waiting) | `app_controller.dart`, `ui/login_screen.dart` | data, account |
+| GU-03 | Create account from guest (phone's main journal ID sent; *"An account already exists…"* + Log in; **Log in to finish** while waiting) | `app_controller.dart`, `ui/login_screen.dart` | data, auth |
 | GU-04 | Log in to the pending address moves everything (download first, adopt main journal, join day notes, same IDs) | `data/local_db.dart`, `data/sync_service.dart` | data |
-| GU-05 | Log in to another account: empty phone signs in; otherwise *"Bring this phone's data?"* → Add (room check first) / Use only my account's (asks again, offers backup) / Cancel; same-name Groups become one | `data/guest_merge.dart`, `ui/guest_login_sheet.dart` | data, account |
-| GU-06 | Save a backup file (`habits-pen-backup-YYYY-MM-DD.json`, version 2, system file picker, no storage permission) | `data/backup.dart`, `data/backup_files.dart` | data, device |
-| GU-07 | Restore a backup file (server's rules, limits, 50 MB cap, version 1 accepted, asks, replaces at once, re-plans reminders) | `data/backup.dart` | data |
+| GU-05 | Log in to another account: empty phone signs in; otherwise *"Bring this phone's data?"* → Add (room check first) / Use only my account's (asks again, offers backup) / Cancel; same-name Groups become one | `data/guest_merge.dart`, `ui/guest_login_sheet.dart` | data, auth |
+| GU-06 | Save a backup file (`habits-pen-backup-YYYY-MM-DD.json`, version 2, system file picker, no storage permission) | `data/backup.dart`, `data/backup_files.dart` | data, importer, settings |
+| GU-07 | Restore a backup file (server's rules, limits, 50 MB cap, version 1 accepted, asks, replaces at once, re-plans reminders) | `data/backup.dart` | data, importer |
 
-### 6.6 Sync & reminders — `:core:data`, `:core:network`, `:core:device`
+### 6.6 Sync & reminders — `:core:data`, `:core:network`, `:core:reminders`
 
 | ID | What the person gets | Flutter source | Module |
 |---|---|---|---|
@@ -248,18 +231,18 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | SY-05 | `426` keeps working offline with the Update required card; `429` waits for `Retry-After` | `data/sync_service.dart` | data, network |
 | SY-06 | `X-Habits-Client: android/<version>` on every request; release builds refuse `http://` | `data/api_client.dart` | network |
 | SY-07 | Day notes (one per day) stored, synced, backed up and joined on guest move; no Android screen edits them | `data/local_db.dart` | data |
-| R-01 | Routine reminders on chosen weekdays when ≥1 member habit is due, naming due habits (*first 3 + N more*) | `data/reminders.dart` | device |
-| R-02 | Habit reminders on due days | `data/reminders.dart` | device |
-| R-03 | Channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, unused routine channels pruned, small icon `ic_stat_habit` | `data/reminders.dart` | device |
-| R-04 | 4 bundled WAVs and 5 vibration patterns; editor previews play even on silent | `data/device_feedback.dart`, `MainActivity.kt` | device |
-| R-05 | Exact when allowed, otherwise inexact; at most 450 scheduled; survive reboot, time-zone and clock changes; nothing re-planned on a plain tick | `data/reminders.dart` | device |
+| R-01 | Routine reminders on chosen weekdays when ≥1 member habit is due, naming due habits (*first 3 + N more*) | `data/reminders.dart` | routine (plan), reminders |
+| R-02 | Habit reminders on due days | `data/reminders.dart` | routine (plan), reminders |
+| R-03 | Channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, unused routine channels pruned, small icon `ic_stat_habit` | `data/reminders.dart` | reminders |
+| R-04 | 4 bundled WAVs and 5 vibration patterns; editor previews play even on silent | `data/device_feedback.dart`, `MainActivity.kt` | reminders |
+| R-05 | Exact when allowed, otherwise inexact; at most 450 scheduled; survive reboot, time-zone and clock changes; nothing re-planned on a plain tick | `data/reminders.dart` | routine (plan), reminders |
 
 ### 6.7 New in `5.0.0` and `5.1.0`
 
 | ID | What the person gets | Module | Spec |
 |---|---|---|---|
 | W-01… | Home Screen widgets (which ones: question Q2) reading the phone's own data, for guests and accounts alike, offline | widget | widget document |
-| W-L | **Settings › Privacy & security** switch: show habits on widgets and the watch while the app is locked (off by default) | settings, device | K6 |
+| W-L | **Settings › Privacy & security** switch: show habits on widgets and the watch while the app is locked (off by default) | settings, security, widget | K6 |
 | WO-01… | Wear OS app (contents: question Q4) | wear, wearlink | Wear documents |
 
 ---

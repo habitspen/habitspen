@@ -6,7 +6,7 @@ Numbered separately from the repository's own [docs/adr/](../../../adr/): this r
 
 ## Decision
 
-1. **Directory.** `frontends/android/` is one Gradle build holding the phone app, the widgets, the watch link and the Wear OS app (module map in [01 §5](../01-charter-and-parity.md#5-module-map)). One build makes the code the phone and the watch share an ordinary project dependency, so a change that breaks either side fails to compile. `frontends/mobile/` (Flutter) is not edited for the rebuild; it stays buildable, tested and releasable until its removal is approved.
+1. **Directory.** `frontends/android/` is one Gradle build holding the phone app, the widgets, the watch link and the Wear OS app (module tree in [02 §2](../02-system-architecture.md#2-module-tree)). One build makes the code the phone and the watch share an ordinary project dependency, so a change that breaks either side fails to compile. `frontends/mobile/` (Flutter) is not edited for the rebuild; it stays buildable, tested and releasable until its removal is approved.
 2. **Same identity.** `applicationId = com.habitspen.app`, release builds signed with the owner's upload key (Play App Signing re-signs as today), label **Habits Pen**, the same launcher icons, and the launcher Activity keeps the class name `com.habitspen.app.MainActivity` so icons and shortcuts already on home screens keep working. `allowBackup="false"` and `fullBackupContent="false"` stay as they are.
 3. **Version codes.** One version name per release (`5.0.0`) is the single source; the code is computed from it, never typed:
    `versionCode = major × 1,000,000 + minor × 10,000 + patch × 100 + target`, with `target` `0` = phone, `1` = watch, `2`–`9` reserved.
