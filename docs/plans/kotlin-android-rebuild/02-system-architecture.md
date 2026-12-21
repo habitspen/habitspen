@@ -2,7 +2,7 @@
 
 Step 2 of 12 · written 20 Dec 2026 on branch `docs/kotlin-rebuild-plan` · status: **draft**, builds on [01](01-charter-and-parity.md) (K1–K6, C1–C5).
 
-This is the shape every Kotlin line must fit: the Gradle modules, which may depend on which, how data moves at run time, the libraries and the build. It replaces the first sketch in [01 §4–§5](01-charter-and-parity.md#4-repository-layout--co-existence), which now links here. The rules for code inside this shape, each with the check that enforces it, are in [02b](02b-coding-standards-and-slop-ban.md). Library decisions have their own records: [ADR 0002](adr/0002-sqlite-persistence-engine.md) (database), [ADR 0003](adr/0003-networking-and-serialization.md) (network), [ADR 0004](adr/0004-dependency-injection.md) (wiring), [ADR 0005](adr/0005-navigation-and-state.md) (navigation and screen state). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
+This is the shape every Kotlin line must fit: the Gradle modules, which may depend on which, how data moves at run time, the libraries and the build. It replaces the first sketch in [01 §4–§5](01-charter-and-parity.md#4-repository-layout--co-existence), which now links here. The rules for code inside this shape, each with the check that enforces it, are in [02b](02b-coding-standards-and-slop-ban.md). Library decisions have their own records: [ADR 0002](adr/0002-sqlite-persistence-engine.md) and [ADR 0007](adr/0007-sql-ported-from-flutter.md) (database), [ADR 0003](adr/0003-networking-and-serialization.md) (network), [ADR 0004](adr/0004-dependency-injection.md) (wiring), [ADR 0005](adr/0005-navigation-and-state.md) (navigation and screen state). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
 ---
 
@@ -10,7 +10,7 @@ This is the shape every Kotlin line must fit: the Gradle modules, which may depe
 
 - **One process, one data core.** Everything the phone knows lives in `habits.db` and in one in-memory copy owned by `HabitStore` (`:core:data`). Every write, from a screen, a widget, an alarm or (M2) the watch, goes through that one object, one at a time. This keeps the Flutter `Repository` + `SyncService` design, whose in-memory reads, patched figures and quiet sync rounds are what made the A01 smooth ([mobile-gotchas.md](../../architecture/mobile-gotchas.md#performance-rules-311)).
 - **Rules are plain Kotlin.** Scoring, routines, Groups, limits, the server's message shapes and the file formats are pure Kotlin/JVM modules with no Android on their classpath. They are tested on the PC against `shared/` and reused unchanged by `:widget` and `:wear`.
-- **The data core is plain Kotlin too.** `:core:data` and `:core:network` are JVM libraries; `:core:database` is Kotlin Multiplatform with an Android and a JVM target. Sync, the guest move, backups and opening a Flutter `habits.db` are therefore tested on the PC with the same bundled SQLite the phone runs ([ADR 0002](adr/0002-sqlite-persistence-engine.md)).
+- **The data core is plain Kotlin too.** `:core:data` and `:core:network` are JVM libraries; `:core:database` is Kotlin Multiplatform with an Android and a JVM target. Sync, the guest move, backups and opening a Flutter `habits.db` are therefore tested on the PC with the same bundled SQLite the phone runs ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)).
 - **Screens are islands.** Each `:feature:*` module owns its screens and never sees another feature; `:app` connects them ([ADR 0005](adr/0005-navigation-and-state.md)).
 - **System entry points are thin.** The Activity, receivers, widget callbacks and (M2) the watch listener only turn a system event into a `HabitStore` or `Reminders` call.
 - **Every rule has a check.** Module edges fail while Gradle configures the build; code rules fail in the compiler, detekt or Android Lint; behaviour fails in tests ([02b §1](02b-coding-standards-and-slop-ban.md#1-the-gate)).
@@ -25,7 +25,7 @@ frontends/android/                     one Gradle build: phone, widgets, watch
 ├── gradle/            libs.versions.toml · verification-metadata.xml · gradle-daemon-jvm.properties · wrapper/
 ├── build-logic/       included build: convention plugins and module rules (§7.3)
 ├── config/            detekt/ · lint/ · compose/stability.conf · test-counts.properties · size-budget.properties
-├── tooling/lint-rules/   :tooling:lint-rules       JVM  Android Lint checks HP01–HP13 (02b §4)
+├── tooling/lint-rules/   :tooling:lint-rules       JVM  Android Lint checks HP01–HP14 (02b §4)
 ├── core/
 │   ├── model/            :core:model               JVM  records, IDs, dates, icon and colour keys
 │   ├── scoring/          :core:scoring             JVM  day score, perfect day, streaks
@@ -35,7 +35,7 @@ frontends/android/                     one Gradle build: phone, widgets, watch
 │   ├── sync-protocol/    :core:sync-protocol       JVM  server request/response shapes, upload chunks
 │   ├── importer/         :core:importer            JVM  backup, JSON/CSV/Loop import, CSV export formats
 │   ├── network/          :core:network             JVM  HTTPS client
-│   ├── database/         :core:database            KMP  habits.db (Room 3, bundled SQLite)
+│   ├── database/         :core:database            KMP  habits.db (Flutter's SQL, bundled SQLite)
 │   ├── data/             :core:data                JVM  HabitStore: single writer, sync, guest, backups
 │   ├── security/         :core:security            AND  App Lock, session store, Flutter session move
 │   ├── reminders/        :core:reminders           AND  alarms, channels, sounds, vibration
@@ -69,7 +69,7 @@ frontends/android/                     one Gradle build: phone, widgets, watch
 | `:core:sync-protocol` | `@Serializable` shapes for every endpoint, shape↔record mapping, upload chunks (≤500 rows, ~512 KB), refused-row and restore decisions, the `X-Habits-Client` value | HTTP |
 | `:core:importer` | backup v2 write and read (v1 accepted, 50 MB cap, the server's validation), Habits Pen JSON/CSV and Loop `.csv`/`.zip` parsing with preview, habits-log and journal CSV export | files and URIs: it takes bytes or streams |
 | `:core:network` | `HabitsApi`: one `suspend` function per endpoint returning `ApiResult`; HTTPS rule, timeouts, `401`/`426`/`429` mapping, streamed decoding ([ADR 0003](adr/0003-networking-and-serialization.md)) | storage, retries across rounds |
-| `:core:database` | `HabitsDatabase` (Room 3): entities matching Flutter's v9 tables exactly, DAOs, migrations from 10 on, `openHabitsDatabase(file, driver)` ([ADR 0002](adr/0002-sqlite-persistence-engine.md)) | business rules |
+| `:core:database` | `HabitsDb`: Flutter's v9 tables and SQL on `BundledSQLiteDriver`, typed reads and writes with change counts, Flutter's steps 1–9 and Kotlin's from 10, `SchemaCheck`, the open decision and `OpenProblem` ([04](04-persistence-and-upgrade.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) | business rules, SQL outside the module |
 | `:core:data` | `HabitStore` (state and writes), the sync engine (internal), guest mode and guest move, backup, restore, import and export, `AccountActions` (server-only pages: devices, Recent activity, AI & MCP keys, email and password), the `SessionStore` port, `meta` and Appearance | Android, UI |
 | `:core:security` | `AppLock` (lock state; fingerprint or phone PIN through `Authenticator`), `KeystoreSessionStore : SessionStore`, the one-time Flutter session move ([ADR 0001](adr/0001-directory-and-cutover.md) rule 8) | habit data |
 | `:core:reminders` | `Reminders` (follows `HabitStore.state`, carries out the plan with `AlarmManager`), the alarm, boot, time and time-zone receivers, channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, the 4 WAVs, 5 vibration patterns and editor previews, the Flutter alarm replacement (ADR 0001 rule 9) | planning rules |
@@ -159,12 +159,12 @@ A module may depend only on what its row lists. `core:` prefixes are dropped in 
 ### 5.2 The single-writer contract
 
 1. **One `HabitStore` per process**, made by `AppGraph` and opened once. Nothing declares `android:process`, so widgets, receivers and the M2 watch listener share it (release manifest check, [02b §1](02b-coding-standards-and-slop-ban.md#1-the-gate) G9).
-2. **`state: StateFlow<StoreState>`**: `Opening`, `CannotOpen(problem)` or `Ready(snapshot)`. A `Snapshot` is immutable: habits, routines, Groups, entries, journals, prompts, day notes, Appearance and other `meta` values, the mode (guest, signed in, signed out) and sync status. Derived figures (scores, streaks, stats, day views) are computed on first use, memoised per snapshot and patched on a tick, as `repository.dart` does.
+2. **`state: StateFlow<StoreState>`**: `Opening`, `CannotOpen(problem)` or `Ready(snapshot)`. A `Snapshot` is immutable: habits, routines, Groups, journals, prompts, each habit's logged values, Appearance and other `meta` values, the mode (guest, signed in, signed out) and sync status; journal entries and notes are read on demand. Derived figures (scores, streaks, stats, day views) are computed on first use, memoised per snapshot and patched on a tick, as `repository.dart` does ([04 §8](04-persistence-and-upgrade.md#8-the-in-memory-copy)).
 3. **Writes are `suspend` functions returning a sealed result** (for example `WriteResult.Saved` or `WriteResult.Refused(refusal)`). Each one checks the pure rules, writes in one transaction on the `writer` dispatcher, then publishes the next snapshot. No other code writes `habits.db`.
 4. **Sync runs inside the store**: after changes, on a timer while the app is visible, on resume and on **Sync now**. Each downloaded page is applied in one transaction on `writer`; a round publishes a snapshot only if a row really changed (Flutter's quiet rounds). A sign-out, account switch or stop ends a round's right to write (Flutter's `_generation` guard).
 5. **Readers only read `state`.** ViewModels, widgets, `Reminders` and the watch link never keep derived figures across snapshots.
-6. **`trimMemory()` drops derived figures, never data** (SH-16), called from `HabitsApplication.onTrimMemory`.
-7. **`CannotOpen` never becomes empty.** If an existing `habits.db` can't be opened or upgraded, the store stays `CannotOpen` and the file is left untouched (ADR 0001 rule 6); the screen for it comes in the upgrade document.
+6. **`trimMemory()` drops derived figures, never data** (SH-16), called from `HabitsApplication.onTrimMemory` ([04 §9](04-persistence-and-upgrade.md#9-memory-pressure)).
+7. **`CannotOpen` never becomes empty.** If an existing `habits.db` can't be opened or upgraded, the store stays `CannotOpen` and the file is left untouched (ADR 0001 rule 6); the screen for it is in [04 §5.5](04-persistence-and-upgrade.md#55-the-cant-open-screen-choice-c9).
 
 ### 5.3 Threads
 
@@ -180,7 +180,7 @@ Dispatchers reach classes only as constructor parameters; `AppGraph.kt` and `Wea
 ### 5.4 Start-up
 
 1. `HabitsApplication.onCreate()` builds `AppGraph` (constructors only, no disk or network) and starts `HabitStore.open()` on `writer`.
-2. `open()` opens `habits.db` where Flutter left it ([ADR 0002](adr/0002-sqlite-persistence-engine.md)), lets `:app`'s Flutter upgrade runner finish any pending step (ADR 0001 rules 8–10; hook defined in the upgrade document), then loads the snapshot.
+2. `open()` opens `habits.db` where Flutter left it ([04 §5](04-persistence-and-upgrade.md#5-opening-and-upgrading)), lets `:app`'s Flutter upgrade runner finish any pending step (ADR 0001 rules 8–10; [04 §6](04-persistence-and-upgrade.md#6-the-flutter-upgrade-runner-flutterupgrade-app)), then loads the snapshot.
 3. `MainActivity` keeps Android's splash up until the state leaves `Opening`, then follows SH-01 (260 ms hold, logo settle on cold start). The first frame already has the saved theme, accent and motion choices, and the lock screen when App Lock is on.
 4. After the first frame: `Reminders` starts following the state and the first sync round starts. Baseline and startup profiles cover steps 1–4 ([02b §1](02b-coding-standards-and-slop-ban.md#1-the-gate) G10).
 
@@ -209,7 +209,7 @@ Whether App Lock is on and whether the W-L switch is on are `meta` values in the
 | Language | Kotlin 2.4.x, coroutines and Flow | §7.1 |
 | UI | Jetpack Compose (`ui`, `foundation`, `animation`) through the Compose BOM, with the custom Habits Pen design system; **no Material library on the phone** (the look is custom, SH-05…SH-12, and Material would bring its defaults and its size) | here |
 | Navigation and screen state | Navigation 3, AndroidX ViewModel, `StateFlow` one-way data flow | [ADR 0005](adr/0005-navigation-and-state.md) |
-| Database | Room 3 (`androidx.room3`) on `androidx.sqlite`'s bundled SQLite | [ADR 0002](adr/0002-sqlite-persistence-engine.md) |
+| Database | `androidx.sqlite` with its bundled SQLite (`sqlite-bundled`), running Flutter's SQL | [ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md) |
 | Network and JSON | OkHttp 5, kotlinx.serialization (generated serializers, Okio streaming) | [ADR 0003](adr/0003-networking-and-serialization.md) |
 | Wiring | constructor injection and hand-written graphs | [ADR 0004](adr/0004-dependency-injection.md) |
 | Dates | `java.time` (native from API 26), an injected `java.time.Clock` | 02b §3.6 |
@@ -219,7 +219,7 @@ Whether App Lock is on and whether the W-L switch is on are `meta` values in the
 | Widgets | Jetpack Glance (`glance-appwidget`) | widget document |
 | Watch (M2) | Compose for Wear OS, Tiles/ProtoLayout, `play-services-wearable` | Wear documents |
 | Start-up speed | baseline and startup profiles (`androidx.baselineprofile`, `profileinstaller`), R8 full mode | performance document |
-| Tests | JUnit 5 + `kotlin.test` (JUnit 4 only where Robolectric, Compose tests or devices need it, all on the JUnit Platform), `kotlinx-coroutines-test`, MockWebServer 3, Robolectric, Compose UI tests, Room testing, Macrobenchmark, Kover | testing document |
+| Tests | JUnit 5 + `kotlin.test` (JUnit 4 only where Robolectric, Compose tests or devices need it, all on the JUnit Platform), `kotlinx-coroutines-test`, MockWebServer 3, Robolectric, Compose UI tests, Macrobenchmark, Kover | testing document |
 
 **Banned dependencies.** The `habitspen.quality` plugin rejects these coordinates in every configuration of every module (Gradle `componentSelection` reject, so a transitive arrival fails too), with the listed exceptions:
 
@@ -229,7 +229,7 @@ Whether App Lock is on and whether the W-L switch is on are `meta` values in the
 | `com.google.android.material`, `androidx.compose.material:material*`, `androidx.compose.material3` | custom design; size | Wear's own `androidx.wear.compose` in `:wear` |
 | `com.google.dagger`, `io.insert-koin`, `dev.zacsweers.metro` | [ADR 0004](adr/0004-dependency-injection.md) | — |
 | `com.squareup.retrofit2`, `io.ktor`, `com.google.code.gson`, `com.squareup.moshi` | [ADR 0003](adr/0003-networking-and-serialization.md) | — |
-| `androidx.room` (2.x), `app.cash.sqldelight`, `io.requery` | [ADR 0002](adr/0002-sqlite-persistence-engine.md) | — |
+| `androidx.room` (2.x), `androidx.room3`, `app.cash.sqldelight`, `io.requery` | [ADR 0007](adr/0007-sql-ported-from-flutter.md) | — |
 | `androidx.navigation:navigation-compose` (string routes) | [ADR 0005](adr/0005-navigation-and-state.md) | — |
 | `io.mockk`, `org.mockito` | fakes, not mocks (02b F18) | — |
 | `org.jetbrains.kotlin:kotlin-reflect` | no reflection at run time | test configurations |
@@ -248,7 +248,6 @@ Whether App Lock is on and whether the W-L switch is on are `meta` values in the
 | Kotlin and Compose compiler | **2.4.x**, the line Flutter's Android build already uses (2.4.0) | `libs.versions.toml` |
 | Gradle | **9.x**, at least 9.3.1 (Flutter's wrapper), with `distributionSha256Sum` | `gradle/wrapper/` |
 | Android Gradle Plugin | **9.x**, at least 9.1.1; its built-in Kotlin support and new DSL | `libs.versions.toml` |
-| KSP | KSP2, the release matching Room 3 | `libs.versions.toml` |
 | SDK levels | `minSdk 26` (Wear 30), `targetSdk 36`, `compileSdk 37` ([01 §3](01-charter-and-parity.md#3-device-support-targets)) | `build-logic` constants |
 
 `-Xjdk-release=17` matters: compiled against JDK 21's library, Kotlin's `list.removeFirst()` binds to a Java 21 method that crashes on Android 14 and older. On Android modules the same mistake is caught by Lint `NewApi`, which also runs over the JVM modules through `:app`'s `checkDependencies`.
@@ -264,7 +263,7 @@ Whether App Lock is on and whether the W-L switch is on are `meta` values in the
 | Plugin | Applied to | Sets up |
 |---|---|---|
 | `habitspen.jvm.library` | pure modules, `:core:network`, `:core:data`, `:core:testing` | `kotlin("jvm")`, explicit API mode, JUnit Platform, Kover, Lint via `com.android.lint` |
-| `habitspen.kmp.library` | `:core:database` | Kotlin Multiplatform with `android` + `jvm`, KSP for both, Room's schema folder |
+| `habitspen.kmp.library` | `:core:database` | Kotlin Multiplatform with `android` + `jvm` targets |
 | `habitspen.android.library` | Android core modules, `:widget`, `:wearlink` | AGP library, SDK levels, explicit API mode, Robolectric host tests |
 | `habitspen.android.compose` | designsystem, ui, features, `:app`, `:widget`, `:wear` | Compose compiler, `config/compose/stability.conf`, stability reports |
 | `habitspen.android.feature` | each `:feature:*` | library + compose + the standard feature dependencies of §4 |
@@ -279,7 +278,7 @@ The plugins are Kotlin classes (`Plugin<Project>`), not precompiled script plugi
 1. **Every version lives in the catalog.** Build files use `libs.*` aliases only; G8 fails on any `"group:name:version"` string in a `*.gradle.kts`.
 2. **Stable releases only.** A pre-release needs a row in the exceptions register ([02b §7](02b-coding-standards-and-slop-ban.md#7-exceptions-register)) with a reason and the condition that ends it.
 3. **No dynamic versions**: no `+`, ranges, `latest.*` or `-SNAPSHOT`, anywhere in the graph (`failOnNonReproducibleResolution()`).
-4. **One version per library family** (`room3`, `lifecycle`, `okhttp`…), Compose through its BOM. Aliases are kebab-case by family: `androidx-room3-runtime`.
+4. **One version per library family** (`sqlite`, `lifecycle`, `okhttp`…), Compose through its BOM. Aliases are kebab-case by family: `androidx-sqlite-bundled`.
 5. **A new library needs** a stack row here or in its ADR, an OSI licence compatible with AGPL-3.0 and F-Droid (no closed binaries), the size gate passing (G9), and refreshed lock and verification files (§7.5).
 6. **Updates** come with the existing monthly Dependabot group (a `gradle` entry for `/frontends/android`, added when the build lands). Dependabot doesn't refresh lock or verification files, so CI fails until an agent runs the single refresh command (§7.5) on that branch and reviews the diff; the owner then commits as usual.
 

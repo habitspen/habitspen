@@ -13,7 +13,7 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | **G1** Compiler | Kotlin with `allWarningsAsErrors` and `progressiveMode`; explicit API mode in every library module | any warning; a library declaration without a visibility modifier |
 | **G2** Format | ktlint rules (`ktlint_official`, `.editorconfig`, 120 columns) through detekt's ktlint wrapper; `./gradlew detekt --auto-correct` fixes them | any difference from the format |
 | **G3** detekt | detekt with type resolution (`detektMain`, `detektTest`), `config/detekt/detekt.yml` on top of the defaults, `maxIssues: 0` | any finding (§2, §6) |
-| **G4** Android Lint | every module (JVM ones through `com.android.lint`) with `warningsAsErrors`, `abortOnError`, `checkTestSources`, and `checkDependencies` from `:app`, `:widget`, `:wear`; built-in checks, the Compose libraries' own checks, HP01–HP13 (§4) | any warning, including `NewApi` against `minSdk 26` |
+| **G4** Android Lint | every module (JVM ones through `com.android.lint`) with `warningsAsErrors`, `abortOnError`, `checkTestSources`, and `checkDependencies` from `:app`, `:widget`, `:wear`; built-in checks, the Compose libraries' own checks, HP01–HP14 (§4) | any warning, including `NewApi` against `minSdk 26` |
 | **G5** Module rules | `ModuleRules` and banned dependencies at configuration time ([02 §4](02-system-architecture.md#4-module-dependency-allowlist), [§6](02-system-architecture.md#6-tech-stack)) | a forbidden edge or coordinate |
 | **G6** Compose stability | `checkComposeStability` reads the Compose compiler's class reports | a `*UiState` class, or a type it holds, is reported `unstable` |
 | **G7** Tests | JVM, Robolectric and Compose host tests; Kover floors and the test-count ratchet (§3.8) | a failure, coverage below a floor, fewer tests than recorded |
@@ -44,7 +44,7 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | F15 | exposed mutable state: non-private `MutableStateFlow`, `MutableSharedFlow`, `MutableState` or mutable collections; any `var` in `:core:model` | a private backing value behind a read-only type | HP06; detekt `DataClassShouldBeImmutable` |
 | F16 | `@Suppress`, `@SuppressLint` or `@OptIn` without a reason; suppressing a gate rule; baseline files | `// Reason: …` on the line above; or fix the code | HP08; detekt `ForbiddenSuppress`; G8 |
 | F17 | skipped or weakened tests: `@Ignore`, `@Disabled`, `assume*`, deleting tests, lowering a floor | fix the code or the test's setup | detekt `ForbiddenImport`, `ForbiddenAnnotation`; G7 ratchet and floors |
-| F18 | mocking libraries | real objects, `:core:testing` fakes, MockWebServer, in-memory Room | G5 bans `io.mockk`, `org.mockito` |
+| F18 | mocking libraries | real objects, `:core:testing` fakes, MockWebServer, an in-memory `habits.db` | G5 bans `io.mockk`, `org.mockito` |
 | F19 | `TODO`, `FIXME`, `HACK`, `XXX`; temporary workarounds | fix it now, or record it in the problems tracker | detekt `ForbiddenComment` |
 | F20 | `lateinit` | constructor parameters, `lazy` | detekt `LateinitUsage` |
 | F21 | `println`, `printStackTrace`, log text built from data (habit names, journal text, emails and tokens must never reach logcat) | `Log` with a constant message | detekt `ForbiddenMethodCall`, `PrintStackTrace`; HP07 |
@@ -146,7 +146,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 
 ### 3.8 Tests
 
-1. **Real objects first:** pure functions directly; `HabitStore` over in-memory Room on the JVM's bundled SQLite, with MockWebServer driven by `:core:testing`'s `FakeHabitsServer` (the twin of Flutter's `test/support/guest_server.dart`); fakes only for §5 seams (F18).
+1. **Real objects first:** pure functions directly; `HabitStore` over an in-memory `habits.db` on the JVM's bundled SQLite, with MockWebServer driven by `:core:testing`'s `FakeHabitsServer` (the twin of Flutter's `test/support/guest_server.dart`); fakes only for §5 seams (F18).
 2. **Shared cases** are read in place from `shared/` through the `habitspen.shared` system property that `habitspen.quality` sets; never copied ([01 §1](01-charter-and-parity.md#1-charter) parity rule 4).
 3. **Where tests run:** JVM for pure modules, `:core:network`, `:core:database` and `:core:data` (no Robolectric); Robolectric for Android core modules, features and `:widget`; devices for the Keystore, the Flutter upgrade and Macrobenchmarks. Robolectric test tasks run one fork at a time to keep the PC's memory free.
 4. **Coverage floors** (Kover, lines / branches): pure rule modules 90% / 85%; `:core:data`, `:core:database`, `:core:network` 80% / 70%. Floors live in `build-logic` and only rise (G7).
@@ -168,19 +168,21 @@ Android Lint checks written for this project (official Lint API, type-aware, run
 | HP05 | `HpInterfaceAllowlist` | a non-`sealed`, non-`fun` interface missing from §5 | main sources |
 | HP06 | `HpExposedMutableState` | F15 | all |
 | HP07 | `HpLogMessage` | a `Log.*` call whose message isn't a constant string | main sources |
-| HP08 | `HpSuppressReason` | `@Suppress`, `@SuppressLint` or `@OptIn` without `// Reason:` on the line above; suppressing a gate rule (G5–G9, HP01–HP13) | all |
+| HP08 | `HpSuppressReason` | `@Suppress`, `@SuppressLint` or `@OptIn` without `// Reason:` on the line above; suppressing a gate rule (G5–G9, HP01–HP14) | all |
 | HP09 | `HpFileLength` | a Kotlin file over 400 lines (600 in tests) | all |
 | HP10 | `HpApiOwner` | an API used outside its owner (table below) | all |
 | HP11 | `HpGlossaryWords` | F27 | main sources |
 | HP12 | `HpViewModelShape` | a `ViewModel` that isn't `internal`, has public members other than `state` and `onEvent`, or more than 6 constructor parameters | `:feature:*` |
 | HP13 | `HpCodePointLength` | `String.length` or `CharSequence.length` compared with, or passed as, a `MAX_*` constant (F28) | main sources |
+| HP14 | `HpSqlConstant` | SQL text that isn't a `const val` in `HabitsSql` or `FlutterSchema`, and any string passed to `prepare` or `execSQL` that isn't one of them ([ADR 0007](adr/0007-sql-ported-from-flutter.md)) | `:core:database` |
 
 **HP10 owners:**
 
 | API | Only in |
 |---|---|
-| `HabitsDatabase`, Room DAOs, `androidx.sqlite` | `:core:database`, `:core:data`, `AppGraph.kt` |
-| `android.database.sqlite`, `AndroidSQLiteDriver` (the phone's own SQLite) | test sources only ([ADR 0002](adr/0002-sqlite-persistence-engine.md)) |
+| `androidx.sqlite` (connections, statements, `BundledSQLiteDriver`) | `:core:database`, `AppGraph.kt` (makes the driver) |
+| `HabitsDb` | `:core:database`, `:core:data`, `AppGraph.kt` |
+| `android.database.sqlite`, `AndroidSQLiteDriver` (the phone's own SQLite) | test sources only ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) |
 | `HabitsApi`, `okhttp3` | `:core:network`, `:core:data`, `AppGraph.kt` |
 | `java.security.KeyStore`, `javax.crypto`, `androidx.biometric`, `android.content.SharedPreferences` | `:core:security` |
 | `AlarmManager`, `NotificationManager(Compat)`, `NotificationChannel`, `MediaPlayer`, `Vibrator` | `:core:reminders` (haptic ticks: `:core:designsystem`) |

@@ -249,7 +249,7 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 
 ## 7. In-Place Upgrade Guarantee
 
-When Google Play replaces Flutter `4.x` with Kotlin `5.0.0` on a phone, the person opens the app and finds it exactly as they left it: same mode (guest, signed in or signed out), same habits, history, Groups, journals and unsynced changes, same theme, accent and motion choices, same lock, same folds, still signed in, and reminders that kept ringing even if they never opened the app after the update. Nothing is copied or re-imported: Kotlin opens the Flutter app's own database file where it is and only adds to it. The mechanics (identity, version codes, the database, the session token, reminders, a failed upgrade, rollback) are in [ADR 0001](adr/0001-directory-and-cutover.md); the step-by-step upgrade spec and its tests come in a later document.
+When Google Play replaces Flutter `4.x` with Kotlin `5.0.0` on a phone, the person opens the app and finds it exactly as they left it: same mode (guest, signed in or signed out), same habits, history, Groups, journals and unsynced changes, same theme, accent and motion choices, same lock, same folds, still signed in, and reminders that kept ringing even if they never opened the app after the update. Nothing is copied or re-imported: Kotlin opens the Flutter app's own database file where it is and only adds to it. The mechanics (identity, version codes, the database, the session token, reminders, a failed upgrade, rollback) are in [ADR 0001](adr/0001-directory-and-cutover.md); the step-by-step upgrade spec and its tests are in [04](04-persistence-and-upgrade.md).
 
 ---
 
