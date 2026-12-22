@@ -1,5 +1,7 @@
 # `habits.db` is read and written with Flutter's own SQL on the bundled SQLite, not with Room
 
+> **Partly replaced:** rule 2's schema steps and rules 5 and 6 by [ADR 0014](0014-start-fresh.md).
+
 [ADR 0002](0002-sqlite-persistence-engine.md) chose Room 3 on `androidx.sqlite`'s bundled SQLite, on the premise that Room could open Flutter's `v9` file unchanged: "Room checks the tables against its entities and adds its bookkeeping table, nothing more". Writing the upgrade spec ([04](../04-persistence-and-upgrade.md)) we built the `v9` schema from `local_db.dart`'s SQL and read it back (21 Dec 2026, SQLite 3.50.4). Eight of the nine tables declare `id TEXT PRIMARY KEY` (or `day`, `key`) without `NOT NULL`. SQLite keeps an old rule for such keys: they may hold `NULL`, `PRAGMA table_info` reports them `notnull = 0`, and an insert of a `NULL` key succeeded. Room refuses a nullable primary key at compile time and declares its keys `NOT NULL`, and its schema check compares `notNull` column by column. Room would therefore report every phone's file as invalid. We keep ADR 0002's engine and module choices and replace its Room parts: `:core:database` runs Flutter's SQL, ported statement by statement, on `BundledSQLiteDriver`.
 
 Numbered with the rebuild plan's ADRs. ADR 0002 is left as written (the owner's rule on existing ADRs); this record supersedes the Room and KSP parts of its rules 1, 2 and 7, its rules 3, 4, 6 and 8, and its Room-based checks.

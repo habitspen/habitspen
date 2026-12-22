@@ -1,5 +1,7 @@
 # The Flutter upgrade code stays when the Flutter app is removed, and each of its steps can be resumed
 
+> **Fully replaced** by [ADR 0014](0014-start-fresh.md).
+
 [ADR 0001](0001-directory-and-cutover.md) plans to remove `frontends/mobile/` about two weeks after `5.0.0` reaches everyone (choice C4), and the exceptions register ended the session reader's exception at the same moment. A phone that was off for a month updates straight from Flutter `4.1.0` to whatever Kotlin version is newest. The Gate 1 audit ([H1, H2, H3, H11](../gate-1-audit.md)) also found upgrade steps that couldn't be repeated safely: a safety copy whose name blocks the next try, and reminders cancelled before their replacements exist.
 
 Numbered with the rebuild plan's ADRs. This record adds to ADR 0001 rules 8–11. Details: [04 §5–§6](../04-persistence-and-upgrade.md#5-opening-and-upgrading).

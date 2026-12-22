@@ -52,7 +52,7 @@ def _same_days(schedule: list[dict], start: date) -> bool | None:
 
 @pytest.mark.parametrize("case", on_disk()["long_schedules"], ids=lambda case: case["name"])
 def test_shortening_a_long_schedule_changes_no_day(case):
-    """The Kotlin app's rule (the owner's choice, 22 Dec 2026). Every day is
+    """The owner's choice K7 (22 Dec 2026). Every day is
     compared, not only the ones the file names."""
     start = date.fromisoformat(case["habit"]["start_date"])
     assert _same_days(case["habit"]["schedule"], start) is (None if case["shortened"] is None else True)

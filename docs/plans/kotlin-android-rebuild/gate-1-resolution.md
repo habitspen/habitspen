@@ -72,11 +72,11 @@ Owner decisions taken for it (22 Dec 2026): **K7** never change the past, **K8**
 
 ## 5. Found on the Way
 
-The "Proposed" answers were put to the owner on 22 Dec 2026. None is approved yet, and nothing was changed for them.
+The "Proposed" answers were put to the owner on 22 Dec 2026. The first is approved and done; nothing was changed for the others.
 
 | What | State |
 |---|---|
-| The server also shortens schedules in a way that can change old days when it applies an **import** (`services/store.py`) and an **AI edit** (`mcp/tools.py`), besides the website's edits (`routers/habits.py`) | open. **Proposed, simpler since K11:** the server gets the phone's rule everywhere. It shortens only where no day changes; where that isn't possible, the website and AI edits decline that one change of days with the Android app's message, and an import names the habit and imports nothing. No exception for Flutter phones is needed any more. Scores of existing habits don't change, but `compact_schedule` sits in `scoring.py`, so it needs the owner's yes |
+| The server also shortened schedules in a way that could change old days, for an **import**, an **AI edit** and the website's edits | **Done 22 Dec 2026** (the owner: yes). It shortens only where no day changes; else the website and AI edits decline that change of days, and an import names the habit and imports nothing |
 | Flutter `4.1.0`: a very full phone can save a backup it can't restore; a refused row is deleted when an account is full; its CSV import can store impossible dates and more than 10 tags, which then make its own backup unreadable | **Proposed:** no fix in Flutter; `5.0.0` answers all of them (K8, C17, [04b §8](04b-backup-export-import.md)), and it reads a backup Flutter saved too big. Reaching the 50 MB takes about 273,000 logged days, fewer with very long journals |
 | The website counts 30 Dec 2011 in the Samoa time zone as a Saturday, the server and Flutter as a Friday | **Proposed:** leave it. It needs a phone in Samoa and a habit that started in 2011 or earlier |
 | ADR 0007 rule 1 says "no Room" without the exception of ADR 0012 | nothing to do now: without widgets ADR 0007 is right as it stands (K10). Comes back with widgets |

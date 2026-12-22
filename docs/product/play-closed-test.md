@@ -1,5 +1,7 @@
 # Habits Pen on Google Play · Closed testing
 
+> **On hold (owner, 22 Dec 2026, K12):** the closed test waits for the Kotlin app.
+
 The 17 December 2026 dashboard showed **0 of 11** setup tasks done, closed testing locked and **0** closed testers opted in. This is a planning snapshot. Check Play for current status. The prepared files on the owner's PC are in `screenshots/play-store/closed-test/` (ignored by Git). Open `Start here.html` in a browser. Nothing is submitted by the files.
 
 ## Dashboard checklist

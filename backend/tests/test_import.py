@@ -1,6 +1,7 @@
 """Tests for bulk import (POST /api/import) and backup format v2 export."""
 
 import json
+from datetime import date, timedelta
 from pathlib import Path
 
 from app.models import ACTIVITY_KINDS
@@ -75,3 +76,30 @@ def test_import_rejects_over_ceiling_atomically(web):
     assert resp.status_code == 422
     # Existing data must remain completely untouched.
     assert [h["name"] for h in web.get("/api/habits").json()] == ["Keep Me"]
+
+
+def _long_habit(count, *, start_date="2025-01-06"):
+    """Weekly parts, Mondays then Tuesdays: none can go without changing a day."""
+    first = date(2025, 1, 6)
+    parts = [{"start": (first + timedelta(weeks=i)).isoformat(), "weekdays": 1 + i % 2} for i in range(count)]
+    return {"id": "00000000-0000-4000-8000-000000000001", "name": "Gym", "kind": "check",
+            "start_date": start_date, "schedule": parts}
+
+
+def test_import_that_would_change_old_days_names_the_habit_and_imports_nothing(web):
+    web.post("/api/habits", json={"name": "Keep Me", "kind": "check", "start_date": "2026-11-01"})
+    other = {**_long_habit(1), "id": "00000000-0000-4000-8000-000000000002", "name": "Read"}
+    resp = web.post("/api/import", json={"mode": "replace", "habits": [other, _long_habit(61)]})
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == (
+        "The days of Gym have changed too many times to save the habit without changing its past.")
+    assert [h["name"] for h in web.get("/api/habits").json()] == ["Keep Me"]
+
+
+def test_import_shortens_a_schedule_where_no_day_changes(web):
+    # The first two parts lie before the start date: only the later one counts.
+    habit = _long_habit(61, start_date="2025-01-13")
+    resp = web.post("/api/import", json={"mode": "merge", "habits": [habit]})
+    assert resp.status_code == 200, resp.text
+    [stored] = web.get("/api/habits").json()
+    assert stored["schedule"] == habit["schedule"][1:]

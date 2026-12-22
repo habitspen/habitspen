@@ -491,10 +491,7 @@ def _update_habits(db: Session, auth: McpAuth, args: UpdateHabitsIn) -> dict[str
             eff = item.effective_from or today
             if eff > store.latest_day():
                 raise ToolError("That day is in the future")
-            new_sched = scoring.change_weekdays(habit.schedule, item.weekdays, eff)
-            changes["schedule"] = scoring.compact_schedule(
-                new_sched, start_date=habit.start_date, today=store.latest_day()
-            )
+            changes["schedule"] = store.changed_days(habit, item.weekdays, eff)
         fields = {**changes, "id": habit.id, "updated_at": store.stamp(habit.updated_at)}
         saved, _ = store.apply_habit(db, auth.user_id, fields)
         updated.append(_serialize_habit(saved, routines, groups))
