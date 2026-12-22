@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,14 +39,21 @@ class MainActivity : ComponentActivity() {
 
     private val todayLabel = mutableStateOf("")
     private val scoreLabel = mutableStateOf("")
+    private val savedHabitsLabel = mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshLabels()
+        val graph = (application as HabitsApplication).graph
         setContent {
+            LaunchedEffect(graph) {
+                val count = graph.savedHabitCount()
+                savedHabitsLabel.value = if (count >= 0) "Habits saved: $count" else "Habits saved: error"
+            }
             StageAPreviewScreen(
                 dateText = todayLabel.value,
                 scoreText = scoreLabel.value,
+                savedHabitsText = savedHabitsLabel.value,
             )
         }
     }
@@ -87,7 +95,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun StageAPreviewScreen(dateText: String, scoreText: String, modifier: Modifier = Modifier) {
+private fun StageAPreviewScreen(
+    dateText: String,
+    scoreText: String,
+    savedHabitsText: String,
+    modifier: Modifier = Modifier,
+) {
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -106,6 +119,12 @@ private fun StageAPreviewScreen(dateText: String, scoreText: String, modifier: M
                 text = scoreText,
                 style = TextStyle(color = Color.Black),
             )
+            if (savedHabitsText.isNotEmpty()) {
+                BasicText(
+                    text = savedHabitsText,
+                    style = TextStyle(color = Color.Black),
+                )
+            }
         }
     }
 }

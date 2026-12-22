@@ -9,15 +9,16 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Current stage plan:** [../../docs/plans/kotlin-android-rebuild/stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md) and [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
 
-## Modules (Stage A, Slice A4)
+## Modules (Stage A, Slice A5)
 
 | Module | Kind | Purpose |
 |---|---|---|
 | `build-logic/` | Included build | Convention plugins (`habitspen.*`), `ModuleRules`, `BannedDependencies`, `CoverageFloors`, `VersionCode`, root G7/G8 checks |
-| `:tooling:lint-rules` | JVM | Custom Android Lint checks (HP04, HP05, HP06, HP08, HP09, HP11, HP13) and their unit tests |
+| `:tooling:lint-rules` | JVM | Custom Android Lint checks (HP04, HP05, HP06, HP08, HP09, HP10, HP11, HP13, HP14) and their unit tests |
 | `:core:model` | JVM | Pure records, IDs, colour/icon keys, `WeekdayMask`, days & `SystemZoneClock`, `DateText`, Dart-compatible text rules, journal tags, 24 built-in prompts |
 | `:core:domain` | JVM | Pure scoring engine (`Plan`, `HabitLog`, `StreakTable`, scores, streaks, rates, perfect runs, schedule shortening), routine timeline & Current rules, Groups rules/reorder/joins, and server-matched limits, checks, stamps, positions & typing caps |
-| `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader) and `MutableClock` |
+| `:core:database` | JVM | Bundled SQLite `HabitsDb` (writer + reader connections, WAL, open inspection & `OpenProblem`), schema v1 & Flutter's SQL (`*Sql`, `*Row`, mappers), `WriteGate`, `WriteTx`, `ChangeSet`, `MetaKey` |
+| `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, and `TempHabitsDb` |
 | `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity`, launcher icons, `debug` / `preview` / `release` variants |
 
 ## Commands (From `frontends/android/`)

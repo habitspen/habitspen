@@ -18,6 +18,8 @@ public class HabitsLintRegistry : IssueRegistry() {
         FileLengthDetector.ISSUE,
         GlossaryWordsDetector.ISSUE,
         CodePointLengthDetector.ISSUE,
+        ApiOwnerDetector.ISSUE,
+        SqlConstantDetector.ISSUE,
     )
 
     override val api: Int = CURRENT_API

@@ -14,6 +14,12 @@ class CoverageFloorsTest {
     }
 
     @Test
+    fun `core database has 80 line and 70 branch coverage floor`() {
+        val expected = CoverageFloors.Floor(linePercent = 80, branchPercent = 70)
+        assertEquals(expected, CoverageFloors.floorFor(":core:database"))
+    }
+
+    @Test
     fun `modules without a configured floor return null`() {
         assertNull(CoverageFloors.floorFor(":tooling:lint-rules"))
         assertNull(CoverageFloors.floorFor(":core:testing"))
