@@ -303,12 +303,12 @@ def update_habit(habit_id: str, body: HabitUpdate, auth: WriteAuthDep, db: DbDep
             )
         if effective_from > store.latest_day():
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That day is in the future")
-        new_schedule = scoring.change_weekdays(habit.schedule, weekdays, effective_from)
-        changes["schedule"] = scoring.compact_schedule(
-            new_schedule,
-            start_date=changes.get("start_date", habit.start_date),
-            today=store.latest_day(),
-        )
+        try:
+            changes["schedule"] = store.changed_days(
+                habit, weekdays, effective_from, start_date=changes.get("start_date")
+            )
+        except store.Rejected as error:
+            _refused(error)
 
     fields = {**changes, "id": habit.id, "updated_at": store.stamp(habit.updated_at)}
     try:

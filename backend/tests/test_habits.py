@@ -3,6 +3,8 @@
 Dates: 2026-03-02 is a Monday.
 """
 
+import uuid
+
 MON, TUE, WED, THU, FRI, SAT, SUN = (f"2026-03-0{d}" for d in range(2, 9))
 NEXT_MON, NEXT_TUE = "2026-03-09", "2026-03-10"
 MON_WED_FRI = 0b0010101
@@ -616,6 +618,42 @@ def test_schedule_compacts_past_60_weekday_edits(web):
     assert len(updated["schedule"]) <= 60
     # Historical due date at day 0 (2025-01-06) remains intact.
     assert web.get(f"/api/days/{start.isoformat()}").json()["due"] == 1
+
+
+def _full_schedule(count=60):
+    """``count`` weekly parts, Mondays then Tuesdays: none can go without changing a day."""
+    from datetime import date, timedelta
+
+    return [{"start": (date(2025, 1, 6) + timedelta(weeks=i)).isoformat(), "weekdays": 1 + i % 2} for i in range(count)]
+
+
+def _habit_with_a_full_schedule(phone):
+    from app.services.store import now_ms
+
+    hid = str(uuid.uuid4())
+    row = {"id": hid, "name": "Gym", "kind": "check", "start_date": "2025-01-06", "schedule": _full_schedule(),
+           "updated_at": now_ms() - 1000}
+    reply = phone.post("/api/sync", json={"cursor": 0, "changes": {"habits": [row]}})
+    assert reply.status_code == 200 and reply.json()["rejected"] == [], reply.text
+    return hid
+
+
+def test_a_change_of_days_that_would_change_the_past_is_refused(web, phone):
+    hid = _habit_with_a_full_schedule(phone)
+    before = web.get("/api/habits").json()[0]
+    first_week = [web.get(f"/api/days/2025-01-{day:02}").json()["due"] for day in range(6, 20)]
+
+    refused = web.patch(f"/api/habits/{hid}", json={"name": "New", "weekdays": 127, "effective_from": "2026-03-10"})
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        "The days of Gym have changed too many times to change them again without changing your past."
+        " Its days stay as they are.")
+    assert web.get("/api/habits").json()[0] == before
+    assert [web.get(f"/api/days/2025-01-{day:02}").json()["due"] for day in range(6, 20)] == first_week
+
+    # Everything else can still be changed.
+    renamed = web.patch(f"/api/habits/{hid}", json={"name": "New"})
+    assert renamed.status_code == 200 and renamed.json()["schedule"] == before["schedule"]
 
 
 def test_is_perfect_distinguishes_99_95_rounded_to_100_from_true_100(web, phone):

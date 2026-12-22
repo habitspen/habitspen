@@ -51,9 +51,9 @@ ABOUT = [
     "streak successes (any progress on a percentage habit); complete counts habits at 100 (the apps' "
     "'x of y done'); score is null when nothing counts.",
     "long_schedules: schedules of more than 60 parts, the most the server stores. shortened is the schedule with "
-    "at most 60 parts that is due on exactly the same days, or null when there is none: the Kotlin app then "
-    "declines the change (the owner's choice, 22 Dec 2026: a change of weekdays never alters a past day). The "
-    "server's own compact_schedule can alter one. expected: whether the habit is due, before and after.",
+    "at most 60 parts that is due on exactly the same days, or null when there is none: the server and the "
+    "Kotlin app then decline the change (the owner's choice, 22 Dec 2026: a change of weekdays never alters a past "
+    "day). expected: whether the habit is due, before and after.",
 ]
 
 
@@ -249,8 +249,7 @@ def _weekly(first: str, masks: tuple[int, ...], count: int) -> list[dict]:
 
 
 # Four parts in December 2016, then weekly. The part of 22 Dec 2016 (a Thursday)
-# lasts one day and changes nothing. compact_schedule drops what is older than
-# 3,660 days first, so its answer for 12 Dec 2016 depends on the day it runs.
+# lasts one day and changes nothing. Its oldest days must stay as they were.
 _TEN_YEARS = [seg("2016-12-06", 1), seg("2016-12-15", 2), seg("2016-12-22", 3), seg("2016-12-23", 127),
               *_weekly("2016-12-30", (1, 127), 57)]
 
@@ -278,23 +277,8 @@ LONG_SCHEDULES = [
 
 
 def shortened(schedule: list[dict], start_date: date) -> list[dict] | None:
-    """The Kotlin app's rule: the parts of ``compact_schedule`` that change no
-    due day, without its two steps that can (the 3,660-day cutoff and dropping
-    the oldest parts). None when more than 60 parts are left."""
-    limit = scoring.MAX_SCHEDULE_SEGMENTS
-    if len(schedule) <= limit:
-        return schedule
-    parts = sorted({_day(s["start"]): s["weekdays"] for s in schedule}.items())
-    before = [part for part in parts if part[0] <= start_date]
-    parts = scoring._collapse_adjacent([*before[-1:], *(part for part in parts if part[0] > start_date)])
-    i = 1
-    while i < len(parts) - 1 and len(parts) > limit:
-        if scoring._same_window_due(parts[i - 1][1], parts[i][1], parts[i][0], parts[i + 1][0]):
-            parts = scoring._collapse_adjacent(parts[:i] + parts[i + 1:])
-            i = max(1, i - 1)
-        else:
-            i += 1
-    return [seg(start.isoformat(), weekdays) for start, weekdays in parts] if len(parts) <= limit else None
+    """The server's answer: shorter without changing a due day, or None."""
+    return scoring.compact_schedule(schedule, start_date=start_date)
 
 
 def _day(text: str) -> date:

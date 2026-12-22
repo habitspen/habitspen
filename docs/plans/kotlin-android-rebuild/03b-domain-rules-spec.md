@@ -91,13 +91,13 @@ public class StreakTable private constructor(/* first day, runs, bests, plan, lo
 
 - **Normalize** (`:core:model`): of two segments starting on the same day the one listed last wins, then ascending by start: the server's `HabitIn` rule (owner's choice, prompt 10, recorded in `schemas.py`), and what Flutter's sort gives. Every `Habit` holds a normalized schedule ([03 §2.2](03-domain-core-spec.md#22-the-records)).
 - **Change:** a weekday edit applies `changeWeekdays` from the day chosen in the editor, so earlier days keep their old schedule and past scores never move. **The owner made this absolute on 22 Dec 2026 (K7): the app never changes a past day.**
-- **Shorten (K7, choice C8):** the server stores at most 60 parts per habit. A weekday edit saves `changeWeekdays(…)` as it is up to 60 parts; from the 61st on it saves `shortenSchedule(changeWeekdays(…), habit.startDate)`. These are the steps of the server's `compact_schedule` that can't change a day, and only those:
+- **Shorten (K7, choice C8):** the server stores at most 60 parts per habit. A weekday edit saves `changeWeekdays(…)` as it is up to 60 parts; from the 61st on it saves `shortenSchedule(changeWeekdays(…), habit.startDate)`. These are the steps of the server's `compact_schedule`; none can change a day:
   1. Keep the last segment per start day; sort ascending.
   2. Of the segments starting on or before the start date keep only the last, then all later ones.
   3. Drop each segment whose weekdays equal the previous one's.
   4. From `i = 1`, while `i < size − 1` and too many: if segment `i` changes no due day inside its own window (`sameWindowDue`: when its window `[start_i, start_{i+1})` is 7 days or longer, its weekdays equal the previous segment's; when shorter, they agree on each weekday that occurs in the window), remove it, repeat step 3 and set `i = max(1, i − 1)`; else `i++`.
   5. Still too many → `null`.
-- **Left out on purpose:** the server's other two steps, which drop parts older than 3,660 days before *tomorrow in UTC* and then the oldest parts. Both change which past days were due, and the first gives another answer from one day to the next. The phone therefore doesn't always store what the website would; it never needs to, because the server keeps any valid schedule of up to 60 parts as sent.
+- **The server does the same** since 22 Dec 2026 (`compact_schedule`). Two older steps, which dropped the oldest parts and could change past days, are gone from it.
 - **When it answers `null`:** the edit isn't saved and nothing changes: *"The days of <habit> have changed too many times to change them again without changing your past. Its days stay as they are."* Everything else in the editor can still be saved.
 
 **Habits that already have more than 60 parts** (only from a backup file: Flutter saves the 61st, and the server then refuses the habit):

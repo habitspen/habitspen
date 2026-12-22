@@ -783,6 +783,24 @@ def _resolve_categories(
     return (ids[0] if ids else None), ids
 
 
+def changed_days(
+    habit: Habit, weekdays: int, effective_from: date, *, start_date: date | None = None
+) -> list[dict]:
+    """The habit's schedule with ``weekdays`` from ``effective_from`` on.
+    Refused when it could only be stored by changing earlier days."""
+    schedule = scoring.compact_schedule(
+        scoring.change_weekdays(habit.schedule, weekdays, effective_from),
+        start_date=start_date or habit.start_date,
+    )
+    if schedule is None:
+        raise Rejected(
+            "invalid",
+            f"The days of {habit.name} have changed too many times to change them again"
+            " without changing your past. Its days stay as they are.",
+        )
+    return schedule
+
+
 def apply_habit(
     db: Session, user_id: int, fields: dict[str, Any], *, only_new: bool = False
 ) -> tuple[Habit, bool]:
@@ -832,13 +850,19 @@ def apply_habit(
                 sd = None
         else:
             sd = None
+        # Only an import gets here: the other ways in allow 60 parts at most.
         try:
-            merged = {
-                **merged,
-                "schedule": scoring.compact_schedule(merged["schedule"], start_date=sd, today=latest_day()),
-            }
+            shorter = scoring.compact_schedule(merged["schedule"], start_date=sd)
         except (KeyError, TypeError, ValueError):
-            pass
+            pass  # malformed: _checked_row says what is wrong
+        else:
+            if shorter is None:
+                raise Rejected(
+                    "invalid",
+                    f"The days of {merged.get('name')} have changed too many times"
+                    " to save the habit without changing its past.",
+                )
+            merged = {**merged, "schedule": shorter}
     row = _checked_row(Habit, HabitIn, merged)
     if not row["deleted"]:
         if existing is None or "start_date" in fields:

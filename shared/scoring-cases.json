@@ -6,7 +6,7 @@
     "A habit: kind (check, percent, avoid), weight (1 low to 3 high), start_date, archived_on (null if not archived), schedule (parts {start, weekdays}: from start on, due on those weekdays). No two parts start on the same day: the copies would read that differently, so the server never stores it.",
     "values: the value logged on each day. value_runs: [first day, last day, value] for long stretches; values win where both name a day.",
     "days: which habits count on a day (due that day, or logged anyway) and the day's totals. done counts streak successes (any progress on a percentage habit); complete counts habits at 100 (the apps' 'x of y done'); score is null when nothing counts.",
-    "long_schedules: schedules of more than 60 parts, the most the server stores. shortened is the schedule with at most 60 parts that is due on exactly the same days, or null when there is none: the Kotlin app then declines the change (the owner's choice, 22 Dec 2026: a change of weekdays never alters a past day). The server's own compact_schedule can alter one. expected: whether the habit is due, before and after."
+    "long_schedules: schedules of more than 60 parts, the most the server stores. shortened is the schedule with at most 60 parts that is due on exactly the same days, or null when there is none: the server and the Kotlin app then decline the change (the owner's choice, 22 Dec 2026: a change of weekdays never alters a past day). expected: whether the habit is due, before and after."
   ],
   "one_decimal": [
     {

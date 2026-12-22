@@ -175,9 +175,10 @@ def compact_schedule(
     *,
     start_date: date | None = None,
     max_segments: int = MAX_SCHEDULE_SEGMENTS,
-    today: date | None = None,
-) -> list[dict]:
-    """Compact a schedule only when it exceeds ``max_segments``."""
+) -> list[dict] | None:
+    """Shorten a schedule that exceeds ``max_segments``, only in ways that
+    change no due day since the start date (the owner's choice K7, 22 Dec 2026:
+    never change the past). None when that isn't enough."""
     if len(schedule) <= max_segments:
         return schedule
 
@@ -194,13 +195,6 @@ def compact_schedule(
 
     segs = _collapse_adjacent(segs)
 
-    if len(segs) > max_segments and today is not None:
-        cutoff = today - timedelta(days=MAX_HISTORY_DAYS)
-        old = [s for s in segs if s[0] <= cutoff]
-        recent = [s for s in segs if s[0] > cutoff]
-        if old:
-            segs = _collapse_adjacent([old[-1], *recent])
-
     if len(segs) > max_segments:
         i = 1
         while i < len(segs) - 1 and len(segs) > max_segments:
@@ -211,7 +205,6 @@ def compact_schedule(
             else:
                 i += 1
 
-    while len(segs) > max_segments:
-        segs.pop(0)
-
+    if len(segs) > max_segments:
+        return None
     return [{"start": start.isoformat(), "weekdays": weekdays} for start, weekdays in segs]

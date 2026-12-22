@@ -1,5 +1,7 @@
 # A sign-in is stored with its server and account, and nothing uploads until both match the phone's data
 
+> **Partly replaced:** rules 3 and 7, and `checked` in rule 1, by [ADR 0014](0014-start-fresh.md).
+
 [ADR 0001](0001-directory-and-cutover.md) moves Flutter's session token once and says a later return to Flutter only costs a new log-in. The Gate 1 audit ([C1, C2, H4](../gate-1-audit.md)) showed what that leaves open. Flutter can't see Kotlin's token, so after Kotlin → Flutter → Kotlin the phone can hold Bob's data beside Alice's token, and `sync_service.dart` uploads whatever is unsent with whatever token is set. A guest's move into an account also writes its parts one by one (`app_controller.dart` `_startGuestMove`, then `_finishLogin`), so Android can stop it between them and the next log-in wipes the guest's records. We store the token, server and account as one value, compare it with `habits.db` before any use, and write a guest move so that it either happened or didn't.
 
 Numbered with the rebuild plan's ADRs. This record replaces the token-only parts of ADR 0001 rules 8 and 12 and the "server address is read per call" and token parts of [ADR 0003](0003-networking-and-serialization.md) rule 6. Details and tables: [04c §1–§3](../04c-accounts-writes-and-privacy.md).

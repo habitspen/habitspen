@@ -2,7 +2,7 @@
 
 import pytest
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 
@@ -28,6 +28,25 @@ def _full_pat(web, name: str = "GuardrailBot") -> tuple[str, str]:
             "can_archive_habits": True,
         },
     )
+
+
+def test_a_change_of_days_that_would_change_the_past_is_refused_whole(anon, web):
+    token, _ = _full_pat(web)
+    first = date(2025, 1, 6)
+    parts = [{"start": (first + timedelta(weeks=i)).isoformat(), "weekdays": 1 + i % 2} for i in range(60)]
+    gym = {"id": str(uuid.uuid4()), "name": "Gym", "kind": "check", "start_date": "2025-01-06", "schedule": parts}
+    assert web.post("/api/import", json={"mode": "merge", "habits": [gym]}).status_code == 200
+    web.post("/api/habits", json={"name": "Read", "kind": "check", "start_date": "2025-01-06"})
+    before = web.get("/api/habits").json()
+    ids = {h["name"]: h["id"] for h in before}
+
+    result = _rpc(anon, token, "tools/call", {"name": "update_habits", "arguments": {"habits": [
+        {"habit_id": ids["Read"], "weight": 3},
+        {"habit_id": ids["Gym"], "weekdays": 127, "effective_from": "2026-03-10"},
+    ]}}).json()["result"]
+    assert result["isError"] is True
+    assert "The days of Gym have changed too many times" in result["content"][0]["text"]
+    assert web.get("/api/habits").json() == before  # Read's change went back too
 
 
 def test_batch_cap_boundaries_enforced(anon, web):
