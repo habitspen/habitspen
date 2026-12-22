@@ -8,6 +8,7 @@ android {
 
 dependencies {
     implementation(projects.core.model)
+    implementation(projects.core.domain)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)

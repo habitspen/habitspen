@@ -7,9 +7,10 @@ import kotlin.test.assertNull
 class CoverageFloorsTest {
 
     @Test
-    fun `core model has 90 line and 85 branch coverage floor`() {
-        val floor = CoverageFloors.floorFor(":core:model")
-        assertEquals(CoverageFloors.Floor(linePercent = 90, branchPercent = 85), floor)
+    fun `core model and domain have 90 line and 85 branch coverage floors`() {
+        val expected = CoverageFloors.Floor(linePercent = 90, branchPercent = 85)
+        assertEquals(expected, CoverageFloors.floorFor(":core:model"))
+        assertEquals(expected, CoverageFloors.floorFor(":core:domain"))
     }
 
     @Test

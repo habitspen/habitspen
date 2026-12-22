@@ -35,5 +35,6 @@ rootProject.name = "habitspen-android"
 
 include(":tooling:lint-rules")
 include(":core:model")
+include(":core:domain")
 include(":core:testing")
 include(":app")

@@ -17,6 +17,7 @@ object CoverageFloors {
 
     private val FLOORS: Map<String, Floor> = mapOf(
         ":core:model" to Floor(linePercent = 90, branchPercent = 85),
+        ":core:domain" to Floor(linePercent = 90, branchPercent = 85),
     )
 
     /**
