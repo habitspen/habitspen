@@ -1,4 +1,4 @@
-# Kotlin Android & Wear OS Rebuild — 02b: Coding Standards & the Slop Ban
+# Kotlin Android Rebuild — 02b: Coding Standards & the Slop Ban
 
 Step 2 of 12 · written 20 Dec 2026 on branch `docs/kotlin-rebuild-plan` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md).
 
@@ -13,12 +13,12 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | **G1** Compiler | Kotlin with `allWarningsAsErrors` and `progressiveMode`; explicit API mode in every library module | any warning; a library declaration without a visibility modifier |
 | **G2** Format | ktlint rules (`ktlint_official`, `.editorconfig`, 120 columns) through detekt's ktlint wrapper; `./gradlew detekt --auto-correct` fixes them | any difference from the format |
 | **G3** detekt | detekt with type resolution (`detektMain`, `detektTest`), `config/detekt/detekt.yml` on top of the defaults, `maxIssues: 0` | any finding (§2, §6) |
-| **G4** Android Lint | every module (JVM ones through `com.android.lint`) with `warningsAsErrors`, `abortOnError`, `checkTestSources`, and `checkDependencies` from `:app`, `:widget`, `:wear`; built-in checks, the Compose libraries' own checks, the HP checks (§4) | any warning, including `NewApi` against `minSdk 26` |
-| **G5** Module rules | `ModuleRules` and banned dependencies at configuration time ([02 §4](02-system-architecture.md#4-module-dependency-allowlist), [§6](02-system-architecture.md#6-tech-stack)) | a forbidden edge or coordinate; a path to Room that doesn't run through WorkManager ([ADR 0012](adr/0012-room-only-inside-workmanager.md)) |
+| **G4** Android Lint | every module (JVM ones through `com.android.lint`) with `warningsAsErrors`, `abortOnError`, `checkTestSources`, and `checkDependencies` from `:app`; built-in checks, the Compose libraries' own checks, the HP checks (§4) | any warning, including `NewApi` against `minSdk 26` |
+| **G5** Module rules | `ModuleRules` and banned dependencies at configuration time ([02 §4](02-system-architecture.md#4-module-dependency-allowlist), [§6](02-system-architecture.md#6-tech-stack)) | a forbidden edge or coordinate |
 | **G6** Compose stability | `checkComposeStability` reads the Compose compiler's class reports | a `*UiState` class, or a type it holds, is reported `unstable` |
 | **G7** Tests | JVM, Robolectric and Compose host tests; Kover floors and the test-count ratchet (§3.8) | a failure, coverage below a floor, fewer tests than recorded |
 | **G8** Build hygiene | root tasks of `build-logic` | a `lint-baseline.xml` or `detekt-baseline.xml`; a version string outside the catalog; a dynamic version; a lock or checksum mismatch ([02 §7.4–7.5](02-system-architecture.md#74-version-catalog-policy-gradlelibsversionstoml)) |
-| **G9** CI only | release build; merged-manifest check (no `android:process`, no cleartext, `allowBackup="false"`, launcher `com.habitspen.app.MainActivity`, exported components and permissions equal to the allowlist in `config/lint/manifest-allowlist.txt`, no `WorkManagerInitializer`); size budget (bundletool per-ABI download size, at most 2% above `config/size-budget.properties`); Trivy over the lock files; wrapper validation | any check fails |
+| **G9** CI only | release build; merged-manifest check (no `android:process`, no cleartext, `allowBackup="false"`, launcher `com.habitspen.app.MainActivity`, exported components and permissions equal to the allowlist in `config/lint/manifest-allowlist.txt`); size budget (bundletool per-ABI download size, at most 2% above `config/size-budget.properties`); Trivy over the lock files; wrapper validation | any check fails |
 | **G10** Phones | agents run Macrobenchmarks and the upgrade tests on the A15 and the A01 before a release (performance and upgrade documents) | slower than Flutter `4.1.0+42` measured the same way; anything lost in an upgrade |
 
 ---
@@ -34,7 +34,7 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | F05 | `SimpleDateFormat`, `DateFormat`, `Date`, `Calendar`, `TimeZone`, Android's `DateFormat` and `DateUtils`, `java.util.Timer` | `java.time` and `:core:model`'s formatter | detekt `ForbiddenImport` |
 | F06 | reading the wall clock: `now()` and `now(ZoneId)` on the `java.time` types, `Clock.system*()`, `ZoneId.systemDefault()`, `System.currentTimeMillis()` | the injected `Clock`: `LocalDate.now(clock)`, `clock.instant()`; only `SystemZoneClock` reads the system (X2; [03 §4](03-domain-core-spec.md#4-days-times-and-the-clock)) | detekt `ForbiddenMethodCall` |
 | F07 | `Thread.sleep`; real-time waits in tests | virtual time: `runTest`, `advanceUntilIdle`, Compose `mainClock` | detekt `ForbiddenMethodCall`, `SleepInsteadOfDelay` |
-| F08 | naming `Dispatchers.IO`, `Default` or `Unconfined` | an injected `CoroutineDispatcher` ([02 §5.3](02-system-architecture.md#53-threads)) | detekt `InjectDispatcher`; `AppGraph.kt` and `WearGraph.kt` exempt |
+| F08 | naming `Dispatchers.IO`, `Default` or `Unconfined` | an injected `CoroutineDispatcher` ([02 §5.3](02-system-architecture.md#53-threads)) | detekt `InjectDispatcher`; `AppGraph.kt` exempt |
 | F09 | god classes: one ViewModel for several screens, one class doing storage, rules and UI | one ViewModel per screen; rules in the pure modules; the limits in §6 | detekt `LargeClass`, `TooManyFunctions`, `LongParameterList`, `CognitiveComplexMethod`; HP09, HP12 |
 | F10 | one-line layers and vague names: `*UseCase`, `*Interactor`, `*Impl`, `*Helper`, `*Manager`, `*Util`, `*Utils`, abstract or open `Base*` | call `HabitStore` or the pure rule function directly; name a class for what it is | HP04 |
 | F11 | an interface with one implementation | a concrete class; seams only from §5 | HP05 |
@@ -111,7 +111,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 2. `UiState` is an immutable data class (or a sealed interface when the whole screen changes mode) holding only stable types (G6).
 3. One-off outcomes (a toast with **Undo**, closing an editor after **Save**) are state fields cleared by an event such as `MessageShown`; no `Channel` or `SharedFlow` carries UI events (HP10).
 4. Navigation happens in the `Screen` composable through lambdas that `:app` passes in; a ViewModel never navigates.
-5. What the person typed (drafts, search text, the picked day) goes in `SavedStateHandle`; data from the store never does, because it reloads.
+5. What the person typed (drafts, search text, the picked day) goes in `SavedStateHandle`; data from the store never does, because it reloads. After Android closed the app the first version starts fresh on Today ([02 §5.4](02-system-architecture.md#54-start-up) step 3), so nothing is restored then.
 6. Composables never receive `HabitStore`, `AccountActions` or `AppLock`; only ViewModels, graphs, receivers and callbacks do (HP10).
 
 ### 3.4 Coroutines
@@ -151,7 +151,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 
 1. **Real objects first:** pure functions directly; `HabitStore` over a temporary `habits.db` file (`TempHabitsDb`) on the JVM's bundled SQLite, because WAL, the second connection and reopening don't exist for an in-memory database (single-connection tests of one query may use one), with MockWebServer driven by `:core:testing`'s `FakeHabitsServer` (the twin of Flutter's `test/support/guest_server.dart`); fakes only for §5 seams (F18).
 2. **Shared cases** are read in place from `shared/` through the `habitspen.shared` system property that `habitspen.quality` sets; never copied ([01 §1](01-charter-and-parity.md#1-charter) parity rule 4).
-3. **Where tests run:** JVM for pure modules, `:core:network`, `:core:database` and `:core:data` (no Robolectric); Robolectric for Android core modules, features and `:widget`; devices for the Keystore, the Flutter upgrade and Macrobenchmarks. Robolectric test tasks run one fork at a time to keep the PC's memory free.
+3. **Where tests run:** JVM for pure modules, `:core:network`, `:core:database` and `:core:data` (no Robolectric); Robolectric for Android core modules and features; devices for the Keystore, the Flutter upgrade and Macrobenchmarks. Robolectric test tasks run one fork at a time to keep the PC's memory free.
 4. **Coverage floors** (Kover, lines / branches): pure rule modules 90% / 85%; `:core:data`, `:core:database`, `:core:network` 80% / 70%. Floors live in `build-logic` and only rise (G7).
 5. **Test-count ratchet:** `config/test-counts.properties` records each module's test count; fewer tests fail G7; `-PupdateTestCounts` rewrites the file, so a drop shows in review.
 6. Each test of a parity row names its ID from [01 §6](01-charter-and-parity.md#6-parity-inventory) in its KDoc (`T-14`); the parity gate counts them (testing document).
@@ -207,10 +207,8 @@ An interface earns a place here only when it has a production implementation and
 | `SessionStore` | `:core:data` (a port; `:core:security` implements it) | the Android Keystore exists neither on the JVM nor in Robolectric | `FakeSessionStore` (`:core:testing`) |
 | `Authenticator` | `:core:security` | fingerprint or PIN needs a person | `FakeAuthenticator` (`:core:testing-android`) |
 | `ReminderDependencies` | `:core:reminders` | Android creates receivers without constructor parameters ([02 §5.5](02-system-architecture.md#55-system-entry-points)) | the test `Application` |
-| `WidgetDependencies` | `:widget` | the same for Glance receivers and callbacks | the test `Application` |
-| `WatchLink`, `WearLinkDependencies` (M2) | `:wearlink` | the Data Layer needs Play services | `FakeWatchLink` |
 
-Always allowed, with no row: `sealed interface` (results, events, states, navigation keys) and `fun interface`. Implementing a library's interface (`NavKey`, `GlanceAppWidget`) is not declaring one.
+Always allowed, with no row: `sealed interface` (results, events, states, navigation keys) and `fun interface`. Implementing a library's interface (`NavKey`) is not declaring one.
 
 ---
 

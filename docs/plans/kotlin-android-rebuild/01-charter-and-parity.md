@@ -1,14 +1,14 @@
-# Kotlin Android & Wear OS Rebuild — 01: Charter, Parity Inventory & Cutover
+# Kotlin Android Rebuild — 01: Charter, Parity Inventory & Cutover
 
-Step 1 of 12 · written 20 Dec 2026 on branch `docs/kotlin-rebuild-plan` · status: **draft, waiting for the owner's answers in [§9](#9-questions-for-the-owner)**.
+Step 1 of 12 · written 20 Dec 2026 on branch `docs/kotlin-rebuild-plan` · status: **draft**; scope narrowed 22 Dec 2026 by owner decision K10. No question is open.
 
-This is the charter for rebuilding the Android app (`com.habitspen.app`, today Flutter `4.1.0+42`) as a native Kotlin app with Home Screen widgets, then a Wear OS companion. Implementers build from these documents; testers test against them. Words follow [GLOSSARY.md](../../../GLOSSARY.md). How the directory, version codes and in-place upgrade work is decided in [ADR 0001](adr/0001-directory-and-cutover.md).
+This is the charter for rebuilding the Android app (`com.habitspen.app`, today Flutter `4.1.0+42`) as a native Kotlin app that does what the Flutter app does and nothing more. Implementers build from these documents; testers test against them. Words follow [GLOSSARY.md](../../../GLOSSARY.md). How the directory, version codes and in-place upgrade work is decided in [ADR 0001](adr/0001-directory-and-cutover.md).
 
 ---
 
 ## 1. Charter
 
-**Goal.** Ship a native Kotlin app that does everything the Flutter app `4.1.0+42` does, the same way, on the same phones, and that upgrades every Flutter install in place without losing anything; then add a watch app on the same foundations.
+**Goal.** Ship a native Kotlin app that does everything the Flutter app `4.1.0+42` does, the same way, on the same phones, and that upgrades every Flutter install in place without losing anything. Whatever today's app doesn't have waits until the owner has run and tested the Kotlin build ([after-the-first-version.md](after-the-first-version.md)).
 
 **Locked owner decisions** (given with this plan, 20 Dec 2026, unless dated; never re-asked):
 
@@ -17,12 +17,13 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 | **K1** | The move to native Kotlin Android + Wear OS is final. |
 | **K2** | Minimum Android version: **Android 8.0 (API 26)**. |
 | **K3** | Same app ID `com.habitspen.app`, in-place Google Play upgrade (`versionCode` above `42`); Flutter `4.x` users keep every habit, journal entry, guest record, unsynced change and Appearance choice, automatically. |
-| **K4** | Phone + Home Screen widgets + Wear OS are planned together from day 1; **Milestone 1 = `5.0.0`** (phone + widgets at 100% Flutter parity), then **Milestone 2 = `5.1.0`** (Wear OS). |
+| **K4** | **Changed by K10.** Was: phone, Home Screen widgets and Wear OS planned together from day 1, `5.0.0` with widgets, then `5.1.0` with the watch. |
 | **K5** | `5.0.0` keeps today's Routines exactly (100% server and web compatible); the timed-actions redesign (`G7`/`G8`) comes after the switch. |
-| **K6** | With App Lock on, widgets and the watch hide habit details and can't tick, unless the person turns on an opt-in switch in **Settings › Privacy & security**. |
+| **K6** | **On hold until widgets are discussed (K10).** With App Lock on, widgets and the watch hide habit details and can't tick, unless the person turns on an opt-in switch in **Settings › Privacy & security**. |
 | **K7** (22 Dec 2026) | **Never change the past.** The app shortens a habit's list of weekday changes only where no day changes. Where that isn't possible it declines that one weekday change, says why and changes nothing ([03b §2.3](03b-domain-rules-spec.md#23-schedules-normalize-change-shorten)). The website keeps its present behaviour until it is fixed separately. |
 | **K8** (22 Dec 2026) | **Restore it all.** A backup the app made always restores completely, even above the limits; only adding stays blocked until the phone is below them again ([04b §3](04b-backup-export-import.md#3-the-backup-file)). |
 | **K9** (22 Dec 2026) | One pointer line may be added at the top of this plan's ADRs 0001–0004, naming the record that replaces part of each. Nothing else in them changes. |
+| **K10** (22 Dec 2026) | **The same app first, everything else later.** The goal is the app running in Kotlin just the way it runs in Flutter. Everything today's app doesn't include is skipped: no widgets, no watch, no new features. Remaining features and polishing come after the Kotlin build is ready for the owner to run and test; widgets are discussed when they are about to be built. |
 
 **What "parity" means here.**
 
@@ -30,9 +31,9 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 2. **Same words, numbers, colours, timings and limits.** Every string the person sees is copied exactly; the Flutter source is the place to look it up.
 3. **Server and web need no change for `5.0.0`.** The app sends `X-Habits-Client: android/5.0.0`, uses the same endpoints and sync protocol, and passes `min_android_version` (`4.0.0`).
 4. **Shared rules are checked against the shared files**, read in place from `shared/` (never copied): `scoring-cases.json`, `routine-cases.json`, `journal-prompts.json`, `habit-icons.json`, `import-cases/`.
-5. **A Flutter bug is not copied blindly.** If a tester finds the Flutter app doing something wrong, it goes to the owner, who decides whether `5.0.0` fixes it.
+5. **A Flutter bug is not copied blindly.** If a tester finds the Flutter app doing something wrong, it goes to the owner, who decides whether `5.0.0` fixes it. The fixes told so far only stop habits, entries or sign-ins from being lost or mixed up, or an untrue message: K7, K8, C8–C14 and C16–C18.
 
-**Out of scope for `5.0.0`** (never advertised until built, [roadmap-after-launch.md](../../product/roadmap-after-launch.md)): the routine redesign (`G7`/`G8`), one-off Tasks (`U1`), Stats by group (`G18`), AI managing groups (`G17`), ticking or snoozing from a notification, Urdu, Health Connect, iOS, desktop. No new server tables or endpoints.
+**Out of scope for `5.0.0`** (never advertised until built, [roadmap-after-launch.md](../../product/roadmap-after-launch.md)): Home Screen widgets, Wear OS and everything else in [after-the-first-version.md](after-the-first-version.md), the routine redesign (`G7`/`G8`), one-off Tasks (`U1`), Stats by group (`G18`), AI managing groups (`G17`), ticking or snoozing from a notification, Urdu, Health Connect, iOS, desktop. No new server tables or endpoints.
 
 **`5.0.0` is done when every gate passes** (each gate is specified in a later document and runs automatically unless marked):
 
@@ -42,7 +43,7 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 | Upgrade | Real Flutter `4.1.0+42` installs (guest, signed in with unsynced changes, App Lock on, non-default theme and accent, reminders set, a guest's move cut short, a move back to Flutter and forward with another account) become `5.0.0` with nothing lost, on the A15 and the A01; every older database version opens with every later release ([§7](#7-in-place-upgrade-guarantee)). |
 | Rules | Kotlin passes every case in the shared files; local limits equal `backend/app/config.py`. |
 | Sync | The live sync suite (`scripts/test_live_sync.py` equivalents) passes against a real server. |
-| Security | HTTPS-only release, no secrets in the APK, token in Android Keystore-backed storage, App Lock and recents privacy hold, lock privacy on widgets; no request ever carries one account's sign-in with another's data ([04c](04c-accounts-writes-and-privacy.md)). |
+| Security | HTTPS-only release, no secrets in the APK, token in Android Keystore-backed storage, App Lock and recents privacy hold; no request ever carries one account's sign-in with another's data ([04c](04c-accounts-writes-and-privacy.md)). |
 | Speed | On the A15 and the A01, cold start, tab switches, scrolling and ticks are at least as smooth as Flutter `4.1.0+42` measured the same way. |
 | Reach | Every phone on Android 8+ that can install `4.1.0+42` from Play is offered `5.0.0` (same ABIs, no new required hardware features). |
 
@@ -52,15 +53,15 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 
 | Milestone | Version | Contains | Ships when |
 |---|---|---|---|
-| **M1** | `5.0.0` | Phone app at 100% parity + Home Screen widgets + the lock-privacy switch | All gates in §1 pass, then a staged Play rollout |
-| **M2** | `5.1.0` | Wear OS app + the phone's watch link | Right after M1 is fully rolled out and stable |
+| **Owner's test build** | `5.0.0`, installed on the test phones | The phone app with every row of §6 | The owner has run and tested it |
+| **Release** | `5.0.0` | The same app with what the owner's test turned up fixed | All gates in §1 pass, then a staged Play rollout |
 
-**Day-1 obligations so M2 never forces a rewrite** (how each is met and checked: [02 §5](02-system-architecture.md#5-run-time-architecture)):
+What comes after `5.0.0`, and in which order, is decided then (K10).
 
-- The data core (`:core:data`) runs without any screen: a widget tap, an alarm or a watch message can read and write while no Activity exists, in the same process, through the same single writer.
-- Lock state and the "show on widgets and watch while locked" switch are readable from that core, not from a screen.
-- The phone↔watch message shapes live in the pure-Kotlin `:core:watch-protocol` (added in M2; its place is reserved in [02 §4](02-system-architecture.md#4-module-dependency-allowlist)), so the watch never depends on phone UI.
-- Google Play services (needed for the watch link) are confined to `:wearlink` and `:wear`; the phone core, widgets and every M1 feature build and run without them, keeping F-Droid and direct-APK builds possible ([android-distribution-and-self-hosting.md](../../product/android-distribution-and-self-hosting.md)).
+**What the app needs without any screen** (how it is met and checked: [02 §5](02-system-architecture.md#5-run-time-architecture)):
+
+- The data core (`:core:data`) runs while no Activity exists, in the same process and through the same single writer, because reminders must survive a restart, a time-zone change and an update nobody opened.
+- Nothing uses Google Play services, which keeps F-Droid and direct-APK builds possible ([android-distribution-and-self-hosting.md](../../product/android-distribution-and-self-hosting.md)).
 
 ---
 
@@ -68,10 +69,9 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 
 | Target | Value | Why |
 |---|---|---|
-| `minSdk` (phone, widgets) | **26** (Android 8.0) | Owner decision K2. |
+| `minSdk` | **26** (Android 8.0) | Owner decision K2. |
 | `targetSdk` | **36** (Android 16) | Same as Flutter `4.1.0+42` today (`flutter.targetSdkVersion` = 36), so the rewrite doesn't also change platform behaviour. Raised to 37 in its own release before Play's 2027 deadline. |
 | `compileSdk` | **37** | What the Flutter build already compiles against (`build.gradle.kts`). |
-| `minSdk` (Wear) | **30** (Wear OS 3), confirmed in the Wear documents | Oldest Wear OS that current watches and Wear Compose support. |
 | ABIs | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Same as a Flutter release bundle today; `x86_64` keeps Chromebooks and emulators. The only native code expected is a bundled SQLite. |
 | Smallest layout | **360×640 dp at 2.0× font scale**, every screen, all 4 themes | The Flutter app's current floor; nothing clipped or overlapping. |
 | Weakest phone | **Samsung Galaxy A01** (`R9PN108PDGJ`): 2 GB RAM, 32-bit, Snapdragon 439, 360×760 dp, Android 10–12 | Must run every screen smoothly; it is the speed gate's floor. |
@@ -87,11 +87,11 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 ```text
 frontends/
 ├── mobile/            Flutter 4.x — untouched, still the shipping app until 5.0.0 passes every gate
-└── android/           Kotlin — one Gradle build for phone, widgets and watch (new; module tree in 02 §2)
+└── android/           Kotlin — one Gradle build (new; module tree in 02 §2)
 ```
 
 - **Co-existence rules:** the two apps share nothing at build time except `shared/` fixtures and the bundled assets copied once (fonts, WAVs, launcher icons). The Flutter app keeps its CI jobs and releases until the owner approves its removal ([ADR 0001](adr/0001-directory-and-cutover.md)).
-- **Flutter changes during the rebuild:** every change that ships in Flutter after `4.1.0+42` gets a row in §6 in the same change (policy for new features: question Q1).
+- **Flutter changes during the rebuild:** every change that ships in Flutter after `4.1.0+42` gets a row in §6 in the same change (new features wait: K10, Q1).
 - **Commands, toolchain and CI jobs** for `frontends/android/` are specified in the build-and-CI document, and added to `AGENTS.md` when the first Kotlin code lands.
 
 ---
@@ -240,13 +240,9 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | R-04 | 4 bundled WAVs and 5 vibration patterns; editor previews play even on silent | `data/device_feedback.dart`, `MainActivity.kt` | reminders |
 | R-05 | Exact when allowed, otherwise inexact; at most 450 scheduled; survive reboot, time-zone and clock changes; nothing re-planned on a plain tick | `data/reminders.dart` | domain (plan), reminders |
 
-### 6.7 New in `5.0.0` and `5.1.0`
+### 6.7 New in `5.0.0`
 
-| ID | What the person gets | Module | Spec |
-|---|---|---|---|
-| W-01… | Home Screen widgets (which ones: question Q2) reading the phone's own data, for guests and accounts alike, offline | widget | widget document |
-| W-L | **Settings › Privacy & security** switch: show habits on widgets and the watch while App Lock is on (off by default; off again when App Lock is turned off) | settings, data, widget | K6, [04c §5](04c-accounts-writes-and-privacy.md#5-lock-privacy-k6-c2) |
-| WO-01… | Wear OS app (contents: question Q4) | wear, wearlink | Wear documents |
+Nothing (K10). The rows for widgets (W-…), the lock-privacy switch (W-L) and the watch (WO-…) moved to [after-the-first-version.md](after-the-first-version.md); their IDs stay reserved.
 
 ---
 
@@ -261,16 +257,15 @@ When Google Play replaces Flutter `4.x` with Kotlin `5.0.0` on a phone, the pers
 | ID | Choice |
 |---|---|
 | C1 | `5.0.0` targets Android 16 like today's app; Android 17's changes come in their own later release. |
-| C2 | While locked (and the W-L switch is off), widgets and the watch show only "Habits Pen · Locked": no score, no names, no ticking. Tapping opens the lock screen. |
+| C2 | On hold with widgets and the watch ([after-the-first-version.md](after-the-first-version.md)). |
 | C3 | Steady 60 Hz stays, as in `4.1.0+42`, until phone measurements show higher refresh rates are just as smooth. |
 | C4 | The Flutter code is removed only after `5.0.0` reaches 100% of Play users with two weeks free of upgrade problems, in its own change, with your approval. The part of the Kotlin app that upgrades Flutter phones **stays** after that, so a phone that was off for months still updates safely ([ADR 0010](adr/0010-upgrade-support-outlives-flutter.md)). |
 | C5 | Importing a Habits Pen JSON file brings habits in without their Groups, as Flutter, the web and the server do today (restoring a guest backup keeps them). `5.0.0` keeps this; changing it is a separate decision. |
 
 ## 9. Questions for the Owner
 
-| ID | Question (plain words) | Needed before | Recommended |
-|---|---|---|---|
-| **Q1** | While the Kotlin app is being built, should the current app get **only fixes and launch work**, or also **new features** (each new feature then has to be built twice)? | Step 2 | Only fixes and launch work. |
-| **Q2** | Which **Home Screen widgets** should `5.0.0` have? And on a widget, what should tapping an *avoid* or *percentage* habit do? | Widget document | Two widgets: a small **Today's score** ring, and a resizable **Today's habits** list. Tapping a check-off habit ticks it right there; avoid and percentage habits open the app on that habit, since they need a choice or a slider. |
-| **Q3** | The watch needs Google's Play services, which F-Droid doesn't allow. Is it fine that **the watch works only with the Google Play version** of the phone app (everything else works in every version)? | Architecture document | Yes. |
-| **Q4** | What should the **watch** do in `5.1.0`? | Wear documents | A tile with today's score and the next routine, a list of today's not-done habits to tick (check-off and avoid), and the score as a watch-face complication. Routine reminders already show on the watch by themselves. |
+None is open. Q2 (which widgets), Q3 (the watch needs the Google Play version) and Q4 (what the watch does) are asked when that work starts ([after-the-first-version.md](after-the-first-version.md)).
+
+| ID | Question (plain words) | Answer |
+|---|---|---|
+| **Q1** | While the Kotlin app is being built, should the current app get **only fixes and launch work**, or also **new features** (each new feature then has to be built twice)? | Only fixes and launch work, read from K10: remaining features come after the Kotlin build has been tested. |

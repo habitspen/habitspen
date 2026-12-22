@@ -1,4 +1,4 @@
-# Kotlin Android & Wear OS Rebuild — 04b: Backup Files, CSV Export and Imports
+# Kotlin Android Rebuild — 04b: Backup Files, CSV Export and Imports
 
 Step 4 of 12, second part · written 21 Dec 2026 on branch `docs/kotlin-persistence-upgrade` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), builds on [04](04-persistence-and-upgrade.md).
 

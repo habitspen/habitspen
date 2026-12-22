@@ -1,4 +1,4 @@
-# Kotlin Android & Wear OS Rebuild — 04: Local Database, Memory and the Flutter Upgrade
+# Kotlin Android Rebuild — 04: Local Database, Memory and the Flutter Upgrade
 
 Step 4 of 12 · written 21 Dec 2026 on branch `docs/kotlin-persistence-upgrade` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md); builds on [02](02-system-architecture.md), [03](03-domain-core-spec.md) and [03b](03b-domain-rules-spec.md).
 
@@ -81,11 +81,10 @@ All kept with Flutter's names and values ([ADR 0001](adr/0001-directory-and-cuto
 | `last_journal_id` | a journal ID | no |
 | `plan` | unused since 4.x; left as found | no |
 | `accent`, `backdrop`, `high_refresh`, `lighter_effects` | retired; deleted at every open, as Flutter does at every start | — |
-| `show_when_locked` *(new)* | `on` / absent: the W-L switch ([04c §5](04c-accounts-writes-and-privacy.md#5-lock-privacy-k6-c2)); removed when App Lock is turned off | no |
 | `kotlin_upgraded` *(new)* | the first Kotlin version that finished the Flutter upgrade (§6) | **yes** |
-| `reminder_move`, `wipe_pending`, `vacuum_after_wipe`, `import_pending` *(new)* | unfinished work: §6.4, §7, [04c §3, §6](04c-accounts-writes-and-privacy.md#3-when-data-may-be-deleted) | no |
+| `reminder_move`, `wipe_pending`, `vacuum_after_wipe` *(new)* | unfinished work: §6.4, §7, [04c §3](04c-accounts-writes-and-privacy.md#3-when-data-may-be-deleted) | no |
 
-Which keys publish a new snapshot and which are bookkeeping: [04c §5.2](04c-accounts-writes-and-privacy.md#52-meta-has-two-kinds-of-keys).
+Which keys publish a new snapshot and which are bookkeeping: [04c §5](04c-accounts-writes-and-privacy.md#5-two-kinds-of-meta-keys).
 
 ---
 
@@ -95,7 +94,7 @@ Which keys publish a new snapshot and which are bookkeeping: [04c §5.2](04c-acc
 - **On-demand reads** (reader connection): journal entries `ORDER BY day DESC, entry_at DESC, id DESC` (by journal, by habit, by routine, by day), day notes, an entry's note, counts for limit checks. Counts that guard a write (journal entries on a day, Groups and journals stored) run inside that write's transaction, as Flutter's checks do.
 - **Rows become records** through `RoutineRow`, `GroupRow`, `HabitRow`, `EntryRow`, `DayNoteRow`, `JournalRow`, `JournalEntryRow`, `PromptRow` and the field functions of [03 §2.3](03-domain-core-spec.md#23-from-the-wire-and-the-database). Mappers never throw: a row with a `NULL` key or a day that isn't a real date is left out of the snapshot, counted in `StoreDiagnostics.skippedRows`, and left in the file untouched. One exception, because its text would be hidden: a journal entry with an impossible day (Flutter's CSV import could store `2026-02-30`) reads as the UTC day of its `entry_at`. Deleted rows are never records ([03 §1](03-domain-core-spec.md#1-scope-and-ground-rules) rule 3).
 - **Writes are Flutter's upserts, verbatim.** Each of the eight `_put` statements (`INSERT … ON CONFLICT(key) DO UPDATE SET …, known = CASE WHEN excluded.known = 1 THEN 1 ELSE t.known END WHERE <any column IS NOT excluded.column> OR (excluded.known = 1 AND t.known IS NOT 1)`, same column lists) is a `const val`; so are the deletes, `markUploaded`'s `UPDATE … SET dirty = 0, known = 1 WHERE <key> AND updated_at = ?`, `startFresh` and the guest-move statements.
-- **Every data statement is followed by `SELECT changes()`** on the same connection (the driver has no row count). More than 0 adds the row to the write's `ChangeSet` (§8.2); 0 means the stored row was already the same (the server sending an upload back) and adds nothing. An entry's upsert also says whether its value or only its note changed (the old row is read first, in the same transaction). `markUploaded`, `startFresh` and the bookkeeping `meta` keys never enter the `ChangeSet`; observable `meta` keys do when their value changed ([04c §5.2](04c-accounts-writes-and-privacy.md#52-meta-has-two-kinds-of-keys)).
+- **Every data statement is followed by `SELECT changes()`** on the same connection (the driver has no row count). More than 0 adds the row to the write's `ChangeSet` (§8.2); 0 means the stored row was already the same (the server sending an upload back) and adds nothing. An entry's upsert also says whether its value or only its note changed (the old row is read first, in the same transaction). `markUploaded`, `startFresh` and the bookkeeping `meta` keys never enter the `ChangeSet`; observable `meta` keys do when their value changed ([04c §5](04c-accounts-writes-and-privacy.md#5-two-kinds-of-meta-keys)).
 
 ---
 
@@ -130,7 +129,7 @@ Before the first step that changes an existing file:
 3. The copy is checked on a read-only connection: `PRAGMA quick_check` answers `ok`, `user_version` equals `<from>`, and each table's row count and dirty-row count equal the file's.
 4. It is synced to disk, then renamed to `habits-v<from>.db` in one step, replacing the older one only now.
 
-It needs about the file's size in free space; if any step fails, the file is unchanged and the result is `CannotOpen(StorageFull)` or the failure's class. **Try again** starts at step 1, as often as needed and on the same day. Copies aren't shown anywhere: they go into **Save a copy** (§5.5) and give a later `5.0.x` fix something to recover from. A copy is deleted 30 days after an upgrade that ended in `Ready` (its last-changed time), and by a wipe (§7).
+It needs about the file's size in free space; if any step fails, the file is unchanged and the result is `CannotOpen(StorageFull)` or the failure's class. **Try again** starts at step 1, as often as needed and on the same day. Copies aren't shown anywhere; they give a later `5.0.x` fix something to recover from. A copy is deleted 30 days after an upgrade that ended in `Ready` (its last-changed time), and by a wipe (§7).
 
 ### 5.3 Flutter's steps, ported
 
@@ -155,17 +154,16 @@ Same frame: one transaction each, `user_version` inside, the upgrade copy first,
 
 ### 5.5 The "can't open" screen (choice C9)
 
-The store stays `CannotOpen`; `:app` shows this screen instead of the welcome screen or Today, and never offers to start empty ([02 §5.2](02-system-architecture.md#52-the-single-writer-contract) item 7, ADR 0001 rule 6). `meta` can't be read, so it uses Light, Orange and the phone's text size. Widgets and the watch show their "Open Habits Pen" state (widget document).
+The store stays `CannotOpen`; `:app` shows this screen instead of the welcome screen or Today, and never offers to start empty ([02 §5.2](02-system-architecture.md#52-the-single-writer-contract) item 7, ADR 0001 rule 6). `meta` can't be read, so it uses Light, Orange and the phone's text size.
 
 | Problem | Text under the title **"Habits Pen can't open your data"** | Buttons | Code |
 |---|---|---|---|
 | `StorageFull` | "Your phone is out of space. Free up some space, then tap Try again. Nothing has been deleted." | Try again | `DB-FULL` |
-| `NewerVersion(n)` | "Your data was saved by a newer version of Habits Pen. Update the app from Google Play. Nothing has been deleted." | Try again · Save a copy | `DB-NEWER-<n>` |
-| `Corrupt`, `UnknownShape`, `Io` | "Something in the saved data can't be read. Nothing has been deleted. Try again, or save a copy to get help." | Try again · Save a copy | `DB-CORRUPT`, `DB-SHAPE`, `DB-IO` |
+| `NewerVersion(n)` | "Your data was saved by a newer version of Habits Pen. Update the app from Google Play. Nothing has been deleted." | Try again | `DB-NEWER-<n>` |
+| `Corrupt`, `UnknownShape`, `Io` | "Something in the saved data can't be read. Nothing has been deleted. Tap Try again." | Try again | `DB-CORRUPT`, `DB-SHAPE`, `DB-IO` |
 
 - The code shows in small text as "Problem code: DB-…", so a screenshot is enough to diagnose.
 - **Try again** runs `open()` again, from the top.
-- **Save a copy** writes `habits-pen-data-YYYY-MM-DD.zip` through `ACTION_CREATE_DOCUMENT` (`application/zip`, no storage permission): `habits.db`, `habits.db-wal`, `habits.db-shm` and the upgrade copies, read as bytes from closed files (nothing opens or checkpoints them). Because the zip holds everything and App Lock's setting can't be read, it first asks for the phone's own screen lock (`BiometricPrompt` with device credential) when the phone has one.
 
 ---
 
@@ -211,11 +209,11 @@ Version 11 itself can't read data without these markers (plugin 9 or older), wit
 | A log-in is saved (step 5 holds for it) | the leftovers are removed as in step 6, readable or not |
 | Device ID missing or unreadable | a new one is made at the next log-in, not before (Flutter's rule when it has none) |
 
-Trying costs one Keystore call per process start, at most one try per start, and there is no count: a widget or an alarm waking the app ten times changes nothing.
+Trying costs one Keystore call per process start, at most one try per start, and there is no count: an alarm waking the app ten times changes nothing.
 
 ### 6.3 Kotlin's own store (`KeystoreSessionStore : SessionStore`)
 
-SharedPreferences `habitspen_session` (private; `allowBackup="false"` already keeps it off backups), entries `session` ([04c §1.1](04c-accounts-writes-and-privacy.md#11-what-is-stored)) and `device_id`. Value: Base64 (`NO_WRAP`) of IV ‖ ciphertext ‖ tag, `AES/GCM/NoPadding` with a 256-bit Android Keystore key `habitspen.session.v1` (no user authentication, so sync and widgets work while the phone is locked; no StrongBox, too slow on the A-series), the entry name as associated data so values can't be swapped. Every save checks `commit()` and reads back. **A value that can't be decrypted is not deleted:** it reads as "no session for now" (signed out, data kept) and is replaced by the next log-in. A new key is made only when the alias doesn't exist, or by a log-in after the old key refused to encrypt.
+SharedPreferences `habitspen_session` (private; `allowBackup="false"` already keeps it off backups), entries `session` ([04c §1.1](04c-accounts-writes-and-privacy.md#11-what-is-stored)) and `device_id`. Value: Base64 (`NO_WRAP`) of IV ‖ ciphertext ‖ tag, `AES/GCM/NoPadding` with a 256-bit Android Keystore key `habitspen.session.v1` (no user authentication, so sync works while the phone is locked; no StrongBox, too slow on the A-series), the entry name as associated data so values can't be swapped. Every save checks `commit()` and reads back. **A value that can't be decrypted is not deleted:** it reads as "no session for now" (signed out, data kept) and is replaced by the next log-in. A new key is made only when the alias doesn't exist, or by a log-in after the old key refused to encrypt.
 
 ### 6.4 Flutter's reminders (`ReminderMove`, `:core:reminders`)
 
@@ -227,7 +225,7 @@ Android allows an app 500 alarms and both apps plan up to 450, so old and new ca
 4. Check: every planned alarm has its `PendingIntent` (`FLAG_NO_CREATE`), and none of the plugin's is left.
 5. Delete the plugin's list, then the marker.
 
-- **When the time runs out.** The update broadcast has about 10 seconds. The receiver starts with a persisted `JobScheduler` job (`setOverrideDeadline`, survives a restart), then does the work itself; the job finds nothing to do or finishes it. Boot, an alarm, a widget or opening the app also resume it, because each opens the store.
+- **When the time runs out.** The update broadcast has about 10 seconds. The receiver starts with a persisted `JobScheduler` job (`setOverrideDeadline`, survives a restart), then does the work itself; the job finds nothing to do or finishes it. Boot, an alarm or opening the app also resume it, because each opens the store.
 - **Signed out:** nothing is planned (Flutter clears reminders there); steps 3–5 only cancel.
 - **Clock changes:** an alarm's moment is `ZonedDateTime.of(day, time, zone)`: a time that a clock change skips rings after the gap (02:30 → 03:30), a time that happens twice rings the first time only. `ReminderMoveTest` and the reminders document's tests cover both, in Europe/Berlin and America/New_York.
 
@@ -280,10 +278,10 @@ Flutter's `writeCount` told `Repository` when something outside it had written. 
 | habits, routines or Groups | that list re-read | all dropped |
 | journals, prompts or journal entries | lists re-read; `journalRevision` + 1 | day views and mood stats dropped (`_sideChanged`) |
 | day notes | `notesRevision` + 1 | day views dropped (`_sideChanged`) |
-| observable `meta` keys | new typed `meta`; widgets and the watch follow [04c §5.3](04c-accounts-writes-and-privacy.md#53-hide-first-show-last) | kept |
+| observable `meta` keys | new typed `meta` | kept |
 | `reload` (wipe, restore, fresh start, guest move, account switch) | everything re-read | all dropped |
 
-**Unchanged parts keep their identity**, and consumers compare by identity (`===`): `Reminders` re-plans only when the habit or routine list object changes, so a tick never re-plans reminders; widgets redraw only the habits whose log object changed. Downloaded sync pages go through the same table, so a round that only brings values patches logs and never reloads.
+**Unchanged parts keep their identity**, and consumers compare by identity (`===`): `Reminders` re-plans only when the habit or routine list object changes, so a tick never re-plans reminders. Downloaded sync pages go through the same table, so a round that only brings values patches logs and never reloads.
 
 ---
 
@@ -318,7 +316,7 @@ Worst cases, by arithmetic: `StreakTable`s of 1,024 habits (archived ones count 
 | Wipe | `WipeTest`: stopped at each step and reopened; kept keys equal, 9 tables empty, `-wal` 0 bytes, a marker string from a deleted journal entry no longer in the file's bytes |
 | Patching equals reloading | `PatchingTest` (seeded): after random ticks, sync pages and edits, note-only edits, deleting a habit with entries and linked journal entries, deleting a Group, and pages mixing all kinds, every figure of the patched snapshot equals a freshly loaded one; a tick keeps list identity and doesn't re-plan reminders; a page of identical rows publishes nothing |
 | Trim drops figures only | `TrimMemoryTest`: same snapshot object, figures recomputed equal; a figure still being computed at the trim isn't stored; the byte budget holds with 1,024 habits of ten years; heap after trim on the A01 (performance document, G10) |
-| The bundled engine only | HP10: `android.database.sqlite`, `AndroidSQLiteDriver` in test sources only; G5 bans `androidx.room3`, `app.cash.sqldelight`, `io.requery`, and `androidx.room` except inside WorkManager ([ADR 0012](adr/0012-room-only-inside-workmanager.md)) |
+| The bundled engine only | HP10: `android.database.sqlite`, `AndroidSQLiteDriver` in test sources only; G5 bans `androidx.room3`, `app.cash.sqldelight`, `io.requery` and `androidx.room` |
 | Two connections are tested as they run | tests that need the reader, WAL or a reopen use a temporary file (`TempHabitsDb`); an in-memory database has no WAL and a second connection can't see it |
 
 Coverage floors and test counts follow [02b §3.8](02b-coding-standards-and-slop-ban.md#38-tests). Each test names its parity row from [01 §6](01-charter-and-parity.md#6-parity-inventory) in its KDoc.
@@ -329,7 +327,7 @@ Coverage floors and test counts follow [02b §3.8](02b-coding-standards-and-slop
 
 | ID | Choice (object if you disagree) |
 |---|---|
-| **C9** | If the saved data can't be opened, the app shows "Habits Pen can't open your data", says nothing has been deleted, and offers **Try again** and **Save a copy** (a zip of the data for getting help, behind the phone's screen lock when it has one), with a short problem code. It never offers to start over (§5.5). |
+| **C9** | If the saved data can't be opened, the app shows "Habits Pen can't open your data", says nothing has been deleted, and offers **Try again**, with a short problem code. It never offers to start over (§5.5). A **Save a copy** button is on hold (K10, [after-the-first-version.md](after-the-first-version.md)). |
 | **C10** | If the sign-in can't be read after the update, the app opens on the log-in screen with all data kept and says "You were signed out. Log in again to keep syncing." Logging in to the same account keeps every unsynced change (§6.2). |
 
-No questions for the owner: everything else follows `4.1.0+42`. Choices C13–C16 are in [04c §7](04c-accounts-writes-and-privacy.md#7-choices-told).
+No questions for the owner: everything else follows `4.1.0+42`. Choices C13, C14 and C16 are in [04c §7](04c-accounts-writes-and-privacy.md#7-choices-told).

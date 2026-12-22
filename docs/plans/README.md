@@ -6,7 +6,7 @@ A **wave** is a set of prompts that together finish one larger piece of work. Ea
 
 Each wave's progress log lives in `docs/logs/work/YYYY-MM/` and is named in its README.
 
-For the Kotlin Android rebuild, read the [Gate 1 audit of Steps 1–4](kotlin-android-rebuild/gate-1-audit.md) before Step 5. It includes six blockers, the evidence for all 24 findings and the checks for resolving them. The [Gate 1 resolution](kotlin-android-rebuild/gate-1-resolution.md) (22 Dec 2026) says what was decided for each finding and where it is specified; a follow-up review decides whether the gate is passed.
+For the Kotlin Android rebuild, read the [Gate 1 audit of Steps 1–4](kotlin-android-rebuild/gate-1-audit.md) before Step 5. It includes six blockers, the evidence for all 24 findings and the checks for resolving them. The [Gate 1 resolution](kotlin-android-rebuild/gate-1-resolution.md) (22 Dec 2026) says what was decided for each finding and where it is specified; a follow-up review decides whether the gate is passed. Since 22 Dec 2026 the first Kotlin version holds only what today's Android app has; widgets, the watch and other extras are [kept for later](kotlin-android-rebuild/after-the-first-version.md).
 
 | Wave | Started | Status | Prompts |
 |---|---|---|---|

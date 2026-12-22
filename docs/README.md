@@ -59,7 +59,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 
 ### 5. Plans & Work Logs (`docs/plans/`, `docs/logs/`)
 
-- [Kotlin Android rebuild — Gate 1 audit](plans/kotlin-android-rebuild/gate-1-audit.md) covers Steps 1–4 and the six issues to resolve before Step 5; its [resolution](plans/kotlin-android-rebuild/gate-1-resolution.md) answers all 24 findings.
+- [Kotlin Android rebuild — Gate 1 audit](plans/kotlin-android-rebuild/gate-1-audit.md) covers Steps 1–4 and the six issues to resolve before Step 5; its [resolution](plans/kotlin-android-rebuild/gate-1-resolution.md) answers all 24 findings. Widgets, the watch and other extras are [on hold](plans/kotlin-android-rebuild/after-the-first-version.md) until the Kotlin app has been tested.
 - [plans/README.md](plans/README.md) — Active wave `android-smoothness-v4/` (5 prompts, run one at a time) and completed wave `mobile-smoothness/` (3 prompts)
 - [logs/README.md](logs/README.md) — Log conventions and full categorized index of all prompt & standalone work logs
 

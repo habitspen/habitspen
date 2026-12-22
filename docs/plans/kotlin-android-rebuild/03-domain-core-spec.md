@@ -1,8 +1,8 @@
-# Kotlin Android & Wear OS Rebuild — 03: Domain Core (Records, Days, Text, Limits)
+# Kotlin Android Rebuild — 03: Domain Core (Records, Days, Text, Limits)
 
 Step 3 of 12 · written 20 Dec 2026 on branch `docs/kotlin-domain-core-spec` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), builds on [02](02-system-architecture.md) and [02b](02b-coding-standards-and-slop-ban.md).
 
-The pure-Kotlin core that every screen, widget, alarm and (M2) the watch share: the records, the day and clock rules, the text rules, journal tags and the one set of limits. Scoring, routines and Groups are in [03b](03b-domain-rules-spec.md). Why text is handled the Dart way, not the Kotlin way: [ADR 0006](adr/0006-text-follows-flutter.md). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
+The pure-Kotlin core that every screen and alarm share: the records, the day and clock rules, the text rules, journal tags and the one set of limits. Scoring, routines and Groups are in [03b](03b-domain-rules-spec.md). Why text is handled the Dart way, not the Kotlin way: [ADR 0006](adr/0006-text-follows-flutter.md). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
 ---
 
@@ -334,6 +334,6 @@ Coverage floors 90% lines / 85% branches for `:core:model` and `:core:domain` (0
 | ID | Choice (object if you disagree) |
 |---|---|
 | **C8** (rewritten 22 Dec 2026 after the owner's answer K7, *never change the past*) | When a habit's weekdays have been changed so many times that its history would pass 60 parts, the phone removes only parts that change no day. If that isn't enough it declines that one weekday change, says why, and leaves everything as it was. Flutter sends the 61st part, the server refuses the habit, and the change is lost. The website still shortens in its own way, which can change old days, until that is fixed separately ([03b §2.3](03b-domain-rules-spec.md#23-schedules-normalize-change-shorten)). |
-| **C17** | When an account is full, what doesn't fit stays on the phone and is listed, instead of being removed from the phone as Flutter does (§7.5). |
+| **C17** (approved by the owner, 22 Dec 2026) | When an account is full, what doesn't fit stays on the phone and is listed, instead of being removed from the phone as Flutter does (§7.5). |
 
 No questions for the owner: everything else follows `4.1.0+42` or the server.

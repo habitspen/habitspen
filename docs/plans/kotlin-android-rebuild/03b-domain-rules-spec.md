@@ -1,4 +1,4 @@
-# Kotlin Android & Wear OS Rebuild — 03b: Domain Rules (Scoring, Routines, Groups)
+# Kotlin Android Rebuild — 03b: Domain Rules (Scoring, Routines, Groups)
 
 Step 3 of 12 · written 20 Dec 2026 on branch `docs/kotlin-domain-core-spec` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), companion to [03](03-domain-core-spec.md).
 
