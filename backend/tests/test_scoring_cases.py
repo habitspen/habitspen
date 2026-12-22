@@ -5,7 +5,9 @@ file by their own tests (tests/scoring_cases.py says which).
 """
 
 import json
+import random
 import uuid
+from datetime import date, timedelta
 
 import pytest
 
@@ -27,9 +29,48 @@ def test_the_shared_cases_are_the_servers_answers():
 
 def test_the_file_covers_every_part_of_the_rules():
     cases = on_disk()
-    for part in ("one_decimal", "is_success", "scheduled", "change_weekdays", "day_score", "days", "streaks",
-                 "window_stats"):
+    for part in ("one_decimal", "is_success", "scheduled", "change_weekdays", "long_schedules", "day_score", "days",
+                 "streaks", "window_stats"):
         assert len(cases[part]) >= 5, part
+
+
+def _due_days(schedule: list[dict], start: date, last: date) -> list[date]:
+    plan = scoring_cases._plan(scoring_cases.habit(start.isoformat(), schedule))
+    days = (start + timedelta(days=i) for i in range((last - start).days + 1))
+    return [day for day in days if plan.scheduled(day)]
+
+
+def _same_days(schedule: list[dict], start: date) -> bool | None:
+    """Whether shortening keeps every due day, or None when it can't shorten."""
+    short = scoring_cases.shortened(schedule, start)
+    if short is None:
+        return None
+    assert len(short) <= 60
+    last = max(date.fromisoformat(part["start"]) for part in schedule) + timedelta(days=14)
+    return _due_days(short, start, last) == _due_days(schedule, start, last)
+
+
+@pytest.mark.parametrize("case", on_disk()["long_schedules"], ids=lambda case: case["name"])
+def test_shortening_a_long_schedule_changes_no_day(case):
+    """The Kotlin app's rule (the owner's choice, 22 Dec 2026). Every day is
+    compared, not only the ones the file names."""
+    start = date.fromisoformat(case["habit"]["start_date"])
+    assert _same_days(case["habit"]["schedule"], start) is (None if case["shortened"] is None else True)
+
+
+def test_shortening_random_long_schedules_changes_no_day():
+    pick = random.Random(20261222)
+    shortened = 0
+    for _ in range(150):
+        start = day = date(2024, 1, 1) + timedelta(days=pick.randrange(60))
+        schedule = []
+        for _ in range(pick.randrange(61, 90)):
+            schedule.append({"start": day.isoformat(), "weekdays": pick.choice([1, 2, 3, 31, 96, 127])})
+            day += timedelta(days=pick.choice([1, 1, 2, 3, 7, 9]))
+        same = _same_days(schedule, start)
+        assert same is not False
+        shortened += same is True
+    assert shortened > 50
 
 
 def test_a_schedule_never_keeps_two_parts_starting_on_one_day(phone):

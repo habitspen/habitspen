@@ -50,6 +50,10 @@ ABOUT = [
     "days: which habits count on a day (due that day, or logged anyway) and the day's totals. done counts "
     "streak successes (any progress on a percentage habit); complete counts habits at 100 (the apps' "
     "'x of y done'); score is null when nothing counts.",
+    "long_schedules: schedules of more than 60 parts, the most the server stores. shortened is the schedule with "
+    "at most 60 parts that is due on exactly the same days, or null when there is none: the Kotlin app then "
+    "declines the change (the owner's choice, 22 Dec 2026: a change of weekdays never alters a past day). The "
+    "server's own compact_schedule can alter one. expected: whether the habit is due, before and after.",
 ]
 
 
@@ -235,6 +239,63 @@ WINDOW_STATS = [
 
 # ---------------------------------------------------------------- the server's answers
 
+# Schedules past the 60 parts the server stores (scoring.MAX_SCHEDULE_SEGMENTS).
+
+
+def _weekly(first: str, masks: tuple[int, ...], count: int) -> list[dict]:
+    """``count`` parts a week apart from ``first``, taking ``masks`` in turn."""
+    start = date.fromisoformat(first)
+    return [seg((start + timedelta(weeks=i)).isoformat(), masks[i % len(masks)]) for i in range(count)]
+
+
+# Four parts in December 2016, then weekly. The part of 22 Dec 2016 (a Thursday)
+# lasts one day and changes nothing. compact_schedule drops what is older than
+# 3,660 days first, so its answer for 12 Dec 2016 depends on the day it runs.
+_TEN_YEARS = [seg("2016-12-06", 1), seg("2016-12-15", 2), seg("2016-12-22", 3), seg("2016-12-23", 127),
+              *_weekly("2016-12-30", (1, 127), 57)]
+
+LONG_SCHEDULES = [
+    ("60 parts: stays as it is", habit("2025-01-06", _weekly("2025-01-06", (1, 2), 60)),
+     ["2025-01-06", "2025-01-07", "2025-01-13", "2025-01-14"]),
+    ("61 weekly parts that all matter: can't be shortened",
+     habit("2025-01-06", _weekly("2025-01-06", (1, 2), 61)),
+     ["2025-01-06", "2025-01-07", "2025-01-13", "2025-01-14", "2026-03-02", "2026-03-03"]),
+    ("two neighbours with the same weekdays become one",
+     habit("2025-01-06", [*_weekly("2025-01-06", (1, 2), 60), seg("2026-03-02", 2)]),
+     ["2025-01-06", "2025-01-07", "2026-02-24", "2026-03-02", "2026-03-03"]),
+    ("a one-day part that changes nothing on its day goes",
+     habit("2025-01-06", [*_weekly("2025-01-06", (1, 2), 59), seg("2026-02-18", 1), seg("2026-02-19", 4)]),
+     ["2025-01-06", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-25"]),
+    ("parts from before the start date become the last of them",
+     habit("2025-01-20", _weekly("2025-01-06", (1, 2), 61)),
+     ["2025-01-13", "2025-01-20", "2025-01-21", "2025-01-28"]),
+    ("a part that lasts only the leap day (a Tuesday) and changes nothing goes",
+     habit("2027-01-04", [*_weekly("2027-01-04", (1, 2), 59), seg("2028-02-29", 4), seg("2028-03-01", 2)]),
+     ["2027-01-04", "2028-02-28", "2028-02-29", "2028-03-01", "2028-03-07"]),
+    ("older than 3,660 days: the oldest days stay as they were", habit("2016-12-06", _TEN_YEARS),
+     ["2016-12-06", "2016-12-12", "2016-12-15", "2016-12-20", "2016-12-22", "2016-12-23"]),
+]
+
+
+def shortened(schedule: list[dict], start_date: date) -> list[dict] | None:
+    """The Kotlin app's rule: the parts of ``compact_schedule`` that change no
+    due day, without its two steps that can (the 3,660-day cutoff and dropping
+    the oldest parts). None when more than 60 parts are left."""
+    limit = scoring.MAX_SCHEDULE_SEGMENTS
+    if len(schedule) <= limit:
+        return schedule
+    parts = sorted({_day(s["start"]): s["weekdays"] for s in schedule}.items())
+    before = [part for part in parts if part[0] <= start_date]
+    parts = scoring._collapse_adjacent([*before[-1:], *(part for part in parts if part[0] > start_date)])
+    i = 1
+    while i < len(parts) - 1 and len(parts) > limit:
+        if scoring._same_window_due(parts[i - 1][1], parts[i][1], parts[i][0], parts[i + 1][0]):
+            parts = scoring._collapse_adjacent(parts[:i] + parts[i + 1:])
+            i = max(1, i - 1)
+        else:
+            i += 1
+    return [seg(start.isoformat(), weekdays) for start, weekdays in parts] if len(parts) <= limit else None
+
 
 def _day(text: str) -> date:
     return date.fromisoformat(text)
@@ -308,6 +369,10 @@ def build() -> dict:
         "change_weekdays": [{"name": name, "schedule": schedule, "weekdays": weekdays, "effective_from": start,
                              "expected": scoring.change_weekdays(schedule, weekdays, _day(start))}
                             for name, schedule, weekdays, start in CHANGE_WEEKDAYS],
+        "long_schedules": [{"name": name, "habit": spec,
+                            "shortened": shortened(spec["schedule"], _day(spec["start_date"])),
+                            "expected": {day: _plan(spec).scheduled(_day(day)) for day in check}}
+                           for name, spec, check in LONG_SCHEDULES],
         "day_score": [{"name": name, "items": [list(item) for item in items],
                        "expected": scoring.day_score(items)} for name, items in DAY_SCORE],
         "days": days,

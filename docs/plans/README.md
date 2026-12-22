@@ -6,6 +6,8 @@ A **wave** is a set of prompts that together finish one larger piece of work. Ea
 
 Each wave's progress log lives in `docs/logs/work/YYYY-MM/` and is named in its README.
 
+For the Kotlin Android rebuild, read the [Gate 1 audit of Steps 1–4](kotlin-android-rebuild/gate-1-audit.md) before Step 5. It includes six blockers, the evidence for all 24 findings and the checks for resolving them. The [Gate 1 resolution](kotlin-android-rebuild/gate-1-resolution.md) (22 Dec 2026) says what was decided for each finding and where it is specified; a follow-up review decides whether the gate is passed.
+
 | Wave | Started | Status | Prompts |
 |---|---|---|---|
 | [today-polish-and-groups/](today-polish-and-groups/README.md) | 19 Dec 2026 | Approved; step 1 (Today polish) built 19 Dec 2026, step 2 (Groups) built 19 Dec 2026 (logs: [design](../logs/work/2026-12/2026-12-19-today-polish-and-groups-design.md), [step 1](../logs/work/2026-12/2026-12-19-today-completed-fold-and-edit-parts.md), [step 2](../logs/work/2026-12/2026-12-19-habit-groups.md)) | Agreed design, not prompts: step 1 Today polish (Android, web) · step 2 Groups (server, Android, web) |

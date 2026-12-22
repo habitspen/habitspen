@@ -10,7 +10,7 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 
 **Goal.** Ship a native Kotlin app that does everything the Flutter app `4.1.0+42` does, the same way, on the same phones, and that upgrades every Flutter install in place without losing anything; then add a watch app on the same foundations.
 
-**Locked owner decisions** (given with this plan, 20 Dec 2026; never re-asked):
+**Locked owner decisions** (given with this plan, 20 Dec 2026, unless dated; never re-asked):
 
 | ID | Decision |
 |---|---|
@@ -20,6 +20,9 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 | **K4** | Phone + Home Screen widgets + Wear OS are planned together from day 1; **Milestone 1 = `5.0.0`** (phone + widgets at 100% Flutter parity), then **Milestone 2 = `5.1.0`** (Wear OS). |
 | **K5** | `5.0.0` keeps today's Routines exactly (100% server and web compatible); the timed-actions redesign (`G7`/`G8`) comes after the switch. |
 | **K6** | With App Lock on, widgets and the watch hide habit details and can't tick, unless the person turns on an opt-in switch in **Settings › Privacy & security**. |
+| **K7** (22 Dec 2026) | **Never change the past.** The app shortens a habit's list of weekday changes only where no day changes. Where that isn't possible it declines that one weekday change, says why and changes nothing ([03b §2.3](03b-domain-rules-spec.md#23-schedules-normalize-change-shorten)). The website keeps its present behaviour until it is fixed separately. |
+| **K8** (22 Dec 2026) | **Restore it all.** A backup the app made always restores completely, even above the limits; only adding stays blocked until the phone is below them again ([04b §3](04b-backup-export-import.md#3-the-backup-file)). |
+| **K9** (22 Dec 2026) | One pointer line may be added at the top of this plan's ADRs 0001–0004, naming the record that replaces part of each. Nothing else in them changes. |
 
 **What "parity" means here.**
 
@@ -36,10 +39,10 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 | Gate | Proves |
 |---|---|
 | Parity | Every row of [§6](#6-parity-inventory) has a passing test or a signed-off screenshot comparison with Flutter `4.1.0+42` in all 4 themes. |
-| Upgrade | Real Flutter `4.1.0+42` installs (guest, signed in with unsynced changes, App Lock on, non-default theme and accent, reminders set) become `5.0.0` with nothing lost, on the A15 and the A01 ([§7](#7-in-place-upgrade-guarantee)). |
+| Upgrade | Real Flutter `4.1.0+42` installs (guest, signed in with unsynced changes, App Lock on, non-default theme and accent, reminders set, a guest's move cut short, a move back to Flutter and forward with another account) become `5.0.0` with nothing lost, on the A15 and the A01; every older database version opens with every later release ([§7](#7-in-place-upgrade-guarantee)). |
 | Rules | Kotlin passes every case in the shared files; local limits equal `backend/app/config.py`. |
 | Sync | The live sync suite (`scripts/test_live_sync.py` equivalents) passes against a real server. |
-| Security | HTTPS-only release, no secrets in the APK, token in Android Keystore-backed storage, App Lock and recents privacy hold, lock privacy on widgets. |
+| Security | HTTPS-only release, no secrets in the APK, token in Android Keystore-backed storage, App Lock and recents privacy hold, lock privacy on widgets; no request ever carries one account's sign-in with another's data ([04c](04c-accounts-writes-and-privacy.md)). |
 | Speed | On the A15 and the A01, cold start, tab switches, scrolling and ticks are at least as smooth as Flutter `4.1.0+42` measured the same way. |
 | Reach | Every phone on Android 8+ that can install `4.1.0+42` from Play is offered `5.0.0` (same ABIs, no new required hardware features). |
 
@@ -123,10 +126,10 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | SH-14 | Steady 60 Hz requested on start, resume and focus | `data/system_channel.dart`, `MainActivity.kt` | app |
 | SH-15 | Notification tap opens Today on the routine, or the Habit page (`routine:<id>`, `habit:<id>`) after unlock | `ui/home_shell.dart`, `data/reminders.dart` | app, reminders |
 | SH-16 | Memory warnings drop derived figures, never data | `data/repository.dart` | data |
-| SH-17 | Scoring (daily score, perfect day, streaks, perfect-day streak) identical to the server | `core/scoring.dart` | scoring (`shared/scoring-cases.json`) |
-| SH-18 | Routine rules (current routine, membership) | `data/routine.dart` | routine (`shared/routine-cases.json`) |
-| SH-19 | Group rules (names, list parts, order) | `core/groups.dart` | groups |
-| SH-20 | One set of limits for everyone (512 + 512 habits, 128 routines, 128 groups, 32 journals, 128 entries a day, 50,000 entries, 365,000 logged habit-days, 100 prompts, 50,000-char entries), refusals with comma-grouped numbers | `data/repository.dart` | limits, data |
+| SH-17 | Scoring (daily score, perfect day, streaks, perfect-day streak) identical to the server | `core/scoring.dart` | domain (`shared/scoring-cases.json`) |
+| SH-18 | Routine rules (current routine, membership) | `data/routine.dart` | domain (`shared/routine-cases.json`) |
+| SH-19 | Group rules (names, list parts, order) | `core/groups.dart` | domain |
+| SH-20 | One set of limits for everyone (512 + 512 habits, 128 routines, 128 groups, 32 journals, 128 entries a day, 50,000 entries, 365,000 logged habit-days, 100 prompts, 50,000-char entries, 128 routines per habit, 16 devices), refusals with comma-grouped numbers; which limit applies when: [03 §7.5](03-domain-core-spec.md#75-limits-by-operation) | `data/repository.dart` | domain, data |
 
 ### 6.2 Today — `:feature:today` ([behaviour.md › Today](../../product/behaviour.md#today), `G1`–`G4`, `G24`–`G27`)
 
@@ -161,7 +164,7 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | TL-02 | Habit rows: icon, name, schedule/type/reminder line, Routine chips, importance | `ui/habits_screen.dart` | tiles |
 | TL-03 | **Reorder**: drag handles and ↑ ↓ for habits and Group headings; a Group moves with its habits; a habit dragged past a heading changes Group | `ui/habits_screen.dart`, `ui/group_ui.dart` | tiles |
 | TL-04 | **Group mode**: select rows, **Move N to a group** (New group…, Groups, No group), *"Moved 2 habits to Health"*, pencil to rename or delete (asks first) | `ui/habits_screen.dart`, `ui/group_ui.dart` | tiles |
-| TL-05 | Group names: 40 characters, unique ignoring capitals, never "Completed"; empty Groups show *"No habits"* | `core/groups.dart`, `ui/group_ui.dart` | tiles, groups |
+| TL-05 | Group names: 40 characters, unique ignoring capitals, never "Completed"; empty Groups show *"No habits"* | `core/groups.dart`, `ui/group_ui.dart` | tiles, domain |
 | TL-06 | **Archived · N** fold with **Restore** (back into its Group) | `ui/habits_screen.dart` | tiles |
 | TL-07 | Routines list: done shading + check badge, *"Won't ring without habits"* | `ui/habits_screen.dart` | tiles |
 | TL-08 | Today's timeline rail under both lists, ticking live | `ui/today_timeline.dart` | tiles |
@@ -193,7 +196,7 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | S-04 | Completion by habit (percentage habits show 30-day average), opens the Habit page | `ui/stats_screen.dart` | stats |
 | S-05 | Mood & Journal card for the chosen range | `ui/stats_screen.dart` | stats |
 
-### 6.5 Settings, account & guest — `:feature:settings`, `:feature:auth`, `:feature:onboarding`, `:core:data`
+### 6.5 Settings, account & guest — `:feature:settings`, `:feature:auth`, `:core:data`
 
 | ID | What the person gets | Flutter source | Module |
 |---|---|---|---|
@@ -205,20 +208,20 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | ST-06 | **Data & sync**: status, **Sync now**, refused changes until dismissed; Export everything (JSON), habits log CSV (with `group`), journal CSV; Import (JSON, CSV, Loop `.csv`/`.zip`) with preview, merge or replace (asks) | `ui/settings_screen.dart`, `ui/import_sheet.dart`, `data/csv_export.dart`, `data/importers/` | settings, data, importer |
 | ST-07 | **AI & MCP**: server address + Copy, quick setup (Claude, ChatGPT, Cursor, Antigravity, Other), connected apps and keys, new key shown once, 5 permission switches, Revoke | `ui/settings_ai.dart` | settings |
 | ST-08 | **About**: Privacy policy, Terms of use, Help & support, Open-source licences, Version, Server | `ui/settings_cards.dart`, `ui/links.dart` | settings |
-| AC-01 | Welcome screen on first install only: **Start without an account**, **Log in / Sign up**, "Try it first" live Today preview | `ui/welcome_screen.dart`, `ui/welcome_preview.dart` | onboarding |
+| AC-01 | Welcome screen on first install only: **Start without an account**, **Log in / Sign up**, "Try it first" live Today preview | `ui/welcome_screen.dart`, `ui/welcome_preview.dart` | auth |
 | AC-02 | Log in \| Sign up in place (Name optional), password dots, Show/Hide, unconfirmed email → **Resend** | `ui/login_screen.dart`, `ui/account_screens.dart` | auth |
 | AC-03 | **Self-hosted server** on Log in (HTTPS only in release builds; server checked first) | `ui/login_screen.dart` | auth, network |
 | AC-04 | Forgot password: email → 6-digit code boxes (*FAILED* with tries left / *ACCEPT*) → new password twice | `ui/reset_code_screen.dart` | auth |
 | AC-05 | *"Welcome"* / *"Welcome back"* while the first sync runs (≤12 s), *"Moving your phone's data…"* | `ui/welcome_back_screen.dart` | auth |
 | AC-06 | Lock screen (fingerprint or phone PIN) on open and resume; recents preview blanked while locked | `ui/lock_screen.dart`, `data/app_lock.dart` | auth, security |
-| AC-07 | *"You were signed out"*: plain `401` keeps data and clears reminders; `account_deleted` wipes; another account or server wipes at log-in, the same account keeps unsynced edits | `app_controller.dart` | data |
+| AC-07 | *"You were signed out"*: plain `401` keeps data and clears reminders; `account_deleted` wipes; another account or server wipes at log-in (asks first when a guest's move is unfinished, C14), the same account keeps unsynced edits | `app_controller.dart` | data |
 | GU-01 | Guest: full app offline, same limits, main journal made, **zero** server calls | `app_controller.dart` | data |
 | GU-02 | Guest Settings pages: Account (Log in / Create account), Privacy (lock only), AI (*"Needs an account."*), Data & sync (backup, CSV exports, import, **Delete guest data**) | `ui/settings_guest.dart` | settings |
 | GU-03 | Create account from guest (phone's main journal ID sent; *"An account already exists…"* + Log in; **Log in to finish** while waiting) | `app_controller.dart`, `ui/login_screen.dart` | data, auth |
 | GU-04 | Log in to the pending address moves everything (download first, adopt main journal, join day notes, same IDs) | `data/local_db.dart`, `data/sync_service.dart` | data |
 | GU-05 | Log in to another account: empty phone signs in; otherwise *"Bring this phone's data?"* → Add (room check first) / Use only my account's (asks again, offers backup) / Cancel; same-name Groups become one | `data/guest_merge.dart`, `ui/guest_login_sheet.dart` | data, auth |
 | GU-06 | Save a backup file (`habits-pen-backup-YYYY-MM-DD.json`, version 2, system file picker, no storage permission) | `data/backup.dart`, `data/backup_files.dart` | data, importer, settings |
-| GU-07 | Restore a backup file (server's rules, limits, 50 MB cap, version 1 accepted, asks, replaces at once, re-plans reminders) | `data/backup.dart` | data, importer |
+| GU-07 | Restore a backup file (server's rules, version 1 accepted, any size and above the limits (K8; Flutter: 50 MB and within the limits), asks, replaces at once, re-plans reminders) | `data/backup.dart` | data, importer |
 
 ### 6.6 Sync & reminders — `:core:data`, `:core:network`, `:core:reminders`
 
@@ -226,30 +229,30 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 |---|---|---|---|
 | SY-01 | Every change saved on the phone first; works fully offline | `data/repository.dart`, `data/local_db.dart` | data, database |
 | SY-02 | Sync after changes, on a timer, on resume and on **Sync now**; uploads ≤500 rows/~512 KB, downloads by pages; lost replies retried safely | `data/sync_service.dart` | data, network |
-| SY-03 | Refused rows settled (server copy or removed) and listed in Settings | `data/sync_service.dart` | data |
+| SY-03 | Refused rows settled (server copy or removed; kept on the phone when the account is only full, C17) and listed in Settings | `data/sync_service.dart` | data |
 | SY-04 | Server restore detection (`resend` / `discard`) and purge fresh start | `data/sync_service.dart`, `data/local_db.dart` | data |
 | SY-05 | `426` keeps working offline with the Update required card; `429` waits for `Retry-After` | `data/sync_service.dart` | data, network |
 | SY-06 | `X-Habits-Client: android/<version>` on every request; release builds refuse `http://` | `data/api_client.dart` | network |
 | SY-07 | Day notes (one per day) stored, synced, backed up and joined on guest move; no Android screen edits them | `data/local_db.dart` | data |
-| R-01 | Routine reminders on chosen weekdays when ≥1 member habit is due, naming due habits (*first 3 + N more*) | `data/reminders.dart` | routine (plan), reminders |
-| R-02 | Habit reminders on due days | `data/reminders.dart` | routine (plan), reminders |
+| R-01 | Routine reminders on chosen weekdays when ≥1 member habit is due, naming due habits (*first 3 + N more*) | `data/reminders.dart` | domain (plan), reminders |
+| R-02 | Habit reminders on due days | `data/reminders.dart` | domain (plan), reminders |
 | R-03 | Channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, unused routine channels pruned, small icon `ic_stat_habit` | `data/reminders.dart` | reminders |
 | R-04 | 4 bundled WAVs and 5 vibration patterns; editor previews play even on silent | `data/device_feedback.dart`, `MainActivity.kt` | reminders |
-| R-05 | Exact when allowed, otherwise inexact; at most 450 scheduled; survive reboot, time-zone and clock changes; nothing re-planned on a plain tick | `data/reminders.dart` | routine (plan), reminders |
+| R-05 | Exact when allowed, otherwise inexact; at most 450 scheduled; survive reboot, time-zone and clock changes; nothing re-planned on a plain tick | `data/reminders.dart` | domain (plan), reminders |
 
 ### 6.7 New in `5.0.0` and `5.1.0`
 
 | ID | What the person gets | Module | Spec |
 |---|---|---|---|
 | W-01… | Home Screen widgets (which ones: question Q2) reading the phone's own data, for guests and accounts alike, offline | widget | widget document |
-| W-L | **Settings › Privacy & security** switch: show habits on widgets and the watch while the app is locked (off by default) | settings, security, widget | K6 |
+| W-L | **Settings › Privacy & security** switch: show habits on widgets and the watch while App Lock is on (off by default; off again when App Lock is turned off) | settings, data, widget | K6, [04c §5](04c-accounts-writes-and-privacy.md#5-lock-privacy-k6-c2) |
 | WO-01… | Wear OS app (contents: question Q4) | wear, wearlink | Wear documents |
 
 ---
 
 ## 7. In-Place Upgrade Guarantee
 
-When Google Play replaces Flutter `4.x` with Kotlin `5.0.0` on a phone, the person opens the app and finds it exactly as they left it: same mode (guest, signed in or signed out), same habits, history, Groups, journals and unsynced changes, same theme, accent and motion choices, same lock, same folds, still signed in, and reminders that kept ringing even if they never opened the app after the update. Nothing is copied or re-imported: Kotlin opens the Flutter app's own database file where it is and only adds to it. The mechanics (identity, version codes, the database, the session token, reminders, a failed upgrade, rollback) are in [ADR 0001](adr/0001-directory-and-cutover.md); the step-by-step upgrade spec and its tests are in [04](04-persistence-and-upgrade.md).
+When Google Play replaces Flutter `4.x` with Kotlin `5.0.0` on a phone, the person opens the app and finds it exactly as they left it: same mode (guest, signed in or signed out), same habits, history, Groups, journals and unsynced changes, same theme, accent and motion choices, same lock, same folds, still signed in, and reminders that kept ringing even if they never opened the app after the update. Nothing is copied or re-imported: Kotlin opens the Flutter app's own database file where it is and only adds to it. The mechanics (identity, version codes, the database, the session token, reminders, a failed upgrade, rollback) are in [ADR 0001](adr/0001-directory-and-cutover.md); the step-by-step upgrade spec and its tests are in [04](04-persistence-and-upgrade.md) and [04c](04c-accounts-writes-and-privacy.md).
 
 ---
 
@@ -260,7 +263,7 @@ When Google Play replaces Flutter `4.x` with Kotlin `5.0.0` on a phone, the pers
 | C1 | `5.0.0` targets Android 16 like today's app; Android 17's changes come in their own later release. |
 | C2 | While locked (and the W-L switch is off), widgets and the watch show only "Habits Pen · Locked": no score, no names, no ticking. Tapping opens the lock screen. |
 | C3 | Steady 60 Hz stays, as in `4.1.0+42`, until phone measurements show higher refresh rates are just as smooth. |
-| C4 | The Flutter code is removed only after `5.0.0` reaches 100% of Play users with two weeks free of upgrade problems, in its own change, with your approval. |
+| C4 | The Flutter code is removed only after `5.0.0` reaches 100% of Play users with two weeks free of upgrade problems, in its own change, with your approval. The part of the Kotlin app that upgrades Flutter phones **stays** after that, so a phone that was off for months still updates safely ([ADR 0010](adr/0010-upgrade-support-outlives-flutter.md)). |
 | C5 | Importing a Habits Pen JSON file brings habits in without their Groups, as Flutter, the web and the server do today (restoring a guest backup keeps them). `5.0.0` keeps this; changing it is a separate decision. |
 
 ## 9. Questions for the Owner

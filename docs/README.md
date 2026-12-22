@@ -58,6 +58,8 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [problems-resolved-frontend-qa.md](trackers/problems-resolved-frontend-qa.md) — Resolved web, design, mobile & QA problems (`P27`–`P34`, `P36`, `P38`, `P40`)
 
 ### 5. Plans & Work Logs (`docs/plans/`, `docs/logs/`)
+
+- [Kotlin Android rebuild — Gate 1 audit](plans/kotlin-android-rebuild/gate-1-audit.md) covers Steps 1–4 and the six issues to resolve before Step 5; its [resolution](plans/kotlin-android-rebuild/gate-1-resolution.md) answers all 24 findings.
 - [plans/README.md](plans/README.md) — Active wave `android-smoothness-v4/` (5 prompts, run one at a time) and completed wave `mobile-smoothness/` (3 prompts)
 - [logs/README.md](logs/README.md) — Log conventions and full categorized index of all prompt & standalone work logs
 

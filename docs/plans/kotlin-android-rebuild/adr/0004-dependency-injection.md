@@ -1,5 +1,7 @@
 # Constructor injection with hand-written graphs, no DI framework
 
+> **Partly replaced:** what keeps writes apart (the `writer` in rule 2) by [ADR 0009](0009-write-gate.md).
+
 The app has about thirty long-lived objects (the store, the database, the HTTP client, `AppLock`, `Reminders`, the clock, the dispatchers) plus one ViewModel per screen. We want no framework start-up and no reflection during cold start on the A01, fakes that drop straight into tests, wiring errors that read like ordinary compiler errors, and a way for classes Android creates itself (receivers, Glance callbacks, the M2 watch service) to reach the same objects. We chose plain constructor injection with one hand-written graph per app.
 
 ## Decision

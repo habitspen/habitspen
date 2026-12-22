@@ -1,6 +1,6 @@
 # Kotlin Android & Wear OS Rebuild — 02b: Coding Standards & the Slop Ban
 
-Step 2 of 12 · written 20 Dec 2026 on branch `docs/kotlin-rebuild-plan` · status: **draft**.
+Step 2 of 12 · written 20 Dec 2026 on branch `docs/kotlin-rebuild-plan` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md).
 
 The constitution for every module in [02](02-system-architecture.md). Each rule has an ID, the reason in one line, and the automated check that enforces it. **A rule without a check does not belong here**: it gets a check or it is dropped. `./gradlew check` runs every gate except G9 (CI) and G10 (phones), and nothing is handed to the owner red. Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
@@ -13,12 +13,12 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | **G1** Compiler | Kotlin with `allWarningsAsErrors` and `progressiveMode`; explicit API mode in every library module | any warning; a library declaration without a visibility modifier |
 | **G2** Format | ktlint rules (`ktlint_official`, `.editorconfig`, 120 columns) through detekt's ktlint wrapper; `./gradlew detekt --auto-correct` fixes them | any difference from the format |
 | **G3** detekt | detekt with type resolution (`detektMain`, `detektTest`), `config/detekt/detekt.yml` on top of the defaults, `maxIssues: 0` | any finding (§2, §6) |
-| **G4** Android Lint | every module (JVM ones through `com.android.lint`) with `warningsAsErrors`, `abortOnError`, `checkTestSources`, and `checkDependencies` from `:app`, `:widget`, `:wear`; built-in checks, the Compose libraries' own checks, HP01–HP14 (§4) | any warning, including `NewApi` against `minSdk 26` |
-| **G5** Module rules | `ModuleRules` and banned dependencies at configuration time ([02 §4](02-system-architecture.md#4-module-dependency-allowlist), [§6](02-system-architecture.md#6-tech-stack)) | a forbidden edge or coordinate |
+| **G4** Android Lint | every module (JVM ones through `com.android.lint`) with `warningsAsErrors`, `abortOnError`, `checkTestSources`, and `checkDependencies` from `:app`, `:widget`, `:wear`; built-in checks, the Compose libraries' own checks, the HP checks (§4) | any warning, including `NewApi` against `minSdk 26` |
+| **G5** Module rules | `ModuleRules` and banned dependencies at configuration time ([02 §4](02-system-architecture.md#4-module-dependency-allowlist), [§6](02-system-architecture.md#6-tech-stack)) | a forbidden edge or coordinate; a path to Room that doesn't run through WorkManager ([ADR 0012](adr/0012-room-only-inside-workmanager.md)) |
 | **G6** Compose stability | `checkComposeStability` reads the Compose compiler's class reports | a `*UiState` class, or a type it holds, is reported `unstable` |
 | **G7** Tests | JVM, Robolectric and Compose host tests; Kover floors and the test-count ratchet (§3.8) | a failure, coverage below a floor, fewer tests than recorded |
 | **G8** Build hygiene | root tasks of `build-logic` | a `lint-baseline.xml` or `detekt-baseline.xml`; a version string outside the catalog; a dynamic version; a lock or checksum mismatch ([02 §7.4–7.5](02-system-architecture.md#74-version-catalog-policy-gradlelibsversionstoml)) |
-| **G9** CI only | release build; merged-manifest check (no `android:process`, no cleartext, `allowBackup="false"`, launcher `com.habitspen.app.MainActivity`, exported components and permissions equal to the allowlist in `config/lint/manifest-allowlist.txt`); size budget (bundletool per-ABI download size, at most 2% above `config/size-budget.properties`); Trivy over the lock files; wrapper validation | any check fails |
+| **G9** CI only | release build; merged-manifest check (no `android:process`, no cleartext, `allowBackup="false"`, launcher `com.habitspen.app.MainActivity`, exported components and permissions equal to the allowlist in `config/lint/manifest-allowlist.txt`, no `WorkManagerInitializer`); size budget (bundletool per-ABI download size, at most 2% above `config/size-budget.properties`); Trivy over the lock files; wrapper validation | any check fails |
 | **G10** Phones | agents run Macrobenchmarks and the upgrade tests on the A15 and the A01 before a release (performance and upgrade documents) | slower than Flutter `4.1.0+42` measured the same way; anything lost in an upgrade |
 
 ---
@@ -44,7 +44,7 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | F15 | exposed mutable state: non-private `MutableStateFlow`, `MutableSharedFlow`, `MutableState` or mutable collections; any `var` in `:core:model` | a private backing value behind a read-only type | HP06; detekt `DataClassShouldBeImmutable` |
 | F16 | `@Suppress`, `@SuppressLint` or `@OptIn` without a reason; suppressing a gate rule; baseline files | `// Reason: …` on the line above; or fix the code | HP08; detekt `ForbiddenSuppress`; G8 |
 | F17 | skipped or weakened tests: `@Ignore`, `@Disabled`, `assume*`, deleting tests, lowering a floor | fix the code or the test's setup | detekt `ForbiddenImport`, `ForbiddenAnnotation`; G7 ratchet and floors |
-| F18 | mocking libraries | real objects, `:core:testing` fakes, MockWebServer, an in-memory `habits.db` | G5 bans `io.mockk`, `org.mockito` |
+| F18 | mocking libraries | real objects, `:core:testing` fakes, MockWebServer, a temporary `habits.db` | G5 bans `io.mockk`, `org.mockito` |
 | F19 | `TODO`, `FIXME`, `HACK`, `XXX`; temporary workarounds | fix it now, or record it in the problems tracker | detekt `ForbiddenComment` |
 | F20 | `lateinit` | constructor parameters, `lazy` | detekt `LateinitUsage` |
 | F21 | `println`, `printStackTrace`, log text built from data (habit names, journal text, emails and tokens must never reach logcat) | `Log` with a constant message | detekt `ForbiddenMethodCall`, `PrintStackTrace`; HP07 |
@@ -121,14 +121,17 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 3. **Main-safe:** every public `suspend` function in a core module moves to its own dispatcher. Debug builds run StrictMode with `detectAll().penaltyDeath()`, so disk or network work on the main thread crashes every device test and walk-through.
 4. **Flows:** `StateFlow` for state, cold `Flow` for streams, `stateIn(WhileSubscribed(5_000))` in ViewModels.
 5. **Tests** pass `StandardTestDispatcher(testScheduler)`, collect in `backgroundScope`, and set Main through `:core:testing`'s `MainDispatcherExtension` (F03, F07).
+6. **A dispatcher is not a lock.** Whatever must not overlap takes the write gate ([ADR 0009](adr/0009-write-gate.md)); its turns can't suspend, nothing inside asks for the gate again, and the order is gate, then reader. Network calls stay outside. `Mutex(…)` and `synchronized` appear only in `WriteGate.kt`, `HabitsDb.kt` and `Figures.kt` (HP10).
 
 ### 3.5 Errors and results
 
 1. **Expected failures are values.** An operation that can fail returns a sealed result owned by the module that produces it: `WriteResult`, `ApiResult<T>` with `ApiFailure`, `ImportResult`, `LimitRefusal`, `OpenProblem`.
 2. **Bugs crash** with a message: `require`, `check`, `error()` (detekt `UseRequire`, `UseCheckOrError`).
 3. **Exceptions are converted once**, at the boundary that understands them: `:core:network` turns `IOException` into `ApiFailure.Offline` or `Timeout`; `:core:database` turns open failures into `OpenProblem`; `:core:importer` turns bad input into `ImportResult.Unreadable`. Nothing above a boundary catches (F04).
-4. **The UI maps every failure to a string resource** in an exhaustive `when` (F25).
-5. **`401`, `426` and `429` are handled only in `:core:data`**: sign-out or `account_deleted` wipe, the Update required state, waiting for `Retry-After` ([02 §4](02-system-architecture.md#4-module-dependency-allowlist) rule 2).
+4. **"Unknown" is a result of its own.** An operation whose answer can get lost after it took effect (an import, a saved file that can't be read back) says so instead of claiming either outcome, and is never repeated by itself.
+5. **Nothing is deleted because something failed.** Code that meets a failure it can't name keeps the data, the key or the file and reports; deleting needs the person, the server's word or a verified replacement.
+6. **The UI maps every failure to a string resource** in an exhaustive `when` (F25).
+7. **`401`, `426` and `429` are handled only in `:core:data`**: sign-out or `account_deleted` wipe (both only for a checked session, [04c §1.2](04c-accounts-writes-and-privacy.md#12-what-each-open-does-identitymatrixtest-one-case-per-row)), the Update required state, waiting for `Retry-After` ([02 §4](02-system-architecture.md#4-module-dependency-allowlist) rule 2).
 
 ### 3.6 Time, numbers and text
 
@@ -146,7 +149,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 
 ### 3.8 Tests
 
-1. **Real objects first:** pure functions directly; `HabitStore` over an in-memory `habits.db` on the JVM's bundled SQLite, with MockWebServer driven by `:core:testing`'s `FakeHabitsServer` (the twin of Flutter's `test/support/guest_server.dart`); fakes only for §5 seams (F18).
+1. **Real objects first:** pure functions directly; `HabitStore` over a temporary `habits.db` file (`TempHabitsDb`) on the JVM's bundled SQLite, because WAL, the second connection and reopening don't exist for an in-memory database (single-connection tests of one query may use one), with MockWebServer driven by `:core:testing`'s `FakeHabitsServer` (the twin of Flutter's `test/support/guest_server.dart`); fakes only for §5 seams (F18).
 2. **Shared cases** are read in place from `shared/` through the `habitspen.shared` system property that `habitspen.quality` sets; never copied ([01 §1](01-charter-and-parity.md#1-charter) parity rule 4).
 3. **Where tests run:** JVM for pure modules, `:core:network`, `:core:database` and `:core:data` (no Robolectric); Robolectric for Android core modules, features and `:widget`; devices for the Keystore, the Flutter upgrade and Macrobenchmarks. Robolectric test tasks run one fork at a time to keep the PC's memory free.
 4. **Coverage floors** (Kover, lines / branches): pure rule modules 90% / 85%; `:core:data`, `:core:database`, `:core:network` 80% / 70%. Floors live in `build-logic` and only rise (G7).
@@ -157,7 +160,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 
 ## 4. Project Lint Checks (`:tooling:lint-rules`)
 
-Android Lint checks written for this project (official Lint API, type-aware, run by G4 in every module). Each ships with Lint unit tests of what it flags and what it allows.
+Android Lint checks written for this project (official Lint API, type-aware, run by G4 in every module). Each ships with Lint unit tests of what it flags and what it allows, and is written **when the first module it applies to lands**, in the same change: HP04–HP11, HP13 and HP14 with the core, HP02 and HP03 with the design system, HP01 and HP12 with the first feature.
 
 | ID | Check | Flags | Applies to |
 |---|---|---|---|
@@ -168,13 +171,13 @@ Android Lint checks written for this project (official Lint API, type-aware, run
 | HP05 | `HpInterfaceAllowlist` | a non-`sealed`, non-`fun` interface missing from §5 | main sources |
 | HP06 | `HpExposedMutableState` | F15 | all |
 | HP07 | `HpLogMessage` | a `Log.*` call whose message isn't a constant string | main sources |
-| HP08 | `HpSuppressReason` | `@Suppress`, `@SuppressLint` or `@OptIn` without `// Reason:` on the line above; suppressing a gate rule (G5–G9, HP01–HP14) | all |
+| HP08 | `HpSuppressReason` | `@Suppress`, `@SuppressLint` or `@OptIn` without `// Reason:` on the line above; suppressing a gate rule (G5–G9, any HP check) | all |
 | HP09 | `HpFileLength` | a Kotlin file over 400 lines (600 in tests) | all |
 | HP10 | `HpApiOwner` | an API used outside its owner (table below) | all |
 | HP11 | `HpGlossaryWords` | F27 | main sources |
 | HP12 | `HpViewModelShape` | a `ViewModel` that isn't `internal`, has public members other than `state` and `onEvent`, or more than 6 constructor parameters | `:feature:*` |
 | HP13 | `HpCodePointLength` | `String.length` or `CharSequence.length` compared with, or passed as, a `MAX_*` constant (F28) | main sources |
-| HP14 | `HpSqlConstant` | SQL text that isn't a `const val` in `HabitsSql` or `FlutterSchema`, and any string passed to `prepare` or `execSQL` that isn't one of them ([ADR 0007](adr/0007-sql-ported-from-flutter.md)) | `:core:database` |
+| HP14 | `HpSqlConstant` | SQL text that isn't a `const val` in a table's `*Sql` object or `FlutterSchema`, and any string passed to `prepare` or `execSQL` that isn't one of them ([ADR 0007](adr/0007-sql-ported-from-flutter.md)) | `:core:database` |
 
 **HP10 owners:**
 
@@ -183,12 +186,14 @@ Android Lint checks written for this project (official Lint API, type-aware, run
 | `androidx.sqlite` (connections, statements, `BundledSQLiteDriver`) | `:core:database`, `AppGraph.kt` (makes the driver) |
 | `HabitsDb` | `:core:database`, `:core:data`, `AppGraph.kt` |
 | `android.database.sqlite`, `AndroidSQLiteDriver` (the phone's own SQLite) | test sources only ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) |
-| `HabitsApi`, `okhttp3` | `:core:network`, `:core:data`, `AppGraph.kt` |
+| `HabitsApi` and its parts, `okhttp3` | `:core:network`, `:core:data`, `AppGraph.kt` |
 | `java.security.KeyStore`, `javax.crypto`, `androidx.biometric`, `android.content.SharedPreferences` | `:core:security` |
 | `AlarmManager`, `NotificationManager(Compat)`, `NotificationChannel`, `MediaPlayer`, `Vibrator` | `:core:reminders` (haptic ticks: `:core:designsystem`) |
 | `HabitStore`, `AccountActions`, `AppLock` as a composable's parameter or inside a composable | nowhere |
 | `tween`, `spring`, `keyframes`, `snap`, `infiniteRepeatable`; `animate*AsState`, `AnimatedVisibility`, `AnimatedContent` without a spec argument | `:core:designsystem` |
 | `CoroutineScope(…)`, `Channel(…)`, `MutableSharedFlow(…)` | graphs and `:core:data` |
+| `Mutex(…)`, `synchronized` | the three files of §3.4 rule 6 |
+| `JobScheduler` | `:core:reminders`, `:app` |
 | window flags, display modes, `Surface.setFrameRate` | `:app` |
 
 ---
@@ -219,7 +224,7 @@ Always allowed, with no row: `sealed interface` (results, events, states, naviga
 | `NestedBlockDepth` | 4 |
 | `ComplexCondition` | 4 |
 | `LargeClass` | 300 lines (files: HP09) |
-| `TooManyFunctions` | 15 per class, 25 per file, private ones counted |
+| `TooManyFunctions` | 15 per class, 25 per file; private ones not counted (`ignorePrivate`), so splitting a long function costs nothing. A class over it is split by subject (the API: five; the database: one file per table), never with a layer that only forwards calls ([ADR 0013](adr/0013-fewer-modules-cohesive-classes.md)) |
 | `LongParameterList` | 6 for functions, 7 for constructors; parameters with defaults not counted |
 | `ReturnCount` | 3; guard clauses excluded |
 | `ThrowsCount` | 2 |
@@ -236,7 +241,7 @@ Always allowed, with no row: `sealed interface` (results, events, states, naviga
 |---|---|---|---|
 | **X1** | detekt from its **2.0 pre-release line** (2.0.0-alpha.5 was the newest seen when this was written, June 2026), pinned to one exact version | the stable 1.23 line analyses Kotlin 2.0 code, not the 2.4 this app is written in; detekt runs only at build time and never reaches the APK | 2.0.0 stable: the monthly update moves to it |
 | **X2** | `SystemZoneClock` reads the system clock (`@Suppress` with a reason) | the one real clock (F06) | never |
-| **X3** | `:core:security`'s Flutter session reader uses `SharedPreferences` | it reads the plugin's file once ([ADR 0001](adr/0001-directory-and-cutover.md) rule 8) | it is removed with the Flutter code (C4) |
+| **X3** | `:core:security`'s Flutter session reader uses `SharedPreferences` | it reads the plugin's file ([ADR 0001](adr/0001-directory-and-cutover.md) rule 8) | the owner approves ending upgrades from Flutter, in its own ADR; **not** when the Flutter app's source is removed ([ADR 0010](adr/0010-upgrade-support-outlives-flutter.md)) |
 | **X4** | the 24 built-in journal prompts are Kotlin data in `:core:model` (`BUILT_IN_PROMPTS`), not `strings.xml` (F14) | a prompt's text is stored on the entry and synced, so it must equal `shared/journal-prompts.json` on every phone language; `BuiltInPromptsTest` reads that file ([03 §2.2](03-domain-core-spec.md#22-the-records)) | never |
 
 ---

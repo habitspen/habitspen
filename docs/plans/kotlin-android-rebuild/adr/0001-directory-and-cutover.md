@@ -1,5 +1,7 @@
 # Build Kotlin beside Flutter in `frontends/android/`, and upgrade Flutter phones in place
 
+> **Partly replaced:** the session parts of rules 8 and 12 by [ADR 0008](0008-session-bound-to-its-account.md); rules 8–11 added to by [ADR 0010](0010-upgrade-support-outlives-flutter.md).
+
 The native rebuild (owner decisions K1–K6 in [01-charter-and-parity.md](../01-charter-and-parity.md#1-charter)) must reach 100% parity with a Flutter app that keeps shipping meanwhile, and then replace it on people's phones through an ordinary Google Play update that loses nothing. We build the Kotlin app as a separate Gradle build in `frontends/android/`, leave `frontends/mobile/` untouched as the working reference until every gate passes, and make `5.0.0` take over the Flutter app's identity and its files **where they are**: same app ID and signing, the same database file opened in place and only ever added to, the session moved once, and every Flutter-scheduled reminder replaced.
 
 Numbered separately from the repository's own [docs/adr/](../../../adr/): this record belongs to the rebuild plan.

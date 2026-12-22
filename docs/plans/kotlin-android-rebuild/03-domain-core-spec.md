@@ -1,6 +1,6 @@
 # Kotlin Android & Wear OS Rebuild — 03: Domain Core (Records, Days, Text, Limits)
 
-Step 3 of 12 · written 20 Dec 2026 on branch `docs/kotlin-domain-core-spec` · status: **draft**, builds on [02](02-system-architecture.md) and [02b](02b-coding-standards-and-slop-ban.md).
+Step 3 of 12 · written 20 Dec 2026 on branch `docs/kotlin-domain-core-spec` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), builds on [02](02-system-architecture.md) and [02b](02b-coding-standards-and-slop-ban.md).
 
 The pure-Kotlin core that every screen, widget, alarm and (M2) the watch share: the records, the day and clock rules, the text rules, journal tags and the one set of limits. Scoring, routines and Groups are in [03b](03b-domain-rules-spec.md). Why text is handled the Dart way, not the Kotlin way: [ADR 0006](adr/0006-text-follows-flutter.md). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
@@ -11,8 +11,8 @@ The pure-Kotlin core that every screen, widget, alarm and (M2) the watch share: 
 | Module | Holds | Ported from (`frontends/mobile/lib/`) | Checked against |
 |---|---|---|---|
 | `:core:model` | records, IDs, keys, days and the clock, text rules, tags, built-in prompts | `core/models.dart`, `core/dates.dart`, `core/journal_prompts.dart` | `shared/habit-icons.json`, `shared/journal-prompts.json`, `backend/app/schemas.py` |
-| `:core:limits` | the numbers, the checks, typing caps, `nextPosition` | `data/repository.dart`, `ui/hp_controls.dart` | `backend/app/config.py`, `backend/app/schemas.py` |
-| `:core:scoring`, `:core:routine`, `:core:groups` | see [03b](03b-domain-rules-spec.md) | `core/scoring.dart`, `data/routine.dart`, `core/groups.dart` | `shared/scoring-cases.json`, `shared/routine-cases.json` |
+| `:core:domain`, package `limits` | the numbers, the checks, typing caps, `nextPosition` | `data/repository.dart`, `ui/hp_controls.dart` | `backend/app/config.py`, `backend/app/schemas.py` |
+| `:core:domain`, packages `scoring`, `routine`, `groups` | see [03b](03b-domain-rules-spec.md) | `core/scoring.dart`, `data/routine.dart`, `core/groups.dart` | `shared/scoring-cases.json`, `shared/routine-cases.json` |
 
 1. **Flutter `4.1.0+42` is the reference** ([01 §1](01-charter-and-parity.md#1-charter)). Where Flutter and the server differ, Kotlin follows Flutter, except the told choices in [§9](#9-choices-told--questions).
 2. **Pure.** These modules use only the Kotlin standard library and `java.time`, `java.util`, `java.text`; no I/O, no clock reads, no Android ([02 §4](02-system-architecture.md#4-module-dependency-allowlist) rule 5).
@@ -29,7 +29,7 @@ The pure-Kotlin core that every screen, widget, alarm and (M2) the watch share: 
 - **IDs are value classes over the wire string:** `HabitId`, `RoutineId`, `GroupId`, `JournalId`, `JournalEntryId`, `PromptId`, each `@JvmInline value class X(val value: String)`. They don't validate: test cases use IDs such as `"fajr"`; the server's UUID rule is checked where files and server replies are read (`:core:importer`, `:core:sync-protocol`).
 - **New IDs:** `X.random()` returns `UUID.randomUUID().toString()`: a lowercase version-4 UUID from a secure random source, the same form as Flutter's `newId()`.
 - **Change stamps:** `updatedAt: Long`, milliseconds since 1970 UTC, never shown. A write stamps `nextStamp(nowMs, previous) = max(nowMs, (previous ?: 0) + 1)` (Flutter `_stamp`), with `nowMs = clock.millis()`.
-- **Positions:** a new habit, routine, Group, journal or prompt goes last: `nextPosition(existing) = if (existing.isEmpty()) 0 else min(existing.max() + 1, MAX_POSITION)` with `MAX_POSITION = 100_000` (`:core:limits`).
+- **Positions:** a new habit, routine, Group, journal or prompt goes last: `nextPosition(existing) = if (existing.isEmpty()) 0 else min(existing.max() + 1, MAX_POSITION)` with `MAX_POSITION = 100_000` (`limits`).
 
 ### 2.2 The records
 
@@ -218,7 +218,7 @@ The server, Flutter and the web agree on every case below (server and Dart run o
 
 ---
 
-## 7. Limits (`:core:limits`)
+## 7. Limits (`:core:domain`, package `limits`)
 
 ### 7.1 Numbers
 
@@ -232,9 +232,11 @@ The same for every account and every guest (free and open source: no tiers). `Li
 | `MAX_JOURNAL_ENTRIES_PER_DAY` / `MAX_JOURNAL_ENTRIES` | 128 / 50,000 | `max_journal_entries_per_day` / `max_journal_entries` |
 | `MAX_LOGGED_HABIT_DAYS` | 365,000 | `max_entries` |
 | `MAX_PROMPTS` / `MAX_POSITION` / `MAX_TAGS` | 100 / 100,000 / 10 | `max_journal_prompts` / `MAX_POSITION` / `_normalize_tags` |
-| Text, in code points: habit name 100, description 2,000, routine name 60, journal name 40, entry title 120, **entry body 50,000**, prompt 300, note 5,000, source label 60, tag 30. (Group name 40, 60 from sync: in `:core:groups`, [03b §4](03b-domain-rules-spec.md#4-groups-coregroups)) | | `HabitName`, `Description`, `CategoryName`, `JournalName`, `JournalTitle`, `JournalBody`, `JournalCustomPromptText`, `Note`, `SourceLabel` |
+| `MAX_ROUTINES_PER_HABIT` / `MAX_SCHEDULE_SEGMENTS` | 128 / 60 | `HabitIn.category_ids` / `HabitIn.schedule` |
+| `MAX_DEVICES` (the server enforces it; the app only shows *N of 16*) / `MAX_IMPORT_REQUEST_BYTES` | 16 / 16,777,216 | `max_devices` / `max_import_bytes` |
+| Text, in code points: habit name 100, description 2,000, routine name 60, journal name 40, entry title 120, **entry body 50,000**, prompt 300, note 5,000, source label 60, tag 30. (Group name 40, 60 from sync: in package `groups`, [03b §4](03b-domain-rules-spec.md#4-groups-coredomain-package-groups)) | | `HabitName`, `Description`, `CategoryName`, `JournalName`, `JournalTitle`, `JournalBody`, `JournalCustomPromptText`, `Note`, `SourceLabel` |
 
-`MAX_LOGGED_HABIT_DAYS` caps a backup or import ([`:core:importer`](02-system-architecture.md#3-what-each-module-holds)). As in Flutter, a tick is not checked against it on the phone (the server refuses the row at sync); a told difference would be needed to change that.
+Where each number is checked, and against which count, is in [§7.5](#75-limits-by-operation). As in Flutter, a tick is not checked against `MAX_LOGGED_HABIT_DAYS` on the phone: ticking is never refused.
 
 ### 7.2 Checks, in Flutter's order
 
@@ -245,7 +247,7 @@ Each returns `null` or a refusal: `LimitRefusal` (sealed: `ActiveHabits(Action.A
 | New habit | `ActiveHabits(ADD)`, `Habits` | live habits not archived; live habits |
 | Restore a habit (or save one un-archived) | `ActiveHabits(RESTORE)` | live habits not archived |
 | New routine | `Routines` | live routines |
-| New Group | Group name ([03b §4](03b-domain-rules-spec.md#4-groups-coregroups)), `Groups`, `GroupsStored` | live Groups; all Group rows, deletion markers included |
+| New Group | Group name ([03b §4](03b-domain-rules-spec.md#4-groups-coredomain-package-groups)), `Groups`, `GroupsStored` | live Groups; all Group rows, deletion markers included |
 | New journal | `Empty`, `TooLong(40)`, `Journals`, `JournalsStored` | live journals; all journal rows |
 | Rename a journal | `Empty`, `TooLong(40)` | — |
 | New journal entry | title `TooLong(120)`, body `Empty`, body `TooLong(50,000)`, `JournalEntriesOnDay`, `JournalEntries` | live entries on that day; all live entries |
@@ -281,6 +283,25 @@ Copied from Flutter verbatim into `:core:ui`'s `strings.xml` (`ui_limit_*`); eve
 | Habit description | 100 / 2,000 |
 | Journal entry title | 120 / 120 |
 
+### 7.5 Limits by operation
+
+*Live* = not deleted. *Stored* = deletion markers included, which is what the server counts for logged habit-days (365,000), Groups (384) and journals (100).
+
+| Operation | Checked on the phone | What happens above a limit |
+|---|---|---|
+| Add or un-archive (§7.2) | live counts; stored ones for Groups and journals | refused with §7.3's text |
+| Tick, edit, archive, reorder, delete | nothing | always allowed |
+| **Restore a backup** (guest) | nothing but [04b §3.4](04b-backup-export-import.md#34-ceilings-while-reading)'s ceilings | **everything comes back, even above the limits** (owner, K8); only adding stays refused until the count is below the limit again |
+| Merge a file, guest | the merged live counts, entries a day, and logged habit-days | refused before anything is written (C11) |
+| Replace all from a file, guest | the file's own counts, the same list | refused before anything is written |
+| Import into an account | the same list against the account's data (Merge) or alone (Replace all); each habit's schedule; the request's bytes | refused before it is sent ([04c §6](04c-accounts-writes-and-privacy.md#6-imports-into-an-account-three-outcomes)); the server's own answer stays the last word |
+| Guest move, new or existing account | Flutter's `guestDataDoesNotFit` list, now for new accounts too, plus the phone's logged habit-days alone against 365,000 and each habit's schedule | refused by name and number; the phone stays a guest's, nothing moved |
+| Upload | nothing | rows the server refuses with `quota`: below |
+
+**Refused for room (`quota`) is not refused for good.** Flutter removes a row the server refuses when the server has no copy of it. For the other refusals that stays (SY-03). For `quota` Kotlin keeps the row, still unsent, with every row that depends on it (a habit's entries and linked journal entries, a journal's entries, which the server then refuses as `unknown_habit` or the like), and lists it once in **Data & sync**: *"Your account is full: N habits are only on this phone."* That table's new rows stop uploading until **Sync now**, a restart, or a deletion that makes room; other changes go on syncing (choice C17).
+
+**Existing phones above a limit** (Flutter's guest Merge and restore could pass 1,024 habits; a guest may hold more than 365,000 logs) open, show, tick, back up and restore everything. Such a guest can't move into an account until it fits, and the refusal says by how much.
+
 ---
 
 ## 8. Tests and Checks
@@ -293,6 +314,7 @@ All JVM tests (JUnit 5), reading `shared/` and `backend/` in place through `habi
 | Icon sets, the 81 habit and 20 routine icons, names and order | `IconKeyTest` reads `shared/habit-icons.json` |
 | The 24 built-in prompts: id, text, topic, order | `BuiltInPromptsTest` reads `shared/journal-prompts.json` |
 | Every limit equals the server's | `LimitsMatchServerTest` (§7.1) |
+| Limits by operation: each row of §7.5 at the limit, one below and one above, with live and stored counts apart; quota refusals keep the row and what depends on it, and go up once there is room | `LimitsByOperationTest` (`:core:data`, `FakeHabitsServer`) |
 | Each check's order and refusal; counts at 511/512, 1,023/1,024, 127/128, 383/384, 31/32, 99/100, 127/128 a day, 49,999/50,000 | `LimitChecksTest` |
 | Refusal texts equal Flutter's | `RefusalTextTest` (Robolectric, `:core:ui`) compares each resource, numbers filled, with the strings above |
 | Wire defaults of §2.3, including duplicate schedule starts (last wins), `category_id` fallback, unknown colours, icons, sizes, sounds, times | `WireDefaultsTest` |
@@ -303,7 +325,7 @@ All JVM tests (JUnit 5), reading `shared/` and `backend/` in place through `habi
 | No clock reads, no Kotlin trimming or case changes | detekt `ForbiddenMethodCall` (F06, F28); HP13 |
 | Records stay immutable | HP06 and detekt `DataClassShouldBeImmutable` (F15) |
 
-Coverage floors 90% lines / 85% branches for both modules (02b §3.8). Each test names its parity row (SH-13, SH-20) in its KDoc.
+Coverage floors 90% lines / 85% branches for `:core:model` and `:core:domain` (02b §3.8). Each test names its parity row (SH-13, SH-20) in its KDoc.
 
 ---
 
@@ -311,6 +333,7 @@ Coverage floors 90% lines / 85% branches for both modules (02b §3.8). Each test
 
 | ID | Choice (object if you disagree) |
 |---|---|
-| **C8** | When a habit's weekdays have been changed so many times that its history would pass 60 parts, the phone shortens it the way the server already does for the web (oldest parts merged first). Flutter sends the 61st part, the server refuses the habit, and that change is lost; the Kotlin app keeps it ([03b §2.3](03b-domain-rules-spec.md#23-schedules-normalize-change-compact)). |
+| **C8** (rewritten 22 Dec 2026 after the owner's answer K7, *never change the past*) | When a habit's weekdays have been changed so many times that its history would pass 60 parts, the phone removes only parts that change no day. If that isn't enough it declines that one weekday change, says why, and leaves everything as it was. Flutter sends the 61st part, the server refuses the habit, and the change is lost. The website still shortens in its own way, which can change old days, until that is fixed separately ([03b §2.3](03b-domain-rules-spec.md#23-schedules-normalize-change-shorten)). |
+| **C17** | When an account is full, what doesn't fit stays on the phone and is listed, instead of being removed from the phone as Flutter does (§7.5). |
 
 No questions for the owner: everything else follows `4.1.0+42` or the server.

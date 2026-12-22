@@ -1,5 +1,7 @@
 # OkHttp 5 and kotlinx.serialization, without Retrofit or Ktor
 
+> **Partly replaced:** rule 6's server address and token by [ADR 0008](0008-session-bound-to-its-account.md); rule 4 for large answers by [ADR 0011](0011-large-files-staged-on-disk.md); rule 2's single class by [ADR 0013](0013-fewer-modules-cohesive-classes.md).
+
 The app talks to one HTTP + JSON API (sync, sign-in, account pages, AI & MCP keys) and must keep the Flutter client's rules (`api_client.dart`): `X-Habits-Client: android/<version>` and the session token on every request; 20-second timeouts, 60 seconds for sync and import, 4 seconds for log-out; HTTPS only in release builds, self-hosted servers included; one place that understands `401`, `426` and `429`; replies over 64 KB decoded away from the UI thread. It must also be tested on the PC against a scripted server and add little to the APK. We chose OkHttp 5 with kotlinx.serialization, called from one hand-written class, in a JVM library.
 
 ## Decision

@@ -1,5 +1,7 @@
 # Room 3 on a bundled SQLite opens Flutter's `habits.db` in place
 
+> **Partly replaced:** the Room and KSP parts by [ADR 0007](0007-sql-ported-from-flutter.md).
+
 [ADR 0001](0001-directory-and-cutover.md) decided that Kotlin opens the Flutter app's own `habits.db` where it is (schema `user_version = 9`) and only ever adds to it. The engine must therefore adopt that exact file, run the SQL it was written with, check our SQL when we compile, be testable on the PC with the engine the phone runs, and stay small and quick on the 2 GB A01. One fact narrows the field: Flutter writes with `INSERT … ON CONFLICT … DO UPDATE … WHERE` (`local_db.dart`), which needs SQLite 3.24, while Android 8.0–10 ship SQLite 3.18–3.22. A bundled SQLite is required, not a preference. We chose Room 3 on `androidx.sqlite`'s bundled SQLite, in a Kotlin Multiplatform module.
 
 Numbered with the rebuild plan's ADRs, separately from [docs/adr/](../../../adr/). Library status checked 20 Dec 2026: Room 3.0.0 stable since 1 Jul 2026 (Room 2.x in maintenance); `androidx.sqlite` 2.7.x stable.

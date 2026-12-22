@@ -5,7 +5,8 @@
     "Days are YYYY-MM-DD (2026-03-02 is a Monday). weekdays is a bit mask, bit 0 = Monday, 127 = every day.",
     "A habit: kind (check, percent, avoid), weight (1 low to 3 high), start_date, archived_on (null if not archived), schedule (parts {start, weekdays}: from start on, due on those weekdays). No two parts start on the same day: the copies would read that differently, so the server never stores it.",
     "values: the value logged on each day. value_runs: [first day, last day, value] for long stretches; values win where both name a day.",
-    "days: which habits count on a day (due that day, or logged anyway) and the day's totals. done counts streak successes (any progress on a percentage habit); complete counts habits at 100 (the apps' 'x of y done'); score is null when nothing counts."
+    "days: which habits count on a day (due that day, or logged anyway) and the day's totals. done counts streak successes (any progress on a percentage habit); complete counts habits at 100 (the apps' 'x of y done'); score is null when nothing counts.",
+    "long_schedules: schedules of more than 60 parts, the most the server stores. shortened is the schedule with at most 60 parts that is due on exactly the same days, or null when there is none: the Kotlin app then declines the change (the owner's choice, 22 Dec 2026: a change of weekdays never alters a past day). The server's own compact_schedule can alter one. expected: whether the habit is due, before and after."
   ],
   "one_decimal": [
     {
@@ -669,6 +670,3288 @@
           "weekdays": 1
         }
       ]
+    }
+  ],
+  "long_schedules": [
+    {
+      "name": "60 parts: stays as it is",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2025-01-06",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2025-01-06",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-13",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-01-20",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-27",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-31",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-07",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-14",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-21",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-28",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-05",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-12",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-19",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-26",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-02",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-09",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-16",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-23",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-30",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-07",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-14",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-21",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-28",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-04",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-11",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-18",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-25",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-01",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-08",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-15",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-22",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-29",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-06",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-13",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-20",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-27",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-03",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-10",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-17",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-24",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-01",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-08",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-15",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-22",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-29",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-05",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-12",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-19",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-26",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-02",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-09",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-16",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-23",
+            "weekdays": 2
+          }
+        ]
+      },
+      "shortened": [
+        {
+          "start": "2025-01-06",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-01-13",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-01-20",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-01-27",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-02-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-02-10",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-02-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-02-24",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-03-10",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-03-24",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-31",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-04-07",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-04-14",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-04-21",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-04-28",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-05-05",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-05-12",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-05-19",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-05-26",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-02",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-06-09",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-16",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-06-23",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-30",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-07-07",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-07-14",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-07-21",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-07-28",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-08-04",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-08-11",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-08-18",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-08-25",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-01",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-09-08",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-15",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-09-22",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-29",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-10-06",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-10-13",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-10-20",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-10-27",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-11-03",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-11-10",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-11-17",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-11-24",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-01",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-12-08",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-15",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-12-22",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-29",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-01-05",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-01-12",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-01-19",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-01-26",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-02-02",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-02-09",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-02-16",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-02-23",
+          "weekdays": 2
+        }
+      ],
+      "expected": {
+        "2025-01-06": true,
+        "2025-01-07": false,
+        "2025-01-13": false,
+        "2025-01-14": true
+      }
+    },
+    {
+      "name": "61 weekly parts that all matter: can't be shortened",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2025-01-06",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2025-01-06",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-13",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-01-20",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-27",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-31",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-07",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-14",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-21",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-28",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-05",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-12",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-19",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-26",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-02",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-09",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-16",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-23",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-30",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-07",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-14",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-21",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-28",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-04",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-11",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-18",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-25",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-01",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-08",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-15",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-22",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-29",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-06",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-13",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-20",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-27",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-03",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-10",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-17",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-24",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-01",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-08",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-15",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-22",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-29",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-05",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-12",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-19",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-26",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-02",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-09",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-16",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-23",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-03-02",
+            "weekdays": 1
+          }
+        ]
+      },
+      "shortened": null,
+      "expected": {
+        "2025-01-06": true,
+        "2025-01-07": false,
+        "2025-01-13": false,
+        "2025-01-14": true,
+        "2026-03-02": true,
+        "2026-03-03": false
+      }
+    },
+    {
+      "name": "two neighbours with the same weekdays become one",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2025-01-06",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2025-01-06",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-13",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-01-20",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-27",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-31",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-07",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-14",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-21",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-28",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-05",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-12",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-19",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-26",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-02",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-09",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-16",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-23",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-30",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-07",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-14",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-21",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-28",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-04",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-11",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-18",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-25",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-01",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-08",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-15",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-22",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-29",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-06",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-13",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-20",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-27",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-03",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-10",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-17",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-24",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-01",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-08",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-15",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-22",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-29",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-05",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-12",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-19",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-26",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-02",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-09",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-16",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-23",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-03-02",
+            "weekdays": 2
+          }
+        ]
+      },
+      "shortened": [
+        {
+          "start": "2025-01-06",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-01-13",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-01-20",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-01-27",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-02-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-02-10",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-02-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-02-24",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-03-10",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-03-24",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-31",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-04-07",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-04-14",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-04-21",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-04-28",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-05-05",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-05-12",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-05-19",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-05-26",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-02",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-06-09",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-16",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-06-23",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-30",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-07-07",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-07-14",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-07-21",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-07-28",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-08-04",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-08-11",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-08-18",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-08-25",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-01",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-09-08",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-15",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-09-22",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-29",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-10-06",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-10-13",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-10-20",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-10-27",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-11-03",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-11-10",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-11-17",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-11-24",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-01",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-12-08",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-15",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-12-22",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-29",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-01-05",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-01-12",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-01-19",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-01-26",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-02-02",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-02-09",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-02-16",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-02-23",
+          "weekdays": 2
+        }
+      ],
+      "expected": {
+        "2025-01-06": true,
+        "2025-01-07": false,
+        "2026-02-24": true,
+        "2026-03-02": false,
+        "2026-03-03": true
+      }
+    },
+    {
+      "name": "a one-day part that changes nothing on its day goes",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2025-01-06",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2025-01-06",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-13",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-01-20",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-27",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-31",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-07",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-14",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-21",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-28",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-05",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-12",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-19",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-26",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-02",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-09",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-16",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-23",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-30",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-07",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-14",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-21",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-28",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-04",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-11",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-18",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-25",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-01",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-08",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-15",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-22",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-29",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-06",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-13",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-20",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-27",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-03",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-10",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-17",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-24",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-01",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-08",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-15",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-22",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-29",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-05",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-12",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-19",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-26",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-02",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-09",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-16",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-18",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-19",
+            "weekdays": 4
+          }
+        ]
+      },
+      "shortened": [
+        {
+          "start": "2025-01-06",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-01-13",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-01-20",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-01-27",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-02-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-02-10",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-02-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-02-24",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-03-10",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-03-24",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-31",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-04-07",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-04-14",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-04-21",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-04-28",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-05-05",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-05-12",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-05-19",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-05-26",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-02",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-06-09",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-16",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-06-23",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-30",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-07-07",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-07-14",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-07-21",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-07-28",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-08-04",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-08-11",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-08-18",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-08-25",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-01",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-09-08",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-15",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-09-22",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-29",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-10-06",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-10-13",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-10-20",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-10-27",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-11-03",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-11-10",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-11-17",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-11-24",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-01",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-12-08",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-15",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-12-22",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-29",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-01-05",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-01-12",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-01-19",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-01-26",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-02-02",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-02-09",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-02-16",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-02-19",
+          "weekdays": 4
+        }
+      ],
+      "expected": {
+        "2025-01-06": true,
+        "2026-02-16": true,
+        "2026-02-17": false,
+        "2026-02-18": false,
+        "2026-02-19": false,
+        "2026-02-25": true
+      }
+    },
+    {
+      "name": "parts from before the start date become the last of them",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2025-01-20",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2025-01-06",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-13",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-01-20",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-01-27",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-02-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-02-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-03-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-03-31",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-07",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-14",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-04-21",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-04-28",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-05",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-12",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-05-19",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-05-26",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-02",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-09",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-16",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-06-23",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-06-30",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-07",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-14",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-07-21",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-07-28",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-04",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-11",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-08-18",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-08-25",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-01",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-08",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-15",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-09-22",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-09-29",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-06",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-13",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-10-20",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-10-27",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-03",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-10",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-11-17",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-11-24",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-01",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-08",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-15",
+            "weekdays": 2
+          },
+          {
+            "start": "2025-12-22",
+            "weekdays": 1
+          },
+          {
+            "start": "2025-12-29",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-05",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-12",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-01-19",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-01-26",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-02",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-09",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-02-16",
+            "weekdays": 1
+          },
+          {
+            "start": "2026-02-23",
+            "weekdays": 2
+          },
+          {
+            "start": "2026-03-02",
+            "weekdays": 1
+          }
+        ]
+      },
+      "shortened": [
+        {
+          "start": "2025-01-20",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-01-27",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-02-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-02-10",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-02-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-02-24",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-03-10",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-03-24",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-03-31",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-04-07",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-04-14",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-04-21",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-04-28",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-05-05",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-05-12",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-05-19",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-05-26",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-02",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-06-09",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-16",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-06-23",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-06-30",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-07-07",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-07-14",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-07-21",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-07-28",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-08-04",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-08-11",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-08-18",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-08-25",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-01",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-09-08",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-15",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-09-22",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-09-29",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-10-06",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-10-13",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-10-20",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-10-27",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-11-03",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-11-10",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-11-17",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-11-24",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-01",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-12-08",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-15",
+          "weekdays": 2
+        },
+        {
+          "start": "2025-12-22",
+          "weekdays": 1
+        },
+        {
+          "start": "2025-12-29",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-01-05",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-01-12",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-01-19",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-01-26",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-02-02",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-02-09",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-02-16",
+          "weekdays": 1
+        },
+        {
+          "start": "2026-02-23",
+          "weekdays": 2
+        },
+        {
+          "start": "2026-03-02",
+          "weekdays": 1
+        }
+      ],
+      "expected": {
+        "2025-01-13": false,
+        "2025-01-20": true,
+        "2025-01-21": false,
+        "2025-01-28": true
+      }
+    },
+    {
+      "name": "a part that lasts only the leap day (a Tuesday) and changes nothing goes",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2027-01-04",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2027-01-04",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-01-11",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-01-18",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-01-25",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-02-01",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-02-08",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-02-15",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-02-22",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-03-01",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-03-08",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-03-15",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-03-22",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-03-29",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-04-05",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-04-12",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-04-19",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-04-26",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-05-03",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-05-10",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-05-17",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-05-24",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-05-31",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-06-07",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-06-14",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-06-21",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-06-28",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-07-05",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-07-12",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-07-19",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-07-26",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-08-02",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-08-09",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-08-16",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-08-23",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-08-30",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-09-06",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-09-13",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-09-20",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-09-27",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-10-04",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-10-11",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-10-18",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-10-25",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-11-01",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-11-08",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-11-15",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-11-22",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-11-29",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-12-06",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-12-13",
+            "weekdays": 2
+          },
+          {
+            "start": "2027-12-20",
+            "weekdays": 1
+          },
+          {
+            "start": "2027-12-27",
+            "weekdays": 2
+          },
+          {
+            "start": "2028-01-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2028-01-10",
+            "weekdays": 2
+          },
+          {
+            "start": "2028-01-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2028-01-24",
+            "weekdays": 2
+          },
+          {
+            "start": "2028-01-31",
+            "weekdays": 1
+          },
+          {
+            "start": "2028-02-07",
+            "weekdays": 2
+          },
+          {
+            "start": "2028-02-14",
+            "weekdays": 1
+          },
+          {
+            "start": "2028-02-29",
+            "weekdays": 4
+          },
+          {
+            "start": "2028-03-01",
+            "weekdays": 2
+          }
+        ]
+      },
+      "shortened": [
+        {
+          "start": "2027-01-04",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-01-11",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-01-18",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-01-25",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-02-01",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-02-08",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-02-15",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-02-22",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-03-01",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-03-08",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-03-15",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-03-22",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-03-29",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-04-05",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-04-12",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-04-19",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-04-26",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-05-03",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-05-10",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-05-17",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-05-24",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-05-31",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-06-07",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-06-14",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-06-21",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-06-28",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-07-05",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-07-12",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-07-19",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-07-26",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-08-02",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-08-09",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-08-16",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-08-23",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-08-30",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-09-06",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-09-13",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-09-20",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-09-27",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-10-04",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-10-11",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-10-18",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-10-25",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-11-01",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-11-08",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-11-15",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-11-22",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-11-29",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-12-06",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-12-13",
+          "weekdays": 2
+        },
+        {
+          "start": "2027-12-20",
+          "weekdays": 1
+        },
+        {
+          "start": "2027-12-27",
+          "weekdays": 2
+        },
+        {
+          "start": "2028-01-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2028-01-10",
+          "weekdays": 2
+        },
+        {
+          "start": "2028-01-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2028-01-24",
+          "weekdays": 2
+        },
+        {
+          "start": "2028-01-31",
+          "weekdays": 1
+        },
+        {
+          "start": "2028-02-07",
+          "weekdays": 2
+        },
+        {
+          "start": "2028-02-14",
+          "weekdays": 1
+        },
+        {
+          "start": "2028-03-01",
+          "weekdays": 2
+        }
+      ],
+      "expected": {
+        "2027-01-04": true,
+        "2028-02-28": true,
+        "2028-02-29": false,
+        "2028-03-01": false,
+        "2028-03-07": true
+      }
+    },
+    {
+      "name": "older than 3,660 days: the oldest days stay as they were",
+      "habit": {
+        "kind": "check",
+        "weight": 2,
+        "start_date": "2016-12-06",
+        "archived_on": null,
+        "schedule": [
+          {
+            "start": "2016-12-06",
+            "weekdays": 1
+          },
+          {
+            "start": "2016-12-15",
+            "weekdays": 2
+          },
+          {
+            "start": "2016-12-22",
+            "weekdays": 3
+          },
+          {
+            "start": "2016-12-23",
+            "weekdays": 127
+          },
+          {
+            "start": "2016-12-30",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-01-06",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-01-13",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-01-20",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-01-27",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-02-03",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-02-10",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-02-17",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-02-24",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-03-03",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-03-10",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-03-17",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-03-24",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-03-31",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-04-07",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-04-14",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-04-21",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-04-28",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-05-05",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-05-12",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-05-19",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-05-26",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-06-02",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-06-09",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-06-16",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-06-23",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-06-30",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-07-07",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-07-14",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-07-21",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-07-28",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-08-04",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-08-11",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-08-18",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-08-25",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-09-01",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-09-08",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-09-15",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-09-22",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-09-29",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-10-06",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-10-13",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-10-20",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-10-27",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-11-03",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-11-10",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-11-17",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-11-24",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-12-01",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-12-08",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-12-15",
+            "weekdays": 1
+          },
+          {
+            "start": "2017-12-22",
+            "weekdays": 127
+          },
+          {
+            "start": "2017-12-29",
+            "weekdays": 1
+          },
+          {
+            "start": "2018-01-05",
+            "weekdays": 127
+          },
+          {
+            "start": "2018-01-12",
+            "weekdays": 1
+          },
+          {
+            "start": "2018-01-19",
+            "weekdays": 127
+          },
+          {
+            "start": "2018-01-26",
+            "weekdays": 1
+          }
+        ]
+      },
+      "shortened": [
+        {
+          "start": "2016-12-06",
+          "weekdays": 1
+        },
+        {
+          "start": "2016-12-15",
+          "weekdays": 2
+        },
+        {
+          "start": "2016-12-23",
+          "weekdays": 127
+        },
+        {
+          "start": "2016-12-30",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-01-06",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-01-13",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-01-20",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-01-27",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-02-03",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-02-10",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-02-17",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-02-24",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-03-03",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-03-10",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-03-17",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-03-24",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-03-31",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-04-07",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-04-14",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-04-21",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-04-28",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-05-05",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-05-12",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-05-19",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-05-26",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-06-02",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-06-09",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-06-16",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-06-23",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-06-30",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-07-07",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-07-14",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-07-21",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-07-28",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-08-04",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-08-11",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-08-18",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-08-25",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-09-01",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-09-08",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-09-15",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-09-22",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-09-29",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-10-06",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-10-13",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-10-20",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-10-27",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-11-03",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-11-10",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-11-17",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-11-24",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-12-01",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-12-08",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-12-15",
+          "weekdays": 1
+        },
+        {
+          "start": "2017-12-22",
+          "weekdays": 127
+        },
+        {
+          "start": "2017-12-29",
+          "weekdays": 1
+        },
+        {
+          "start": "2018-01-05",
+          "weekdays": 127
+        },
+        {
+          "start": "2018-01-12",
+          "weekdays": 1
+        },
+        {
+          "start": "2018-01-19",
+          "weekdays": 127
+        },
+        {
+          "start": "2018-01-26",
+          "weekdays": 1
+        }
+      ],
+      "expected": {
+        "2016-12-06": false,
+        "2016-12-12": true,
+        "2016-12-15": false,
+        "2016-12-20": true,
+        "2016-12-22": false,
+        "2016-12-23": true
+      }
     }
   ],
   "day_score": [

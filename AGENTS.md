@@ -9,7 +9,7 @@ Personal habit tracker (**Habits Pen**), live at <https://habitspen.com> (main w
 | `frontends/mobile/` | Offline-first Android app (`4.1.0+42`, `com.habitspen.app`) | Flutter 3.47.9, SQLite, local notifications |
 | `deploy/` | Blue/green Compose, nginx, root-owned deploy scripts, WAL-G PG image | Bash (LF, shellcheck-clean), Python (stdlib) |
 | `scripts/` | Test runners (E2E, live sync, deploy rehearsal, flood, nginx, alerts, k6 load, attacks, Trivy scan, blocking) | Python, Bash, JS (k6) |
-| `shared/` | Cross-platform test fixtures: `scoring-cases.json` (105 cases, generated), `routine-cases.json` (hand-written), `journal-prompts.json` (24 prompts), `import-cases/` | JSON |
+| `shared/` | Cross-platform test fixtures: `scoring-cases.json` (112 cases, generated), `routine-cases.json` (hand-written), `journal-prompts.json` (24 prompts), `import-cases/` | JSON |
 | `docs/` | Structured documentation hub: `product/`, `architecture/`, `operations/`, `trackers/`, `adr/`, `plans/`, `logs/` (the project's words are in root `GLOSSARY.md`) | Markdown (≤ 400 lines/file) |
 
 Each app folder has its own `AGENTS.md` (and `CLAUDE.md` importing `@AGENTS.md`). Start at [docs/README.md](docs/README.md) to locate any detailed spec or runbook.
@@ -76,7 +76,7 @@ Run everything you touched before reporting done. Detailed runner docs & baselin
 
 | Area | Command |
 |---|---|
-| **Backend** (528 tests + migration check) | `cd backend && uv sync --locked && .venv/Scripts/python -m pytest && .venv/Scripts/python devdb.py check-migrations` |
+| **Backend** (536 tests + migration check) | `cd backend && uv sync --locked && .venv/Scripts/python -m pytest && .venv/Scripts/python devdb.py check-migrations` |
 | **Web checks** (lint + 488 unit tests + build) | `cd frontends/browser && pnpm lint && pnpm test && pnpm build` |
 | **Web E2E** (221 Edge checks; `--built` for prod build, `--serve` for `design.mjs`) | `backend/.venv/Scripts/python scripts/test_web_e2e.py --built` |
 | **Mobile** (analyze + 601 unit/widget tests; 15 live sync skipped) | `cd frontends/mobile && flutter analyze && flutter test` |
