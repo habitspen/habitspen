@@ -1,14 +1,14 @@
 # Kotlin Android Rebuild — 01: Charter, Parity Inventory & Cutover
 
-Step 1 of 12 · written 20 Dec 2026 on branch `docs/kotlin-rebuild-plan` · status: **draft**; scope narrowed 22 Dec 2026 by owner decision K10. No question is open.
+Written 20 Dec 2026 · status: **ready to build**; narrowed 22 Dec 2026 by owner decisions K10 (the same app first) and K11 (start fresh). The order of work and the prompts are in the [README](README.md). No question is open.
 
-This is the charter for rebuilding the Android app (`com.habitspen.app`, today Flutter `4.1.0+42`) as a native Kotlin app that does what the Flutter app does and nothing more. Implementers build from these documents; testers test against them. Words follow [GLOSSARY.md](../../../GLOSSARY.md). How the directory, version codes and in-place upgrade work is decided in [ADR 0001](adr/0001-directory-and-cutover.md).
+This is the charter for rebuilding the Android app (`com.habitspen.app`, today Flutter `4.1.0+42`) as a native Kotlin app that does what the Flutter app does and nothing more. Implementers build from these documents; testers test against them. Words follow [GLOSSARY.md](../../../GLOSSARY.md). Directory, app identity and version codes: [ADR 0001](adr/0001-directory-and-cutover.md) rules 1–3; why nothing is taken over from the Flutter app: [ADR 0014](adr/0014-start-fresh.md).
 
 ---
 
 ## 1. Charter
 
-**Goal.** Ship a native Kotlin app that does everything the Flutter app `4.1.0+42` does, the same way, on the same phones, and that upgrades every Flutter install in place without losing anything. Whatever today's app doesn't have waits until the owner has run and tested the Kotlin build ([after-the-first-version.md](after-the-first-version.md)).
+**Goal.** Ship a native Kotlin app that does everything the Flutter app `4.1.0+42` does, the same way, on the same phones. It starts with an empty phone: nobody's data has to be taken over (K11). Whatever today's app doesn't have waits until the owner has run and tested the Kotlin build ([after-the-first-version.md](after-the-first-version.md)).
 
 **Locked owner decisions** (given with this plan, 20 Dec 2026, unless dated; never re-asked):
 
@@ -16,7 +16,7 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 |---|---|
 | **K1** | The move to native Kotlin Android + Wear OS is final. |
 | **K2** | Minimum Android version: **Android 8.0 (API 26)**. |
-| **K3** | Same app ID `com.habitspen.app`, in-place Google Play upgrade (`versionCode` above `42`); Flutter `4.x` users keep every habit, journal entry, guest record, unsynced change and Appearance choice, automatically. |
+| **K3** | **Changed by K11.** Was: Flutter `4.x` users are upgraded in place through Google Play and keep everything automatically. What stays: the same app ID `com.habitspen.app`, with version codes above `42`. |
 | **K4** | **Changed by K10.** Was: phone, Home Screen widgets and Wear OS planned together from day 1, `5.0.0` with widgets, then `5.1.0` with the watch. |
 | **K5** | `5.0.0` keeps today's Routines exactly (100% server and web compatible); the timed-actions redesign (`G7`/`G8`) comes after the switch. |
 | **K6** | **On hold until widgets are discussed (K10).** With App Lock on, widgets and the watch hide habit details and can't tick, unless the person turns on an opt-in switch in **Settings › Privacy & security**. |
@@ -24,28 +24,29 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 | **K8** (22 Dec 2026) | **Restore it all.** A backup the app made always restores completely, even above the limits; only adding stays blocked until the phone is below them again ([04b §3](04b-backup-export-import.md#3-the-backup-file)). |
 | **K9** (22 Dec 2026) | One pointer line may be added at the top of this plan's ADRs 0001–0004, naming the record that replaces part of each. Nothing else in them changes. |
 | **K10** (22 Dec 2026) | **The same app first, everything else later.** The goal is the app running in Kotlin just the way it runs in Flutter. Everything today's app doesn't include is skipped: no widgets, no watch, no new features. Remaining features and polishing come after the Kotlin build is ready for the owner to run and test; widgets are discussed when they are about to be built. |
+| **K11** (22 Dec 2026) | **Start fresh.** There are no users to protect yet, so testers simply start over. Nothing is taken over from the Flutter app on the phone, the server may be changed when that helps, and it is fine if old app versions stop working. Smooth upgrades, and care for people on older versions, come back when there are real users ([ADR 0014](adr/0014-start-fresh.md)). |
 
 **What "parity" means here.**
 
 1. **The reference is the Flutter app `4.1.0+42` running on a phone.** Specs live in [behaviour.md](../../product/behaviour.md), [accounts-and-limits.md](../../product/accounts-and-limits.md), [privacy-and-retention.md](../../product/privacy-and-retention.md), [mobile-architecture.md](../../architecture/mobile-architecture.md) and [decisions-ui-and-product.md](../../trackers/decisions-ui-and-product.md). Where a doc and the running app disagree, the app wins and the doc is corrected (example: [frontends/mobile/AGENTS.md](../../../frontends/mobile/AGENTS.md) rule 5 says there is no server switcher, but the Log in screen has **Self-hosted server**, so Kotlin keeps it).
 2. **Same words, numbers, colours, timings and limits.** Every string the person sees is copied exactly; the Flutter source is the place to look it up.
-3. **Server and web need no change for `5.0.0`.** The app sends `X-Habits-Client: android/5.0.0`, uses the same endpoints and sync protocol, and passes `min_android_version` (`4.0.0`).
+3. **The server is used as it is.** The app sends `X-Habits-Client: android/5.0.0` and uses the same endpoints and sync protocol as today. A server change is allowed when it removes real work or a real fault (K11); it must keep the website working, and it raises `min_android_version` in the same change if the Flutter app can't cope. None is needed so far.
 4. **Shared rules are checked against the shared files**, read in place from `shared/` (never copied): `scoring-cases.json`, `routine-cases.json`, `journal-prompts.json`, `habit-icons.json`, `import-cases/`.
 5. **A Flutter bug is not copied blindly.** If a tester finds the Flutter app doing something wrong, it goes to the owner, who decides whether `5.0.0` fixes it. The fixes told so far only stop habits, entries or sign-ins from being lost or mixed up, or an untrue message: K7, K8, C8–C14 and C16–C18.
 
-**Out of scope for `5.0.0`** (never advertised until built, [roadmap-after-launch.md](../../product/roadmap-after-launch.md)): Home Screen widgets, Wear OS and everything else in [after-the-first-version.md](after-the-first-version.md), the routine redesign (`G7`/`G8`), one-off Tasks (`U1`), Stats by group (`G18`), AI managing groups (`G17`), ticking or snoozing from a notification, Urdu, Health Connect, iOS, desktop. No new server tables or endpoints.
+**Out of scope for `5.0.0`** (never advertised until built, [roadmap-after-launch.md](../../product/roadmap-after-launch.md)): Home Screen widgets, Wear OS and everything else in [after-the-first-version.md](after-the-first-version.md), the routine redesign (`G7`/`G8`), one-off Tasks (`U1`), Stats by group (`G18`), AI managing groups (`G17`), ticking or snoozing from a notification, Urdu, Health Connect, iOS, desktop.
 
 **`5.0.0` is done when every gate passes** (each gate is specified in a later document and runs automatically unless marked):
 
 | Gate | Proves |
 |---|---|
 | Parity | Every row of [§6](#6-parity-inventory) has a passing test or a signed-off screenshot comparison with Flutter `4.1.0+42` in all 4 themes. |
-| Upgrade | Real Flutter `4.1.0+42` installs (guest, signed in with unsynced changes, App Lock on, non-default theme and accent, reminders set, a guest's move cut short, a move back to Flutter and forward with another account) become `5.0.0` with nothing lost, on the A15 and the A01; every older database version opens with every later release ([§7](#7-in-place-upgrade-guarantee)). |
+| Fresh start | A first install works on the A15 and the A01; a backup file saved by Flutter `4.1.0+42` restores completely; installed over the Flutter app, `5.0.0` leaves nothing of it behind ([§7](#7-starting-fresh)). |
 | Rules | Kotlin passes every case in the shared files; local limits equal `backend/app/config.py`. |
 | Sync | The live sync suite (`scripts/test_live_sync.py` equivalents) passes against a real server. |
 | Security | HTTPS-only release, no secrets in the APK, token in Android Keystore-backed storage, App Lock and recents privacy hold; no request ever carries one account's sign-in with another's data ([04c](04c-accounts-writes-and-privacy.md)). |
 | Speed | On the A15 and the A01, cold start, tab switches, scrolling and ticks are at least as smooth as Flutter `4.1.0+42` measured the same way. |
-| Reach | Every phone on Android 8+ that can install `4.1.0+42` from Play is offered `5.0.0` (same ABIs, no new required hardware features). |
+| Reach | Every phone on Android 8+ that can install `4.1.0+42` from Play can install `5.0.0` (same ABIs, no new required hardware features). |
 
 ---
 
@@ -53,14 +54,15 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 
 | Milestone | Version | Contains | Ships when |
 |---|---|---|---|
-| **Owner's test build** | `5.0.0`, installed on the test phones | The phone app with every row of §6 | The owner has run and tested it |
-| **Release** | `5.0.0` | The same app with what the owner's test turned up fixed | All gates in §1 pass, then a staged Play rollout |
+| **A build after every stage** | **Habits Pen (new)**, beside today's app on the test phones | What the stages so far have built ([README](README.md)) | each stage ends |
+| **Owner's test build** | the same, complete | The phone app with every row of §6 | The owner has run and tested it |
+| **Release** | `5.0.0` | The same app with what the owner's test turned up fixed | All gates in §1 pass; then Play's test track |
 
 What comes after `5.0.0`, and in which order, is decided then (K10).
 
 **What the app needs without any screen** (how it is met and checked: [02 §5](02-system-architecture.md#5-run-time-architecture)):
 
-- The data core (`:core:data`) runs while no Activity exists, in the same process and through the same single writer, because reminders must survive a restart, a time-zone change and an update nobody opened.
+- The data core (`:core:data`) runs while no Activity exists, in the same process and through the same single writer, because reminders must survive a restart, a time-zone change and an app update.
 - Nothing uses Google Play services, which keeps F-Droid and direct-APK builds possible ([android-distribution-and-self-hosting.md](../../product/android-distribution-and-self-hosting.md)).
 
 ---
@@ -78,7 +80,7 @@ What comes after `5.0.0`, and in which order, is decided then (K10).
 | Main phone | **Samsung Galaxy A15** (`RF8WC04AAZY`) | Reference for comparisons with Flutter numbers already logged. |
 | Text sizes | Follows the phone's font size; bottom bar labels capped at 1.3× | As today. |
 
-**Consequence of K2, told:** the Flutter app's floor is API 24, so phones on Android 7.0–7.1 are not offered `5.0.0` and stay on `4.1.x`, which keeps working until the server's `min_android_version` is raised above it.
+**Consequence of K2, told:** the Flutter app's floor is API 24, so phones on Android 7.0–7.1 can't install `5.0.0`.
 
 ---
 
@@ -90,7 +92,7 @@ frontends/
 └── android/           Kotlin — one Gradle build (new; module tree in 02 §2)
 ```
 
-- **Co-existence rules:** the two apps share nothing at build time except `shared/` fixtures and the bundled assets copied once (fonts, WAVs, launcher icons). The Flutter app keeps its CI jobs and releases until the owner approves its removal ([ADR 0001](adr/0001-directory-and-cutover.md)).
+- **Co-existence rules:** the two apps share nothing at build time except `shared/` fixtures and the bundled assets copied once (fonts, WAVs, launcher icons). The Flutter app is the working example to compare with, so it stays until the owner is happy with the Kotlin app (choice C4).
 - **Flutter changes during the rebuild:** every change that ships in Flutter after `4.1.0+42` gets a row in §6 in the same change (new features wait: K10, Q1).
 - **Commands, toolchain and CI jobs** for `frontends/android/` are specified in the build-and-CI document, and added to `AGENTS.md` when the first Kotlin code lands.
 
@@ -246,20 +248,29 @@ Nothing (K10). The rows for widgets (W-…), the lock-privacy switch (W-L) and t
 
 ---
 
-## 7. In-Place Upgrade Guarantee
+## 7. Starting Fresh
 
-When Google Play replaces Flutter `4.x` with Kotlin `5.0.0` on a phone, the person opens the app and finds it exactly as they left it: same mode (guest, signed in or signed out), same habits, history, Groups, journals and unsynced changes, same theme, accent and motion choices, same lock, same folds, still signed in, and reminders that kept ringing even if they never opened the app after the update. Nothing is copied or re-imported: Kotlin opens the Flutter app's own database file where it is and only adds to it. The mechanics (identity, version codes, the database, the session token, reminders, a failed upgrade, rollback) are in [ADR 0001](adr/0001-directory-and-cutover.md); the step-by-step upgrade spec and its tests are in [04](04-persistence-and-upgrade.md) and [04c](04c-accounts-writes-and-privacy.md).
+The Kotlin app begins with an empty database and the welcome screen, like any first install (K11, [ADR 0014](adr/0014-start-fresh.md)).
+
+| Who | How their data gets there |
+|---|---|
+| Someone with an account | logs in; the first sync brings everything the server has. Changes the old app hadn't synced yet are not carried over |
+| Someone without an account | saves a backup file in the old app (**Settings › Data & sync**) and restores it in the new one |
+| Everyone | sets theme, accent, lock and notification permission again |
+
+- **While it is being built** the app is called **Habits Pen (new)** and has its own app ID, so it sits beside today's app and both can be compared on one phone.
+- **At the release** it takes the real app ID. Installed over the old app, it clears what that app kept on the phone before it starts (choice C19, [04 §6.1](04-persistence-and-upgrade.md#61-what-the-old-app-left-oldappcleanup-app-choice-c19)). The release notes tell testers to save a backup first.
 
 ---
 
-## 8. Agent's Choices, Told (object before Step 2 if you disagree)
+## 8. Agent's Choices, Told (object if you disagree)
 
 | ID | Choice |
 |---|---|
 | C1 | `5.0.0` targets Android 16 like today's app; Android 17's changes come in their own later release. |
 | C2 | On hold with widgets and the watch ([after-the-first-version.md](after-the-first-version.md)). |
 | C3 | Steady 60 Hz stays, as in `4.1.0+42`, until phone measurements show higher refresh rates are just as smooth. |
-| C4 | The Flutter code is removed only after `5.0.0` reaches 100% of Play users with two weeks free of upgrade problems, in its own change, with your approval. The part of the Kotlin app that upgrades Flutter phones **stays** after that, so a phone that was off for months still updates safely ([ADR 0010](adr/0010-upgrade-support-outlives-flutter.md)). |
+| C4 | The Flutter code is removed once you are happy with the Kotlin app, in its own change, with your approval. Until then it is the example every screen is compared with. |
 | C5 | Importing a Habits Pen JSON file brings habits in without their Groups, as Flutter, the web and the server do today (restoring a guest backup keeps them). `5.0.0` keeps this; changing it is a separate decision. |
 
 ## 9. Questions for the Owner

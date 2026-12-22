@@ -1,6 +1,6 @@
 # Kotlin Android Rebuild — 03: Domain Core (Records, Days, Text, Limits)
 
-Step 3 of 12 · written 20 Dec 2026 on branch `docs/kotlin-domain-core-spec` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), builds on [02](02-system-architecture.md) and [02b](02b-coding-standards-and-slop-ban.md).
+Written 20 Dec 2026 · status: **ready to build**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), builds on [02](02-system-architecture.md) and [02b](02b-coding-standards-and-slop-ban.md).
 
 The pure-Kotlin core that every screen and alarm share: the records, the day and clock rules, the text rules, journal tags and the one set of limits. Scoring, routines and Groups are in [03b](03b-domain-rules-spec.md). Why text is handled the Dart way, not the Kotlin way: [ADR 0006](adr/0006-text-follows-flutter.md). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
@@ -300,7 +300,7 @@ Copied from Flutter verbatim into `:core:ui`'s `strings.xml` (`ui_limit_*`); eve
 
 **Refused for room (`quota`) is not refused for good.** Flutter removes a row the server refuses when the server has no copy of it. For the other refusals that stays (SY-03). For `quota` Kotlin keeps the row, still unsent, with every row that depends on it (a habit's entries and linked journal entries, a journal's entries, which the server then refuses as `unknown_habit` or the like), and lists it once in **Data & sync**: *"Your account is full: N habits are only on this phone."* That table's new rows stop uploading until **Sync now**, a restart, or a deletion that makes room; other changes go on syncing (choice C17).
 
-**Existing phones above a limit** (Flutter's guest Merge and restore could pass 1,024 habits; a guest may hold more than 365,000 logs) open, show, tick, back up and restore everything. Such a guest can't move into an account until it fits, and the refusal says by how much.
+**A phone above a limit** (after restoring a backup made by Flutter, whose guest Merge could pass 1,024 habits, or one with more than 365,000 logs) opens, shows, ticks, backs up and restores everything. Such a guest can't move into an account until it fits, and the refusal says by how much.
 
 ---
 

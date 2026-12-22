@@ -1,8 +1,8 @@
 # Kotlin Android Rebuild — 04c: Accounts, Guest Moves, the Write Gate and Imports
 
-Step 4 of 12, third part · written 22 Dec 2026 on branch `docs/kotlin-gate-1-audit` · status: **draft**, answers Gate 1 findings C1–C4, H4, H6, H7 and H11 ([audit](gate-1-audit.md), [resolution](gate-1-resolution.md)); builds on [04](04-persistence-and-upgrade.md).
+Written 22 Dec 2026 · status: **ready to build**, answers Gate 1 findings C1–C4, H4, H6 and H7 ([audit](gate-1-audit.md), [resolution](gate-1-resolution.md)), shortened the same day for owner decision K11 (start fresh, [ADR 0014](adr/0014-start-fresh.md)); builds on [04](04-persistence-and-upgrade.md). The write gate (§4), the `meta` keys (§5) and the wipe (§3) are built in Stage A, the rest in Stage E ([README](README.md)).
 
-Whose data is on this phone, who may upload it, what happens when a guest's move into an account is cut short, how writes stay apart, and what an import into an account may claim. Decisions: [ADR 0008](adr/0008-session-bound-to-its-account.md) (sessions and guest moves), [ADR 0009](adr/0009-write-gate.md) (write gate), [ADR 0010](adr/0010-upgrade-support-outlives-flutter.md) (upgrade support). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
+Whose data is on this phone, who may upload it, what happens when a guest's move into an account is cut short, how writes stay apart, and what an import into an account may claim. Decisions: [ADR 0008](adr/0008-session-bound-to-its-account.md) (sessions and guest moves), [ADR 0009](adr/0009-write-gate.md) (write gate). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
 ---
 
@@ -12,34 +12,26 @@ Whose data is on this phone, who may upload it, what happens when a guest's move
 
 | Where | Holds |
 |---|---|
-| `habits.db` `meta` | whose data this is: `server_url` + `user_id` (`user_email` only for installs from before Flutter 1.2.0, which have no `user_id`) |
-| `KeystoreSessionStore`, entry `session` | one encrypted JSON value `StoredSession(server, userId, token, checked)`; the token is opaque text of any length |
+| `habits.db` `meta` | whose data this is: `server_url` + `user_id` |
+| `KeystoreSessionStore`, entry `session` | one encrypted JSON value `StoredSession(server, userId, token)`; the token is opaque text of any length |
 | `KeystoreSessionStore`, entry `device_id` | this phone's own ID, separate: it outlives sign-outs, as in Flutter |
 
-`server` is the normalized address (Flutter's `normalizeUrl`). `checked` is true once the server has confirmed the account for this token.
+`server` is the normalized address (Flutter's `normalizeUrl`). The server's answer to a log-in names the account, so a stored session always knows whose it is.
 
 **A session is used only when `server` and `userId` equal `meta.server_url` and `meta.user_id`.** The check runs at every open, at every log-in, and inside the gate before each sync answer is applied (§4). Authenticated API functions take the `StoredSession` as a parameter and build the URL and the header from it; no base URL or token can be set anywhere else, and the HTTP client follows no redirects.
 
 ### 1.2 What each open does (`IdentityMatrixTest`: one case per row)
 
-"Flutter's" is a token still in the plugin's store: Flutter was the last app to run on this phone, because Kotlin removes it after a verified move.
+| `meta` identity | Stored session | Result |
+|---|---|---|
+| guest (`mode = guest`) | any | guest; a leftover session is removed; no request is made |
+| account A | A, same server | signed in as A |
+| account A | none, or not readable for now | signed out, every row kept ([04 §6](04-persistence-and-upgrade.md#6-where-the-sign-in-is-kept-keystoresessionstore--sessionstore)) |
+| account A | **B**, or another server | that session is dropped; signed out, every row kept |
+| none, and no `guest_move` | any | signed out; the session is removed |
+| any, with `guest_move = 1` and no usable session | | §2.3 decides first |
 
-| `meta` identity | Kotlin's session | Flutter's token | Result |
-|---|---|---|---|
-| guest (`mode = guest`) | any | any | guest; both tokens are leftovers and are removed; no request is made |
-| account A | A, checked | none | signed in as A |
-| account A | A, not checked | none | signed in; sync starts after `GET /api/auth/me` confirms A |
-| account A | none | readable | candidate: opens signed in, nothing is sent or received except `GET /api/auth/me` until it answers A; then it is saved as A's session and Flutter's entries are removed |
-| account A | **B** or another server | none | B's session is dropped; signed out, every row kept |
-| account A | A or B | readable | Flutter's token is tried first; answers A → it replaces Kotlin's. Refused, or not A → it is dropped and Kotlin's session is judged by the rows above |
-| account A | any | not readable for now | Kotlin's session if it matches, else signed out with data kept; Flutter's entries stay for the next start ([04 §6.2](04-persistence-and-upgrade.md#62-the-move-fluttersessionmove-coresecurity)) |
-| email only (no `user_id`) | — | readable | as "candidate", compared by email; the answer's ID is then stored |
-| none, and no `guest_move` | any | any | signed out; tokens removed |
-| any, with `guest_move = 1` | | | §2.3 decides first |
-
-- **Offline** at the first start after the upgrade: the app opens as signed in with everything usable, and Settings shows *"Not synced yet."* as after any offline start. Only sync waits.
-- **The answer names another account:** the token is dropped and the app shows *"You were signed out. Log in again to keep syncing."* No row was sent, received or deleted.
-- **A plain `401` or `account_deleted`** counts only for a checked session. An unchecked candidate that gets either is dropped without a wipe: the answer may concern an account other than the one whose data is here.
+- **When it doesn't match,** the app shows *"You were signed out. Log in again to keep syncing."* No row was sent, received or deleted (choice C13).
 - **The server address never changes by itself.** Another address is another log-in (§1.3 step 3), so a token can't follow the data to a server it wasn't made for.
 
 ### 1.3 Logging in and out
@@ -54,11 +46,11 @@ Whose data is on this phone, who may upload it, what happens when a guest's move
 
 ## 2. A Guest's Move Into an Account
 
-### 2.1 What Flutter leaves behind
+### 2.1 Why the order matters
 
-`_startGuestMove` commits the prepared rows, `guest_move = 1` and no `mode`; the identity follows key by key; the token is written last. Between them Android may stop the app. During the first download Flutter also stores the account's rows page by page. So a real file can hold `guest_move = 1` with no identity, part of one, or all of one, and with or without the account's rows. The rows tell which is which: **every row of the guest's is `dirty = 1` until the first upload, and that upload can't start before `guest_move` is removed**; rows from the account arrive with `dirty = 0` and set `cursor`.
+Moving a guest's habits into an account changes two places: the stored sign-in and the database. Android can stop the app between any two steps, and the guest's records may be the only copy. So the order below is fixed, and each stopping point has one way on. **Every row of the guest's is `dirty = 1` until its upload, and that can't start before `guest_move` is removed**; rows from the account arrive with `dirty = 0`.
 
-### 2.2 Kotlin's own order
+### 2.2 The order
 
 1. Log in; `GuestLoginChoice` as in Flutter (GU-04, GU-05).
 2. **Room check**, read-only, for every move, new accounts included ([03 §7.5](03-domain-core-spec.md#75-limits-by-operation)). A refusal changes nothing.
@@ -70,21 +62,18 @@ Stopped after step 3, the phone is still a guest's, with a leftover session that
 
 ### 2.3 Recovery: `guest_move = 1` and no usable session
 
-Decided in `HabitStore.open`, before the snapshot, any log-in and any wipe.
+Decided in `HabitStore.open`, before the snapshot, any log-in and any wipe. Step 4 writes the whole identity with `guest_move`, so it is always known which account the move was for.
 
-| Found | Becomes | The person sees |
-|---|---|---|
-| no complete identity (`server_url`, `user_id` and `user_email` all present) | a guest again: `mode = guest`, `guest_move` and the partial identity removed, every record kept | their habits, as before the log-in |
-| complete identity; no row with `dirty = 0`, no `cursor` | a guest again, with `guest_pending_email` = that email | their habits, and **Log in to finish** in Settings (GU-03) |
-| complete identity; some of the account's rows arrived | signed out, tied to that account; nothing changed in the file | *"Log in to finish moving your phone's data."* with the email filled in. The same account goes on where it stopped |
-| the same, but the person logs in to another account or starts without one | asks first (choice C14) | *"This phone still holds habits that haven't reached <email>. Log in to <email> to keep them, or delete them from this phone."* · **Log in to <email>** · **Delete from this phone** · **Cancel** |
+| What happens | The person sees |
+|---|---|
+| signed out, tied to that account; nothing changed in the file | *"Log in to finish moving your phone's data."* with the email filled in. The same account goes on where it stopped |
+| the person logs in to another account, or starts without one | asks first (choice C14): *"This phone still holds habits that haven't reached <email>. Log in to <email> to keep them, or delete them from this phone."* · **Log in to <email>** · **Delete from this phone** · **Cancel** |
 
-- A Flutter token that can be read makes the session usable: §1.2 confirms it first, then the move goes on.
 - **`account_deleted` during a move:** rows with `dirty = 0` (the account's) are deleted, rows with `dirty = 1` stay with `known = 0`, the phone becomes a guest's again, a main journal is made if none is left, and entries whose journal is gone move to it. Flutter wiped both.
 
 ### 2.4 Tests
 
-`GuestMoveCrashTest` runs on the PC with files written by Flutter's own code (`flutter-diff`) and by Kotlin. It stops the process after each commit and each session write: before the login answer, after it, after the session save, after the preparation, after each `meta` write of Flutter's `_finishLogin`, after each downloaded page, after the adoption, after each uploaded chunk. It does so for a new account, an existing empty one and an existing full one, then reopens and checks that every guest record is on the phone or on the fake server, none twice, and that no wipe ran.
+`GuestMoveCrashTest` runs on the PC. It stops the process after each commit and each session write: before the login answer, after it, after the session save, after the preparation, after each downloaded page, after the adoption, after each uploaded chunk. It does so for a new account, an existing empty one and an existing full one, then reopens and checks that every guest record is on the phone or on the fake server, none twice, and that no wipe ran.
 
 ---
 
@@ -97,7 +86,7 @@ Decided in `HabitStore.open`, before the snapshot, any log-in and any wipe.
 | `DeleteGuestData` | yes (Flutter's sheet) | guest |
 | `UseOnlyMyAccount` | yes, twice (GU-05) | guest, session saved |
 | `LogOut` | the button itself, as Flutter; **asks when a guest move is unfinished**, with §2.3's sentence and *Log out anyway* | signed in |
-| `AccountDeleted` | — | `account_deleted` answered a checked session that matches `meta` |
+| `AccountDeleted` | — | `account_deleted` answered a session that matches `meta` |
 | `OtherAccount` | no, as Flutter; **yes when a guest move is unfinished** (§2.3) | the new login's ID or server differs |
 | `StartWithoutAccount` | no, as Flutter; yes when a guest move is unfinished | signed out |
 
@@ -112,7 +101,7 @@ Decided in `HabitStore.open`, before the snapshot, any log-in and any wipe.
 ```kotlin
 internal class WriteGate(private val db: HabitsDb, private val writer: CoroutineDispatcher) {
     suspend fun <T> turn(block: WriteTx.() -> T): T                    // one transaction + one publication
-    suspend fun <T> exclusive(block: suspend ExclusiveTurn.() -> T): T  // open, upgrade, restore, wipe, account change
+    suspend fun <T> exclusive(block: suspend ExclusiveTurn.() -> T): T  // open, restore, wipe, account change
 }
 ```
 
@@ -132,7 +121,7 @@ Gate, then reader. Long reads (backup, export, journal pages) take only the read
 | tick, edit, `meta` change | one `turn` | — |
 | sync upload | `turn` to read the dirty rows; `turn` to apply the answer (acknowledgements, changes and cursor in one transaction, as Flutter) | the request |
 | large sync answer, restore, import | one `turn` or `exclusive` for the copy | download, parsing and staging ([04b §3](04b-backup-export-import.md#3-the-backup-file)) |
-| open, upgrade, session check, guest move, wipe | `exclusive` | `GET /api/auth/me` |
+| open, session check, guest move, wipe | `exclusive` | the log-in request |
 | `trimMemory()` | `turn` without a transaction: figures are dropped with the snapshot current | — |
 
 ### 4.4 The epoch
@@ -147,7 +136,7 @@ Gate, then reader. Long reads (backup, export, journal pages) take only the read
 
 ## 5. Two Kinds of `meta` Keys
 
-`MetaKey` is an enum with `observable: Boolean`. **Observable** keys (`mode`, the account's four, theme, accent, motion, haptics, celebrations, `app_lock`, folds, `last_journal_id`, `sign_in_emails`, `guest_pending_email`, `welcome_seen`) enter the `ChangeSet` when their value really changed, and a new snapshot is published, so turning App Lock on is never missed by a screen. **Bookkeeping** keys (`cursor`, `database_id`, `fresh_start`, `initial_sync`, `guest_move`, `wipe_pending`, `vacuum_after_wipe`, `kotlin_upgraded`, `reminder_move`) never do. A new key can't be added without choosing. `MetaKeyTest`: every key of [04 §3.1](04-persistence-and-upgrade.md#31-meta-keys) is in the enum once.
+`MetaKey` is an enum with `observable: Boolean`. **Observable** keys (`mode`, the account's four, theme, accent, motion, haptics, celebrations, `app_lock`, folds, `last_journal_id`, `sign_in_emails`, `guest_pending_email`, `welcome_seen`) enter the `ChangeSet` when their value really changed, and a new snapshot is published, so turning App Lock on is never missed by a screen. **Bookkeeping** keys (`cursor`, `database_id`, `fresh_start`, `initial_sync`, `guest_move`, `wipe_pending`, `vacuum_after_wipe`) never do. A new key can't be added without choosing. `MetaKeyTest`: every key of [04 §3.1](04-persistence-and-upgrade.md#31-meta-keys) is in the enum once.
 
 What widgets and the watch may show while the app is locked is in [after-the-first-version.md](after-the-first-version.md) (K6 and K10).
 

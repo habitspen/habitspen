@@ -38,7 +38,7 @@ Agreed in the design grill on branch `docs/grill-habit-groups` and approved by t
 
 ## Kotlin Android Rebuild (Gate 1, 22 Dec 2026)
 
-Answers given while resolving the [Gate 1 audit](../plans/kotlin-android-rebuild/gate-1-audit.md). The plan's first decisions, `K1`–`K6` (`K4` changed and `K6` on hold since `K10`), are in its [charter](../plans/kotlin-android-rebuild/01-charter-and-parity.md#1-charter); the agent's told choices (`C1`–`C18`) are at the end of each of its documents.
+Answers given while resolving the [Gate 1 audit](../plans/kotlin-android-rebuild/gate-1-audit.md). The plan's first decisions, `K1`–`K6` (`K3` changed by `K11`, `K4` changed and `K6` on hold since `K10`), are in its [charter](../plans/kotlin-android-rebuild/01-charter-and-parity.md#1-charter); the agent's told choices (`C1`–`C19`) are at the end of each of its documents.
 
 | ID | Question | Chosen | Status |
 |---|---|---|---|
@@ -46,4 +46,5 @@ Answers given while resolving the [Gate 1 audit](../plans/kotlin-android-rebuild
 | **K8** | A backup with more than the limits (for example 600 active habits) | **Restore it all.** Nothing is left out or deleted; only adding stays blocked until the phone is below the limit again. Replaces "limits apply to backup restores" for the new Android app | Specified for `5.0.0`; Flutter `4.1.0` still refuses such a file |
 | **K9** | A pointer line at the top of the rebuild's decision records 0001–0004? | **Yes**, one line each, naming the record that replaces part of it; nothing else in them changes | Done (22 Dec 2026) |
 | **K10** | What goes into the first Kotlin version? | **Only what today's Android app has.** It should run in Kotlin just the way it runs in Flutter. No widgets (none exist; discussed when they are about to be built), no watch, no new features. Remaining features and polishing come after the owner has run and tested the Kotlin build. Replaces `K4`; `K6` waits with widgets | The plan was cut down on 22 Dec 2026; what was taken out is in [after-the-first-version.md](../plans/kotlin-android-rebuild/after-the-first-version.md) |
+| **K11** | Must people on today's Android app be carried over to the Kotlin app? | **No, they start over for now.** *"There are zero users in the app that I actually care about."* Server changes and trouble for testers are fine too. Smooth upgrades, and new features without trouble for anyone, are worth the time once there are real users. Replaces the in-place upgrade of `K3`; the app ID stays | The plan was shortened on 22 Dec 2026 ([ADR 0014](../plans/kotlin-android-rebuild/adr/0014-start-fresh.md)); the work is regrouped into six stages ([README](../plans/kotlin-android-rebuild/README.md)) |
 | **C17** | A full account can't take some of the phone's habits | **Good decision** (the owner, on the agent's proposal): they stay on the phone and are listed. Flutter `4.1.0` removes them | Specified for `5.0.0` |

@@ -1,6 +1,6 @@
 # Kotlin Android Rebuild — 03b: Domain Rules (Scoring, Routines, Groups)
 
-Step 3 of 12 · written 20 Dec 2026 on branch `docs/kotlin-domain-core-spec` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), companion to [03](03-domain-core-spec.md).
+Written 20 Dec 2026 · status: **ready to build**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), companion to [03](03-domain-core-spec.md).
 
 The rules behind scores, streaks, the routine timeline and Groups, as pure Kotlin. The records, days, text functions and limits they use are in [03](03-domain-core-spec.md). **Scoring must stay identical** to `backend/app/services/scoring.py`, `frontends/mobile/lib/core/scoring.dart` and the web's `habits.ts`: a case that fails is a disagreement with the server, a question for the owner, never settled by changing one copy. Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
@@ -100,11 +100,11 @@ public class StreakTable private constructor(/* first day, runs, bests, plan, lo
 - **Left out on purpose:** the server's other two steps, which drop parts older than 3,660 days before *tomorrow in UTC* and then the oldest parts. Both change which past days were due, and the first gives another answer from one day to the next. The phone therefore doesn't always store what the website would; it never needs to, because the server keeps any valid schedule of up to 60 parts as sent.
 - **When it answers `null`:** the edit isn't saved and nothing changes: *"The days of <habit> have changed too many times to change them again without changing your past. Its days stay as they are."* Everything else in the editor can still be saved.
 
-**Habits that already have more than 60 parts** (Flutter saves the 61st and the server then refuses the habit):
+**Habits that already have more than 60 parts** (only from a backup file: Flutter saves the 61st, and the server then refuses the habit):
 
 | Where | What Kotlin does |
 |---|---|
-| on the phone | read, shown, scored and ticked with every part; the file isn't rewritten at the upgrade |
+| on the phone | read, shown, scored and ticked with every part |
 | upload | `shortenSchedule` first; the shortened schedule is saved with a new stamp in the turn that reads the row. `null` → the habit and its entries wait on the phone, out of the upload, and **Data & sync** lists it: *"<habit> can't sync: its days changed too many times."* Never deleted |
 | guest move, import into an account | shortened the same way; `null` → refused before anything is sent, naming the habit |
 | backup and restore | written and read with every part, up to 4,000 ([04b §3.2](04b-backup-export-import.md#32-reading-and-checking-backupreader)) |

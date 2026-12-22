@@ -1,8 +1,8 @@
 # Kotlin Android Rebuild — 02: System Architecture
 
-Step 2 of 12 · written 20 Dec 2026 on branch `docs/kotlin-rebuild-plan` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), builds on [01](01-charter-and-parity.md) (K1–K9, C1–C5).
+Written 20 Dec 2026 · status: **ready to build**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md) and owner decisions K10 and K11; builds on [01](01-charter-and-parity.md).
 
-This is the shape every Kotlin line must fit: the Gradle modules, which may depend on which, how data moves at run time, the libraries and the build. It replaces the first sketch in [01 §4–§5](01-charter-and-parity.md#4-repository-layout--co-existence), which now links here. The rules for code inside this shape, each with the check that enforces it, are in [02b](02b-coding-standards-and-slop-ban.md). Library decisions have their own records: [ADR 0002](adr/0002-sqlite-persistence-engine.md) and [ADR 0007](adr/0007-sql-ported-from-flutter.md) (database), [ADR 0003](adr/0003-networking-and-serialization.md) (network), [ADR 0004](adr/0004-dependency-injection.md) (wiring), [ADR 0005](adr/0005-navigation-and-state.md) (navigation and screen state); the audit's decisions are ADRs [0008](adr/0008-session-bound-to-its-account.md)–[0013](adr/0013-fewer-modules-cohesive-classes.md). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
+This is the shape every Kotlin line must fit: the Gradle modules, which may depend on which, how data moves at run time, the libraries and the build. It replaces the first sketch in [01 §4–§5](01-charter-and-parity.md#4-repository-layout--co-existence), which now links here. The rules for code inside this shape, each with the check that enforces it, are in [02b](02b-coding-standards-and-slop-ban.md). Library decisions have their own records: [ADR 0002](adr/0002-sqlite-persistence-engine.md) and [ADR 0007](adr/0007-sql-ported-from-flutter.md) (database), [ADR 0003](adr/0003-networking-and-serialization.md) (network), [ADR 0004](adr/0004-dependency-injection.md) (wiring), [ADR 0005](adr/0005-navigation-and-state.md) (navigation and screen state); the audit's decisions are ADRs [0008](adr/0008-session-bound-to-its-account.md)–[0013](adr/0013-fewer-modules-cohesive-classes.md); starting fresh is [ADR 0014](adr/0014-start-fresh.md). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
 ---
 
@@ -10,7 +10,7 @@ This is the shape every Kotlin line must fit: the Gradle modules, which may depe
 
 - **One process, one data core.** Everything the phone knows lives in `habits.db` and in one in-memory copy owned by `HabitStore` (`:core:data`). Every write, from a screen, an alarm or a sync round, goes through that one object, one at a time, behind its write gate ([ADR 0009](adr/0009-write-gate.md)). This keeps the Flutter `Repository` + `SyncService` design, whose in-memory reads, patched figures and quiet sync rounds are what made the A01 smooth ([mobile-gotchas.md](../../architecture/mobile-gotchas.md#performance-rules-311)).
 - **Rules are plain Kotlin.** Scoring, routines, Groups, limits, the server's message shapes and the file formats are pure Kotlin/JVM modules with no Android on their classpath. They are tested on the PC against `shared/`.
-- **The data core is plain Kotlin too.** `:core:data` and `:core:network` are JVM libraries; `:core:database` is Kotlin Multiplatform with an Android and a JVM target. Sync, the guest move, backups and opening a Flutter `habits.db` are therefore tested on the PC with the same bundled SQLite the phone runs ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)).
+- **The data core is plain Kotlin too.** `:core:data` and `:core:network` are JVM libraries; `:core:database` is Kotlin Multiplatform with an Android and a JVM target. Sync, the guest move, backups and opening the database are therefore tested on the PC with the same bundled SQLite the phone runs ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)).
 - **Screens are islands.** Each `:feature:*` module owns its screens and never sees another feature; `:app` connects them ([ADR 0005](adr/0005-navigation-and-state.md)).
 - **System entry points are thin.** The Activity and the receivers only turn a system event into a `HabitStore` or `Reminders` call.
 - **Every rule has a check.** Module edges fail while Gradle configures the build; code rules fail in the compiler, detekt or Android Lint; behaviour fails in tests ([02b §1](02b-coding-standards-and-slop-ban.md#1-the-gate)).
@@ -34,7 +34,7 @@ frontends/android/                     one Gradle build
 │   ├── network/          :core:network             JVM  HTTPS client
 │   ├── database/         :core:database            KMP  habits.db (Flutter's SQL, bundled SQLite)
 │   ├── data/             :core:data                JVM  HabitStore: single writer, sync, guest, backups
-│   ├── security/         :core:security            AND  App Lock, session store, Flutter session move
+│   ├── security/         :core:security            AND  App Lock, session store
 │   ├── reminders/        :core:reminders           AND  alarms, channels, sounds, vibration
 │   ├── designsystem/     :core:designsystem        AND  4 themes × 4 accents, type, icons, controls, motion
 │   ├── ui/               :core:ui                  AND  habit-aware composables shared by features
@@ -63,10 +63,10 @@ frontends/android/                     one Gradle build
 | `:core:sync-protocol` | `@Serializable` shapes for every endpoint, shape↔record mapping, upload chunks (≤500 rows, ~512 KB), refused-row and restore decisions, the `X-Habits-Client` value | HTTP |
 | `:core:importer` | backup v2 write and read (v1 accepted, any size, the server's validation, row by row under fixed ceilings), Habits Pen JSON/CSV and Loop `.csv`/`.zip` parsing with preview, habits-log and journal CSV export | files and URIs: it takes bytes or streams |
 | `:core:network` | `SyncApi`, `AuthApi`, `AccountApi`, `AiApi`, `ImportApi` (held by `HabitsApi`): one `suspend` function per endpoint returning `ApiResult`, the authenticated ones taking the `StoredSession` they act for; HTTPS rule, timeouts, `401`/`426`/`429` mapping, streamed decoding ([ADR 0003](adr/0003-networking-and-serialization.md)) | storage, retries across rounds |
-| `:core:database` | `HabitsDb`: Flutter's v9 tables and SQL on `BundledSQLiteDriver`, one file of typed reads and writes per table with change counts, `StageDb`, Flutter's steps 1–9 and Kotlin's from 10, `SchemaCheck`, the open decision and `OpenProblem` ([04](04-persistence-and-upgrade.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) | business rules, SQL outside the module |
+| `:core:database` | `HabitsDb`: the tables of [04 §3](04-persistence-and-upgrade.md#3-the-schema) and Flutter's SQL on `BundledSQLiteDriver`, one file of typed reads and writes per table with change counts, `StageDb`, the open decision and `OpenProblem` ([04](04-persistence-and-upgrade.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) | business rules, SQL outside the module |
 | `:core:data` | `HabitStore` (state and writes), `WriteGate`, the sync engine (internal), guest mode and guest move, backup, restore, import and export, `AccountActions` (server-only pages: devices, Recent activity, AI & MCP keys, email and password), the `SessionStore` port, `meta` and Appearance | Android, UI |
-| `:core:security` | `AppLock` (lock state; fingerprint or phone PIN through `Authenticator`), `KeystoreSessionStore : SessionStore`, the one-time Flutter session move ([ADR 0001](adr/0001-directory-and-cutover.md) rule 8) | habit data |
-| `:core:reminders` | `Reminders` (follows `HabitStore.state`, carries out the plan with `AlarmManager`), the alarm, boot, time and time-zone receivers, channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, the 4 WAVs, 5 vibration patterns and editor previews, the Flutter alarm replacement (ADR 0001 rule 9) | planning rules |
+| `:core:security` | `AppLock` (lock state; fingerprint or phone PIN through `Authenticator`), `KeystoreSessionStore : SessionStore` ([04 §6](04-persistence-and-upgrade.md#6-where-the-sign-in-is-kept-keystoresessionstore--sessionstore)) | habit data |
+| `:core:reminders` | `Reminders` (follows `HabitStore.state`, carries out the plan with `AlarmManager`), the alarm, boot, app-update, time and time-zone receivers, channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, the 4 WAVs, 5 vibration patterns and editor previews | planning rules |
 | `:core:designsystem` | `HpTheme` (4 themes × 4 accents), tokens (colour, type, spacing, radii, durations), `HpMotion` (Remove animations / Reduce motion), Outfit and Urbanist, icon painters (81 habit, 20 routine, 5 bar), primitive controls (press, buttons, switch, segmented control, guarded sheet, toast host, score ring), haptic ticks | habit logic |
 | `:core:ui` | composables two or more modules share: Tiles, week strip, month calendar, trend chart, perfect-day celebration (Today, Habit page, Stats, the "Try it first" preview); the texts shown for `LimitRefusal` and `TextProblem` | ViewModels |
 
@@ -78,7 +78,7 @@ frontends/android/                     one Gradle build
 | `:feature:stats` | Stats tab and the Habit page (S-*, H-*) |
 | `:feature:settings` | Settings tab and every sub-page, guest pages (ST-*, GU-02, GU-06, GU-07) |
 | `:feature:auth` | Welcome screen with the "Try it first" Today preview, Log in / Sign up, Self-hosted server, reset code, Welcome back and moving, *Bring this phone's data?*, lock screen (AC-01…AC-07, GU-03…GU-05) |
-| `:app` | `HabitsApplication`, `AppGraph`, `MainActivity` (class name `com.habitspen.app.MainActivity` kept), 5-tab shell, navigation, notification taps, splash and logo settle, steady 60 Hz, recents privacy, Flutter upgrade runner, the manifest |
+| `:app` | `HabitsApplication`, `AppGraph`, `MainActivity` (class name `com.habitspen.app.MainActivity` kept), 5-tab shell, navigation, notification taps, splash and logo settle, steady 60 Hz, recents privacy, `OldAppCleanup`, the manifest |
 | `:benchmark` | cold start, tab switch, scroll and tick macrobenchmarks; baseline and startup profile generator |
 
 ---
@@ -143,11 +143,11 @@ A module may depend only on what its row lists. `core:` prefixes are dropped in 
 
 1. **One `HabitStore` per process**, made by `AppGraph` and opened once. Nothing declares `android:process`, so the screens and every receiver share it (release manifest check, [02b §1](02b-coding-standards-and-slop-ban.md#1-the-gate) G9).
 2. **`state: StateFlow<StoreState>`**: `Opening`, `CannotOpen(problem)` or `Ready(snapshot)`. A `Snapshot` is immutable: habits, routines, Groups, journals, prompts, each habit's logged values, Appearance and other `meta` values, the mode (guest, signed in, signed out) and sync status; journal entries and notes are read on demand. Derived figures (scores, streaks, stats, day views) are computed on first use, kept in one cache with a byte budget and patched on a tick, as `repository.dart` does ([04 §8](04-persistence-and-upgrade.md#8-the-in-memory-copy)).
-3. **Writes are `suspend` functions returning a sealed result** (for example `WriteResult.Saved` or `WriteResult.Refused(refusal)`). Each one takes the **write gate** and, without letting it go, checks the pure rules, writes in one transaction that can't suspend, and publishes the next snapshot. Opening, upgrading, restoring, wiping and changing accounts hold the same gate for their whole length ([04c §4](04c-accounts-writes-and-privacy.md#4-the-write-gate), [ADR 0009](adr/0009-write-gate.md)). No other code writes `habits.db`.
+3. **Writes are `suspend` functions returning a sealed result** (for example `WriteResult.Saved` or `WriteResult.Refused(refusal)`). Each one takes the **write gate** and, without letting it go, checks the pure rules, writes in one transaction that can't suspend, and publishes the next snapshot. Opening, restoring, wiping and changing accounts hold the same gate for their whole length ([04c §4](04c-accounts-writes-and-privacy.md#4-the-write-gate), [ADR 0009](adr/0009-write-gate.md)). No other code writes `habits.db`.
 4. **Sync runs inside the store**: after changes, on a timer while the app is visible, on resume and on **Sync now**. Requests run outside the gate; each answer is applied in one gated transaction, after checking that the account, its server and the store's `epoch` are still those the round began with (Flutter's `_generation` guard, checked where it can't race). A round publishes a snapshot only if a row really changed (Flutter's quiet rounds). Nothing syncs until the session is known to belong to this data ([04c §1](04c-accounts-writes-and-privacy.md#1-sessions-and-whose-data-this-is)).
 5. **Readers only read `state`.** ViewModels and `Reminders` never keep derived figures across snapshots.
 6. **`trimMemory()` drops derived figures, never data** (SH-16), called from `HabitsApplication.onTrimMemory` ([04 §9](04-persistence-and-upgrade.md#9-memory-pressure)).
-7. **`CannotOpen` never becomes empty.** If an existing `habits.db` can't be opened or upgraded, the store stays `CannotOpen` and the file is left untouched (ADR 0001 rule 6); the screen for it is in [04 §5.5](04-persistence-and-upgrade.md#55-the-cant-open-screen-choice-c9).
+7. **`CannotOpen` never becomes empty.** If an existing `habits.db` can't be opened, the store stays `CannotOpen` and the file is left untouched; the screen for it is in [04 §5.3](04-persistence-and-upgrade.md#53-the-cant-open-screen-choice-c9).
 
 ### 5.3 Threads
 
@@ -158,12 +158,12 @@ A module may depend only on what its row lists. `core:` prefixes are dropped in 
 | `io` = `Dispatchers.IO` | network calls and response decoding, backup, import and export files, staging | `AppGraph` |
 | `default` = `Dispatchers.Default` | heavy pure work: figures, 90-day trends | `AppGraph` |
 
-Dispatchers reach classes only as constructor parameters; `AppGraph.kt` is the only file that names `Dispatchers.*` (detekt `InjectDispatcher`). The store owns one process-long scope (`SupervisorJob() + writer`). Receivers use `goAsync()` and finish within Android's 10-second limit; work that may take longer (Flutter's reminders after an update) also has a persisted `JobScheduler` job that finishes it ([04 §6.4](04-persistence-and-upgrade.md#64-flutters-reminders-remindermove-corereminders)).
+Dispatchers reach classes only as constructor parameters; `AppGraph.kt` is the only file that names `Dispatchers.*` (detekt `InjectDispatcher`). The store owns one process-long scope (`SupervisorJob() + writer`). Receivers use `goAsync()` and finish within Android's 10-second limit.
 
 ### 5.4 Start-up
 
-1. `HabitsApplication.onCreate()` builds `AppGraph` (constructors only, no disk or network) and starts `HabitStore.open()`, which holds the write gate until the first snapshot.
-2. `open()` opens `habits.db` where Flutter left it ([04 §5](04-persistence-and-upgrade.md#5-opening-and-upgrading)), lets `:app`'s Flutter upgrade runner finish any pending step (ADR 0001 rules 8–10; [04 §6](04-persistence-and-upgrade.md#6-the-flutter-upgrade-runner-flutterupgrade-app)), decides whether the session may be used, then loads the snapshot. A pending exchange of Flutter's reminders follows it.
+1. `HabitsApplication.onCreate()` first looks for the old app's leftovers ([04 §6.1](04-persistence-and-upgrade.md#61-what-the-old-app-left-oldappcleanup-app-choice-c19)), then builds `AppGraph` (constructors only, no disk or network) and starts `HabitStore.open()`, which holds the write gate until the first snapshot.
+2. `open()` opens or creates `habits.db` ([04 §5](04-persistence-and-upgrade.md#5-opening-and-upgrading)), decides whether the session may be used, then loads the snapshot.
 3. `MainActivity` keeps Android's splash up until the state leaves `Opening`, then follows SH-01 (260 ms hold, logo settle on cold start). The first Activity of a process ignores Android's saved state (`super.onCreate(null)`), so after Android closed the app in the background it starts on Today, as Flutter does; an Activity recreated inside a running process keeps its page and drafts. The first frame already has the saved theme, accent and motion choices, and the lock screen when App Lock is on.
 4. After the first frame: `Reminders` starts following the state and the first sync round starts. Baseline and startup profiles cover steps 1–4 ([02b §1](02b-coding-standards-and-slop-ban.md#1-the-gate) G10).
 
@@ -172,8 +172,7 @@ Dispatchers reach classes only as constructor parameters; `AppGraph.kt` is the o
 | Entry point | Declared in | Reaches the graph through |
 |---|---|---|
 | `MainActivity` (launcher, notification taps) | `:app` | `(application as HabitsApplication).graph` |
-| `MY_PACKAGE_REPLACED` receiver and the job behind it (Flutter upgrade, ADR 0001 rule 9) | `:app` | same |
-| Alarm, boot, time-set and time-zone receivers | `:core:reminders` | `ReminderDependencies` |
+| Alarm, boot, app-update (`MY_PACKAGE_REPLACED`), time-set and time-zone receivers | `:core:reminders` | `ReminderDependencies` |
 
 Android creates receivers and services itself, so they can't take constructor parameters. Each module that has such classes declares one small `<Module>Dependencies` interface listing only what they need; `HabitsApplication` implements all of them by handing out `AppGraph`'s objects ([ADR 0004](adr/0004-dependency-injection.md)).
 
@@ -266,10 +265,10 @@ The plugins are Kotlin classes (`Plugin<Project>`), not precompiled script plugi
 
 ### 7.6 Build types, signing and output
 
-- **Build types:** `debug` (StrictMode with death penalty; cleartext only to `localhost`, `127.0.0.1` and `10.0.2.2` through a debug network security config) and `release` (R8 full mode, resource shrinking, HTTPS only). Benchmark builds come from the baseline profile plugin.
+- **Build types:** `debug` (StrictMode with death penalty; cleartext only to `localhost`, `127.0.0.1` and `10.0.2.2` through a debug network security config), `preview` (built like `release` but signed with the debug key) and `release` (R8 full mode, resource shrinking, HTTPS only). `debug` and `preview` use the app ID `com.habitspen.app.next` and the name **Habits Pen (new)**, so they install beside today's app; `preview` is what the owner tries after each stage. Benchmark builds come from the baseline profile plugin.
 - **Signing** works as in the Flutter build: `key.properties` or Gradle's injected signing (phone-test installs), and release stops with a message when neither is present. `-Phabitspen.unsignedRelease=true` makes an unsigned release APK for independent and F-Droid builders; there is never a debug-key fallback.
 - **ABIs:** `arm64-v8a`, `armeabi-v7a`, `x86_64` (the only native code is the bundled SQLite). Play receives an `.aab`; direct installs get per-ABI APKs.
-- **Identity:** `applicationId com.habitspen.app`, `allowBackup="false"`, `fullBackupContent="false"`, launcher `com.habitspen.app.MainActivity` (ADR 0001 rule 2), all checked on the merged release manifest (G9).
+- **Identity of `release`:** `applicationId com.habitspen.app`, `allowBackup="false"`, `fullBackupContent="false"`, launcher `com.habitspen.app.MainActivity` (ADR 0001 rule 2), all checked on the merged release manifest (G9).
 
 ---
 

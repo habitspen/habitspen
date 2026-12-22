@@ -11,6 +11,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 | **Backend & database** | [backend/AGENTS.md](../backend/AGENTS.md) | [architecture/backend-data-and-sync.md](architecture/backend-data-and-sync.md), [architecture/backend-security-and-ops.md](architecture/backend-security-and-ops.md) |
 | **Web app (`Next.js`)** | [frontends/browser/AGENTS.md](../frontends/browser/AGENTS.md) | [architecture/web-architecture.md](architecture/web-architecture.md), [architecture/web-verification-and-gotchas.md](architecture/web-verification-and-gotchas.md) |
 | **Android app (`Flutter`)** | [frontends/mobile/AGENTS.md](../frontends/mobile/AGENTS.md) | [architecture/mobile-architecture.md](architecture/mobile-architecture.md), [architecture/mobile-gotchas.md](architecture/mobile-gotchas.md), [product/play-store-release.md](product/play-store-release.md) |
+| **Android app (Kotlin, being planned)** | [plans/kotlin-android-rebuild/README.md](plans/kotlin-android-rebuild/README.md) | [plans/kotlin-android-rebuild/stages.md](plans/kotlin-android-rebuild/stages.md) |
 | **Deploy, VPS, nginx, backups** | [deploy/README.md](../deploy/README.md) | [operations/](operations/) (6 focused runbooks) |
 | **Testing, CI & benchmarks** | [AGENTS.md](../AGENTS.md) | [architecture/testing.md](architecture/testing.md) |
 
@@ -31,7 +32,8 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 
 ### 2. Technical Architecture (`docs/architecture/`)
 - [testing.md](architecture/testing.md) — All test suites, Docker test runners, CI pipeline, locked dependencies, performance & load baselines
-- [backend-data-and-sync.md](architecture/backend-data-and-sync.md) — PostgreSQL locking/concurrency, `store.py` rules, sync protocol & app versions, migrations `0001`–`0023`
+- [backend-overview-for-learning.md](architecture/backend-overview-for-learning.md) — The backend explained for a beginner and for an agent that teaches one: parts, language, one request followed end to end, learning order, exercises
+- [backend-data-and-sync.md](architecture/backend-data-and-sync.md) — PostgreSQL locking/concurrency, `store.py` rules, sync protocol & app versions, migrations `0001`–`0024`
 - [backend-security-and-ops.md](architecture/backend-security-and-ops.md) — Database roles & RLS, accounts/email guard, limits, housekeeping, monitoring & watchdog, pytest suite guide
 - [web-architecture.md](architecture/web-architecture.md) — Habits Pen stylesheets, frame, screens, WCAG AA tokens, sign-in check, motion & prefetching
 - [web-verification-and-gotchas.md](architecture/web-verification-and-gotchas.md) — Vitest/E2E/design verification and known Next.js/Playwright/React Compiler pitfalls
@@ -59,7 +61,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 
 ### 5. Plans & Work Logs (`docs/plans/`, `docs/logs/`)
 
-- [Kotlin Android rebuild — Gate 1 audit](plans/kotlin-android-rebuild/gate-1-audit.md) covers Steps 1–4 and the six issues to resolve before Step 5; its [resolution](plans/kotlin-android-rebuild/gate-1-resolution.md) answers all 24 findings. Widgets, the watch and other extras are [on hold](plans/kotlin-android-rebuild/after-the-first-version.md) until the Kotlin app has been tested.
+- [Kotlin Android rebuild](plans/kotlin-android-rebuild/README.md) — the playbook: six stages, the line to paste for each part, the rules, and where every specification is. The first version does only what today's app does and starts fresh, without an upgrade from the Flutter app
 - [plans/README.md](plans/README.md) — Active wave `android-smoothness-v4/` (5 prompts, run one at a time) and completed wave `mobile-smoothness/` (3 prompts)
 - [logs/README.md](logs/README.md) — Log conventions and full categorized index of all prompt & standalone work logs
 

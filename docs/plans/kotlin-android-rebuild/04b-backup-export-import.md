@@ -1,6 +1,6 @@
 # Kotlin Android Rebuild — 04b: Backup Files, CSV Export and Imports
 
-Step 4 of 12, second part · written 21 Dec 2026 on branch `docs/kotlin-persistence-upgrade` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md), builds on [04](04-persistence-and-upgrade.md).
+Written 21 Dec 2026 · status: **ready to build**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md); builds on [04](04-persistence-and-upgrade.md). Since the Kotlin app starts fresh (K11), restoring a backup made by the Flutter app is how someone without an account brings their habits along, so its files (versions 1 and 2) must be read completely.
 
 Everything that turns the phone's data into a file or a file into data: the guest backup file (save and restore), the two CSV exports, and imports of Habits Pen JSON and CSV and Loop Habit Tracker `.csv` and `.zip`. The reference is Flutter `4.1.0+42` (`backup.dart`, `backup_files.dart`, `csv_export.dart`, `importers/`, the `restoreBackup` and `applyImport` parts of `app_controller.dart`); the differences are listed in [§8](#8-differences-from-flutter). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
@@ -128,7 +128,7 @@ Flutter's, run over a `Reader` instead of one string: RFC 4180 over UTF-16 units
 
 ### 5.3 Habits Pen JSON
 
-After §3.2 has accepted the file (imports keep the limits of §3.4 and of the merge check, §5.7; only Restore goes above them), every ID is replaced with a new random one, links kept: routines, habits (routine IDs mapped, missing ones dropped), entries of mapped habits, day notes, journals (`is_main` kept), journal entries (journal, habit and routine links mapped or cleared), prompts; every `updated_at` is now. **Groups are not imported** (a habit arrives ungrouped), as in Flutter (choice C5, [01 §8](01-charter-and-parity.md#8-agents-choices-told-object-before-step-2-if-you-disagree)); only Restore brings Groups. Label: "Habits Pen JSON".
+After §3.2 has accepted the file (imports keep the limits of §3.4 and of the merge check, §5.7; only Restore goes above them), every ID is replaced with a new random one, links kept: routines, habits (routine IDs mapped, missing ones dropped), entries of mapped habits, day notes, journals (`is_main` kept), journal entries (journal, habit and routine links mapped or cleared), prompts; every `updated_at` is now. **Groups are not imported** (a habit arrives ungrouped), as in Flutter (choice C5, [01 §8](01-charter-and-parity.md#8-agents-choices-told-object-if-you-disagree)); only Restore brings Groups. Label: "Habits Pen JSON".
 
 ### 5.4 Habits CSV (label "Habits CSV")
 
@@ -171,8 +171,9 @@ Success: "Import complete." Failure while saving on the phone: "Couldn't import 
 | Invariant | Check |
 |---|---|
 | The shared import cases | `ImportCasesTest` (`:core:importer`, reads `shared/import-cases/` in place): `habits-pen-v2.json` → "Habits Pen JSON", 1 routine, 1 habit, 1 entry, 1 journal entry, every ID new; `habits-sample.csv` → "Habits CSV", 1 routine, 2 habits, 3 entries; `journal-sample.csv` → "Journal CSV", 1 journal, 2 entries (Flutter `import_export_test.dart`) |
-| Same results as Flutter on every file | `FlutterDiffTest` import mode ([04 §10](04-persistence-and-upgrade.md#10-tests-and-checks)): the shared cases plus Loop `.csv` and `.zip` exports and edge files (BOM, CRLF, quotes, value words, Dart number forms, duplicate rows, empty headers, each refusal) parsed by Flutter's `parseImportBytes` and by Kotlin; records equal, apart from §8's listed differences, which have their own expected outputs. The implementation step adds the Loop files to `shared/import-cases/` |
-| Backup bytes equal Flutter's | `FlutterDiffTest` export mode: the same v9 fixture and pinned clock give byte-identical backup, habits CSV and journal CSV files (journal ties excepted, §4) |
+| Same results as Flutter on every file | `FlutterAnswersTest`, imports, against the saved answers of [04 §10](04-persistence-and-upgrade.md#10-tests-and-checks): the shared cases plus Loop `.csv` and `.zip` exports and edge files (BOM, CRLF, quotes, value words, Dart number forms, duplicate rows, empty headers, each refusal) parsed by Kotlin; records equal those Flutter's `parseImportBytes` gave, apart from §8's listed differences, which have their own expected outputs. The implementation step adds the Loop files to `shared/import-cases/` |
+| Backup bytes equal Flutter's | `FlutterAnswersTest`, exports: the same made-up data and a pinned clock give byte-identical backup, habits CSV and journal CSV files (journal ties excepted, §4) |
+| A real backup from today's app comes back whole | `FlutterBackupRestoreTest`: backup files written by Flutter's code (version 2, and a version 1 file) restore with every record equal |
 | Round trip | `BackupRoundTripTest`: a heavy guest (every table, every field form) → backup → restore on an empty phone → every record equal; a second backup is byte-identical |
 | A full phone comes back whole (C5, K8) | `MaximumBackupTest`: 1,024 habits with 128 routines each, 365,000 logged days with notes, 50,000 journal entries of up to 50,000 characters, 60-part and 200-part schedules → save → delete → restore → every record equal; again at 1,100 habits, 400,000 logs and 130 routines (over the limits). On the PC with a 64 MB heap; on the A01 with its real one. The logs alone make 70,080,000 bytes, which Flutter's reader refuses |
 | Every rule refuses | `BackupRulesTest`: one file per rule in §3.2 breaking exactly that rule → unreadable; 100, 101 and 128 routine IDs keep their order, 129 are refused; v1 and v2 files; the same file with no BOM and one is equal, with two unreadable |

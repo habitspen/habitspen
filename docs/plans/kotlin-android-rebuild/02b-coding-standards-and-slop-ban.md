@@ -1,6 +1,6 @@
 # Kotlin Android Rebuild — 02b: Coding Standards & the Slop Ban
 
-Step 2 of 12 · written 20 Dec 2026 on branch `docs/kotlin-rebuild-plan` · status: **draft**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md).
+Written 20 Dec 2026 · status: **ready to build**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md) and owner decision K11.
 
 The constitution for every module in [02](02-system-architecture.md). Each rule has an ID, the reason in one line, and the automated check that enforces it. **A rule without a check does not belong here**: it gets a check or it is dropped. `./gradlew check` runs every gate except G9 (CI) and G10 (phones), and nothing is handed to the owner red. Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
@@ -19,7 +19,7 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | **G7** Tests | JVM, Robolectric and Compose host tests; Kover floors and the test-count ratchet (§3.8) | a failure, coverage below a floor, fewer tests than recorded |
 | **G8** Build hygiene | root tasks of `build-logic` | a `lint-baseline.xml` or `detekt-baseline.xml`; a version string outside the catalog; a dynamic version; a lock or checksum mismatch ([02 §7.4–7.5](02-system-architecture.md#74-version-catalog-policy-gradlelibsversionstoml)) |
 | **G9** CI only | release build; merged-manifest check (no `android:process`, no cleartext, `allowBackup="false"`, launcher `com.habitspen.app.MainActivity`, exported components and permissions equal to the allowlist in `config/lint/manifest-allowlist.txt`); size budget (bundletool per-ABI download size, at most 2% above `config/size-budget.properties`); Trivy over the lock files; wrapper validation | any check fails |
-| **G10** Phones | agents run Macrobenchmarks and the upgrade tests on the A15 and the A01 before a release (performance and upgrade documents) | slower than Flutter `4.1.0+42` measured the same way; anything lost in an upgrade |
+| **G10** Phones | agents run Macrobenchmarks on the A15 and the A01 in Stage F, and a first install and a restored Flutter backup | slower than Flutter `4.1.0+42` measured the same way; anything missing after the restore |
 
 ---
 
@@ -131,7 +131,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 4. **"Unknown" is a result of its own.** An operation whose answer can get lost after it took effect (an import, a saved file that can't be read back) says so instead of claiming either outcome, and is never repeated by itself.
 5. **Nothing is deleted because something failed.** Code that meets a failure it can't name keeps the data, the key or the file and reports; deleting needs the person, the server's word or a verified replacement.
 6. **The UI maps every failure to a string resource** in an exhaustive `when` (F25).
-7. **`401`, `426` and `429` are handled only in `:core:data`**: sign-out or `account_deleted` wipe (both only for a checked session, [04c §1.2](04c-accounts-writes-and-privacy.md#12-what-each-open-does-identitymatrixtest-one-case-per-row)), the Update required state, waiting for `Retry-After` ([02 §4](02-system-architecture.md#4-module-dependency-allowlist) rule 2).
+7. **`401`, `426` and `429` are handled only in `:core:data`**: sign-out or `account_deleted` wipe (both only for a session that matches the phone's data, [04c §1.2](04c-accounts-writes-and-privacy.md#12-what-each-open-does-identitymatrixtest-one-case-per-row)), the Update required state, waiting for `Retry-After` ([02 §4](02-system-architecture.md#4-module-dependency-allowlist) rule 2).
 
 ### 3.6 Time, numbers and text
 
@@ -151,7 +151,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 
 1. **Real objects first:** pure functions directly; `HabitStore` over a temporary `habits.db` file (`TempHabitsDb`) on the JVM's bundled SQLite, because WAL, the second connection and reopening don't exist for an in-memory database (single-connection tests of one query may use one), with MockWebServer driven by `:core:testing`'s `FakeHabitsServer` (the twin of Flutter's `test/support/guest_server.dart`); fakes only for §5 seams (F18).
 2. **Shared cases** are read in place from `shared/` through the `habitspen.shared` system property that `habitspen.quality` sets; never copied ([01 §1](01-charter-and-parity.md#1-charter) parity rule 4).
-3. **Where tests run:** JVM for pure modules, `:core:network`, `:core:database` and `:core:data` (no Robolectric); Robolectric for Android core modules and features; devices for the Keystore, the Flutter upgrade and Macrobenchmarks. Robolectric test tasks run one fork at a time to keep the PC's memory free.
+3. **Where tests run:** JVM for pure modules, `:core:network`, `:core:database` and `:core:data` (no Robolectric); Robolectric for Android core modules and features; devices for the Keystore and Macrobenchmarks. Robolectric test tasks run one fork at a time to keep the PC's memory free.
 4. **Coverage floors** (Kover, lines / branches): pure rule modules 90% / 85%; `:core:data`, `:core:database`, `:core:network` 80% / 70%. Floors live in `build-logic` and only rise (G7).
 5. **Test-count ratchet:** `config/test-counts.properties` records each module's test count; fewer tests fail G7; `-PupdateTestCounts` rewrites the file, so a drop shows in review.
 6. Each test of a parity row names its ID from [01 §6](01-charter-and-parity.md#6-parity-inventory) in its KDoc (`T-14`); the parity gate counts them (testing document).
@@ -177,7 +177,7 @@ Android Lint checks written for this project (official Lint API, type-aware, run
 | HP11 | `HpGlossaryWords` | F27 | main sources |
 | HP12 | `HpViewModelShape` | a `ViewModel` that isn't `internal`, has public members other than `state` and `onEvent`, or more than 6 constructor parameters | `:feature:*` |
 | HP13 | `HpCodePointLength` | `String.length` or `CharSequence.length` compared with, or passed as, a `MAX_*` constant (F28) | main sources |
-| HP14 | `HpSqlConstant` | SQL text that isn't a `const val` in a table's `*Sql` object or `FlutterSchema`, and any string passed to `prepare` or `execSQL` that isn't one of them ([ADR 0007](adr/0007-sql-ported-from-flutter.md)) | `:core:database` |
+| HP14 | `HpSqlConstant` | SQL text that isn't a `const val` in a table's `*Sql` object, and any string passed to `prepare` or `execSQL` that isn't one of them ([ADR 0007](adr/0007-sql-ported-from-flutter.md)) | `:core:database` |
 
 **HP10 owners:**
 
@@ -193,7 +193,6 @@ Android Lint checks written for this project (official Lint API, type-aware, run
 | `tween`, `spring`, `keyframes`, `snap`, `infiniteRepeatable`; `animate*AsState`, `AnimatedVisibility`, `AnimatedContent` without a spec argument | `:core:designsystem` |
 | `CoroutineScope(…)`, `Channel(…)`, `MutableSharedFlow(…)` | graphs and `:core:data` |
 | `Mutex(…)`, `synchronized` | the three files of §3.4 rule 6 |
-| `JobScheduler` | `:core:reminders`, `:app` |
 | window flags, display modes, `Surface.setFrameRate` | `:app` |
 
 ---
@@ -239,7 +238,6 @@ Always allowed, with no row: `sealed interface` (results, events, states, naviga
 |---|---|---|---|
 | **X1** | detekt from its **2.0 pre-release line** (2.0.0-alpha.5 was the newest seen when this was written, June 2026), pinned to one exact version | the stable 1.23 line analyses Kotlin 2.0 code, not the 2.4 this app is written in; detekt runs only at build time and never reaches the APK | 2.0.0 stable: the monthly update moves to it |
 | **X2** | `SystemZoneClock` reads the system clock (`@Suppress` with a reason) | the one real clock (F06) | never |
-| **X3** | `:core:security`'s Flutter session reader uses `SharedPreferences` | it reads the plugin's file ([ADR 0001](adr/0001-directory-and-cutover.md) rule 8) | the owner approves ending upgrades from Flutter, in its own ADR; **not** when the Flutter app's source is removed ([ADR 0010](adr/0010-upgrade-support-outlives-flutter.md)) |
 | **X4** | the 24 built-in journal prompts are Kotlin data in `:core:model` (`BUILT_IN_PROMPTS`), not `strings.xml` (F14) | a prompt's text is stored on the entry and synced, so it must equal `shared/journal-prompts.json` on every phone language; `BuiltInPromptsTest` reads that file ([03 §2.2](03-domain-core-spec.md#22-the-records)) | never |
 
 ---

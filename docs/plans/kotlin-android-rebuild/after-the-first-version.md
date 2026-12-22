@@ -2,7 +2,7 @@
 
 Written 22 Dec 2026 · status: **on hold**. Nothing on this page is built, tested, reviewed or advertised for `5.0.0`.
 
-**Why (owner decision K10, 22 Dec 2026):** the first Kotlin version does what Flutter `4.1.0+42` does and nothing more. Today's app has no widgets, no watch app and none of the extras below. They are discussed after the owner has run and tested the Kotlin build, and widgets when they are about to be built. The notes are kept so that work already done isn't repeated; **every point is a proposal to discuss again, not a decision**, apart from K6, which is the owner's.
+**Why (owner decision K10, 22 Dec 2026):** the first Kotlin version does what Flutter `4.1.0+42` does and nothing more. Today's app has no widgets, no watch app and none of the extras below. They are discussed after the owner has run and tested the Kotlin build, and widgets when they are about to be built. Smooth upgrades (§5) wait for real users (K11). The notes are kept so that work already done isn't repeated; **every point is a proposal to discuss again, not a decision**, apart from K6, which is the owner's.
 
 ---
 
@@ -11,7 +11,7 @@ Written 22 Dec 2026 · status: **on hold**. Nothing on this page is built, teste
 | ID | Extra | What the first version does instead |
 |---|---|---|
 | C6 | After Android closed the app in the background, reopen on the same page with its unsaved text ([ADR 0005](adr/0005-navigation-and-state.md) rule 7 and its check) | starts on Today, as Flutter does ([02 §5.4](02-system-architecture.md#54-start-up)) |
-| Part of C9 | **Save a copy** on the "can't open your data" screen: `habits-pen-data-YYYY-MM-DD.zip` with `habits.db`, `-wal`, `-shm` and the upgrade copies, read as bytes, behind the phone's own screen lock when it has one | shows what is wrong, says nothing was deleted, offers **Try again** ([04 §5.5](04-persistence-and-upgrade.md#55-the-cant-open-screen-choice-c9)) |
+| Part of C9 | **Save a copy** on the "can't open your data" screen: `habits-pen-data-YYYY-MM-DD.zip` with `habits.db`, `-wal` and `-shm`, read as bytes, behind the phone's own screen lock when it has one | shows what is wrong, says nothing was deleted, offers **Try again** ([04 §5.3](04-persistence-and-upgrade.md#53-the-cant-open-screen-choice-c9)) |
 | Part of C16 | Finding out by itself whether an interrupted import arrived: keep the ID of the newest **Recent activity** row (`GET /api/auth/activity`) before sending, look for a newer *Data imported* row afterwards, and keep import off until it is known | says it isn't sure and asks the person to check ([04c §6](04c-accounts-writes-and-privacy.md#6-imports-into-an-account-three-outcomes)) |
 
 ---
@@ -51,8 +51,18 @@ The records are left as written. Until this work starts, these parts don't apply
 | [ADR 0001](adr/0001-directory-and-cutover.md) | rule 1: the widgets, the watch link and the Wear OS app in the build; rule 3: version-code target `1` (watch) |
 | [ADR 0004](adr/0004-dependency-injection.md) | rule 4 and its checks: `WidgetDependencies`, `WearLinkDependencies`, Glance callbacks; `WearGraph` |
 | [ADR 0005](adr/0005-navigation-and-state.md) | rule 7 and the check "Restored after the process is killed" |
-| [ADR 0010](adr/0010-upgrade-support-outlives-flutter.md) | nothing; it only says WorkManager would come with Glance |
 | [ADR 0012](adr/0012-room-only-inside-workmanager.md) | the whole record |
 | [ADR 0013](adr/0013-fewer-modules-cohesive-classes.md) | its count of 23 modules includes `:widget`; the first version has 22 |
 
 **Why nothing has to be rebuilt later:** the data core already runs without a screen, because reminders need it to ([01 §2](01-charter-and-parity.md#2-milestones)). Widgets and a watch link would be new modules on top of it.
+
+---
+
+## 5. Smooth Upgrades, Once There Are Real Users (K11)
+
+The first version starts fresh ([ADR 0014](adr/0014-start-fresh.md)). When real people use the app, these come back:
+
+- **Every new Kotlin version opens the data of every earlier Kotlin version**, with a checked safety copy before the first change to a file ([ADR 0010](adr/0010-upgrade-support-outlives-flutter.md) rules 5 and 6 describe one that can be repeated safely).
+- **The server keeps serving older app versions** for an agreed time, and `min_android_version` rises only with notice.
+- **Releases go out in steps** (a staged Play rollout, stopped at the first problem).
+- **Taking over a Flutter phone in place** only if real people are using the Flutter app by then. The full design is in git at commit `6d720e9`, in `04-persistence-and-upgrade.md` §5–§6 and ADRs 0001, 0007, 0008 and 0010.
