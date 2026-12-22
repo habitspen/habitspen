@@ -1,5 +1,8 @@
 package com.habitspen.buildlogic
 
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -33,6 +36,30 @@ class HabitspenJvmLibraryPlugin : Plugin<Project> {
 
         target.tasks.withType(Test::class.java).configureEach { testTask ->
             testTask.useJUnitPlatform()
+        }
+
+        CoverageFloors.floorFor(target.path)?.let { floor ->
+            target.extensions.configure(KoverProjectExtension::class.java) { kover ->
+                kover.reports { reports ->
+                    reports.verify { verify ->
+                        verify.rule("Minimum line and branch coverage (02b §3.8 / G7)") { rule ->
+                            rule.minBound(
+                                floor.linePercent,
+                                CoverageUnit.LINE,
+                                AggregationType.COVERED_PERCENTAGE,
+                            )
+                            rule.minBound(
+                                floor.branchPercent,
+                                CoverageUnit.BRANCH,
+                                AggregationType.COVERED_PERCENTAGE,
+                            )
+                        }
+                    }
+                }
+            }
+            target.tasks.matching { it.name == "check" }.configureEach { checkTask ->
+                checkTask.dependsOn("koverVerify")
+            }
         }
 
         // Only opt test compilations into ExperimentalCoroutinesApi when kotlinx-coroutines-test

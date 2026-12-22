@@ -27,7 +27,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 
 | Stage | What gets built | What you can try at the end | Status |
 |---|---|---|---|
-| **A** | the project itself, the scoring rules, the database | a plain test screen: add a habit, tick it, watch the score, close the app, open it again | **in progress** ([stage-a.md](stage-a.md)): A1 built (A15 checked, A01 check pending); next: A2 |
+| **A** | the project itself, the scoring rules, the database | a plain test screen: add a habit, tick it, watch the score, close the app, open it again | **in progress** ([stage-a.md](stage-a.md)): A1–A2 built (A15 checked, A01 check pending); next: A3 |
 | **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | — |
 | **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | — |
 | **D** | reminders, sounds, App Lock | it rings on time; it locks | — |
@@ -53,7 +53,7 @@ Open a **fresh session** for every part, in this repository, and paste one line.
 
 After each part you commit and merge with the commands from the report, then start the next one. If something looks wrong while you try the app, say it in your own words in the FIX session; you don't need the technical name.
 
-**Next line to paste:** `Read docs/plans/kotlin-android-rebuild/README.md and do Stage A, part BUILD, slice A2.`
+**Next line to paste:** `Read docs/plans/kotlin-android-rebuild/README.md and do Stage A, part BUILD, slice A3.`
 
 One slice per session, in order: A1 to A7. The session that finishes a slice puts the next line here; after A7 it is part CHECK. Every slice needs a test phone connected.
 

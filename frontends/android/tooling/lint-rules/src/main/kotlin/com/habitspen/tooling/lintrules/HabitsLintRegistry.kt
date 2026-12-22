@@ -12,8 +12,12 @@ public class HabitsLintRegistry : IssueRegistry() {
 
     override val issues: List<Issue> = listOf(
         ForbiddenTypeNameDetector.ISSUE,
+        InterfaceAllowlistDetector.ISSUE,
+        ExposedMutableStateDetector.ISSUE,
         SuppressReasonDetector.ISSUE,
         FileLengthDetector.ISSUE,
+        GlossaryWordsDetector.ISSUE,
+        CodePointLengthDetector.ISSUE,
     )
 
     override val api: Int = CURRENT_API

@@ -29,7 +29,7 @@ public class FileLengthDetector :
 
             val contents = context.getContents() ?: return
             val lineCount = countLines(contents)
-            val isTest = isTestPath(file.path)
+            val isTest = isTestSourcePath(file.path)
             val limit = if (isTest) MAX_TEST_LINES else MAX_MAIN_LINES
             if (lineCount > limit) {
                 context.report(
@@ -51,21 +51,9 @@ public class FileLengthDetector :
         return if (contents[contents.length - 1] == '\n') newlines else newlines + 1
     }
 
-    private fun isTestPath(rawPath: String): Boolean {
-        val normalized = rawPath.replace(oldChar = '\\', newChar = '/')
-        return TEST_SEGMENTS.any { segment -> normalized.contains(segment) }
-    }
-
     public companion object {
         private const val MAX_MAIN_LINES = 400
         private const val MAX_TEST_LINES = 600
-        private val TEST_SEGMENTS: List<String> = listOf(
-            "/src/test/",
-            "/src/androidTest/",
-            "/src/jvmTest/",
-            "/src/androidUnitTest/",
-            "/src/androidInstrumentedTest/",
-        )
 
         /** HP09 issue definition. */
         public val ISSUE: Issue = Issue.create(

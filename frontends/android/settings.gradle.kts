@@ -34,4 +34,6 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 rootProject.name = "habitspen-android"
 
 include(":tooling:lint-rules")
+include(":core:model")
+include(":core:testing")
 include(":app")
