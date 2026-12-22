@@ -4,6 +4,9 @@
 # Findings without a fix, and lower ones, are shown but don't fail.
 #
 #   bash scripts/scan_vulnerabilities.sh <image> [<image>...]
+#   bash scripts/scan_vulnerabilities.sh --android
+#       scan only the libraries shipped in the Kotlin Android app
+#       (releaseRuntimeClasspath lines of frontends/android/app/gradle.lockfile)
 #   bash scripts/scan_vulnerabilities.sh --prepare
 #       only download Trivy and its database of known issues (CI does this in
 #       the background while the images build, so the scan itself is quick)
@@ -37,6 +40,26 @@ docker pull -q "$trivy" >/dev/null
 # Downloads the database only when the cached one is out of date.
 run_trivy image --download-db-only --quiet
 [ "${1:-}" = --prepare ] && exit 0
+
+if [ "${1:-}" = --android ]; then
+    lockfile="frontends/android/app/gradle.lockfile"
+    [ -f "$lockfile" ] || { echo "Missing $lockfile"; exit 2; }
+    android_tmp="$(mktemp -d)"
+    trap 'rm -rf "$android_tmp"' EXIT
+    grep -E '(^#|^empty=|releaseRuntimeClasspath)' "$lockfile" > "$android_tmp/gradle.lockfile"
+    android_tmp_host="$(cd "$android_tmp" && (pwd -W 2>/dev/null || pwd))"
+    status=0
+    docker run --rm -v "$cache:/root/.cache" \
+        -v "$root/.trivyignore.yaml:/src/.trivyignore.yaml:ro" \
+        -v "$android_tmp_host:/android-lock:ro" -w /src "$trivy" \
+        fs "${gate[@]}" /android-lock/gradle.lockfile || status=$?
+    echo "=== android:releaseRuntimeClasspath: $([ "$status" = 0 ] && echo clean || echo "FIXABLE HIGH OR CRITICAL ISSUES (exit $status)")"
+    if [ "$status" != 0 ]; then
+        exit 1
+    fi
+    echo "No fixable high or critical issues."
+    exit 0
+fi
 
 # Lockfiles with their development packages too: those run on this PC and in CI.
 targets=("fs:backend/uv.lock" "fs:frontends/browser/pnpm-lock.yaml")

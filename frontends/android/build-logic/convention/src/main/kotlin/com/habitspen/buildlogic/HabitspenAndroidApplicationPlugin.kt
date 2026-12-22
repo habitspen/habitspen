@@ -1,0 +1,149 @@
+package com.habitspen.buildlogic
+
+import com.android.build.api.dsl.ApplicationExtension
+import org.gradle.api.GradleException
+import org.gradle.api.JavaVersion
+import org.gradle.api.Plugin
+import org.gradle.api.Project
+import java.io.FileInputStream
+import java.util.Properties
+
+/**
+ * Convention plugin for the :app Android application module (02 §7.3, §7.6, stage-a-setup.md §2).
+ */
+class HabitspenAndroidApplicationPlugin : Plugin<Project> {
+
+    override fun apply(target: Project) {
+        target.pluginManager.apply("com.android.application")
+        target.pluginManager.apply("habitspen.android.compose")
+        target.pluginManager.apply("habitspen.quality")
+
+        val appVersionName = target.providers.gradleProperty("habitspen.versionName").get()
+        val minAcceptedCode = target.providers.gradleProperty("habitspen.minVersionCode").get().toInt()
+        val computedVersionCode = VersionCode.compute(appVersionName, target = 0, minAcceptedCode = minAcceptedCode)
+
+        val abiProperty = target.providers.gradleProperty("habitspen.abi").orNull?.trim().orEmpty()
+        val requestedAbis = if (abiProperty.isNotEmpty()) {
+            require(abiProperty in SUPPORTED_ABIS) {
+                "Unsupported -Phabitspen.abi='$abiProperty'. Expected one of: $SUPPORTED_ABIS"
+            }
+            listOf(abiProperty)
+        } else {
+            SUPPORTED_ABIS
+        }
+
+        val keyPropertiesFile = target.rootProject.file("key.properties")
+        val uploadKey = Properties().apply {
+            if (keyPropertiesFile.exists()) {
+                FileInputStream(keyPropertiesFile).use { load(it) }
+            }
+        }
+        val hasUploadKey = UPLOAD_KEY_FIELDS.all { !uploadKey.getProperty(it).isNullOrBlank() }
+        val hasInjectedSigning = INJECTED_SIGNING_PROPS.all {
+            !target.providers.gradleProperty(it).orNull.isNullOrBlank()
+        }
+        val allowUnsignedRelease =
+            target.providers.gradleProperty("habitspen.unsignedRelease").orNull == "true"
+
+        target.extensions.configure(ApplicationExtension::class.java) { app ->
+            app.compileSdk {
+                version = release(COMPILE_SDK_MAJOR) {
+                    minorApiLevel = COMPILE_SDK_MINOR
+                }
+            }
+            app.buildToolsVersion = BUILD_TOOLS_VERSION
+
+            app.defaultConfig {
+                applicationId = "com.habitspen.app"
+                minSdk = MIN_SDK
+                targetSdk = TARGET_SDK
+                versionName = appVersionName
+                versionCode = computedVersionCode
+                ndk {
+                    abiFilters += requestedAbis
+                }
+            }
+
+            app.compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_17
+                targetCompatibility = JavaVersion.VERSION_17
+            }
+
+            app.buildFeatures {
+                buildConfig = true
+            }
+
+            app.signingConfigs {
+                create("release") { signing ->
+                    if (hasUploadKey) {
+                        signing.storeFile = target.rootProject.file(uploadKey.getProperty("storeFile"))
+                        signing.storePassword = uploadKey.getProperty("storePassword")
+                        signing.keyAlias = uploadKey.getProperty("keyAlias")
+                        signing.keyPassword = uploadKey.getProperty("keyPassword")
+                    }
+                }
+            }
+
+            app.buildTypes {
+                getByName("debug") { buildType ->
+                    buildType.applicationIdSuffix = ".next"
+                }
+                getByName("release") { buildType ->
+                    buildType.isMinifyEnabled = true
+                    buildType.isShrinkResources = true
+                    buildType.proguardFiles(
+                        app.getDefaultProguardFile("proguard-android-optimize.txt"),
+                        "proguard-rules.pro",
+                    )
+                    if (hasUploadKey) {
+                        buildType.signingConfig = app.signingConfigs.getByName("release")
+                    }
+                }
+                create("preview") { buildType ->
+                    buildType.initWith(getByName("release"))
+                    buildType.applicationIdSuffix = ".next"
+                    buildType.signingConfig = app.signingConfigs.getByName("debug")
+                    buildType.matchingFallbacks += listOf("release")
+                }
+            }
+
+            app.lint {
+                checkDependencies = true
+            }
+        }
+
+        val guardedReleaseTasks = setOf(
+            "validateSigningRelease",
+            "packageRelease",
+            "packageReleaseBundle",
+            "assembleRelease",
+            "bundleRelease",
+        )
+        target.tasks.matching { it.name in guardedReleaseTasks }.configureEach { releaseTask ->
+            releaseTask.doFirst {
+                if (!hasUploadKey && !hasInjectedSigning && !allowUnsignedRelease) {
+                    throw GradleException(
+                        "Release builds require frontends/android/key.properties, injected signing " +
+                            "properties, or -Phabitspen.unsignedRelease=true. Never falls back to debug signing.",
+                    )
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val COMPILE_SDK_MAJOR = 37
+        const val COMPILE_SDK_MINOR = 1
+        const val BUILD_TOOLS_VERSION = "36.0.0"
+        const val MIN_SDK = 26
+        const val TARGET_SDK = 36
+        val SUPPORTED_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        val UPLOAD_KEY_FIELDS = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        val INJECTED_SIGNING_PROPS = listOf(
+            "android.injected.signing.store.file",
+            "android.injected.signing.store.password",
+            "android.injected.signing.key.alias",
+            "android.injected.signing.key.password",
+        )
+    }
+}

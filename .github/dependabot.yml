@@ -53,6 +53,29 @@ updates:
     cooldown:
       default-days: 7
 
+  # The Kotlin Android app's dependencies (frontends/android/gradle/libs.versions.toml).
+  - package-ecosystem: gradle
+    directory: /frontends/android
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      # Kotlin, AGP, and Gradle compatibility tables must agree before stepping major/minor
+      # (docs/plans/kotlin-android-rebuild/stage-a-setup.md §1). Raised on purpose by an agent.
+      - dependency-name: "org.jetbrains.kotlin*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "com.android.tools.build:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "com.android.tools.lint:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "com.android.lint"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "gradle"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
   # Base images, pinned by digest: the server, the web app, the database (and
   # the Go that builds WAL-G for it, so WAL-G gets each Go fix), uv, and the
   # tools in scripts/images/Dockerfile (Trivy, nginx, k6, ...).

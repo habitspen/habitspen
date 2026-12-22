@@ -2,3 +2,5 @@
 *.sh text eol=lf
 # The same for everything copied to the server (nginx files, the deploy check).
 deploy/** text eol=lf
+# Gradle wrapper script runs on Linux CI runners.
+frontends/android/gradlew text eol=lf

@@ -1,0 +1,55 @@
+[versions]
+agp = "9.3.1"
+aapt2 = "9.3.1-15703166"
+lint = "32.3.1"
+kotlin = "2.4.21"
+detekt = "2.0.0-alpha.7"
+kover = "0.9.11"
+composeBom = "2026.12.00"
+activityCompose = "1.13.1"
+coroutines = "1.11.0"
+junit = "6.1.3"
+junit4 = "4.13.2"
+
+[libraries]
+# Build-logic plugin artifacts
+android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
+kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
+kotlin-compose-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }
+detekt-gradlePlugin = { group = "dev.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
+detekt-rules-ktlint = { group = "dev.detekt", name = "detekt-rules-ktlint-wrapper", version.ref = "detekt" }
+kover-gradlePlugin = { group = "org.jetbrains.kotlinx", name = "kover-gradle-plugin", version.ref = "kover" }
+
+# App runtime
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
+
+# Testing
+junit-bom = { group = "org.junit", name = "junit-bom", version.ref = "junit" }
+junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter" }
+junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher" }
+junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine" }
+kotlin-test-junit5 = { group = "org.jetbrains.kotlin", name = "kotlin-test-junit5", version.ref = "kotlin" }
+junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
+
+# Android Lint custom rules (:tooling:lint-rules)
+android-lint-api = { group = "com.android.tools.lint", name = "lint-api", version.ref = "lint" }
+android-lint-checks = { group = "com.android.tools.lint", name = "lint-checks", version.ref = "lint" }
+android-lint-tests = { group = "com.android.tools.lint", name = "lint-tests", version.ref = "lint" }
+android-lint-cli = { group = "com.android.tools.lint", name = "lint", version.ref = "lint" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-lint = { id = "com.android.lint", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
+habitspen-jvm-library = { id = "habitspen.jvm.library" }
+habitspen-android-application = { id = "habitspen.android.application" }
+habitspen-android-compose = { id = "habitspen.android.compose" }
+habitspen-quality = { id = "habitspen.quality" }
+habitspen-root = { id = "habitspen.root" }

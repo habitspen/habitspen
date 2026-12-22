@@ -1,0 +1,36 @@
+# Android App (Kotlin): Notes for Agents
+
+Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flutter app (`frontends/mobile/`, read-only reference). Until Stage F, `debug` and `preview` builds install as **Habits Pen (new)** (`com.habitspen.app.next`) and never touch today's app or its data.
+
+## Where the Rules Live
+
+- **Playbook & stages:** [../../docs/plans/kotlin-android-rebuild/README.md](../../docs/plans/kotlin-android-rebuild/README.md)
+- **System architecture & module allowlist:** [../../docs/plans/kotlin-android-rebuild/02-system-architecture.md](../../docs/plans/kotlin-android-rebuild/02-system-architecture.md)
+- **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
+- **Current stage plan:** [../../docs/plans/kotlin-android-rebuild/stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md) and [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
+
+## Modules (Stage A, Slice A1)
+
+| Module | Kind | Purpose |
+|---|---|---|
+| `build-logic/` | Included build | Convention plugins (`habitspen.*`), `ModuleRules`, `BannedDependencies`, `VersionCode`, root G7/G8 checks |
+| `:tooling:lint-rules` | JVM | Custom Android Lint checks (HP04, HP08, HP09 so far) and their unit tests |
+| `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity`, launcher icons, `debug` / `preview` / `release` variants |
+
+## Commands (From `frontends/android/`)
+
+Set Java in PowerShell first if needed: `$env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'`.
+
+```powershell
+# 1. Full quality gate (format, type-aware detekt, Lint, unit tests, ratchet, locks, checksums)
+.\gradlew.bat check
+
+# 2. Auto-fix Kotlin formatting (ktlint via detekt)
+.\gradlew.bat detekt --auto-correct
+
+# 3. Refresh dependency locks and SHA-256 checksums after changing gradle/libs.versions.toml
+.\gradlew.bat resolveAllDependencies check :app:assemblePreview --write-locks --write-verification-metadata sha256 --no-configuration-cache
+
+# 4. Build and install Habits Pen (new) on a connected test phone
+powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 -Serial <serial>
+```

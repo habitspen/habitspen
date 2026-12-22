@@ -11,7 +11,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 | **Backend & database** | [backend/AGENTS.md](../backend/AGENTS.md) | [architecture/backend-data-and-sync.md](architecture/backend-data-and-sync.md), [architecture/backend-security-and-ops.md](architecture/backend-security-and-ops.md) |
 | **Web app (`Next.js`)** | [frontends/browser/AGENTS.md](../frontends/browser/AGENTS.md) | [architecture/web-architecture.md](architecture/web-architecture.md), [architecture/web-verification-and-gotchas.md](architecture/web-verification-and-gotchas.md) |
 | **Android app (`Flutter`)** | [frontends/mobile/AGENTS.md](../frontends/mobile/AGENTS.md) | [architecture/mobile-architecture.md](architecture/mobile-architecture.md), [architecture/mobile-gotchas.md](architecture/mobile-gotchas.md), [product/play-store-release.md](product/play-store-release.md) |
-| **Android app (Kotlin, being planned)** | [plans/kotlin-android-rebuild/README.md](plans/kotlin-android-rebuild/README.md) | [plans/kotlin-android-rebuild/stages.md](plans/kotlin-android-rebuild/stages.md), [stage-a.md](plans/kotlin-android-rebuild/stage-a.md) |
+| **Android app (Kotlin, being built)** | [plans/kotlin-android-rebuild/README.md](plans/kotlin-android-rebuild/README.md) | [plans/kotlin-android-rebuild/stages.md](plans/kotlin-android-rebuild/stages.md), [stage-a.md](plans/kotlin-android-rebuild/stage-a.md) |
 | **Deploy, VPS, nginx, backups** | [deploy/README.md](../deploy/README.md) | [operations/](operations/) (6 focused runbooks) |
 | **Testing, CI & benchmarks** | [AGENTS.md](../AGENTS.md) | [architecture/testing.md](architecture/testing.md) |
 

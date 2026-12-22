@@ -1,0 +1,302 @@
+config:
+  validation: true
+  warningsAsErrors: true
+
+ktlint:
+  active: true
+  code_style: 'ktlint_official'
+  autoCorrect: true
+
+complexity:
+  active: true
+  CognitiveComplexMethod:
+    active: true
+    allowedComplexity: 15
+  ComplexCondition:
+    active: true
+    allowedConditions: 4
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 12
+    ignoreSimpleWhenEntries: true
+  LargeClass:
+    active: true
+    allowedLines: 300
+  LongMethod:
+    active: true
+    allowedLines: 60
+  LongParameterList:
+    active: true
+    allowedFunctionParameters: 6
+    allowedConstructorParameters: 7
+    ignoreDefaultParameters: true
+    ignoreDataClasses: true
+  NestedBlockDepth:
+    active: true
+    allowedDepth: 4
+  TooManyFunctions:
+    active: true
+    allowedFunctionsPerFile: 25
+    allowedFunctionsPerClass: 15
+    ignorePrivate: true
+
+coroutines:
+  active: true
+  CoroutineLaunchedInTestWithoutRunTest:
+    active: true
+  GlobalCoroutineUsage:
+    active: true
+  InjectDispatcher:
+    active: true
+  MissingStackTraceRecoverable:
+    active: true
+  RedundantSuspendModifier:
+    active: true
+  SleepInsteadOfDelay:
+    active: true
+  SuspendFunInFinallySection:
+    active: true
+  SuspendFunSwallowedCancellation:
+    active: true
+  SuspendFunWithCoroutineScopeReceiver:
+    active: true
+  SuspendFunWithFlowReturnType:
+    active: true
+
+exceptions:
+  active: true
+  NotImplementedDeclaration:
+    active: true
+  PrintStackTrace:
+    active: true
+  SwallowedException:
+    active: true
+    ignoredExceptionTypes: []
+  ThrowingExceptionInMain:
+    active: true
+  TooGenericExceptionCaught:
+    active: true
+
+naming:
+  active: true
+  FunctionNaming:
+    active: true
+    ignoreAnnotated: ['Composable']
+
+potential-bugs:
+  active: true
+  CastNullableToNonNullableType:
+    active: true
+  CastToNullableType:
+    active: true
+  Deprecation:
+    active: true
+  ElseCaseInsteadOfExhaustiveWhen:
+    active: true
+  EqualsWithHashCodeUseSameFields:
+    active: true
+  ExitOutsideMain:
+    active: true
+  IgnoredJavaDefaultMethod:
+    active: true
+  ImplicitUnitReturnType:
+    active: true
+    allowExplicitReturnType: true
+    ignoreAnnotated: ['Test']
+  LateinitUsage:
+    active: true
+    excludes: []
+  MissingPackageDeclaration:
+    active: true
+    excludes: ['**/*.kts']
+  NullCheckOnMutableProperty:
+    active: true
+  NullableToStringCall:
+    active: true
+  PropertyUsedBeforeDeclaration:
+    active: true
+  UnconditionalJumpStatementInLoop:
+    active: true
+  UnnamedParameterUse:
+    active: true
+  UnnecessaryNotNullCheck:
+    active: true
+  UnsafeCallOnNullableType:
+    active: true
+    excludes: []
+
+standard-library:
+  active: true
+  UseCheckOrError:
+    active: true
+  UseRequire:
+    active: true
+
+style:
+  active: true
+  DataClassShouldBeImmutable:
+    active: true
+  ForbiddenAnnotation:
+    active: true
+    annotations:
+      - reason: 'F17: skipped tests are forbidden; fix the code or test setup.'
+        value: 'org.junit.jupiter.api.Disabled'
+      - reason: 'F17: skipped tests are forbidden; fix the code or test setup.'
+        value: 'org.junit.Ignore'
+      - reason: 'F17: skipped tests are forbidden; fix the code or test setup.'
+        value: 'kotlin.test.Ignore'
+      - reason: 'Use Kotlin @Suppress instead of java.lang.SuppressWarnings.'
+        value: 'java.lang.SuppressWarnings'
+      - reason: 'Use Kotlin @Deprecated instead of java.lang.Deprecated.'
+        value: 'java.lang.Deprecated'
+  ForbiddenComment:
+    active: true
+    comments:
+      - reason: 'F19: resolve TODO now or track it in docs/trackers/.'
+        value: 'TODO'
+      - reason: 'F19: resolve FIXME now or track it in docs/trackers/.'
+        value: 'FIXME'
+      - reason: 'F19: remove HACK workaround and fix the root cause.'
+        value: 'HACK'
+      - reason: 'F19: resolve XXX now or track it in docs/trackers/.'
+        value: 'XXX'
+      - reason: 'Resolve STOPSHIP before shipping.'
+        value: 'STOPSHIP'
+    allowedPatterns: ''
+  ForbiddenImport:
+    active: true
+    forbiddenImports:
+      - reason: 'F02: @DelicateCoroutinesApi is forbidden; use the owner scope.'
+        value: 'kotlinx.coroutines.DelicateCoroutinesApi'
+      - reason: 'F05: use java.time and :core:model DateText instead.'
+        value: 'java.text.SimpleDateFormat'
+      - reason: 'F05: use java.time and :core:model DateText instead.'
+        value: 'java.text.DateFormat'
+      - reason: 'F05: use java.time instead of java.util.Date.'
+        value: 'java.util.Date'
+      - reason: 'F05: use java.time instead of java.util.Calendar.'
+        value: 'java.util.Calendar'
+      - reason: 'F05: use java.time.ZoneId instead of java.util.TimeZone.'
+        value: 'java.util.TimeZone'
+      - reason: 'F05: use :core:model DateText instead of Android DateFormat.'
+        value: 'android.text.format.DateFormat'
+      - reason: 'F05: use :core:model DateText instead of Android DateUtils.'
+        value: 'android.text.format.DateUtils'
+      - reason: 'F05: use coroutines instead of java.util.Timer.'
+        value: 'java.util.Timer'
+      - reason: 'F12: Navigation 2 string routes are forbidden; use Navigation 3 NavKey.'
+        value: 'androidx.navigation.*'
+      - reason: 'F17: skipped tests are forbidden.'
+        value: 'org.junit.jupiter.api.Disabled'
+      - reason: 'F17: skipped tests are forbidden.'
+        value: 'org.junit.Ignore'
+      - reason: 'F17: skipped tests are forbidden.'
+        value: 'kotlin.test.Ignore'
+      - reason: 'F17: assumptions that skip tests are forbidden.'
+        value: 'org.junit.jupiter.api.Assumptions'
+      - reason: 'F17: assumptions that skip tests are forbidden.'
+        value: 'org.junit.Assume'
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      - reason: 'F03: runBlocking is forbidden; use suspend or runTest.'
+        value: 'kotlinx.coroutines.runBlocking'
+      - reason: 'F04: runCatching swallows CancellationException and broad Throwable; catch specific types.'
+        value: 'kotlin.runCatching'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.LocalDate.now()'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.LocalDate.now(java.time.ZoneId)'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.LocalTime.now()'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.LocalTime.now(java.time.ZoneId)'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.LocalDateTime.now()'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.LocalDateTime.now(java.time.ZoneId)'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.Instant.now()'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.ZonedDateTime.now()'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.ZonedDateTime.now(java.time.ZoneId)'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.OffsetDateTime.now()'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.OffsetDateTime.now(java.time.ZoneId)'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.YearMonth.now()'
+      - reason: 'F06: read the injected Clock instead of the wall clock.'
+        value: 'java.time.YearMonth.now(java.time.ZoneId)'
+      - reason: 'F06: inject Clock instead of calling Clock.systemDefaultZone.'
+        value: 'java.time.Clock.systemDefaultZone'
+      - reason: 'F06: inject Clock instead of calling Clock.systemUTC.'
+        value: 'java.time.Clock.systemUTC'
+      - reason: 'F06: inject Clock instead of calling Clock.system.'
+        value: 'java.time.Clock.system'
+      - reason: 'F06: read the zone from the injected Clock.'
+        value: 'java.time.ZoneId.systemDefault'
+      - reason: 'F06: read the injected Clock instead of System.currentTimeMillis.'
+        value: 'java.lang.System.currentTimeMillis'
+      - reason: 'F07: Thread.sleep is forbidden; use virtual time in tests or delay.'
+        value: 'java.lang.Thread.sleep'
+      - reason: 'F17: assumptions that skip tests are forbidden.'
+        value: 'org.junit.jupiter.api.Assumptions.assumeTrue'
+      - reason: 'F17: assumptions that skip tests are forbidden.'
+        value: 'org.junit.jupiter.api.Assumptions.assumeFalse'
+      - reason: 'F17: assumptions that skip tests are forbidden.'
+        value: 'org.junit.jupiter.api.Assumptions.assumingThat'
+      - reason: 'F17: assumptions that skip tests are forbidden.'
+        value: 'org.junit.Assume.assumeTrue'
+      - reason: 'F17: assumptions that skip tests are forbidden.'
+        value: 'org.junit.Assume.assumeFalse'
+      - reason: 'F17: assumptions that skip tests are forbidden.'
+        value: 'org.junit.Assume.assumeNotNull'
+      - reason: 'F17: assumptions that skip tests are forbidden.'
+        value: 'org.junit.Assume.assumeNoException'
+      - reason: 'F21: print is forbidden; use Log with a constant message.'
+        value: 'kotlin.io.print'
+      - reason: 'F21: println is forbidden; use Log with a constant message.'
+        value: 'kotlin.io.println'
+      - reason: 'F22: reflection via Class.forName is forbidden.'
+        value: 'java.lang.Class.forName'
+      - reason: 'F24: use collectAsStateWithLifecycle instead of collectAsState.'
+        value: 'androidx.compose.runtime.collectAsState'
+  ForbiddenSuppress:
+    active: true
+    rules:
+      - 'ForbiddenSuppress'
+      - 'UnsafeCallOnNullableType'
+      - 'GlobalCoroutineUsage'
+      - 'SuspendFunSwallowedCancellation'
+      - 'ForbiddenImport'
+      - 'ForbiddenAnnotation'
+      - 'LateinitUsage'
+      - 'ElseCaseInsteadOfExhaustiveWhen'
+      - 'DataClassShouldBeImmutable'
+      - 'ForbiddenComment'
+      - 'PrintStackTrace'
+      - 'SwallowedException'
+      - 'SleepInsteadOfDelay'
+  MagicNumber:
+    active: true
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/core/designsystem/**'
+      - '**/*.kts'
+  MaxLineLength:
+    active: true
+    maxLineLength: 120
+  ReturnCount:
+    active: true
+    max: 3
+    excludeGuardClauses: true
+  ThrowsCount:
+    active: true
+    max: 2

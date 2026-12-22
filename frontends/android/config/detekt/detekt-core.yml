@@ -1,0 +1,9 @@
+# Core-module overlay: public declarations in :core:* must have KDoc (02b §3.2, §6).
+comments:
+  active: true
+  UndocumentedPublicClass:
+    active: true
+  UndocumentedPublicFunction:
+    active: true
+  UndocumentedPublicProperty:
+    active: true

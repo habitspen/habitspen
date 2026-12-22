@@ -21,6 +21,15 @@ frontends/browser/.env.local
 frontends/mobile/build/
 frontends/mobile/.dart_tool/
 
+# Kotlin Android
+frontends/android/**/build/
+frontends/android/.gradle/
+frontends/android/.kotlin/
+frontends/android/build-logic/.gradle/
+frontends/android/build-logic/.kotlin/
+frontends/android/local.properties
+frontends/android/key.properties
+
 # Editors / OS
 .vscode/
 .idea/
