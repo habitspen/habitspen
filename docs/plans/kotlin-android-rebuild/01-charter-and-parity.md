@@ -73,8 +73,8 @@ What comes after `5.0.0`, and in which order, is decided then (K10).
 |---|---|---|
 | `minSdk` | **26** (Android 8.0) | Owner decision K2. |
 | `targetSdk` | **36** (Android 16) | Same as Flutter `4.1.0+42` today (`flutter.targetSdkVersion` = 36), so the rewrite doesn't also change platform behaviour. Raised to 37 in its own release before Play's 2027 deadline. |
-| `compileSdk` | **37** | What the Flutter build already compiles against (`build.gradle.kts`). |
-| ABIs | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Same as a Flutter release bundle today; `x86_64` keeps Chromebooks and emulators. The only native code expected is a bundled SQLite. |
+| `compileSdk` | **37.1** | The newest stable Compose (1.13.1) doesn't build against less ([stage-a-setup.md §1](stage-a-setup.md#1-versions)). It changes nothing on phones; Flutter compiles against 37.0. |
+| ABIs | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Same as a Flutter release bundle today; `x86_64` keeps Chromebooks and emulators. The only native code expected is a bundled SQLite, and 7 KB that Compose brings for drawing paths. |
 | Smallest layout | **360×640 dp at 2.0× font scale**, every screen, all 4 themes | The Flutter app's current floor; nothing clipped or overlapping. |
 | Weakest phone | **Samsung Galaxy A01** (`R9PN108PDGJ`): 2 GB RAM, 32-bit, Snapdragon 439, 360×760 dp, Android 10–12 | Must run every screen smoothly; it is the speed gate's floor. |
 | Main phone | **Samsung Galaxy A15** (`RF8WC04AAZY`) | Reference for comparisons with Flutter numbers already logged. |

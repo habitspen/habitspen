@@ -177,7 +177,7 @@ Every enum has `val wire: String` (or `Int`) and `fromWire`. Declaration order i
 5. **The brief's `AppClock` is `java.time.Clock`**, injected everywhere ([02b §3.6](02b-coding-standards-and-slop-ban.md#36-time-numbers-and-text)); no wrapper type. Production uses `SystemZoneClock` (`:core:model`): `instant()` reads the system clock and `getZone()` re-reads `ZoneId.systemDefault()` on every call, so travelling across time zones moves "today" at once (exception X2). Tests use `MutableClock` from `:core:testing`.
 6. **Reading "now"**: `LocalDate.now(clock)`, `LocalTime.now(clock)`, `clock.instant()`, `clock.millis()`. detekt `ForbiddenMethodCall` (F06) lists the overloads that read the device itself: `now()` and `now(ZoneId)` on `LocalDate`, `LocalTime`, `LocalDateTime`, `ZonedDateTime`, `OffsetDateTime` and `Instant`; `Clock.system*`; `ZoneId.systemDefault()`; `System.currentTimeMillis()` (all allowed only in `SystemZoneClock`).
 7. **Day arithmetic is calendar arithmetic** (`plusDays`, `toEpochDay`), never a number of milliseconds. Inside the rules, walks over history use epoch-day integers ([03b §1](03b-domain-rules-spec.md#1-day-numbers-inside-the-rules)), the Kotlin form of Flutter's ±1-day memo.
-8. **The date formatter** (month always, year when not this year) also lives in `:core:model` ([02 §3](02-system-architecture.md#3-what-each-module-holds)); its text is specified in the design document.
+8. **Dates as text** (month always, year when not this year) also live in `:core:model` ([02 §3](02-system-architecture.md#3-what-each-module-holds)); each form, with its Flutter source, is in [stage-a.md §2.5](stage-a.md#25-dates-as-text-sh-13).
 
 ---
 
@@ -222,7 +222,7 @@ The server, Flutter and the web agree on every case below (server and Dart run o
 
 ### 7.1 Numbers
 
-The same for every account and every guest (free and open source: no tiers). `LimitsMatchServerTest` parses `backend/app/config.py` and `schemas.py` in place and fails on any difference.
+The same for every account and every guest (free and open source: no tiers). `LimitsMatchServerTest` parses `backend/app/config.py`, `schemas.py` and `services/store.py` (`STORED_FACTOR`, `JOURNALS_STORED`) in place and fails on any difference. `MAX_SCHEDULE_SEGMENTS` is declared here and nowhere else; `scoring` reads it.
 
 | Constant | Value | Server name |
 |---|---|---|
@@ -306,7 +306,7 @@ Copied from Flutter verbatim into `:core:ui`'s `strings.xml` (`ui_limit_*`); eve
 
 ## 8. Tests and Checks
 
-All JVM tests (JUnit 5), reading `shared/` and `backend/` in place through `habitspen.shared` ([02b §3.8](02b-coding-standards-and-slop-ban.md#38-tests)); `kotlinx-serialization-json` is a test-only dependency for reading them.
+All JVM tests (JUnit), reading `shared/` and `backend/` in place through `habitspen.shared` and `habitspen.backend` ([02b §3.8](02b-coding-standards-and-slop-ban.md#38-tests)); `kotlinx-serialization-json` is a test-only dependency for reading them.
 
 | Invariant | Check |
 |---|---|

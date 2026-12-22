@@ -22,7 +22,6 @@ Public functions take and return `LocalDate`. Inside, walks over history use **e
 
 ```kotlin
 public const val MAX_HISTORY_DAYS: Int = 3660         // streaks never look further back
-public const val MAX_SCHEDULE_SEGMENTS: Int = 60
 
 public class Plan(habit: Habit) {                    // made once per habit per snapshot
     public val kind: HabitKind = habit.kind
@@ -60,7 +59,7 @@ public fun perfectStreakOn(view: DayView?, runBefore: Int): Int
 public fun streakBefore(kind: HabitKind, currentStreak: Int, value: Int?): Int
 public fun tileStreak(kind: HabitKind, streakBefore: Int, value: Int?): TileStreak
 public fun changeWeekdays(schedule: List<ScheduleSegment>, weekdays: WeekdayMask, effectiveFrom: LocalDate): List<ScheduleSegment>
-public fun shortenSchedule(schedule: List<ScheduleSegment>, startDate: LocalDate, maxSegments: Int = MAX_SCHEDULE_SEGMENTS): List<ScheduleSegment>?   // null: can't without changing a day
+public fun shortenSchedule(schedule: List<ScheduleSegment>, startDate: LocalDate, maxSegments: Int = MAX_SCHEDULE_SEGMENTS): List<ScheduleSegment>?   // 60, from package limits; null: can't without changing a day
 public class StreakTable private constructor(/* first day, runs, bests, plan, log */) {
     public fun on(day: LocalDate): Streaks?
     public companion object { public fun build(plan: Plan, log: HabitLog, today: LocalDate): StreakTable? }
@@ -228,12 +227,12 @@ public fun sameNameJoins(account: List<Group>, phone: List<Group>): Map<GroupId,
 
 | Invariant | Check |
 |---|---|
-| All 112 cases of `shared/scoring-cases.json` pass: `one_decimal` 24, `is_success` 12, `scheduled` 14, `change_weekdays` 7, `long_schedules` 7, `day_score` 9, `days` 8, `streaks` 21, `window_stats` 10 | `ScoringCasesTest`: a JUnit 5 `@TestFactory`, one test per case named `<group>: <name>`, or `<group> #<index>` with the case's note when it has no name (the 24 `one_decimal` and 12 `is_success` cases don't); names unique, checked (the ratchet counts them); `value_runs` expanded first, then `values` win; numbers compared exactly as `Double`; `days` compares `counted` **in order** (the server's test does; Flutter's compares a set) |
+| All 112 cases of `shared/scoring-cases.json` pass: `one_decimal` 24, `is_success` 12, `scheduled` 14, `change_weekdays` 7, `long_schedules` 7, `day_score` 9, `days` 8, `streaks` 21, `window_stats` 10 | `ScoringCasesTest`: a JUnit `@TestFactory`, one test per case named `<group>: <name>`, or `<group> #<index>` with the case's note when it has no name (the 24 `one_decimal` and 12 `is_success` cases don't); names unique, checked (the ratchet counts them); `value_runs` expanded first, then `values` win; numbers compared exactly as `Double`; `days` compares `counted` **in order** (the server's test does; Flutter's compares a set) |
 | A group added to the file can't be skipped | the same test fails on any top-level key it doesn't read (besides `about`), and on any group with fewer than 5 cases |
 | `StreakTable` equals `streaks` | each of the 21 `streaks` cases also through `build(…)?.on(today) ?: streaks(…)`; `StreakTableTest` (Flutter `streak_table_test.dart`): 18 habits of every kind, late starts, weekday changes, archiving, 60% random logs with a fixed seed, every habit on every day of 212, then again after two ticks; plus a habit started 4,000 days ago (no table, same numbers) |
 | The day view through the real store | `DayViewStoreTest` (`:core:data`): the 8 `days` cases through `HabitStore` over a temporary `habits.db` file, as Flutter's test goes through its repository |
 | Shortening never changes a day (K7) | the `long_schedules` group in `ScoringCasesTest`; `ShortenScheduleTest`: 1,000 seeded schedules of 61–200 parts compared day by day, with scores, before and after |
-| A habit over 60 parts is kept everywhere | `LongScheduleStoreTest` (`:core:data`): opened from a Flutter file, ticked, edited, backed up, restored, uploaded shortened, held back when it can't be, refused by name in a guest move |
+| A habit over 60 parts is kept everywhere | `LongScheduleStoreTest` (`:core:data`): Stage A: stored with 61 parts, reopened, ticked and scored; Stage C: restored from a Flutter backup and backed up again; Stage E: uploaded shortened, held back when it can't be, refused by name in a guest move |
 | Perfect-day streak, Tile streaks | `PerfectRunTest` (skipped empty days, 3,660-day cap, a day at 100.0 that isn't perfect), `TileStreakTest` (every kind × nothing, 0, 40, 100) |
 | Epoch-day weekdays | `DayNumbersTest`: all 36,890 days in the bounds, under the zones `UTC`, `Pacific/Apia` (30 Dec 2011 doesn't exist there; the calendar day is still a Friday, as on the server and in Flutter), `Pacific/Kiritimati` and `America/New_York`: the same answers. The web counts that one day in Samoa as a Saturday: reported to the owner, not changed here |
 | The 9 timeline and 11 Current cases of `shared/routine-cases.json` | `RoutineCasesTest`, routines sorted by position as Flutter's test does; plus Flutter's own `routine_test.dart` checks (day order of the shared routines, `freeColor`, times, the 22:30–01:00 duration) |

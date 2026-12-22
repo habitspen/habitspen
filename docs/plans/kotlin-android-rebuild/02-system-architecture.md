@@ -2,7 +2,7 @@
 
 Written 20 Dec 2026 · status: **ready to build**, revised 22 Dec 2026 for the [Gate 1 audit](gate-1-resolution.md) and owner decisions K10 and K11; builds on [01](01-charter-and-parity.md).
 
-This is the shape every Kotlin line must fit: the Gradle modules, which may depend on which, how data moves at run time, the libraries and the build. It replaces the first sketch in [01 §4–§5](01-charter-and-parity.md#4-repository-layout--co-existence), which now links here. The rules for code inside this shape, each with the check that enforces it, are in [02b](02b-coding-standards-and-slop-ban.md). Library decisions have their own records: [ADR 0002](adr/0002-sqlite-persistence-engine.md) and [ADR 0007](adr/0007-sql-ported-from-flutter.md) (database), [ADR 0003](adr/0003-networking-and-serialization.md) (network), [ADR 0004](adr/0004-dependency-injection.md) (wiring), [ADR 0005](adr/0005-navigation-and-state.md) (navigation and screen state); the audit's decisions are ADRs [0008](adr/0008-session-bound-to-its-account.md)–[0013](adr/0013-fewer-modules-cohesive-classes.md); starting fresh is [ADR 0014](adr/0014-start-fresh.md). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
+This is the shape every Kotlin line must fit: the Gradle modules, which may depend on which, how data moves at run time, the libraries and the build. It replaces the first sketch in [01 §4–§5](01-charter-and-parity.md#4-repository-layout--co-existence), which now links here. The rules for code inside this shape, each with the check that enforces it, are in [02b](02b-coding-standards-and-slop-ban.md). Library decisions have their own records: [ADR 0002](adr/0002-sqlite-persistence-engine.md) and [ADR 0007](adr/0007-sql-ported-from-flutter.md) (database), [ADR 0003](adr/0003-networking-and-serialization.md) (network), [ADR 0004](adr/0004-dependency-injection.md) (wiring), [ADR 0005](adr/0005-navigation-and-state.md) (navigation and screen state); the audit's decisions are ADRs [0008](adr/0008-session-bound-to-its-account.md)–[0013](adr/0013-fewer-modules-cohesive-classes.md); starting fresh is [ADR 0014](adr/0014-start-fresh.md); the database as a plain Kotlin module is [ADR 0015](adr/0015-database-module-is-plain-jvm.md). Words follow [GLOSSARY.md](../../../GLOSSARY.md).
 
 ---
 
@@ -10,7 +10,7 @@ This is the shape every Kotlin line must fit: the Gradle modules, which may depe
 
 - **One process, one data core.** Everything the phone knows lives in `habits.db` and in one in-memory copy owned by `HabitStore` (`:core:data`). Every write, from a screen, an alarm or a sync round, goes through that one object, one at a time, behind its write gate ([ADR 0009](adr/0009-write-gate.md)). This keeps the Flutter `Repository` + `SyncService` design, whose in-memory reads, patched figures and quiet sync rounds are what made the A01 smooth ([mobile-gotchas.md](../../architecture/mobile-gotchas.md#performance-rules-311)).
 - **Rules are plain Kotlin.** Scoring, routines, Groups, limits, the server's message shapes and the file formats are pure Kotlin/JVM modules with no Android on their classpath. They are tested on the PC against `shared/`.
-- **The data core is plain Kotlin too.** `:core:data` and `:core:network` are JVM libraries; `:core:database` is Kotlin Multiplatform with an Android and a JVM target. Sync, the guest move, backups and opening the database are therefore tested on the PC with the same bundled SQLite the phone runs ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)).
+- **The data core is plain Kotlin too.** `:core:database`, `:core:network` and `:core:data` are JVM libraries ([ADR 0015](adr/0015-database-module-is-plain-jvm.md)). Sync, the guest move, backups and opening the database are therefore tested on the PC with the same bundled SQLite the phone runs ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)).
 - **Screens are islands.** Each `:feature:*` module owns its screens and never sees another feature; `:app` connects them ([ADR 0005](adr/0005-navigation-and-state.md)).
 - **System entry points are thin.** The Activity and the receivers only turn a system event into a `HabitStore` or `Reminders` call.
 - **Every rule has a check.** Module edges fail while Gradle configures the build; code rules fail in the compiler, detekt or Android Lint; behaviour fails in tests ([02b §1](02b-coding-standards-and-slop-ban.md#1-the-gate)).
@@ -32,7 +32,7 @@ frontends/android/                     one Gradle build
 │   ├── sync-protocol/    :core:sync-protocol       JVM  server request/response shapes, upload chunks
 │   ├── importer/         :core:importer            JVM  backup, JSON/CSV/Loop import, CSV export formats
 │   ├── network/          :core:network             JVM  HTTPS client
-│   ├── database/         :core:database            KMP  habits.db (Flutter's SQL, bundled SQLite)
+│   ├── database/         :core:database            JVM  habits.db (Flutter's SQL, bundled SQLite)
 │   ├── data/             :core:data                JVM  HabitStore: single writer, sync, guest, backups
 │   ├── security/         :core:security            AND  App Lock, session store
 │   ├── reminders/        :core:reminders           AND  alarms, channels, sounds, vibration
@@ -45,9 +45,9 @@ frontends/android/                     one Gradle build
 └── benchmark/    :benchmark    AND test          Macrobenchmark and baseline profiles for :app
 ```
 
-**Kinds:** JVM = `kotlin("jvm")`, no Android SDK on the classpath; KMP = Kotlin Multiplatform with `android` and `jvm` targets; AND = Android library or application. The build has 22 modules. Widgets and the watch are not in the first version (owner decision K10); the modules once planned for them are listed in [after-the-first-version.md](after-the-first-version.md) and are added when that work starts, without moving any module here. **When to split one:** two parts have different users, or a build scan shows it costs time; never in advance ([ADR 0013](adr/0013-fewer-modules-cohesive-classes.md)).
+**Kinds:** JVM = `kotlin("jvm")`, no Android SDK on the classpath; AND = Android library or application. The finished build has 22 modules; each is created by the stage that fills it, never empty in advance. Widgets and the watch are not in the first version (owner decision K10); the modules once planned for them are listed in [after-the-first-version.md](after-the-first-version.md) and are added when that work starts, without moving any module here. **When to split one:** two parts have different users, or a build scan shows it costs time; never in advance ([ADR 0013](adr/0013-fewer-modules-cohesive-classes.md)).
 
-**Differences from the step brief's module list, on purpose:** `:core:database` is KMP and `:core:network` is JVM, not Android-only, because nothing in them needs Android and it lets their tests run on the PC with the phone's own SQLite engine ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0003](adr/0003-networking-and-serialization.md)). `:core:data` is added because the single writer the charter requires ([01 §2](01-charter-and-parity.md#2-milestones)) needs a module of its own above the database and the network. `:core:testing`, `:core:testing-android` and `:tooling:lint-rules` are test and build tools that never reach the APK.
+**Differences from the step brief's module list, on purpose:** `:core:database` and `:core:network` are JVM, not Android, because nothing in them needs Android and it lets their tests run on the PC with the phone's own SQLite engine ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0003](adr/0003-networking-and-serialization.md), [ADR 0015](adr/0015-database-module-is-plain-jvm.md)). `:core:data` is added because the single writer the charter requires ([01 §2](01-charter-and-parity.md#2-milestones)) needs a module of its own above the database and the network. `:core:testing`, `:core:testing-android` and `:tooling:lint-rules` are test and build tools that never reach the APK.
 
 ---
 
@@ -63,8 +63,8 @@ frontends/android/                     one Gradle build
 | `:core:sync-protocol` | `@Serializable` shapes for every endpoint, shape↔record mapping, upload chunks (≤500 rows, ~512 KB), refused-row and restore decisions, the `X-Habits-Client` value | HTTP |
 | `:core:importer` | backup v2 write and read (v1 accepted, any size, the server's validation, row by row under fixed ceilings), Habits Pen JSON/CSV and Loop `.csv`/`.zip` parsing with preview, habits-log and journal CSV export | files and URIs: it takes bytes or streams |
 | `:core:network` | `SyncApi`, `AuthApi`, `AccountApi`, `AiApi`, `ImportApi` (held by `HabitsApi`): one `suspend` function per endpoint returning `ApiResult`, the authenticated ones taking the `StoredSession` they act for; HTTPS rule, timeouts, `401`/`426`/`429` mapping, streamed decoding ([ADR 0003](adr/0003-networking-and-serialization.md)) | storage, retries across rounds |
-| `:core:database` | `HabitsDb`: the tables of [04 §3](04-persistence-and-upgrade.md#3-the-schema) and Flutter's SQL on `BundledSQLiteDriver`, one file of typed reads and writes per table with change counts, `StageDb`, the open decision and `OpenProblem` ([04](04-persistence-and-upgrade.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) | business rules, SQL outside the module |
-| `:core:data` | `HabitStore` (state and writes), `WriteGate`, the sync engine (internal), guest mode and guest move, backup, restore, import and export, `AccountActions` (server-only pages: devices, Recent activity, AI & MCP keys, email and password), the `SessionStore` port, `meta` and Appearance | Android, UI |
+| `:core:database` | `HabitsDb`: the tables of [04 §3](04-persistence-and-upgrade.md#3-the-schema) and Flutter's SQL on `BundledSQLiteDriver`, one file of typed reads and writes per table with change counts, `WriteGate`, `WriteTx`, `ChangeSet` and `MetaKey` ([04c §4](04c-accounts-writes-and-privacy.md#4-the-write-gate)), `StageDb`, the open decision and `OpenProblem` ([04](04-persistence-and-upgrade.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) | business rules, what a snapshot is, SQL outside the module |
+| `:core:data` | `HabitStore` (state and writes, the only user of the write gate), `Snapshot`, `Figures`, the sync engine (internal), guest mode and guest move, backup, restore, import and export, `AccountActions` (server-only pages: devices, Recent activity, AI & MCP keys, email and password), the `SessionStore` port, `meta` and Appearance | Android, UI |
 | `:core:security` | `AppLock` (lock state; fingerprint or phone PIN through `Authenticator`), `KeystoreSessionStore : SessionStore` ([04 §6](04-persistence-and-upgrade.md#6-where-the-sign-in-is-kept-keystoresessionstore--sessionstore)) | habit data |
 | `:core:reminders` | `Reminders` (follows `HabitStore.state`, carries out the plan with `AlarmManager`), the alarm, boot, app-update, time and time-zone receivers, channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, the 4 WAVs, 5 vibration patterns and editor previews | planning rules |
 | `:core:designsystem` | `HpTheme` (4 themes × 4 accents), tokens (colour, type, spacing, radii, durations), `HpMotion` (Remove animations / Reduce motion), Outfit and Urbanist, icon painters (81 habit, 20 routine, 5 bar), primitive controls (press, buttons, switch, segmented control, guarded sheet, toast host, score ring), haptic ticks | habit logic |
@@ -182,7 +182,7 @@ Android creates receivers and services itself, so they can't take constructor pa
 
 | Area | Choice | Decided in |
 |---|---|---|
-| Language | Kotlin 2.4.x, coroutines and Flow | §7.1 |
+| Language | Kotlin, coroutines and Flow | §7.1 |
 | UI | Jetpack Compose (`ui`, `foundation`, `animation`) through the Compose BOM, with the custom Habits Pen design system; **no Material library on the phone** (the look is custom, SH-05…SH-12, and Material would bring its defaults and its size) | here |
 | Navigation and screen state | Navigation 3, AndroidX ViewModel, `StateFlow` one-way data flow | [ADR 0005](adr/0005-navigation-and-state.md) |
 | Database | `androidx.sqlite` with its bundled SQLite (`sqlite-bundled`), running Flutter's SQL | [ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md) |
@@ -193,7 +193,7 @@ Android creates receivers and services itself, so they can't take constructor pa
 | Splash | `androidx.core:core-splashscreen` | SH-01 |
 | Alarms and notifications | platform `AlarmManager` and `NotificationManager` through `androidx.core` | reminders document |
 | Start-up speed | baseline and startup profiles (`androidx.baselineprofile`, `profileinstaller`), R8 full mode | performance document |
-| Tests | JUnit 5 + `kotlin.test` (JUnit 4 only where Robolectric, Compose tests or devices need it, all on the JUnit Platform), `kotlinx-coroutines-test`, MockWebServer 3, Robolectric, Compose UI tests, Macrobenchmark, Kover | testing document |
+| Tests | JUnit (Jupiter) + `kotlin.test` (JUnit 4 only where Robolectric, Compose tests or devices need it, all on the JUnit Platform), `kotlinx-coroutines-test`, MockWebServer 3, Robolectric, Compose UI tests, Macrobenchmark, Kover | testing document |
 
 **Banned dependencies.** The `habitspen.quality` plugin rejects these coordinates in every configuration of every module (Gradle `componentSelection` reject, so a transitive arrival fails too), with the listed exceptions:
 
@@ -216,14 +216,16 @@ Android creates receivers and services itself, so they can't take constructor pa
 
 ### 7.1 Toolchain
 
+The exact versions, and why these, are in [stage-a-setup.md §1](stage-a-setup.md#1-versions); after slice A1 the version catalog is the truth. This table holds what must stay true when they change.
+
 | Tool | Version | Where it is fixed |
 |---|---|---|
 | JDK that runs Gradle and compiles | **21** (Temurin) | `gradle/gradle-daemon-jvm.properties`; CI `actions/setup-java` 21 |
 | Bytecode | **17** everywhere: `jvmTarget = 17`, Android `compileOptions` 17, and `-Xjdk-release=17` on JVM modules | `build-logic` |
-| Kotlin and Compose compiler | **2.4.x**, the line Flutter's Android build already uses (2.4.0) | `libs.versions.toml` |
-| Gradle | **9.x**, at least 9.3.1 (Flutter's wrapper), with `distributionSha256Sum` | `gradle/wrapper/` |
-| Android Gradle Plugin | **9.x**, at least 9.1.1; its built-in Kotlin support and new DSL | `libs.versions.toml` |
-| SDK levels | `minSdk 26`, `targetSdk 36`, `compileSdk 37` ([01 §3](01-charter-and-parity.md#3-device-support-targets)) | `build-logic` constants |
+| Kotlin and Compose compiler | a stable release that R8 and detekt both support | `libs.versions.toml` |
+| Gradle | **9.x**, inside the range Kotlin's Gradle plugin names as fully supported, with `distributionSha256Sum` | `gradle/wrapper/` |
+| Android Gradle Plugin | **9.x**, inside the same range; its built-in Kotlin support and new DSL | `libs.versions.toml` |
+| SDK levels | `minSdk 26`, `targetSdk 36`, `compileSdk 37.1` ([01 §3](01-charter-and-parity.md#3-device-support-targets)) | `build-logic` constants |
 
 `-Xjdk-release=17` matters: compiled against JDK 21's library, Kotlin's `list.removeFirst()` binds to a Java 21 method that crashes on Android 14 and older. On Android modules the same mistake is caught by Lint `NewApi`, which also runs over the JVM modules through `:app`'s `checkDependencies`.
 
@@ -231,14 +233,13 @@ Android creates receivers and services itself, so they can't take constructor pa
 
 - `settings.gradle.kts`: `includeBuild("build-logic")`; `repositoriesMode = FAIL_ON_PROJECT_REPOS`; `google()` filtered to `androidx.*`, `com.android.*` and `com.google.*` groups, then `mavenCentral()`; the plugin portal only inside `pluginManagement`; type-safe project accessors (`projects.core.data`).
 - `build.gradle.kts` (root): plugin aliases with `apply false`, and the root checks of 02b G8. No `allprojects {}` or `subprojects {}`: modules get settings only from convention plugins.
-- `gradle.properties`: configuration cache, build cache and parallel builds on; `org.gradle.jvmargs=-Xmx4g`, `kotlin.daemon.jvmargs=-Xmx2g`, `org.gradle.workers.max=4`, so a full `check` fits the 16 GB PC beside Docker; the app version name (`habitspen.versionName=5.0.0`), the single source for `versionName`, the version code (ADR 0001 rule 3) and `X-Habits-Client`.
+- `gradle.properties`: configuration cache, build cache and parallel builds on; memory limits small enough for a full `check` on the 16 GB PC beside Docker ([stage-a-setup.md §2](stage-a-setup.md#2-the-gradle-project)); the app version name (`habitspen.versionName=5.0.0`), the single source for `versionName`, the version code (ADR 0001 rule 3) and `X-Habits-Client`.
 
 ### 7.3 Convention plugins (`build-logic/convention`)
 
 | Plugin | Applied to | Sets up |
 |---|---|---|
-| `habitspen.jvm.library` | pure modules, `:core:network`, `:core:data`, `:core:testing` | `kotlin("jvm")`, explicit API mode, JUnit Platform, Kover, Lint via `com.android.lint` |
-| `habitspen.kmp.library` | `:core:database` | Kotlin Multiplatform with `android` + `jvm` targets |
+| `habitspen.jvm.library` | pure modules, `:core:database`, `:core:network`, `:core:data`, `:core:testing` | `kotlin("jvm")`, explicit API mode, JUnit Platform, Kover, Lint via `com.android.lint` |
 | `habitspen.android.library` | Android core modules | AGP library, SDK levels, explicit API mode, Robolectric host tests |
 | `habitspen.android.compose` | designsystem, ui, features, `:app` | Compose compiler, `config/compose/stability.conf`, stability reports |
 | `habitspen.android.feature` | each `:feature:*` | library + compose + the standard feature dependencies of §4 |
@@ -260,14 +261,14 @@ The plugins are Kotlin classes (`Plugin<Project>`), not precompiled script plugi
 ### 7.5 Dependency verification and locking
 
 - **Verification:** `gradle/verification-metadata.xml` records a SHA-256 for every artifact and plugin; Gradle refuses any jar not listed or not matching. CI also validates the wrapper jar (Gradle's wrapper-validation action, pinned by commit).
-- **Locking:** `dependencyLocking { lockAllConfigurations() }` in strict mode writes a `gradle.lockfile` per module. The lock files make every transitive change visible in review, and they are what Trivy reads: `scripts/scan_vulnerabilities.sh` gains a scan of `frontends/android/**/gradle.lockfile`, so the CI rule *"fail on fixable high/critical CVEs"* covers the Kotlin app too.
-- **One refresh command:** `./gradlew resolveAllDependencies --write-locks --write-verification-metadata sha256` (task `resolveAllDependencies` from `build-logic` resolves every configuration).
+- **Locking:** `dependencyLocking { lockAllConfigurations() }` in strict mode writes a `gradle.lockfile` per module. The lock files make every transitive change visible in review, and they are what Trivy reads: the CI rule *"fail on fixable high/critical CVEs"* covers **what reaches the phone**, the `releaseRuntimeClasspath` lines of `app/gradle.lockfile`. The build tools' own libraries are locked and checksummed but not part of that rule; why, and how it is done: [stage-a-setup.md §5](stage-a-setup.md#5-locking-and-checksums).
+- **One refresh command:** written out in [stage-a-setup.md §5](stage-a-setup.md#5-locking-and-checksums). Its task `resolveAllDependencies` from `build-logic` resolves every configuration, and the resource compiler for Windows, Linux and macOS.
 
 ### 7.6 Build types, signing and output
 
 - **Build types:** `debug` (StrictMode with death penalty; cleartext only to `localhost`, `127.0.0.1` and `10.0.2.2` through a debug network security config), `preview` (built like `release` but signed with the debug key) and `release` (R8 full mode, resource shrinking, HTTPS only). `debug` and `preview` use the app ID `com.habitspen.app.next` and the name **Habits Pen (new)**, so they install beside today's app; `preview` is what the owner tries after each stage. Benchmark builds come from the baseline profile plugin.
 - **Signing** works as in the Flutter build: `key.properties` or Gradle's injected signing (phone-test installs), and release stops with a message when neither is present. `-Phabitspen.unsignedRelease=true` makes an unsigned release APK for independent and F-Droid builders; there is never a debug-key fallback.
-- **ABIs:** `arm64-v8a`, `armeabi-v7a`, `x86_64` (the only native code is the bundled SQLite). Play receives an `.aab`; direct installs get per-ABI APKs.
+- **ABIs:** `arm64-v8a`, `armeabi-v7a`, `x86_64` (the only native code is the bundled SQLite and Compose's 7 KB `libandroidx.graphics.path.so`). Play receives an `.aab`; direct installs get per-ABI APKs.
 - **Identity of `release`:** `applicationId com.habitspen.app`, `allowBackup="false"`, `fullBackupContent="false"`, launcher `com.habitspen.app.MainActivity` (ADR 0001 rule 2), all checked on the merged release manifest (G9).
 
 ---

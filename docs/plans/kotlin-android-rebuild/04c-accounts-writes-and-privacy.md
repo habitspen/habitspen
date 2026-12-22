@@ -99,15 +99,21 @@ Decided in `HabitStore.open`, before the snapshot, any log-in and any wipe. Step
 ### 4.1 Shape
 
 ```kotlin
-internal class WriteGate(private val db: HabitsDb, private val writer: CoroutineDispatcher) {
-    suspend fun <T> turn(block: WriteTx.() -> T): T                    // one transaction + one publication
-    suspend fun <T> exclusive(block: suspend ExclusiveTurn.() -> T): T  // open, restore, wipe, account change
+public class WriteGate(                                                 // :core:database (ADR 0009); made and used only by HabitStore
+    private val db: HabitsDb,
+    private val writer: CoroutineDispatcher,
+    private val prepare: SnapshotReads.(ChangeSet) -> (() -> Unit)?,    // :core:data's part: the next snapshot; null: nothing to publish
+) {
+    public suspend fun <T> turn(block: WriteTx.() -> T): T                     // one transaction + one publication
+    public suspend fun <T> exclusive(block: suspend ExclusiveTurn.() -> T): T  // open, restore, wipe, account change
 }
 ```
 
-1. **`turn`** takes the lock, moves to `writer`, and under `NonCancellable` runs `BEGIN IMMEDIATE`, the block, `COMMIT`, then builds and publishes the next snapshot, then releases. The block is an ordinary lambda, so it can't suspend. An exception rolls back and publishes nothing.
-2. **`exclusive`** holds the lock across several transactions (`tx { … }`) and suspending steps such as reading a file or waiting for the reader. It publishes once, at its end.
-3. `WriteTx` and `ExclusiveTurn` are created only by the gate, and every write function of `HabitsDb` is a member of `WriteTx`. Code outside the gate has nothing to call.
+The gate and all SQL are in `:core:database`; what a snapshot is stays in `:core:data`, which hands the gate its `prepare` function.
+
+1. **`turn`** takes the lock, moves to `writer`, and under `NonCancellable` runs `BEGIN IMMEDIATE`, the block, `prepare` (reads what changed, on the same connection, and builds the next snapshot), `COMMIT`, then publishes what `prepare` built, then releases. Neither lambda can suspend. An exception before `COMMIT` has succeeded rolls back and publishes nothing; publishing itself only sets a value. So the file and the snapshot can't end up different.
+2. **`exclusive`** holds the lock across several transactions (`tx { … }`) and suspending steps such as reading a file or waiting for the reader. It publishes once, at its end: `prepare` runs in one read transaction; if that fails, the store becomes `CannotOpen` and the file keeps everything.
+3. `WriteTx` and `ExclusiveTurn` are created only by the gate, and every write function is reached through `WriteTx`, one small object per table (`habits.put(…)`, `entries.put(…)`, `meta.set(…)`), so no class passes the function limit of [02b §6](02b-coding-standards-and-slop-ban.md#6-detekt-thresholds). Code outside the gate has nothing to call.
 4. **Inside a turn, no other lock is taken and nothing waits**, apart from the reader's in `exclusive`.
 
 ### 4.2 Order of locks
@@ -130,7 +136,7 @@ Gate, then reader. Long reads (backup, export, journal pages) take only the read
 
 ### 4.5 Tests
 
-`WriteGateTest` (`:core:data`, virtual time, a real temporary `habits.db`): a hook at each step (lock taken, begun, each statement, committed, published) pauses or cancels there. 1,000 seeded orders of ticks, edits, sync rounds, restore, wipe, sign-out and trim. After each: the published snapshot equals a fresh load; the cursor and dirty flags match the fake server's log; no nested transaction was tried; no job still waits.
+`GateStepsTest` (`:core:database`): a hook at each step (lock taken, begun, each statement, prepared, committed, published) throws or cancels there; the file and what was published always agree. `WriteGateTest` (`:core:data`, virtual time, a real temporary `habits.db`): 1,000 seeded orders of ticks, edits, sync rounds, restore, wipe, sign-out and trim; Stage A has ticks, added habits, incoming rows as a sync will apply them, wipe and trim, Stage C adds restore, Stage E the real sync and sign-out. After each: the published snapshot equals a fresh load; the cursor and dirty flags match the fake server's log; no nested transaction was tried; no job still waits.
 
 ---
 

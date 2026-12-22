@@ -18,7 +18,7 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | **G6** Compose stability | `checkComposeStability` reads the Compose compiler's class reports | a `*UiState` class, or a type it holds, is reported `unstable` |
 | **G7** Tests | JVM, Robolectric and Compose host tests; Kover floors and the test-count ratchet (§3.8) | a failure, coverage below a floor, fewer tests than recorded |
 | **G8** Build hygiene | root tasks of `build-logic` | a `lint-baseline.xml` or `detekt-baseline.xml`; a version string outside the catalog; a dynamic version; a lock or checksum mismatch ([02 §7.4–7.5](02-system-architecture.md#74-version-catalog-policy-gradlelibsversionstoml)) |
-| **G9** CI only | release build; merged-manifest check (no `android:process`, no cleartext, `allowBackup="false"`, launcher `com.habitspen.app.MainActivity`, exported components and permissions equal to the allowlist in `config/lint/manifest-allowlist.txt`); size budget (bundletool per-ABI download size, at most 2% above `config/size-budget.properties`); Trivy over the lock files; wrapper validation | any check fails |
+| **G9** CI only | release build; merged-manifest check (no `android:process`, no cleartext, `allowBackup="false"`, launcher `com.habitspen.app.MainActivity`, exported components and permissions equal to the allowlist in `config/lint/manifest-allowlist.txt`); size budget (bundletool per-ABI download size, at most 2% above `config/size-budget.properties`); Trivy over the libraries that reach the phone ([stage-a-setup.md §5](stage-a-setup.md#5-locking-and-checksums)); wrapper validation | any check fails |
 | **G10** Phones | agents run Macrobenchmarks on the A15 and the A01 in Stage F, and a first install and a restored Flutter backup | slower than Flutter `4.1.0+42` measured the same way; anything missing after the restore |
 
 ---
@@ -150,7 +150,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 ### 3.8 Tests
 
 1. **Real objects first:** pure functions directly; `HabitStore` over a temporary `habits.db` file (`TempHabitsDb`) on the JVM's bundled SQLite, because WAL, the second connection and reopening don't exist for an in-memory database (single-connection tests of one query may use one), with MockWebServer driven by `:core:testing`'s `FakeHabitsServer` (the twin of Flutter's `test/support/guest_server.dart`); fakes only for §5 seams (F18).
-2. **Shared cases** are read in place from `shared/` through the `habitspen.shared` system property that `habitspen.quality` sets; never copied ([01 §1](01-charter-and-parity.md#1-charter) parity rule 4).
+2. **Shared cases** are read in place from `shared/`, and the server's limits from `backend/app/`, through system properties that `habitspen.quality` sets, with the files declared as inputs of the test task so a changed case always runs again ([stage-a.md §2.7](stage-a.md#27-reading-the-shared-files)); never copied ([01 §1](01-charter-and-parity.md#1-charter) parity rule 4).
 3. **Where tests run:** JVM for pure modules, `:core:network`, `:core:database` and `:core:data` (no Robolectric); Robolectric for Android core modules and features; devices for the Keystore and Macrobenchmarks. Robolectric test tasks run one fork at a time to keep the PC's memory free.
 4. **Coverage floors** (Kover, lines / branches): pure rule modules 90% / 85%; `:core:data`, `:core:database`, `:core:network` 80% / 70%. Floors live in `build-logic` and only rise (G7).
 5. **Test-count ratchet:** `config/test-counts.properties` records each module's test count; fewer tests fail G7; `-PupdateTestCounts` rewrites the file, so a drop shows in review.
@@ -160,7 +160,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 
 ## 4. Project Lint Checks (`:tooling:lint-rules`)
 
-Android Lint checks written for this project (official Lint API, type-aware, run by G4 in every module). Each ships with Lint unit tests of what it flags and what it allows, and is written **when the first module it applies to lands**, in the same change: HP04–HP11, HP13 and HP14 with the core, HP02 and HP03 with the design system, HP01 and HP12 with the first feature.
+Android Lint checks written for this project (official Lint API, type-aware, run by G4 in every module). Each ships with Lint unit tests of what it flags and what it allows, and is written **when the first code it can catch lands**, in the same change. For the core the slices are in [stage-a.md §2.6](stage-a.md#26-which-checks-exist-when); HP02 and HP03 come with the design system, HP01 and HP12 with the first feature, HP07 with the first `Log` call, each row of HP10 with its API.
 
 | ID | Check | Flags | Applies to |
 |---|---|---|---|
@@ -192,7 +192,7 @@ Android Lint checks written for this project (official Lint API, type-aware, run
 | `HabitStore`, `AccountActions`, `AppLock` as a composable's parameter or inside a composable | nowhere |
 | `tween`, `spring`, `keyframes`, `snap`, `infiniteRepeatable`; `animate*AsState`, `AnimatedVisibility`, `AnimatedContent` without a spec argument | `:core:designsystem` |
 | `CoroutineScope(…)`, `Channel(…)`, `MutableSharedFlow(…)` | graphs and `:core:data` |
-| `Mutex(…)`, `synchronized` | the three files of §3.4 rule 6 |
+| `Mutex(…)`, `synchronized` | the three files of §3.4 rule 6 (the first two in `:core:database`, `Figures.kt` in `:core:data`) |
 | window flags, display modes, `Surface.setFrameRate` | `:app` |
 
 ---
@@ -236,7 +236,7 @@ Always allowed, with no row: `sealed interface` (results, events, states, naviga
 
 | ID | Exception | Why | Ends when |
 |---|---|---|---|
-| **X1** | detekt from its **2.0 pre-release line** (2.0.0-alpha.5 was the newest seen when this was written, June 2026), pinned to one exact version | the stable 1.23 line analyses Kotlin 2.0 code, not the 2.4 this app is written in; detekt runs only at build time and never reaches the APK | 2.0.0 stable: the monthly update moves to it |
+| **X1** | detekt from its **2.0 pre-release line** (the version is in [stage-a-setup.md §1](stage-a-setup.md#1-versions)), pinned to one exact version | the stable 1.23 line analyses Kotlin 2.0 code, not the Kotlin this app is written in; detekt runs only at build time and never reaches the APK | 2.0.0 stable: the monthly update moves to it |
 | **X2** | `SystemZoneClock` reads the system clock (`@Suppress` with a reason) | the one real clock (F06) | never |
 | **X4** | the 24 built-in journal prompts are Kotlin data in `:core:model` (`BUILT_IN_PROMPTS`), not `strings.xml` (F14) | a prompt's text is stored on the entry and synced, so it must equal `shared/journal-prompts.json` on every phone language; `BuiltInPromptsTest` reads that file ([03 §2.2](03-domain-core-spec.md#22-the-records)) | never |
 

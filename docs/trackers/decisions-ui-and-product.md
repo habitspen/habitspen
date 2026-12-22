@@ -38,7 +38,7 @@ Agreed in the design grill on branch `docs/grill-habit-groups` and approved by t
 
 ## Kotlin Android Rebuild (Gate 1, 22 Dec 2026)
 
-Answers given while resolving the [Gate 1 audit](../plans/kotlin-android-rebuild/gate-1-audit.md). The plan's first decisions, `K1`–`K6` (`K3` changed by `K11`, `K4` changed and `K6` on hold since `K10`), are in its [charter](../plans/kotlin-android-rebuild/01-charter-and-parity.md#1-charter); the agent's told choices (`C1`–`C19`) are at the end of each of its documents.
+Answers given while resolving the [Gate 1 audit](../plans/kotlin-android-rebuild/gate-1-audit.md). The plan's first decisions, `K1`–`K6` (`K3` changed by `K11`, `K4` changed and `K6` on hold since `K10`), are in its [charter](../plans/kotlin-android-rebuild/01-charter-and-parity.md#1-charter); the agent's told choices (`C1`–`C20`) are at the end of each of its documents.
 
 | ID | Question | Chosen | Status |
 |---|---|---|---|
