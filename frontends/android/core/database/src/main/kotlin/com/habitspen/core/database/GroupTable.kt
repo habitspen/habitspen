@@ -38,6 +38,9 @@ public object GroupSql {
     public const val SELECT_LIVE: String =
         "SELECT id, name, position, updated_at, deleted FROM groups WHERE deleted = 0 ORDER BY position, name, id"
 
+    /** Counts every stored row, deletion markers included (the server's stored limit). */
+    public const val COUNT_STORED: String = "SELECT COUNT(*) FROM groups"
+
     /** Removes every row from `groups` during a wipe. */
     public const val DELETE_ALL: String = "DELETE FROM groups"
 }
@@ -120,6 +123,11 @@ public class GroupWriter internal constructor(
     public fun put(group: Group, dirty: Boolean, known: Boolean = false): Boolean =
         put(row = group.toRow(), dirty = dirty, known = known)
 }
+
+internal fun countStoredGroups(cache: StatementCache): Int =
+    cache.use(key = GroupSql.COUNT_STORED, prepare = { it.prepare(GroupSql.COUNT_STORED) }) { stmt ->
+        if (stmt.step()) stmt.getInt(0) else 0
+    }
 
 internal fun readLiveGroups(cache: StatementCache): List<Group> =
     cache.use(key = GroupSql.SELECT_LIVE, prepare = { it.prepare(GroupSql.SELECT_LIVE) }) { stmt ->

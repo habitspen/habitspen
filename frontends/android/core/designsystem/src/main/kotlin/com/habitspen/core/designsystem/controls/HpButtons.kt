@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -107,6 +108,11 @@ public fun Modifier.hpPress(
         )
 }
 
+/** `HpSurfaceButton` and `HpRaisedButton`: drawn 40 dp tall inside a 48 dp press area. */
+private val COMPACT_PILL = 44.dp
+private val SMALL_PILL_HEIGHT = 40.dp
+private val SMALL_PILL_PADDING = PaddingValues(start = 10.dp, top = 6.dp, end = 14.dp, bottom = 6.dp)
+
 /**
  * Surface control button (`HpSurfaceButton` in `hp_controls.dart`). Grows with large text and
  * renders at 35% opacity when disabled.
@@ -117,7 +123,7 @@ public fun HpSurfaceButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     cornerRadius: Dp = HpRadii.FULL,
-    contentPadding: PaddingValues = PaddingValues(horizontal = HpSpace.M, vertical = 10.dp),
+    contentPadding: PaddingValues = SMALL_PILL_PADDING,
     haptic: HapticTick? = HapticTick.LIGHT,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -126,7 +132,9 @@ public fun HpSurfaceButton(
         modifier = modifier
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .hpPress(onClick = onClick, enabled = enabled, haptic = haptic)
+            .wrapContentHeight()
             .hpSurface(colors = colors, cornerRadius = cornerRadius)
+            .defaultMinSize(minHeight = SMALL_PILL_HEIGHT)
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(space = HpSpace.S, alignment = Alignment.CenterHorizontally),
@@ -144,7 +152,7 @@ public fun HpRaisedButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     cornerRadius: Dp = HpRadii.FULL,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+    contentPadding: PaddingValues = SMALL_PILL_PADDING,
     haptic: HapticTick? = HapticTick.LIGHT,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -153,7 +161,9 @@ public fun HpRaisedButton(
         modifier = modifier
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .hpPress(onClick = onClick, enabled = enabled, haptic = haptic)
+            .wrapContentHeight()
             .hpRaised(colors = colors, cornerRadius = cornerRadius)
+            .defaultMinSize(minHeight = SMALL_PILL_HEIGHT)
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(space = HpSpace.S, alignment = Alignment.CenterHorizontally),
@@ -176,16 +186,20 @@ public fun HpPillButton(
     leadingIcon: HpIconName? = null,
     trailingIcon: HpIconName? = null,
     haptic: HapticTick? = HapticTick.LIGHT,
+    reversed: Boolean = false,
+    compact: Boolean = false,
 ) {
     val colors = HpTheme.colors
     val foreground = when {
         destructive -> HpColors.PureWhite
+        reversed -> colors.reverseInk
         primary -> colors.callToActionForeground
         else -> colors.ink
     }
     val shape = RoundedCornerShape(HpRadii.FULL)
     val bgModifier = when {
         destructive -> Modifier.background(color = colors.destructive, shape = shape)
+        reversed -> Modifier.background(color = colors.reverse, shape = shape)
         primary -> Modifier.background(color = colors.callToActionBackground, shape = shape)
         else -> Modifier.hpSurface(colors = colors, cornerRadius = HpRadii.FULL)
     }
@@ -193,8 +207,10 @@ public fun HpPillButton(
         modifier = modifier
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .hpPress(onClick = onClick, enabled = enabled, haptic = haptic)
+            // Compact draws 44 dp and keeps the 48 dp touch target.
+            .then(if (compact) Modifier.wrapContentHeight().defaultMinSize(minHeight = COMPACT_PILL) else Modifier)
             .then(bgModifier)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = if (compact) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(space = HpSpace.S, alignment = Alignment.CenterHorizontally),
     ) {

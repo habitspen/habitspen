@@ -1,13 +1,16 @@
 package com.habitspen.core.data
 
 import com.habitspen.core.database.HabitsDb
+import com.habitspen.core.domain.limits.WriteProblem
 import com.habitspen.core.model.Habit
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.Importance
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.testing.MutableClock
+import com.habitspen.core.testing.TempHabitsDb
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import org.junit.jupiter.api.Assertions.assertEquals
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -50,7 +53,7 @@ internal suspend fun HabitStore.addTestHabit(
     weekdays: WeekdayMask = WeekdayMask.EVERY_DAY,
     startDate: LocalDate = LocalDate.of(2026, 3, 2),
 ): Habit {
-    val result = addHabit(
+    val result = habits.add(
         NewHabit(
             name = name,
             kind = kind,
@@ -64,4 +67,49 @@ internal suspend fun HabitStore.addTestHabit(
 
 internal fun MutableClock.setEpochMillis(millis: Long) {
     setInstant(Instant.ofEpochMilli(millis))
+}
+
+/** A store over a real temporary file, closed with its database when [block] ends. */
+internal suspend fun withStore(
+    dispatcher: CoroutineDispatcher,
+    clock: MutableClock = testClock(),
+    block: suspend (store: HabitStore, temp: TempHabitsDb) -> Unit,
+) {
+    TempHabitsDb.create(io = dispatcher).use { temp ->
+        val store = openStore(db = temp.db, writer = dispatcher, clock = clock)
+        try {
+            block(store, temp)
+        } finally {
+            store.close()
+        }
+    }
+}
+
+internal fun <T> WriteResult<T>.saved(): T = assertIs<WriteResult.Saved<T>>(this).value
+
+internal fun <T> WriteResult<T>.refusedWith(): WriteProblem = assertIs<WriteResult.Refused>(this).problem
+
+/** The rows the patched snapshot holds must be the rows a freshly opened store reads from the file. */
+internal suspend fun assertSameAsReopened(
+    temp: TempHabitsDb,
+    dispatcher: CoroutineDispatcher,
+    clock: MutableClock,
+    patched: HabitStore,
+) {
+    val db = HabitsDb(file = temp.file, io = dispatcher, freeBytes = { Long.MAX_VALUE })
+    val fresh = openStore(db = db, writer = dispatcher, clock = clock)
+    try {
+        val expected = fresh.requireSnapshot()
+        val actual = patched.requireSnapshot()
+        assertEquals(expected.habits, actual.habits)
+        assertEquals(expected.routines, actual.routines)
+        assertEquals(expected.groups, actual.groups)
+        assertEquals(expected.notedDays, actual.notedDays)
+        val today = LocalDate.now(clock)
+        assertEquals(expected.dayView(today), actual.dayView(today))
+        assertEquals(expected.habitStats(today), actual.habitStats(today))
+    } finally {
+        fresh.close()
+        db.close()
+    }
 }

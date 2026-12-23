@@ -183,7 +183,7 @@ internal class TrialViewModel(private val store: HabitStore, private val clock: 
         draft.value = submitted
         val startDate = LocalDate.now(clock)
         viewModelScope.launch {
-            val result = store.addHabit(
+            val result = store.habits.add(
                 NewHabit(
                     name = trimmed,
                     kind = submitted.kind,
@@ -220,7 +220,7 @@ internal class TrialViewModel(private val store: HabitStore, private val clock: 
 
     private fun WriteResult<*>.problemName(): String? = when (this) {
         is WriteResult.Saved -> null
-        is WriteResult.Refused -> refusal::class.simpleName
+        is WriteResult.Refused -> problem::class.simpleName
         is WriteResult.Failed -> problem::class.simpleName
         WriteResult.Gone -> WriteResult.Gone::class.simpleName
     }

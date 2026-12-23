@@ -147,7 +147,7 @@ private fun SettingsTestingCard(state: AppUiState, onEvent: (AppEvent) -> Unit) 
         if (!state.hasHabits) {
             HpPillButton(
                 label = stringResource(R.string.app_testing_load_sample),
-                onClick = { onEvent(AppEvent.ShowNotYetToast) },
+                onClick = { onEvent(AppEvent.LoadSample) },
                 primary = false,
                 modifier = Modifier.fillMaxWidth(),
             )

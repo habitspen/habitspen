@@ -125,7 +125,7 @@ private class SeededRun(
         if (habits.size >= 20) return
         val job = scope.launch(dispatcher) {
             val newHabit = NewHabit("Dyn $index", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today.minusDays(10))
-            val added = store.addHabit(newHabit)
+            val added = store.habits.add(newHabit)
             if (added is WriteResult.Saved) {
                 habits.add(added.value)
             }

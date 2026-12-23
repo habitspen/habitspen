@@ -15,6 +15,15 @@ public sealed interface WriteProblem {
         /** Specific Group name rule that failed. */
         val problem: GroupNameProblem,
     ) : WriteProblem
+
+    /**
+     * A change of weekdays would have to change the past to fit the server's limit of 60 schedule
+     * parts, so nothing is saved (owner decision K7, 03b §2.3).
+     */
+    public data class DaysCantChange(
+        /** Name of the habit whose days stay as they are. */
+        val habitName: String,
+    ) : WriteProblem
 }
 
 /**

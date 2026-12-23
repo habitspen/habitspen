@@ -68,7 +68,7 @@ public suspend fun sampleSnapshot(
             ),
         )
         for (habit in habits) {
-            store.addHabit(habit)
+            store.habits.add(habit)
         }
         val ready = store.state.value as StoreState.Ready
         store.logEntry(ready.snapshot.habits[0].id, today, COMPLETE_VALUE)

@@ -1,11 +1,13 @@
 package com.habitspen.core.database
 
 import androidx.sqlite.SQLiteStatement
+import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.JournalEntry
 import com.habitspen.core.model.JournalEntryId
 import com.habitspen.core.model.JournalId
 import com.habitspen.core.model.JournalLink
 import com.habitspen.core.model.Mood
+import com.habitspen.core.model.RoutineId
 import com.habitspen.core.model.normalizeTags
 import com.habitspen.core.model.parseWireDay
 import java.time.Instant
@@ -74,6 +76,14 @@ public object JournalEntrySql {
     public const val SELECT_ONE: String =
         "SELECT id, journal_id, day, entry_at, title, body, mood, tags, habit_id, category_id, " +
             "prompt_text, source_label, updated_at, deleted FROM journal_entries WHERE id = ?"
+
+    /** Reads the IDs of the live journal entries linked to one habit. */
+    public const val SELECT_LIVE_IDS_BY_HABIT: String =
+        "SELECT id FROM journal_entries WHERE habit_id = ? AND deleted = 0"
+
+    /** Reads the IDs of the live journal entries linked to one routine. */
+    public const val SELECT_LIVE_IDS_BY_ROUTINE: String =
+        "SELECT id FROM journal_entries WHERE category_id = ? AND deleted = 0"
 
     /** Removes every row from `journal_entries` during a wipe. */
     public const val DELETE_ALL: String = "DELETE FROM journal_entries"
@@ -210,6 +220,32 @@ public class JournalEntryWriter internal constructor(
     /** Upserts live [entry], updating [ChangeSet.journalEntriesChanged] only when SQLite modified a row. */
     public fun put(entry: JournalEntry, dirty: Boolean, known: Boolean = false): Boolean =
         put(row = entry.toRow(), dirty = dirty, known = known)
+
+    /** Reads the live journal entry rows linked to [habitId]. */
+    public fun linkedTo(habitId: HabitId): List<JournalEntryRow> {
+        val sql = JournalEntrySql.SELECT_LIVE_IDS_BY_HABIT
+        val ids = cache.use(key = sql, prepare = { it.prepare(JournalEntrySql.SELECT_LIVE_IDS_BY_HABIT) }) {
+            it.idsLinkedTo(habitId.value)
+        }
+        return rowsOf(ids)
+    }
+
+    /** Reads the live journal entry rows linked to [routineId]. */
+    public fun linkedTo(routineId: RoutineId): List<JournalEntryRow> {
+        val sql = JournalEntrySql.SELECT_LIVE_IDS_BY_ROUTINE
+        val ids = cache.use(key = sql, prepare = { it.prepare(JournalEntrySql.SELECT_LIVE_IDS_BY_ROUTINE) }) {
+            it.idsLinkedTo(routineId.value)
+        }
+        return rowsOf(ids)
+    }
+
+    private fun SQLiteStatement.idsLinkedTo(linkedId: String): List<String> {
+        bindText(1, linkedId)
+        return buildList { while (step()) add(getText(0)) }
+    }
+
+    private fun rowsOf(ids: List<String>): List<JournalEntryRow> =
+        ids.mapNotNull { readJournalEntryRow(cache, JournalEntryId(it)) }
 }
 
 internal fun readJournalEntryRow(cache: StatementCache, id: JournalEntryId): JournalEntryRow? =

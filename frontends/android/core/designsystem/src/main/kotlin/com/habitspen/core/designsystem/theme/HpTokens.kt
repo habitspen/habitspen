@@ -68,6 +68,9 @@ public object HpRadii {
     /** 14 dp — compact icons, badges, inputs. */
     public val R14: Dp = 14.dp
 
+    /** 16 dp — icon picker cells. */
+    public val R16: Dp = 16.dp
+
     /** 17 dp — segmented controls and pills. */
     public val R17: Dp = 17.dp
 

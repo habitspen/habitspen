@@ -11,27 +11,29 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **Stage A's plan and the project's setup:** [stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md), [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
 - **Stage A verification and regression tests:** [stage-a-check.md](../../docs/plans/kotlin-android-rebuild/stage-a-check.md)
 
-## Modules (Stage A + Stage B Slices B1–B3)
+## Modules (Stage A + Stage B Slices B1–B5)
 
 | Module | Kind | Purpose |
 |---|---|---|
 | `build-logic/` | Included build | Convention plugins (`habitspen.*`), `ModuleRules`, `BannedDependencies`, `CoverageFloors`, `VersionCode`, Compose stability gate G6, offline Robolectric + Roborazzi setup, root G7/G8 checks |
-| `:tooling:lint-rules` | JVM | Custom Android Lint checks (HP02, HP03, HP04, HP05, HP06, HP08, HP09, HP10, HP11, HP13, HP14) and their unit tests |
+| `:tooling:lint-rules` | JVM | Custom Android Lint checks (HP01, HP02, HP03, HP04, HP05, HP06, HP08, HP09, HP10, HP11, HP12, HP13, HP14) and their unit tests |
 | `:core:model` | JVM | Pure records, IDs, colour/icon keys, `WeekdayMask`, days & `SystemZoneClock`, `DateText`, Dart-compatible text rules (`clampTypedText`), journal tags, 24 built-in prompts |
 | `:core:domain` | JVM | Pure scoring engine (`Plan`, `HabitLog`, `StreakTable`, scores, streaks, rates, perfect runs, schedule shortening), routine timeline & Current rules, Groups rules/reorder/joins, and server-matched limits, checks, stamps, positions & typing caps |
 | `:core:database` | JVM | Bundled SQLite `HabitsDb` (writer + reader connections, WAL, open inspection & `OpenProblem`), schema v1 & Flutter's SQL (`*Sql`, `*Row`, mappers), `WriteGate`, `WriteTx`, `ChangeSet`, `MetaKey` |
-| `:core:data` | JVM | Single-writer `HabitStore`, `DeviceSettings` (`store.settings`), `StoreState`, immutable `Snapshot` with copy-on-write patching, bounded LRU `Figures` cache (`trimMemory`), `WriteResult`, `NewHabit`, `WipeReason`, guest start & wipe maintenance |
+| `:core:data` | JVM | Single-writer `HabitStore`, `DeviceSettings` (`store.settings`), `StoreState`, immutable `Snapshot` with copy-on-write patching, writes by subject (`store.habits`, `store.routines`, `store.groups`), bounded LRU `Figures` cache (`trimMemory`), `WriteResult`, `NewHabit`, `WipeReason`, guest start & wipe maintenance |
 | `:core:designsystem` | Android library | 4 themes, 4 accents, 9 habit colours, Outfit/Urbanist typography, spacing/shadows, Liquid Glass backdrop, motion/haptics, `HpIcon` + 144 generated icons (`tool/icons_from_flutter.py`) + brand marks, all shared controls, `HpSheet`, `HpToastHost`, `HpSlidePager` |
+| `:core:ui` | Android library | Words shared by screens (refusals, days, log types, weights, sounds, vibrations), `SheetGuard` |
+| `:feature:tiles` | Android library | The Tiles tab (habits, Groups, Reorder, Archived, Routines, Today's timeline), both editors, their keys, `TilesTab` and `tilesEntries` |
 | `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, and `TempHabitStore` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, and `sampleSnapshot` |
-| `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, temporary `TrialScreen` & Settings "For testing" card |
+| `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, temporary `TrialScreen`, Settings "For testing" card with *Load sample data* (`SampleLoader`, thrown away in Stage C) |
 
 ## Commands (From `frontends/android/`)
 
 Set Java in PowerShell first if needed: `$env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'`.
 
 ```powershell
-# 1. Full quality gate (format, type-aware detekt, Lint, Compose stability, 426 tests, Roborazzi, ratchet, locks, checksums)
+# 1. Full quality gate (format, type-aware detekt, Lint, Compose stability, 499 tests, Roborazzi, ratchet, locks, checksums)
 .\gradlew.bat check
 
 # 2. Record updated Roborazzi screenshot baselines after intentional UI changes
@@ -46,6 +48,9 @@ python tool\icons_from_flutter.py
 # 5. Refresh dependency locks and SHA-256 checksums after changing gradle/libs.versions.toml
 .\gradlew.bat resolveAllDependencies check :app:assemblePreview --write-locks --write-verification-metadata sha256 --no-configuration-cache
 
-# 6. Build and install Habits Pen (new) on a connected test phone
+# 6. Make the sample backup both apps load (small or heavy)
+python tool\make_sample_backup.py --size small --today 2026-12-23
+
+# 7. Build and install Habits Pen (new) on a connected test phone
 powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 -Serial <serial>
 ```

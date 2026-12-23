@@ -14,15 +14,11 @@ import com.habitspen.core.database.WriteGate
 import com.habitspen.core.database.WriteTx
 import com.habitspen.core.database.toEntry
 import com.habitspen.core.database.toHabit
-import com.habitspen.core.domain.limits.checkNewHabit
-import com.habitspen.core.domain.limits.nextPosition
 import com.habitspen.core.domain.limits.nextStamp
 import com.habitspen.core.model.DayNote
 import com.habitspen.core.model.Entry
-import com.habitspen.core.model.Habit
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.HabitKind
-import com.habitspen.core.model.ScheduleSegment
 import com.habitspen.core.model.trimWhiteSpace
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +86,15 @@ public class HabitStore internal constructor(
     /** Per-device settings writer sharing this store's [WriteGate] (`stage-b.md §9.1`). */
     public val settings: DeviceSettings = DeviceSettings(gate = gate)
 
+    /** Adding, editing, archiving, deleting and arranging habits (`stage-b.md §9.1`). */
+    public val habits: HabitWrites = HabitWrites(gate = gate, clock = clock, newId = idGenerator)
+
+    /** Adding, editing and deleting routines (`stage-b.md §9.1`). */
+    public val routines: RoutineWrites = RoutineWrites(gate = gate, clock = clock, newId = idGenerator)
+
+    /** Adding, renaming, deleting, ordering and filling Groups (`stage-b.md §9.1`). */
+    public val groups: GroupWrites = GroupWrites(gate = gate, clock = clock, newId = idGenerator)
+
     internal val epoch: Long
         get() = gate.epoch
 
@@ -125,40 +130,6 @@ public class HabitStore internal constructor(
         markReload()
         WriteResult.Saved(Unit)
     }
-
-    /**
-     * Creates and persists a new habit after checking [checkNewHabit] (`ActiveHabits(ADD)` then
-     * `Habits`), trimming name and description, assigning next position (≤ 100,000), and stamping
-     * it unsent (stage-a.md §2.4).
-     */
-    public suspend fun addHabit(new: NewHabit): WriteResult<Habit> = gate.tryTurn {
-        val existing = reads.habits().items
-        val activeCount = existing.count { !it.isArchived }
-        val refusal = checkNewHabit(activeHabits = activeCount, liveHabits = existing.size)
-        if (refusal != null) {
-            return@tryTurn WriteResult.Refused(refusal)
-        }
-        val habit = Habit(
-            id = HabitId(idGenerator()),
-            name = new.name.trimWhiteSpace(),
-            kind = new.kind,
-            startDate = new.startDate,
-            schedule = listOf(ScheduleSegment(start = new.startDate, weekdays = new.weekdays)),
-            routineIds = new.routineIds.distinct(),
-            groupId = new.groupId,
-            description = new.description.trimWhiteSpace(),
-            importance = new.importance,
-            reminderTime = new.reminderTime,
-            color = new.color,
-            icon = new.icon,
-            tileSize = new.tileSize,
-            position = nextPosition(existing.map { it.position }),
-            archivedOn = null,
-            updatedAt = nextStamp(nowMs = clock.millis(), previous = null),
-        )
-        habits.put(habit = habit, dirty = true)
-        WriteResult.Saved(habit)
-    }.toWriteResult()
 
     /**
      * Logs [value] (clamped to `0..100`; check-off and avoid store `100` for `>= 100`, else `0`)
@@ -319,10 +290,5 @@ public class HabitStore internal constructor(
             currentSnapshot = prepared.snapshot
             mutableState.value = StoreState.Ready(prepared.snapshot)
         }
-    }
-
-    private fun <T> GateResult<WriteResult<T>>.toWriteResult(): WriteResult<T> = when (this) {
-        is GateResult.Ok -> value
-        is GateResult.Failed -> WriteResult.Failed(problem)
     }
 }

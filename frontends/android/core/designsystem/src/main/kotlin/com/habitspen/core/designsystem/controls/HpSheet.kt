@@ -11,11 +11,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,9 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.R
 import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.theme.HpRadii
-import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
-import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpTopHighlight
 import kotlinx.coroutines.launch
 
@@ -297,53 +292,15 @@ private fun SheetSurface(
             )
             .pointerInput(Unit) { detectTapGestures {} }
             .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = HpSpace.L, vertical = HpSpace.S),
+            .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .padding(top = 4.dp, bottom = HpSpace.M)
-                .size(width = 36.dp, height = 4.dp)
+                .padding(top = 10.dp)
+                .size(width = 40.dp, height = 5.dp)
                 .background(color = colors.lineStrong, shape = RoundedCornerShape(HpRadii.FULL)),
         )
         content()
-    }
-}
-
-/**
- * Standard editor sheet header with Cancel, centered title, and Save pill (`HpEditorHeader`).
- */
-@Composable
-public fun HpEditorHeader(
-    title: String,
-    onCancel: () -> Unit,
-    onSave: () -> Unit,
-    modifier: Modifier = Modifier,
-    saveEnabled: Boolean = true,
-) {
-    val colors = HpTheme.colors
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = HpSpace.M),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        HpPillButton(
-            label = stringResource(R.string.ds_cancel),
-            onClick = onCancel,
-            primary = false,
-        )
-        BasicText(
-            text = title,
-            style = HpType.heading(sizeSp = 18f).copy(color = colors.ink),
-        )
-        HpPillButton(
-            label = stringResource(R.string.ds_save),
-            onClick = onSave,
-            primary = true,
-            enabled = saveEnabled,
-        )
     }
 }

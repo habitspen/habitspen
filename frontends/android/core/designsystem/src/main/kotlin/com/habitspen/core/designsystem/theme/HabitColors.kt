@@ -6,6 +6,13 @@ import androidx.compose.ui.graphics.lerp
 import com.habitspen.core.model.ColorKey
 import com.habitspen.core.model.Mood
 import com.habitspen.core.model.PaletteColor
+import com.habitspen.core.model.ThemeId
+
+private const val DONE_WASH_LIGHT = 0.12f
+private const val DONE_INK_LIGHT = 0.05f
+private const val DONE_WASH_DARK = 0.18f
+private const val DONE_WASH_BLACK = 0.17f
+private const val DONE_WASH_GLASS = 0.19f
 
 /**
  * One of the nine Habits Pen habit/routine colours with dual Light and Dark tones
@@ -159,4 +166,22 @@ public object HabitColors {
         stop = foreground,
         fraction = (percent / 100f).coerceIn(minimumValue = 0f, maximumValue = 1f),
     )
+
+    /** A finished Routine's row: its colour washed into each theme's surface (`habits_screen.dart`). */
+    public fun doneRowColor(color: Color, theme: HpColors): Color = when (theme.id) {
+        ThemeId.LIGHT -> lerp(
+            start = lerp(start = theme.card, stop = color, fraction = DONE_WASH_LIGHT),
+            stop = Color(0xFF18181B),
+            fraction = DONE_INK_LIGHT,
+        )
+
+        ThemeId.DARK -> lerp(start = Color(0xFF121215), stop = color, fraction = DONE_WASH_DARK)
+
+        ThemeId.BLACK -> lerp(start = Color(0xFF0A0A0D), stop = color, fraction = DONE_WASH_BLACK)
+
+        ThemeId.GLASS -> lerp(start = Color(0x3608080E), stop = color, fraction = DONE_WASH_GLASS)
+    }
+
+    /** The quiet second line on a [doneRowColor] row; darker in Light to stay readable. */
+    public fun doneRowMuted(theme: HpColors): Color = if (theme.isDark) theme.muted else Color(0xFF3F3F46)
 }

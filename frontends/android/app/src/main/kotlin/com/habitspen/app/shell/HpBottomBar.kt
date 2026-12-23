@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -73,8 +74,13 @@ private const val WASH_MIDDLE_ALPHA = 0.45f
 private const val WASH_FULL_STOP = 0.70f
 private const val TAB_COLOUR_MS = 250
 
-/** Total bottom clearance content should reserve above the floating bar. */
-public val HpBottomBarTotalClearance: Dp = HpSpace.BOTTOM_BAR_HEIGHT + HpSpace.BOTTOM_BAR_INSET * 2
+/**
+ * What content should reserve at the bottom: the floating bar, its margins, and the system bar
+ * under them (with three buttons that is most of a row of a list).
+ */
+@Composable
+public fun hpBottomBarClearance(): Dp = HpSpace.BOTTOM_BAR_HEIGHT + HpSpace.BOTTOM_BAR_INSET * 2 +
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
 /**
  * Bottom gradient wash, 120 dp above the system bar, painted behind [HpBottomBar] (`HpBottomBarBlurStrip`).

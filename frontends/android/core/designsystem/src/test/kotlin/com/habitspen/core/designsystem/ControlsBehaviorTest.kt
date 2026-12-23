@@ -47,7 +47,6 @@ import com.habitspen.core.designsystem.controls.HpToastState
 import com.habitspen.core.designsystem.controls.HpWeightBars
 import com.habitspen.core.designsystem.controls.formatMinutesOfDay
 import com.habitspen.core.designsystem.controls.hpPress
-import com.habitspen.core.designsystem.icons.HpHabitIcons
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.model.IconKey
 import com.habitspen.core.model.Importance
@@ -216,7 +215,7 @@ public class ControlsBehaviorTest {
         composeRule.waitForIdle()
         assertEquals(7 * 60 + 31, minutes)
 
-        composeRule.onNodeWithContentDescription("green").performClick()
+        composeRule.onNodeWithContentDescription("Green").performClick()
         composeRule.waitForIdle()
         assertEquals(PaletteColor.GREEN, color)
     }
@@ -231,8 +230,8 @@ public class ControlsBehaviorTest {
                 Column {
                     HpIconPicker(
                         selected = icon,
-                        automaticIcon = HpHabitIcons.BOOK,
                         onSelect = { icon = it },
+                        title = "Icon",
                     )
                     HpNameInput(
                         value = text,
@@ -244,7 +243,6 @@ public class ControlsBehaviorTest {
                     )
                     HpFoldHeading(
                         title = "Morning",
-                        count = 3,
                         folded = folded,
                         onToggle = { folded = !folded },
                         modifier = Modifier.testTag("fold"),
@@ -285,6 +283,7 @@ public class ControlsBehaviorTest {
                 HpToastHost(state = toastState, hasBottomBar = true)
                 if (showDiscard) {
                     HpDiscardCard(
+                        body = "Your changes to this habit haven’t been saved.",
                         onKeepEditing = { showDiscard = false },
                         onDiscard = {
                             discarded++

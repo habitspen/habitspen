@@ -151,7 +151,7 @@ class TrialViewModelTest {
         withTrialVm(this) { store, vm ->
             val today = LocalDate.of(2026, 12, 23)
             repeat(MAX_ACTIVE_HABITS) { i ->
-                store.addHabit(NewHabit("H$i", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
+                store.habits.add(NewHabit("H$i", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
             }
             advanceUntilIdle()
 

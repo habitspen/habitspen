@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -24,26 +27,34 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.R
-import com.habitspen.core.designsystem.icons.HpHabitIcons
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.motion.HapticTick
@@ -57,99 +68,159 @@ import com.habitspen.core.model.codePointLength
 private const val CHEVRON_ANIM_MS = 220
 
 /**
- * Grouped form section (`HpFormSection` in `hp_form_parts.dart`).
+ * One labelled part of an editor (`HpFormSection` in `hp_form_parts.dart`): its label with an
+ * optional value on the right, the control, and an optional one-line [hint] under it.
  */
+// Reason: a section's label, value, hint and content are one public contract.
+@Suppress("LongParameterList")
 @Composable
 public fun HpFormSection(
     title: String,
     modifier: Modifier = Modifier,
     trailing: String? = null,
+    trailingMuted: Boolean = false,
+    hint: String? = null,
+    hintIsError: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HpSpace.S)) {
-        HpFieldHeader(title = title, trailing = trailing)
+    val colors = HpTheme.colors
+    Column(modifier = modifier.fillMaxWidth()) {
+        HpFieldHeader(title = title, trailing = trailing, trailingMuted = trailingMuted)
+        Spacer(modifier = Modifier.height(HpSpace.M))
         content()
+        if (hint != null) {
+            BasicText(
+                text = hint,
+                style = HpType.body(
+                    sizeSp = 14f,
+                    weight = if (hintIsError) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (hintIsError) colors.destructive else colors.muted,
+                ),
+                modifier = Modifier.padding(start = HpSpace.XS, end = HpSpace.XS, top = HpSpace.S),
+            )
+        }
     }
 }
 
 /**
- * Form field header with optional trailing value (`HpFieldHeader` in `hp_form_parts.dart`).
+ * Form field label with an optional value on the right (`HpFieldHeader` in `hp_controls.dart`).
  */
 @Composable
-public fun HpFieldHeader(title: String, modifier: Modifier = Modifier, trailing: String? = null) {
+public fun HpFieldHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: String? = null,
+    trailingMuted: Boolean = false,
+) {
     val colors = HpTheme.colors
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        BasicText(text = title, style = HpType.label().copy(color = colors.ink))
+        BasicText(
+            text = title,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = colors.muted),
+            modifier = Modifier.weight(weight = 1f, fill = false),
+        )
         if (trailing != null) {
-            HpFieldValue(value = trailing)
+            HpFieldValue(value = trailing, muted = trailingMuted, modifier = Modifier.padding(start = HpSpace.S))
         }
     }
 }
 
 /**
- * Subtle right-aligned field readout (`HpFieldValue` in `hp_form_parts.dart`).
+ * A value shown on the right of a section's label (`HpFieldValue` in `hp_form_parts.dart`).
  */
 @Composable
-public fun HpFieldValue(value: String, modifier: Modifier = Modifier) {
-    BasicText(text = value, modifier = modifier, style = HpType.caption().copy(color = HpTheme.colors.muted))
+public fun HpFieldValue(value: String, modifier: Modifier = Modifier, muted: Boolean = false) {
+    val colors = HpTheme.colors
+    BasicText(
+        text = value,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = if (muted) colors.muted else colors.ink),
+        modifier = modifier,
+    )
 }
 
 /**
- * Expandable secondary form section (`HpMoreOptions` in `hp_form_parts.dart`).
+ * The "More options" card and its fold (`HpMoreOptions` in `hp_form_parts.dart`). Folded, it says
+ * in [summary] what the less-used settings are set to.
  */
 @Composable
 public fun HpMoreOptions(
     expanded: Boolean,
     onToggle: () -> Unit,
+    summary: String,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
+    val motion = HpTheme.motion
+    Column(modifier = modifier.fillMaxWidth()) {
+        MoreOptionsCard(expanded = expanded, summary = summary, onToggle = onToggle)
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(animationSpec = motion.fade()) + expandVertically(animationSpec = motion.slide()),
+            exit = fadeOut(animationSpec = motion.fade()) + shrinkVertically(animationSpec = motion.slide()),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = HpSpace.L), content = content)
+        }
+    }
+}
+
+@Composable
+private fun MoreOptionsCard(expanded: Boolean, summary: String, onToggle: () -> Unit) {
     val colors = HpTheme.colors
     val motion = HpTheme.motion
-    val label = stringResource(if (expanded) R.string.ds_fewer_options else R.string.ds_more_options)
+    val title = stringResource(if (expanded) R.string.ds_fewer_options else R.string.ds_more_options)
     val stateLabel = stringResource(if (expanded) R.string.ds_expanded else R.string.ds_folded)
     val rotation = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = motion.motionTween(durationMs = CHEVRON_ANIM_MS),
         label = "HpMoreOptionsChevron",
     )
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HpSpace.S)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .semantics { stateDescription = stateLabel }
-                .hpPress(onClick = onToggle, haptic = HapticTick.LIGHT)
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(HpSpace.XS),
-        ) {
-            BasicText(text = label, style = HpType.label().copy(color = colors.accentText))
-            HpIcon(
-                icon = HpUiIcons.DOWN,
-                size = 16.dp,
-                tint = colors.accentText,
-                modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
-            )
+    val shape = RoundedCornerShape(HpRadii.R20)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { stateDescription = stateLabel }
+            .hpPress(onClick = onToggle, pressedScale = 0.98f, haptic = HapticTick.LIGHT)
+            .background(color = colors.card, shape = shape)
+            .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .heightIn(min = 60.dp)
+            .padding(start = HpSpace.L, top = HpSpace.M, end = HpSpace.M, bottom = HpSpace.M),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText(text = title, style = HpType.body(weight = FontWeight.Bold, color = colors.ink))
+            if (!expanded) {
+                BasicText(
+                    text = summary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = HpType.body(sizeSp = 14f, weight = FontWeight.Medium, color = colors.muted),
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(animationSpec = motion.fade()) + expandVertically(animationSpec = motion.slide()),
-            exit = fadeOut(animationSpec = motion.fade()) + shrinkVertically(animationSpec = motion.slide()),
-        ) {
-            content()
-        }
+        HpIcon(
+            icon = HpUiIcons.DOWN,
+            size = 20.dp,
+            tint = colors.muted,
+            modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
+        )
     }
 }
 
 /**
  * Soft-capped text input (`HpNameInput` in `hp_controls.dart`, stage-b.md §5):
  * counts Unicode code points with `:core:model`'s [clampTypedText], keeps cursor position, and
- * shows a calm caption whenever an existing saved value exceeds [softMax].
+ * shows a calm caption whenever an existing saved value exceeds [softMax]. [large] is the title box
+ * a habit's name is typed into.
  */
 @Composable
 public fun HpNameInput(
@@ -162,59 +233,119 @@ public fun HpNameInput(
     singleLine: Boolean = true,
     imeAction: ImeAction = ImeAction.Done,
     onImeAction: (() -> Unit)? = null,
+    large: Boolean = false,
 ) {
     val colors = HpTheme.colors
-    val state = rememberTextFieldState(initialText = value)
-    val latestValue by rememberUpdatedState(value)
-    val latestOnChange by rememberUpdatedState(onValueChange)
-    LaunchedEffect(value) {
-        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
-    }
-    LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { current ->
-            if (current != latestValue) latestOnChange(current)
-        }
-    }
+    val state = rememberEchoedTextState(value = value, onValueChange = onValueChange)
     val overSoft = value.codePointLength() > softMax
+    val textStyle = nameTextStyle(large)
+    val hintStyle = textStyle.copy(color = colors.placeholder, fontWeight = FontWeight.Medium)
+    var focused by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HpSpace.XS)) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .background(color = colors.panel, shape = RoundedCornerShape(HpRadii.R14))
-                .border(width = 1.dp, color = colors.line, shape = RoundedCornerShape(HpRadii.R14))
-                .padding(horizontal = HpSpace.M, vertical = 12.dp),
+            modifier = Modifier.nameBox(focused = focused, card = colors.card, accent = colors.accent),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
                 state = state,
                 inputTransformation = softCapInputTransformation(softMax = softMax, hardMax = hardMax),
                 lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
-                textStyle = HpType.body().copy(color = colors.ink),
+                textStyle = textStyle,
                 cursorBrush = SolidColor(colors.accent),
-                keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = imeAction,
+                ),
                 onKeyboardAction = onImeAction?.let { action -> KeyboardActionHandler { action() } },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
                 decorator = TextFieldDecorator { inner ->
                     if (state.text.isEmpty()) {
-                        BasicText(text = placeholder, style = HpType.body().copy(color = colors.placeholder))
+                        BasicText(text = placeholder, style = hintStyle)
                     }
                     inner()
                 },
             )
         }
-        if (overSoft) {
-            BasicText(
-                text = pluralStringResource(
-                    id = R.plurals.ds_name_over_soft_limit,
-                    count = softMax,
-                    softMax,
-                ),
-                style = HpType.caption().copy(color = colors.muted),
-            )
+        if (overSoft) OverSoftCaption(softMax = softMax)
+    }
+}
+
+/** Today's text field keeps Material's line height. */
+private const val FIELD_LINE = 1.5f
+
+@Composable
+private fun nameTextStyle(large: Boolean): TextStyle = if (large) {
+    HpType.display(
+        sizeSp = 22f,
+        weight = FontWeight.SemiBold,
+        color = HpTheme.colors.ink,
+        letterSpacingSp = -0.4f,
+        lineHeightMultiple = FIELD_LINE,
+    )
+} else {
+    HpType.body(
+        sizeSp = 16f,
+        weight = FontWeight.SemiBold,
+        color = HpTheme.colors.ink,
+        letterSpacingSp = 0.5f,
+        lineHeightMultiple = FIELD_LINE,
+    )
+}
+
+/** The box a name is typed into, ringed in the accent colour while it has the focus. */
+private fun Modifier.nameBox(focused: Boolean, card: Color, accent: Color): Modifier {
+    val shape = RoundedCornerShape(HpRadii.R18)
+    return fillMaxWidth()
+        .defaultMinSize(minHeight = 48.dp)
+        .background(color = card, shape = shape)
+        .border(
+            width = if (focused) 2.dp else 0.dp,
+            color = if (focused) accent else Color.Transparent,
+            shape = shape,
+        )
+        .padding(horizontal = HpSpace.PAGE_PADDING, vertical = 14.dp)
+}
+
+/**
+ * The field's own text, kept in step with a [value] that its owner holds elsewhere. What was typed
+ * and handed on, but has not come back as [value] yet, is remembered: a late answer to an earlier
+ * keystroke must not overwrite what was typed since.
+ */
+@Composable
+private fun rememberEchoedTextState(value: String, onValueChange: (String) -> Unit): TextFieldState {
+    val state = rememberTextFieldState(initialText = value)
+    val latestValue by rememberUpdatedState(value)
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val reported = remember { ArrayDeque<String>() }
+    LaunchedEffect(value) {
+        val echo = reported.indexOf(value)
+        if (echo >= 0) {
+            repeat(echo + 1) { reported.removeFirst() }
+        } else if (state.text.toString() != value) {
+            reported.clear()
+            state.setTextAndPlaceCursorAtEnd(value)
         }
     }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { current ->
+            if (current != (reported.lastOrNull() ?: latestValue)) {
+                reported.addLast(current)
+                latestOnChange(current)
+            }
+        }
+    }
+    return state
+}
+
+/** Said under a name saved longer than the field now allows. */
+@Composable
+private fun OverSoftCaption(softMax: Int) {
+    BasicText(
+        text = pluralStringResource(id = R.plurals.ds_name_over_soft_limit, count = softMax, softMax),
+        style = HpType.body(sizeSp = 14f, weight = FontWeight.Medium, color = HpTheme.colors.muted),
+        modifier = Modifier.padding(horizontal = HpSpace.XS, vertical = HpSpace.XS),
+    )
 }
 
 private fun softCapInputTransformation(softMax: Int, hardMax: Int): InputTransformation = InputTransformation {
@@ -227,70 +358,5 @@ private fun softCapInputTransformation(softMax: Int, hardMax: Int): InputTransfo
     )
     if (clamped != proposed) {
         replace(start = 0, end = length, text = clamped)
-    }
-}
-
-/**
- * Foldable section / group heading (`group_ui.dart`, stage-b.md §5):
- * 48 dp tall, announces `"expanded"` or `"folded"`, and supports an optional edit pencil action.
- */
-@Composable
-public fun HpFoldHeading(
-    title: String,
-    count: Int,
-    folded: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-    onEdit: (() -> Unit)? = null,
-) {
-    val colors = HpTheme.colors
-    val motion = HpTheme.motion
-    val stateLabel = stringResource(if (folded) R.string.ds_folded else R.string.ds_expanded)
-    val rotation = animateFloatAsState(
-        targetValue = if (folded) -90f else 0f,
-        animationSpec = motion.motionTween(durationMs = CHEVRON_ANIM_MS),
-        label = "HpFoldChevron",
-    )
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(HpSpace.XS),
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .semantics { stateDescription = stateLabel }
-                .hpPress(onClick = onToggle, pressedScale = 0.98f, haptic = HapticTick.LIGHT)
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
-        ) {
-            HpIcon(
-                icon = HpUiIcons.DOWN,
-                size = 16.dp,
-                tint = colors.muted,
-                modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
-            )
-            BasicText(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = HpType.label().copy(color = colors.ink),
-                modifier = Modifier.weight(weight = 1f, fill = false),
-            )
-            BasicText(text = count.toString(), style = HpType.caption().copy(color = colors.muted))
-        }
-        if (onEdit != null) {
-            HpCircleButton(
-                icon = HpHabitIcons.PENCIL,
-                contentDescription = stringResource(R.string.ds_edit_group, title),
-                onClick = onEdit,
-                diameter = 36.dp,
-                iconSize = 16.dp,
-            )
-        }
     }
 }

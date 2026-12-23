@@ -1,6 +1,7 @@
 package com.habitspen.app.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +13,10 @@ import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.habitspen.core.designsystem.controls.HpSheet
+import com.habitspen.core.ui.LocalSheetGuard
+import com.habitspen.core.ui.SheetGuard
+import com.habitspen.feature.tiles.navigation.HabitEditorKey
+import com.habitspen.feature.tiles.navigation.RoutineEditorKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
@@ -31,6 +36,8 @@ public data object HomeKey : NavKey
 public val appNavSerializersModule: SerializersModule = SerializersModule {
     polymorphic(NavKey::class) {
         subclass(HomeKey::class, serializer<HomeKey>())
+        subclass(HabitEditorKey::class, serializer<HabitEditorKey>())
+        subclass(RoutineEditorKey::class, serializer<RoutineEditorKey>())
     }
 }
 
@@ -77,6 +84,9 @@ public class SheetSceneStrategy<T : Any> : SceneStrategy<T> {
 
 private class SheetSceneState {
     val closed = CompletableDeferred<Unit>()
+
+    /** Set by the screen inside, read by the sheet. */
+    val guard = SheetGuard()
     var isOpen: Boolean by mutableStateOf(true)
 }
 
@@ -93,9 +103,13 @@ private data class SheetOverlayScene<T : Any>(
         HpSheet(
             visible = state.isOpen,
             onDismiss = onBack,
+            canClose = state.guard.canClose,
+            onCloseBlocked = { state.guard.onCloseBlocked() },
             onClosed = { state.closed.complete(Unit) },
         ) {
-            entry.Content()
+            CompositionLocalProvider(LocalSheetGuard provides state.guard) {
+                entry.Content()
+            }
         }
     }
 

@@ -59,6 +59,10 @@ gradlePlugin {
             id = "habitspen.android.compose"
             implementationClass = "com.habitspen.buildlogic.HabitspenAndroidComposePlugin"
         }
+        register("habitspenAndroidFeature") {
+            id = "habitspen.android.feature"
+            implementationClass = "com.habitspen.buildlogic.HabitspenAndroidFeaturePlugin"
+        }
         register("habitspenAndroidApplication") {
             id = "habitspen.android.application"
             implementationClass = "com.habitspen.buildlogic.HabitspenAndroidApplicationPlugin"

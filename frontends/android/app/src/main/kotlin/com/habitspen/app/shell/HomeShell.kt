@@ -46,6 +46,7 @@ private const val QUIET_BETWEEN_TABS_MS = 250L
  *   than 300 dp/s goes on, a flick back stays. Under Reduce motion nothing moves until release.
  * - A tap slides the two tabs side by side in 240 ms, whatever lies between them; tapping Today
  *   while it is open invokes [onReselectToday].
+ * - [overlay] is drawn over the tabs and the bar, for a tab's own sheets.
  * - System Back first closes what is open on the tab ([hasOpenPart], [onCloseOpenPart]), then goes
  *   to Today, then leaves the app. [hasOpenPart] is read while composing, so it must only answer.
  */
@@ -59,6 +60,7 @@ public fun HomeShell(
     onReselectToday: () -> Unit = {},
     hasOpenPart: (HomeTab) -> Boolean = { false },
     onCloseOpenPart: (HomeTab) -> Unit = {},
+    overlay: @Composable () -> Unit = {},
     tabContent: @Composable (tab: HomeTab, isShown: Boolean) -> Unit,
 ) {
     val controller = rememberShellController(initialTab = initialTab, swipeEnabled = swipeEnabled)
@@ -84,6 +86,7 @@ public fun HomeShell(
             },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        overlay()
     }
 }
 

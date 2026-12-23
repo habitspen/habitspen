@@ -36,6 +36,16 @@
     <string name="app_testing_haptics">Vibrate on ticks</string>
     <string name="app_testing_load_sample">Load sample data</string>
 
+    <!-- Messages after saving (stage-b.md §5.2) -->
+    <string name="app_toast_added">%1$s added</string>
+    <string name="app_toast_habit_saved">Habit saved</string>
+    <string name="app_toast_archived">%1$s archived</string>
+    <string name="app_toast_undo">Undo</string>
+    <string name="app_toast_deleted">%1$s deleted</string>
+    <string name="app_toast_routine_saved">Routine saved</string>
+
+    <!-- The plain list on Tiles until B5 builds the tab -->
+
     <!-- Stage A trial screen (deleted in Stage B6) -->
     <string name="app_trial_heading">Today</string>
     <string name="app_trial_prev_day">◀</string>
@@ -58,4 +68,16 @@
     <string name="app_trial_button_clear">Clear</string>
     <string name="app_trial_name_placeholder">Habit name</string>
     <string name="app_trial_button_add">Add</string>
+    <string name="app_toast_no_sample">No sample file on this phone.</string>
+    <plurals name="app_toast_moved_to">
+        <item quantity="one">Moved %1$d habit to %2$s</item>
+        <item quantity="other">Moved %1$d habits to %2$s</item>
+    </plurals>
+    <plurals name="app_toast_moved_out">
+        <item quantity="one">Moved %1$d habit out of their groups</item>
+        <item quantity="other">Moved %1$d habits out of their groups</item>
+    </plurals>
+    <string name="app_toast_restored">%1$s restored</string>
+    <string name="app_toast_group_deleted">Deleted the group %1$s</string>
+    <string name="app_toast_cleared">Cleared %1$s</string>
 </resources>

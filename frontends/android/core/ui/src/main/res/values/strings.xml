@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Word for word from the Flutter app (stage-b.md §9.1, stage-b-screens.md §5). -->
+<resources>
+    <string name="ui_limit_active_habits_add">You can have up to 512 active habits. Archive or delete one to add a new one.</string>
+    <string name="ui_limit_active_habits_restore">You can have up to 512 active habits. Archive or delete one to restore this one.</string>
+    <string name="ui_limit_habits">You can have up to 1,024 habits, archived ones included. Delete a habit to add a new one.</string>
+    <string name="ui_limit_routines">You can have up to 128 routines. Delete a routine to add a new one.</string>
+    <string name="ui_limit_groups">You can have up to 128 groups. Delete a group to add a new one.</string>
+    <string name="ui_limit_groups_stored">This phone holds 384 groups, deleted ones included, which is the most it can store.</string>
+    <string name="ui_limit_journals">You can have up to 32 journals. Delete a journal to add a new one.</string>
+    <string name="ui_limit_journals_stored">You can have up to 100 journals. Delete a journal to add a new one.</string>
+    <string name="ui_limit_entries_on_day">You can have up to 128 journal entries per day.</string>
+    <string name="ui_limit_entries">You can have up to 50,000 journal entries. Delete an entry to add a new one.</string>
+    <string name="ui_limit_prompts">You can have up to 100 custom prompts. Delete a prompt to add a new one.</string>
+
+    <string name="ui_journal_name_empty">Journal name cannot be empty.</string>
+    <plurals name="ui_journal_name_too_long">
+        <item quantity="one">Journal name cannot exceed %1$d characters.</item>
+        <item quantity="other">Journal name cannot exceed %1$d characters.</item>
+    </plurals>
+    <plurals name="ui_entry_title_too_long">
+        <item quantity="one">Journal entry title cannot exceed %1$d characters.</item>
+        <item quantity="other">Journal entry title cannot exceed %1$d characters.</item>
+    </plurals>
+    <string name="ui_entry_body_empty">Journal entry body cannot be empty.</string>
+    <string name="ui_entry_body_too_long">Journal entry body cannot exceed 50,000 characters.</string>
+    <string name="ui_prompt_empty">Prompt text cannot be empty.</string>
+    <plurals name="ui_prompt_too_long">
+        <item quantity="one">Prompt text cannot exceed %1$d characters.</item>
+        <item quantity="other">Prompt text cannot exceed %1$d characters.</item>
+    </plurals>
+
+    <string name="ui_group_name_missing">Type a name for the group.</string>
+    <string name="ui_group_name_too_long">A group name can be up to 40 characters.</string>
+    <string name="ui_group_name_reserved">\"Completed\" is used for done habits on Today. Choose another name.</string>
+    <string name="ui_group_name_taken">You already have a group called %1$s.</string>
+    <string name="ui_days_cant_change">The days of %1$s have changed too many times to change them again without changing your past. Its days stay as they are.</string>
+
+    <string name="ui_days_every_day">Every day</string>
+    <string name="ui_days_none">No days</string>
+    <string name="ui_days_weekdays">Weekdays</string>
+    <string name="ui_days_weekends">Weekends</string>
+    <plurals name="ui_days_a_week">
+        <item quantity="one">%1$d day a week</item>
+        <item quantity="other">%1$d days a week</item>
+    </plurals>
+    <string name="ui_ring_days_every_day">every day</string>
+    <string name="ui_ring_days_weekdays">Mon–Fri</string>
+    <string name="ui_ring_days_weekends">Sat–Sun</string>
+
+    <string name="ui_log_check">Check-off</string>
+    <string name="ui_log_percent">Percentage</string>
+    <string name="ui_log_avoid">Avoid</string>
+    <string name="ui_log_check_hint">Tap when done.</string>
+    <string name="ui_log_percent_hint">Log 0–100%%. Partial days count.</string>
+    <string name="ui_log_avoid_hint">Mark each day clean or slipped.</string>
+
+    <string name="ui_weight_low">Low</string>
+    <string name="ui_weight_medium">Medium</string>
+    <string name="ui_weight_high">High</string>
+    <string name="ui_weight_low_hint">Counts 1× in your daily score.</string>
+    <string name="ui_weight_medium_hint">Counts 2× in your daily score.</string>
+    <string name="ui_weight_high_hint">Counts 3× in your daily score.</string>
+
+    <string name="ui_sound_sunrise">Sunrise</string>
+    <string name="ui_sound_sunrise_hint">Four rising tones</string>
+    <string name="ui_sound_chime">Chime</string>
+    <string name="ui_sound_chime_hint">Two bright notes</string>
+    <string name="ui_sound_soft_bell">Soft bell</string>
+    <string name="ui_sound_soft_bell_hint">One warm ring</string>
+    <string name="ui_sound_marimba">Marimba</string>
+    <string name="ui_sound_marimba_hint">A quick wooden roll</string>
+    <string name="ui_sound_silent">Silent</string>
+    <string name="ui_sound_silent_hint">Vibration only</string>
+
+    <string name="ui_vibe_none">None</string>
+    <string name="ui_vibe_none_hint">Sound only</string>
+    <string name="ui_vibe_heartbeat">Heartbeat</string>
+    <string name="ui_vibe_heartbeat_hint">Two quick beats</string>
+    <string name="ui_vibe_pulse">Pulse</string>
+    <string name="ui_vibe_pulse_hint">Three even buzzes</string>
+    <string name="ui_vibe_long_wave">Long wave</string>
+    <string name="ui_vibe_long_wave_hint">One long buzz</string>
+    <string name="ui_vibe_rapid">Rapid</string>
+    <string name="ui_vibe_rapid_hint">Four short taps</string>
+
+    <string name="ui_alert_banner_only">Silent · Banner only</string>
+    <string name="ui_alert_no_vibration">No vibration</string>
+    <string name="ui_alert_format">%1$s · %2$s</string>
+
+    <string name="ui_duration_hours_minutes">%1$d h %2$d m</string>
+    <string name="ui_duration_hours">%1$d h</string>
+    <string name="ui_duration_minutes">%1$d m</string>
+    <string name="ui_save_failed">Couldn\'t save. Try again.</string>
+    <string name="ui_save_failed_full">Your phone is out of space. Free up some space, then try again.</string>
+</resources>

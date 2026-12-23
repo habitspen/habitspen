@@ -59,6 +59,15 @@ public object HpType {
     private const val MIN_FONT_SP = 14f
     private const val MAX_WEIGHT = 700
 
+    /** The line height today's app inherits from Material where its own style names none. */
+    public const val INHERITED_LINE: Float = 1.43f
+
+    /**
+     * Today's app inherits Material's 0.25 on body text wherever its own style names no spacing.
+     * The segmented control and the toast replace that default, so they pass 0.
+     */
+    private const val BODY_LETTER_SPACING = 0.25f
+
     private val platformStyle: PlatformTextStyle = PlatformTextStyle(includeFontPadding = false)
     private val lineHeightStyle: LineHeightStyle = LineHeightStyle(
         alignment = LineHeightStyle.Alignment.Proportional,
@@ -95,7 +104,7 @@ public object HpType {
         sizeSp: Float = 15f,
         weight: FontWeight = FontWeight.Medium,
         color: Color = Color.Unspecified,
-        letterSpacingSp: Float? = null,
+        letterSpacingSp: Float = BODY_LETTER_SPACING,
         lineHeightMultiple: Float? = null,
         tabular: Boolean = false,
         textAlign: TextAlign = TextAlign.Unspecified,
@@ -107,7 +116,7 @@ public object HpType {
             fontSize = clampedSize.sp,
             fontWeight = clampedWeight,
             color = color,
-            letterSpacing = letterSpacingSp?.sp ?: TextUnit.Unspecified,
+            letterSpacing = letterSpacingSp.sp,
             lineHeight = lineHeightMultiple?.let { (clampedSize * it).sp } ?: TextUnit.Unspecified,
             fontFeatureSettings = if (tabular) "tnum" else null,
             textAlign = textAlign,

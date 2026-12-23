@@ -25,6 +25,9 @@ public class SnapshotReads internal constructor(private val cache: StatementCach
     /** Reads all live habits (including archived) in Habit order (`position, name, id`). */
     public fun habits(): LoadedRows<Habit> = readLiveHabits(cache)
 
+    /** Counts every stored Group row, deletion markers included. */
+    public fun storedGroupRows(): Int = countStoredGroups(cache)
+
     /** Reads all live journals in display order (`is_main DESC, position, name, id`). */
     public fun journals(): List<Journal> = readLiveJournals(cache)
 

@@ -3,6 +3,7 @@ package com.habitspen.core.designsystem.controls
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,12 +38,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.R
 import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.motion.HpEasing
+import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -57,7 +62,13 @@ private val SWITCH_TRACK_WIDTH: Dp = 48.dp
 private val SWITCH_TRACK_HEIGHT: Dp = 28.dp
 private val SWITCH_KNOB_SIZE: Dp = 22.dp
 private val SWITCH_PADDING: Dp = 3.dp
-private val SEGMENT_INSET: Dp = 3.dp
+private val SEGMENT_INSET: Dp = 4.dp
+private val SEGMENT_GAP: Dp = 7.dp
+private val SEGMENT_MIN_SP = 9.sp
+private const val LARGE_LABEL_SP = 16.5f
+private val SEGMENT_HEIGHT = 48.dp
+private val SEGMENT_LARGE_HEIGHT = 52.dp
+private const val SEGMENT_DISABLED_ALPHA = 0.55f
 
 /**
  * Habits Pen toggle switch (`HpSwitch` in `hp_controls.dart`, stage-b.md §5).
@@ -122,7 +133,8 @@ public fun HpSwitch(
  * Segmented pill selector (`HpSegmented` in `hp_controls.dart`, stage-b.md §5).
  *
  * When [position] is supplied (e.g. driven continuously by a horizontal swipe), the sliding knob
- * reads `position()` inside `graphicsLayer` with zero per-frame recomposition (S1).
+ * reads `position()` inside `graphicsLayer` with zero per-frame recomposition (S1). A control that
+ * is not [enabled] keeps showing its choice and dims the others. [leading] draws before a label.
  */
 @Composable
 public fun HpSegmented(
@@ -131,6 +143,10 @@ public fun HpSegmented(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     position: (() -> Float)? = null,
+    enabled: Boolean = true,
+    leading: (@Composable (index: Int, selected: Boolean) -> Unit)? = null,
+    large: Boolean = false,
+    descriptions: List<String>? = null,
 ) {
     if (options.isEmpty()) return
     val colors = HpTheme.colors
@@ -148,7 +164,7 @@ public fun HpSegmented(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .hpSurface(colors = colors, cornerRadius = HpRadii.FULL)
+            .segmentTrack(colors)
             .padding(SEGMENT_INSET)
             .onSizeChanged { innerWidthPx = it.width },
     ) {
@@ -177,39 +193,73 @@ public fun HpSegmented(
                 SegmentTab(
                     label = label,
                     selected = idx == clampedIndex,
+                    enabled = enabled,
                     onClick = { onSelect(idx) },
                     modifier = Modifier.weight(1f),
+                    leading = leading?.let { draw -> { draw(idx, idx == clampedIndex) } },
+                    large = large,
+                    description = descriptions?.getOrNull(idx),
                 )
             }
         }
     }
 }
 
+/** The track is the card colour, outlined only under Liquid Glass (`HpSegmented`). */
+private fun Modifier.segmentTrack(colors: HpColors): Modifier {
+    val shape = RoundedCornerShape(HpRadii.FULL)
+    val track = background(color = colors.card, shape = shape)
+    return if (colors.isGlass) track.border(width = 1.dp, color = colors.hairBorder, shape = shape) else track
+}
+
+// Reason: private segment forwards its label, state and slot without a holder object.
+@Suppress("LongParameterList")
 @Composable
-private fun SegmentTab(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SegmentTab(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    large: Boolean = false,
+    description: String? = null,
+) {
     val colors = HpTheme.colors
-    Box(
+    Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .alpha(if (enabled || selected) 1f else SEGMENT_DISABLED_ALPHA)
+            .defaultMinSize(minHeight = if (large) SEGMENT_LARGE_HEIGHT else SEGMENT_HEIGHT)
             .semantics {
                 this.selected = selected
                 this.role = Role.Tab
+                if (description != null) contentDescription = description
             }
             .hpPress(
                 onClick = onClick,
+                enabled = enabled,
                 pressedScale = 0.98f,
                 haptic = HapticTick.LIGHT,
                 minTapSize = 44.dp,
                 role = Role.Tab,
             )
-            .padding(horizontal = HpSpace.S, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = HpSpace.XS, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SEGMENT_GAP, Alignment.CenterHorizontally),
     ) {
+        leading?.invoke()
+        val ink = if (selected) colors.onSurfaceStrong else colors.muted
+        val style = if (large) {
+            HpType.body(sizeSp = LARGE_LABEL_SP, weight = FontWeight.Bold, color = ink, letterSpacingSp = 0f)
+        } else {
+            HpType.body(weight = FontWeight.Bold, color = ink, letterSpacingSp = 0f)
+        }
+        // Large text shrinks to fit its segment rather than being cut off.
         BasicText(
             text = label,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = HpType.label().copy(color = if (selected) colors.ink else colors.muted),
+            autoSize = TextAutoSize.StepBased(minFontSize = SEGMENT_MIN_SP, maxFontSize = style.fontSize),
+            style = style,
         )
     }
 }

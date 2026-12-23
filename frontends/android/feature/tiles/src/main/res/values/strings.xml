@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Word for word from the Flutter app (stage-b-screens.md §4 and §5). -->
+<resources>
+    <string name="tiles_add">Add</string>
+    <string name="tiles_save">Save</string>
+    <string name="tiles_name">Name</string>
+    <string name="tiles_count">%1$d/%2$d</string>
+    <string name="tiles_colour">Colour</string>
+    <string name="tiles_icon">Icon</string>
+    <string name="tiles_keep_it">Keep it</string>
+    <string name="tiles_delete_title">Delete %1$s?</string>
+    <string name="tiles_off">Off</string>
+    <string name="tiles_any">Any</string>
+
+    <string name="tiles_habit_new_title">New habit</string>
+    <string name="tiles_habit_edit_title">Edit habit</string>
+    <string name="tiles_habit_name_placeholder">e.g. Stretch for 10 minutes</string>
+    <string name="tiles_type">Type</string>
+    <string name="tiles_type_locked">Can’t be changed. Make a new habit instead.</string>
+    <string name="tiles_days">Days</string>
+    <string name="tiles_pick_a_day">Pick at least one day.</string>
+    <string name="tiles_description">Description</string>
+    <string name="tiles_description_placeholder">A short cue or goal (optional)</string>
+    <string name="tiles_importance">Importance</string>
+    <string name="tiles_importance_of">%1$s importance</string>
+    <string name="tiles_preview_subtitle">%1$s · %2$s</string>
+    <string name="tiles_preview_percent" formatted="false">60%</string>
+    <string name="tiles_preview_clean">Clean</string>
+    <string name="tiles_group">Group</string>
+    <string name="tiles_no_group">No group</string>
+    <string name="tiles_routines">Routines</string>
+    <string name="tiles_no_routines">No routines yet.</string>
+    <string name="tiles_routine_at">%1$s at %2$s</string>
+    <string name="tiles_and">\u0020and\u0020</string>
+    <string name="tiles_reminded_with">Reminded with %1$s.</string>
+    <string name="tiles_routine_chip">%1$s, %2$s</string>
+    <string name="tiles_reminder">Reminder</string>
+    <string name="tiles_own_reminder">Its own reminder</string>
+    <string name="tiles_reminder_on_days">At %1$s on its days</string>
+    <string name="tiles_reminder_off_routine">Off · its routine reminds you</string>
+    <string name="tiles_no_routine">no routine</string>
+    <string name="tiles_reminder_at">reminder %1$s</string>
+    <string name="tiles_no_reminder">no reminder</string>
+    <string name="tiles_note">note</string>
+    <string name="tiles_history">View history &amp; stats</string>
+    <string name="tiles_archive_habit">Archive habit</string>
+    <string name="tiles_archive_hint">Hides it from Today. History is kept.</string>
+    <string name="tiles_delete_habit">Delete habit</string>
+    <string name="tiles_delete_habit_body">Its logs, notes and streaks are removed from Habits Pen. This can’t be undone. Archive it instead to keep its history.</string>
+
+    <string name="tiles_group_new_title">New group</string>
+    <string name="tiles_group_create">Create</string>
+    <string name="tiles_group_placeholder">e.g. Health</string>
+
+    <string name="tiles_routine_new_title">New routine</string>
+    <string name="tiles_routine_edit_title">Edit routine</string>
+    <string name="tiles_routine_name_placeholder">e.g. Evening reset</string>
+    <string name="tiles_time">Time</string>
+    <string name="tiles_start_time">Start time</string>
+    <string name="tiles_off_no_reminder">Off · no reminder</string>
+    <string name="tiles_habits">Habits</string>
+    <plurals name="tiles_picked">
+        <item quantity="one">%1$d picked</item>
+        <item quantity="other">%1$d picked</item>
+    </plurals>
+    <string name="tiles_no_habits_add">No habits yet. Add some first.</string>
+    <string name="tiles_pick_to_ring">Pick a habit for this routine to ring.</string>
+    <string name="tiles_icon_routine_auto">Auto</string>
+    <string name="tiles_end_time">End time</string>
+    <string name="tiles_end_with_duration">%1$s · %2$s</string>
+    <string name="tiles_until">until %1$s</string>
+    <string name="tiles_wont_ring">won’t ring</string>
+    <string name="tiles_rings_on">Rings on</string>
+    <string name="tiles_no_days_picked">No days picked · it won’t ring.</string>
+    <string name="tiles_sound">Sound</string>
+    <string name="tiles_vibration">Vibration</string>
+    <string name="tiles_sound_row">%1$s, %2$s</string>
+    <string name="tiles_delete_routine">Delete routine</string>
+    <string name="tiles_delete_routine_body">Its habits stay on Today; they just won’t ring together any more. This can’t be undone.</string>
+    <string name="tiles_no_habits_yet">No habits yet</string>
+    <string name="tiles_muted">Muted</string>
+    <string name="tiles_no_fixed_time">No fixed time</string>
+    <string name="tiles_more_habits">+%1$d</string>
+
+    <!-- The Tiles tab -->
+    <string name="tiles_title">Tiles.</string>
+    <plurals name="tiles_active_habits">
+        <item quantity="one">%1$d active habit</item>
+        <item quantity="other">%1$d active habits</item>
+    </plurals>
+    <string name="tiles_segment_count">%1$s, %2$d</string>
+    <string name="tiles_group_habits">Group habits</string>
+    <string name="tiles_reorder">Reorder</string>
+    <string name="tiles_reorder_habits">Reorder habits</string>
+    <string name="tiles_hint_group">Select habits to group</string>
+    <string name="tiles_hint_reorder_groups">Drag a habit or a group, or use the arrows. Today follows this order.</string>
+    <string name="tiles_hint_reorder">Drag a habit, or use the arrows. Today follows this order.</string>
+    <string name="tiles_done">Done</string>
+    <string name="tiles_done_grouping">Done grouping</string>
+    <string name="tiles_done_reordering">Done reordering</string>
+    <string name="tiles_empty_body">Add your first habit to start tracking your daily score and streaks.</string>
+    <string name="tiles_all_archived_title">All habits are archived</string>
+    <string name="tiles_all_archived_body">Restore one below, or start a new habit.</string>
+    <string name="tiles_group_empty">No habits</string>
+    <string name="tiles_row_edit">Edit %1$s. %2$s. %3$s importance</string>
+    <string name="tiles_row_select">Select %1$s. %2$s</string>
+    <string name="tiles_archived">Archived · %1$d</string>
+    <string name="tiles_archived_label">Archived, %1$d</string>
+    <string name="tiles_archived_open">%1$s, archived. Open its history</string>
+    <string name="tiles_restore">Restore</string>
+    <string name="tiles_restore_name">Restore %1$s</string>
+    <string name="tiles_history_kept">History and streaks kept</string>
+    <string name="tiles_routines_about">A routine rings once for all its habits, with its own sound and vibration. It shows on Today as a card in the carousel.</string>
+    <string name="tiles_rings">rings %1$s</string>
+    <string name="tiles_wont_ring_without_habits">Won’t ring without habits</string>
+    <plurals name="tiles_habit_count">
+        <item quantity="one">%1$d habit</item>
+        <item quantity="other">%1$d habits</item>
+    </plurals>
+    <string name="tiles_routine_row">Edit %1$s, %2$s</string>
+    <string name="tiles_routine_row_done">Edit %1$s, %2$s, done today</string>
+    <string name="tiles_timeline_title">Today’s timeline</string>
+    <string name="tiles_timeline_body">Every routine in time order, with its habits to tick.</string>
+    <string name="tiles_timeline_empty">No routines scheduled for today.</string>
+    <string name="tiles_status_done">Done</string>
+    <string name="tiles_status_later">Later</string>
+    <plurals name="tiles_status_left">
+        <item quantity="one">%1$d left</item>
+        <item quantity="other">%1$d left</item>
+    </plurals>
+    <string name="tiles_starts_now">Starts now</string>
+    <string name="tiles_starts_in_h_min">Starts in %1$d h %2$d min</string>
+    <string name="tiles_starts_in_h">Starts in %1$d h</string>
+    <string name="tiles_starts_in_min">Starts in %1$d min</string>
+    <string name="tiles_chip">%1$s, %2$s</string>
+    <string name="tiles_chip_done">done</string>
+    <string name="tiles_chip_not_done">not done</string>
+    <string name="tiles_drag_group">Drag the group %1$s</string>
+    <string name="tiles_drag">Drag %1$s</string>
+    <string name="tiles_move_group_up">Move the group %1$s up</string>
+    <string name="tiles_move_group_down">Move the group %1$s down</string>
+    <string name="tiles_move_up">Move %1$s up</string>
+    <string name="tiles_move_down">Move %1$s down</string>
+    <string name="tiles_group_edit_title">Edit group</string>
+    <string name="tiles_group_delete">Delete group</string>
+    <string name="tiles_group_delete_title">Delete the group %1$s?</string>
+    <string name="tiles_group_delete_empty">It has no habits.</string>
+    <plurals name="tiles_group_delete_body">
+        <item quantity="one">Its habit stays, without a group.</item>
+        <item quantity="other">Its %1$d habits stay, without a group.</item>
+    </plurals>
+    <string name="tiles_move_new_group">New group…</string>
+    <plurals name="tiles_move_title">
+        <item quantity="one">Move %1$d habit to</item>
+        <item quantity="other">Move %1$d habits to</item>
+    </plurals>
+    <plurals name="tiles_move_selected">
+        <item quantity="one">Move %1$d to a group</item>
+        <item quantity="other">Move %1$d to a group</item>
+    </plurals>
+    <string name="tiles_discard_habit">Your changes to this habit haven’t been saved.</string>
+    <string name="tiles_discard_routine">Your changes to this routine haven’t been saved.</string>
+</resources>

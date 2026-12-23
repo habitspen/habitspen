@@ -218,7 +218,7 @@ private fun ToastCard(message: HpToastMessage, onActionClick: () -> Unit) {
         )
         BasicText(
             text = message.text,
-            style = HpType.body(weight = FontWeight.SemiBold, color = HpColors.ToastText),
+            style = HpType.body(weight = FontWeight.SemiBold, color = HpColors.ToastText, letterSpacingSp = 0f),
             modifier = Modifier.weight(1f),
         )
         if (message.actionLabel != null) {
@@ -235,7 +235,7 @@ private fun ToastCard(message: HpToastMessage, onActionClick: () -> Unit) {
             ) {
                 BasicText(
                     text = message.actionLabel,
-                    style = HpType.body(weight = FontWeight.Bold, color = colors.toastAction),
+                    style = HpType.body(weight = FontWeight.Bold, color = colors.toastAction, letterSpacingSp = 0f),
                 )
             }
         }

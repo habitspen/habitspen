@@ -4,16 +4,21 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -25,17 +30,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.R
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpIconCatalogEntry
-import com.habitspen.core.designsystem.icons.HpIconName
 import com.habitspen.core.designsystem.icons.HpIconSetSpec
 import com.habitspen.core.designsystem.icons.data.habitIconSets
 import com.habitspen.core.designsystem.motion.HapticTick
@@ -44,27 +51,39 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
-import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.IconKey
 import kotlinx.coroutines.delay
 
+private val ICON_CELL = 48.dp
+private val ICON_ROW_GAP = 10.dp
 private const val ICON_GRID_COLUMNS = 6
 private const val HELD_BUBBLE_MS = 1_500L
+private val PICKER_ICON_SIZE = 22.dp
 
 /**
  * Six-column icon picker with [HpIconSetSpec] chips and a 1.5 s long-press name bubble
- * (`HpIconPicker` in `hp_form_parts.dart`, stage-b.md §5).
+ * (`HpIconPicker` in `hp_form_parts.dart`, stage-b.md §5). It opens on the set holding [selected]
+ * and names the picked icon beside [title].
+ *
+ * The habit editor passes the icon the habit shows as [selected], so an automatic one appears
+ * picked. The routine editor passes its flat [routineEntries] and [lead], its "Auto" choice.
  */
+// Reason: the picker's choices, colour and label are one public contract.
+@Suppress("LongParameterList")
 @Composable
 public fun HpIconPicker(
     selected: IconKey,
-    automaticIcon: HpIconName,
     onSelect: (IconKey) -> Unit,
+    title: String,
     modifier: Modifier = Modifier,
+    selectedColor: Color = HpTheme.colors.accent,
     iconSets: List<HpIconSetSpec> = habitIconSets,
     routineEntries: List<HpIconCatalogEntry>? = null,
+    lead: HpIconCatalogEntry? = null,
+    horizontalPadding: Dp = 0.dp,
 ) {
-    var selectedSetIndex by remember(iconSets) { mutableIntStateOf(0) }
+    val sets = if (routineEntries == null) iconSets else emptyList()
+    var openSet by remember(sets) { mutableIntStateOf(setHolding(sets, selected)) }
     var heldLabel by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(heldLabel) {
         if (heldLabel != null) {
@@ -72,30 +91,29 @@ public fun HpIconPicker(
             heldLabel = null
         }
     }
+    val choices = routineEntries ?: sets.getOrNull(openSet)?.entries.orEmpty()
+    val visible = listOfNotNull(lead) + choices
+    val picked = (listOfNotNull(lead) + (routineEntries ?: sets.flatMap { it.entries }))
+        .firstOrNull { it.key == selected }
 
-    val autoLabel = stringResource(R.string.ds_icon_auto)
-    val autoEntry = remember(automaticIcon, autoLabel) {
-        HpIconCatalogEntry(key = IconKey.AUTOMATIC, icon = automaticIcon, displayName = autoLabel)
-    }
-    val visibleEntries: List<HpIconCatalogEntry> = if (routineEntries != null) {
-        listOf(autoEntry) + routineEntries
-    } else {
-        val currentSet = iconSets.getOrNull(selectedSetIndex) ?: iconSets.firstOrNull()
-        listOf(autoEntry) + currentSet?.entries.orEmpty()
-    }
-
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HpSpace.S)) {
-        if (routineEntries == null && iconSets.isNotEmpty()) {
+    val side = Modifier.padding(horizontal = horizontalPadding)
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HpSpace.M)) {
+        HpFieldHeader(title = title, trailing = picked?.displayName, modifier = side)
+        if (sets.size > 1) {
+            // The sets scroll from edge to edge; only their first and last keep the side margin.
             IconSetChipRow(
-                iconSets = iconSets,
-                selectedIndex = selectedSetIndex,
-                onSelect = { selectedSetIndex = it },
+                sidePadding = horizontalPadding,
+                iconSets = sets,
+                openIndex = openSet,
+                selected = selected,
+                dotColor = selectedColor,
+                onOpen = { openSet = it },
             )
         }
         val activeBubble = heldLabel
         if (activeBubble != null) {
             Box(
-                modifier = Modifier
+                modifier = side
                     .background(color = HpColors.ToastBackground, shape = RoundedCornerShape(HpRadii.FULL))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
@@ -103,47 +121,81 @@ public fun HpIconPicker(
             }
         }
         IconSixColumnGrid(
-            entries = visibleEntries,
+            entries = visible,
             selected = selected,
+            selectedColor = selectedColor,
             onSelect = onSelect,
             onLongPressLabel = { heldLabel = it },
+            modifier = side,
         )
     }
 }
 
+private fun setHolding(sets: List<HpIconSetSpec>, key: IconKey): Int =
+    sets.indexOfFirst { set -> set.entries.any { it.key == key } }.coerceAtLeast(0)
+
+// Reason: private chip row forwards the picker's state without a holder object.
+@Suppress("LongParameterList")
 @Composable
-private fun IconSetChipRow(iconSets: List<HpIconSetSpec>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+private fun IconSetChipRow(
+    iconSets: List<HpIconSetSpec>,
+    openIndex: Int,
+    selected: IconKey,
+    dotColor: Color,
+    onOpen: (Int) -> Unit,
+    sidePadding: Dp,
+) {
+    val state = rememberLazyListState()
+    LaunchedEffect(Unit) { state.scrollToItem(openIndex) }
+    LazyRow(
+        state = state,
+        contentPadding = PaddingValues(horizontal = sidePadding),
+        horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
+    ) {
+        itemsIndexed(iconSets, key = { _, set -> set.name }) { index, set ->
+            IconSetChip(
+                name = set.name,
+                open = index == openIndex,
+                holdsPick = set.entries.any { it.key == selected },
+                dotColor = dotColor,
+                onClick = { onOpen(index) },
+            )
+        }
+    }
+}
+
+// Reason: private chip forwards its few visual states without a holder object.
+@Suppress("LongParameterList")
+@Composable
+private fun IconSetChip(name: String, open: Boolean, holdsPick: Boolean, dotColor: Color, onClick: () -> Unit) {
     val colors = HpTheme.colors
+    val description = stringResource(R.string.ds_icon_set, name)
+    val shape = RoundedCornerShape(HpRadii.R20)
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(HpSpace.XS),
+            .semantics {
+                contentDescription = description
+                selected = open
+            }
+            .hpPress(onClick = onClick, haptic = HapticTick.LIGHT, minTapSize = 40.dp)
+            .height(40.dp)
+            .background(color = if (open) colors.reverse else colors.card, shape = shape)
+            .border(width = 1.dp, color = if (open) Color.Transparent else colors.hairBorder, shape = shape)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        iconSets.forEachIndexed { idx, iconSet ->
-            val picked = idx == selectedIndex
-            val shape = RoundedCornerShape(HpRadii.FULL)
-            val bg = if (picked) {
-                Modifier
-                    .background(color = colors.tint, shape = shape)
-                    .border(width = 1.dp, color = colors.accent, shape = shape)
-            } else {
-                Modifier.hpSurface(colors = colors, cornerRadius = HpRadii.FULL)
-            }
-            Box(
-                modifier = Modifier
-                    .semantics { this.selected = picked }
-                    .hpPress(onClick = { onSelect(idx) }, haptic = HapticTick.LIGHT, minTapSize = 40.dp)
-                    .then(bg)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    text = iconSet.name,
-                    maxLines = 1,
-                    style = HpType.caption().copy(color = if (picked) colors.accentText else colors.muted),
-                )
-            }
+        BasicText(
+            text = name,
+            maxLines = 1,
+            style = HpType.body(
+                sizeSp = 14f,
+                weight = FontWeight.Bold,
+                color = if (open) colors.reverseInk else colors.ink,
+            ),
+        )
+        if (holdsPick && !open) {
+            Box(modifier = Modifier.size(6.dp).background(color = dotColor, shape = CircleShape))
         }
     }
 }
@@ -152,21 +204,26 @@ private fun IconSetChipRow(iconSets: List<HpIconSetSpec>, selectedIndex: Int, on
 private fun IconSixColumnGrid(
     entries: List<HpIconCatalogEntry>,
     selected: IconKey,
+    selectedColor: Color,
     onSelect: (IconKey) -> Unit,
     onLongPressLabel: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val rows = entries.chunked(ICON_GRID_COLUMNS)
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HpSpace.XS)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ICON_ROW_GAP)) {
         for (row in rows) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(HpSpace.XS)) {
+            Row(modifier = Modifier.fillMaxWidth()) {
                 for (entry in row) {
-                    IconPickerCell(
-                        entry = entry,
-                        isSelected = entry.key == selected,
-                        onSelect = { onSelect(entry.key) },
-                        onLongPress = { onLongPressLabel(entry.displayName) },
-                        modifier = Modifier.weight(1f),
-                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        IconPickerCell(
+                            entry = entry,
+                            isSelected = entry.key == selected,
+                            selectedColor = selectedColor,
+                            onSelect = { onSelect(entry.key) },
+                            onLongPress = { onLongPressLabel(entry.displayName) },
+                            modifier = Modifier.size(ICON_CELL),
+                        )
+                    }
                 }
                 repeat(ICON_GRID_COLUMNS - row.size) {
                     Spacer(modifier = Modifier.weight(1f))
@@ -176,25 +233,28 @@ private fun IconSixColumnGrid(
     }
 }
 
-// Reason: combinedClickable is the standard Compose foundation modifier for tap + long-press on icon cells.
+// Reason: the private cell forwards the picker's state without a holder object.
+@Suppress("LongParameterList")
+// Reason: combinedClickable is Compose foundation's own tap and long-press modifier.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun IconPickerCell(
     entry: HpIconCatalogEntry,
     isSelected: Boolean,
+    selectedColor: Color,
     onSelect: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = HpTheme.colors
     val haptics = HpTheme.haptics
-    val shape = RoundedCornerShape(HpRadii.R14)
+    val shape = RoundedCornerShape(HpRadii.R16)
     val bg = if (isSelected) {
-        Modifier
-            .background(color = colors.tint, shape = shape)
-            .border(width = 1.5.dp, color = colors.accent, shape = shape)
+        Modifier.background(color = selectedColor, shape = shape)
     } else {
-        Modifier.hpSurface(colors = colors, cornerRadius = HpRadii.R14)
+        Modifier
+            .background(color = colors.card, shape = shape)
+            .border(width = 1.dp, color = colors.hairBorder, shape = shape)
     }
     Box(
         modifier = modifier
@@ -219,10 +279,10 @@ private fun IconPickerCell(
     ) {
         HpIcon(
             icon = entry.icon,
-            size = 20.dp,
+            size = PICKER_ICON_SIZE,
             active = isSelected,
-            tint = if (isSelected) colors.accentText else colors.ink,
-            accent = colors.accent,
+            tint = if (isSelected) colors.switchKnob else colors.ink,
+            accent = if (isSelected) colors.switchKnob else colors.accent,
         )
     }
 }

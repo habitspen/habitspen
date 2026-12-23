@@ -22,6 +22,8 @@ public class HabitsLintRegistry : IssueRegistry() {
         CodePointLengthDetector.ISSUE,
         ApiOwnerDetector.ISSUE,
         SqlConstantDetector.ISSUE,
+        FeaturePublicApiDetector.ISSUE,
+        ViewModelShapeDetector.ISSUE,
     )
 
     override val api: Int = CURRENT_API

@@ -5,7 +5,7 @@ import com.habitspen.app.notyet.NotYetTabScreen
 import com.habitspen.app.notyet.SettingsTestCardScreen
 import com.habitspen.app.shell.HomeShell
 import com.habitspen.app.shell.HomeTab
-import com.habitspen.app.shell.HpBottomBarTotalClearance
+import com.habitspen.app.shell.hpBottomBarClearance
 import com.habitspen.app.trial.TrialContent
 import com.habitspen.app.trial.TrialHabitRow
 import com.habitspen.app.trial.TrialUiState
@@ -64,11 +64,11 @@ public class AppShellScreenshotTest {
                     HomeTab.TODAY -> TrialContent(
                         state = sampleTrial,
                         onEvent = {},
-                        bottomInset = HpBottomBarTotalClearance,
+                        bottomInset = hpBottomBarClearance(),
                     )
 
                     HomeTab.TILES, HomeTab.JOURNAL, HomeTab.STATS, HomeTab.SETTINGS ->
-                        NotYetTabScreen(title = tab.name, bottomInset = HpBottomBarTotalClearance)
+                        NotYetTabScreen(title = tab.name, bottomInset = hpBottomBarClearance())
                 }
             }
         }
@@ -81,7 +81,7 @@ public class AppShellScreenshotTest {
                 SettingsTestCardScreen(
                     state = AppUiState(screenMode = AppScreenMode.Home),
                     onEvent = {},
-                    bottomInset = HpBottomBarTotalClearance,
+                    bottomInset = hpBottomBarClearance(),
                 )
             }
         }

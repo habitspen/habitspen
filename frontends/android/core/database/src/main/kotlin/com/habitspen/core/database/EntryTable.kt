@@ -60,6 +60,12 @@ public object EntrySql {
     public const val SELECT_NOTED_ENTRIES: String =
         "SELECT habit_id, day FROM entries WHERE deleted = 0 AND note != ''"
 
+    /**
+     * Flutter's `deleteLog`: blanks a deleted habit's whole log without marking it unsent, because
+     * the server removes it together with the habit.
+     */
+    public const val DELETE_LOG: String = "UPDATE entries SET deleted = 1, note = '', value = 0 WHERE habit_id = ?"
+
     /** Removes every row from `entries` during a wipe. */
     public const val DELETE_ALL: String = "DELETE FROM entries"
 }
@@ -163,6 +169,22 @@ public class EntryWriter internal constructor(
     /** Upserts live [entry], classifying value vs note-only changes in [ChangeSet]. */
     public fun put(entry: Entry, dirty: Boolean, known: Boolean = false): Boolean =
         put(row = entry.toRow(), dirty = dirty, known = known)
+
+    /** Blanks every entry of [habitId] after the habit itself was deleted (`_blankDeleted`, TL-07). */
+    public fun deleteLog(habitId: HabitId) {
+        val days = readLiveEntryValuesForHabit(cache, habitId).items
+        onStatement()
+        cache.use(key = EntrySql.DELETE_LOG, prepare = { it.prepare(EntrySql.DELETE_LOG) }) { stmt ->
+            stmt.bindText(1, habitId.value)
+            stmt.step()
+        }
+        for (row in days) {
+            changes.recordValueChange(EntryKey(habitId = habitId, day = row.day))
+        }
+        if (days.isNotEmpty()) {
+            changes.entryNotesChanged = true
+        }
+    }
 
     /** Reads the stored row for [habitId] on [day] (including deletions), or null if absent. */
     public fun findRow(habitId: HabitId, day: LocalDate): EntryRow? =

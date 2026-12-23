@@ -1,7 +1,8 @@
 package com.habitspen.core.data
 
+import com.habitspen.core.database.GateResult
 import com.habitspen.core.database.OpenProblem
-import com.habitspen.core.domain.limits.LimitRefusal
+import com.habitspen.core.domain.limits.WriteProblem
 import com.habitspen.core.model.ColorKey
 import com.habitspen.core.model.GroupId
 import com.habitspen.core.model.HabitKind
@@ -23,24 +24,28 @@ public sealed interface WriteResult<out T> {
         val value: T,
     ) : WriteResult<T>
 
-    /** Refused before touching storage because an account/device limit was reached. */
+    /** Refused before touching storage: a limit, a name that isn't allowed, or days that can't change. */
     public data class Refused(
-        /** Specific limit refusal. */
-        val refusal: LimitRefusal,
+        /** What refused the write; its words come from `:core:ui`. */
+        val problem: WriteProblem,
     ) : WriteResult<Nothing>
 
     /** SQLite failed during the write; the transaction rolled back and the snapshot is unchanged. */
     public data class Failed(
         /** Classified disk, corruption, or I/O problem. */
         val problem: OpenProblem,
-    ) : WriteResult<Nothing>
+    ) : WriteResult<Nothing> {
+        /** True when the phone has no room left, which has its own message. */
+        public val storageFull: Boolean
+            get() = problem == OpenProblem.StorageFull
+    }
 
     /** The target habit was deleted before this write reached its turn at the gate; nothing was written. */
     public data object Gone : WriteResult<Nothing>
 }
 
 /**
- * Parameters for creating a new habit through [HabitStore.addHabit], with Flutter's defaults
+ * Parameters for creating a new habit through [HabitWrites.add], with Flutter's defaults
  * (stage-a.md §2.4).
  */
 public data class NewHabit(
@@ -69,6 +74,11 @@ public data class NewHabit(
     /** Optional Group membership (default none). */
     val groupId: GroupId? = null,
 )
+
+internal fun <T> GateResult<WriteResult<T>>.toWriteResult(): WriteResult<T> = when (this) {
+    is GateResult.Ok -> value
+    is GateResult.Failed -> WriteResult.Failed(problem)
+}
 
 /**
  * Authorised reasons for [HabitStore.wipe] in Stage A (04 §7, 04c §3, stage-a.md §2.4).

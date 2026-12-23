@@ -37,12 +37,20 @@
     <string name="ds_time_decrease_format">Decrease %1$s</string>
     <string name="ds_time_increase_format">Increase %1$s</string>
     <string name="ds_time_done">Done</string>
+    <string name="ds_color_blue">Blue</string>
+    <string name="ds_color_orange">Orange</string>
+    <string name="ds_color_aqua">Aqua</string>
+    <string name="ds_color_yellow">Yellow</string>
+    <string name="ds_color_magenta">Magenta</string>
+    <string name="ds_color_green">Green</string>
+    <string name="ds_color_violet">Violet</string>
+    <string name="ds_color_red">Red</string>
+    <string name="ds_color_gray">Gray</string>
     <string name="ds_cancel">Cancel</string>
     <string name="ds_save">Save</string>
     <string name="ds_keep_editing">Keep editing</string>
     <string name="ds_discard">Discard</string>
     <string name="ds_discard_title">Discard unsaved changes?</string>
-    <string name="ds_discard_body">Your changes won’t be saved if you leave now.</string>
     <string name="ds_more_options">More options</string>
     <string name="ds_fewer_options">Fewer options</string>
     <plurals name="ds_name_over_soft_limit">
@@ -51,11 +59,11 @@
     </plurals>
     <string name="ds_expanded">expanded</string>
     <string name="ds_folded">folded</string>
-    <string name="ds_edit_group">Edit %1$s</string>
+    <string name="ds_edit_group">Rename or delete the group %1$s</string>
     <string name="ds_weight_low">Low</string>
     <string name="ds_weight_medium">Medium</string>
     <string name="ds_weight_high">High</string>
     <string name="ds_weight_cd">Importance %1$s</string>
     <string name="ds_close_sheet">Close</string>
-    <string name="ds_icon_auto">Auto</string>
+    <string name="ds_icon_set">%1$s icons</string>
 </resources>

@@ -131,7 +131,7 @@ private fun ControlsSheet() {
             hardMax = 100,
             placeholder = "Habit name",
         )
-        HpFoldHeading(title = "Completed", count = 4, folded = false, onToggle = {}, onEdit = {})
+        HpFoldHeading(title = "Completed", folded = false, onToggle = {}, onEdit = {})
     }
 }
 

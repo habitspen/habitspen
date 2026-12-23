@@ -3,13 +3,19 @@ package com.habitspen.app
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.habitspen.app.notyet.SampleLoader
 import com.habitspen.core.data.DeviceSetting
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.data.Mode
 import com.habitspen.core.data.StoreState
+import com.habitspen.core.data.WriteResult
 import com.habitspen.core.database.OpenProblem
+import com.habitspen.core.domain.limits.WriteProblem
 import com.habitspen.core.model.AccentId
+import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.ThemeId
+import com.habitspen.feature.tiles.navigation.EditorOutcome
+import com.habitspen.feature.tiles.navigation.TilesMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,9 +52,37 @@ public data class AppToastRequest(
 )
 
 /** Standard app-level toast kinds. */
-public enum class AppToastKind {
+@Immutable
+public sealed interface AppToastKind {
     /** Placeholder notice for screens arriving in a later stage. */
-    NOT_YET,
+    public data object NotYet : AppToastKind
+
+    /** **Load sample data** found no file on the phone. */
+    public data object NoSample : AppToastKind
+
+    /** Something the Tiles tab did or couldn't do. */
+    public data class Tiles(
+        /** What. */
+        val message: TilesMessage,
+    ) : AppToastKind
+
+    /** What an editor did. */
+    public data class Editor(
+        /** How the editor was left. */
+        val outcome: EditorOutcome,
+    ) : AppToastKind
+
+    /** Undo was refused by a rule or a limit. */
+    public data class Refused(
+        /** Why. */
+        val problem: WriteProblem,
+    ) : AppToastKind
+
+    /** Undo could not be written. */
+    public data class Failed(
+        /** True when the phone is out of space. */
+        val storageFull: Boolean,
+    ) : AppToastKind
 }
 
 /**
@@ -114,6 +148,27 @@ public sealed interface AppEvent {
     /** Shows the "Comes in a later stage of the new app." toast. */
     public data object ShowNotYetToast : AppEvent
 
+    /** **Load sample data** on the testing card. */
+    public data object LoadSample : AppEvent
+
+    /** The Tiles tab has something to say. */
+    public data class TilesSaid(
+        /** What. */
+        val message: TilesMessage,
+    ) : AppEvent
+
+    /** An editor was left. */
+    public data class EditorDone(
+        /** How. */
+        val outcome: EditorOutcome,
+    ) : AppEvent
+
+    /** Undo on "<name> archived". */
+    public data class UndoArchive(
+        /** The archived habit. */
+        val habit: HabitId,
+    ) : AppEvent
+
     /** Marks [id] as shown by the toast host. */
     public data class ConsumeToast(
         /** Consumed request ID. */
@@ -125,7 +180,7 @@ public sealed interface AppEvent {
  * Process-level ViewModel owning [HabitStore] observation, per-device setting writes, and root
  * toast requests so `@Composable`s never touch the store directly (HP10, ADR 0005).
  */
-internal class AppViewModel(private val store: HabitStore) : ViewModel() {
+internal class AppViewModel(private val store: HabitStore, private val sample: SampleLoader) : ViewModel() {
 
     private val mutableState = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = mutableState.asStateFlow()
@@ -153,7 +208,17 @@ internal class AppViewModel(private val store: HabitStore) : ViewModel() {
 
             is AppEvent.SetHaptics -> writeSetting(DeviceSetting.Haptics(event.enabled))
 
-            AppEvent.ShowNotYetToast -> queueToast(AppToastKind.NOT_YET)
+            AppEvent.ShowNotYetToast -> queueToast(AppToastKind.NotYet)
+
+            AppEvent.LoadSample -> loadSample()
+
+            is AppEvent.TilesSaid -> queueToast(AppToastKind.Tiles(event.message))
+
+            is AppEvent.EditorDone -> if (event.outcome != EditorOutcome.Closed) {
+                queueToast(AppToastKind.Editor(event.outcome))
+            }
+
+            is AppEvent.UndoArchive -> restore(event.habit)
 
             is AppEvent.ConsumeToast -> mutableState.update { current ->
                 if (current.toast?.id == event.id) current.copy(toast = null) else current
@@ -195,6 +260,26 @@ internal class AppViewModel(private val store: HabitStore) : ViewModel() {
     private fun writeSetting(setting: DeviceSetting) {
         viewModelScope.launch {
             store.settings.set(setting)
+        }
+    }
+
+    private fun restore(habit: HabitId) {
+        viewModelScope.launch {
+            when (val result = store.habits.restore(habit)) {
+                is WriteResult.Refused -> queueToast(AppToastKind.Refused(result.problem))
+
+                is WriteResult.Failed -> queueToast(
+                    AppToastKind.Failed(storageFull = result.problem == OpenProblem.StorageFull),
+                )
+
+                is WriteResult.Saved, WriteResult.Gone -> Unit
+            }
+        }
+    }
+
+    private fun loadSample() {
+        viewModelScope.launch {
+            if (!sample.load()) queueToast(AppToastKind.NoSample)
         }
     }
 

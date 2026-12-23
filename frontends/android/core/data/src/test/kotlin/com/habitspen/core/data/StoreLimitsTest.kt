@@ -65,17 +65,17 @@ public class StoreLimitsTest {
         TempHabitsDb.create(io = dispatcher).use { temp ->
             val store = openStore(db = temp.db, writer = dispatcher, clock = testClock(today))
             try {
-                // Seed 511 active habits in one fast transaction, then add #512 via addHabit.
+                // Seed 511 active habits in one fast transaction, then add #512 via habits.add.
                 store.applyTurn {
                     for (i in 0 until MAX_ACTIVE_HABITS - 1) {
                         habits.put(seedHabit("a-$i", today, position = i), dirty = false)
                     }
                 }
-                val h512 = store.addHabit(NewHabit("Active 512", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
+                val h512 = store.habits.add(NewHabit("Active 512", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
                 assertIs<WriteResult.Saved<Habit>>(h512)
 
                 // #513 refused with ActiveHabits(ADD).
-                val h513 = store.addHabit(NewHabit("Active 513", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
+                val h513 = store.habits.add(NewHabit("Active 513", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
                 assertEquals(
                     WriteResult.Refused(LimitRefusal.ActiveHabits(LimitRefusal.Action.ADD)),
                     h513,
@@ -86,7 +86,7 @@ public class StoreLimitsTest {
                     val first = reads.habits().items.first()
                     habits.put(first.copy(archivedOn = today, updatedAt = 99L), dirty = true)
                 }
-                val restoredRoom = store.addHabit(
+                val restoredRoom = store.habits.add(
                     NewHabit("After Archive", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today),
                 )
                 assertIs<WriteResult.Saved<Habit>>(restoredRoom)
@@ -108,11 +108,11 @@ public class StoreLimitsTest {
                 }
                 assertEquals(MAX_HABITS - 1, store.requireSnapshot().habits.size)
 
-                val h1024 = store.addHabit(NewHabit("Total 1024", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
+                val h1024 = store.habits.add(NewHabit("Total 1024", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
                 assertIs<WriteResult.Saved<Habit>>(h1024)
                 assertEquals(MAX_HABITS, store.requireSnapshot().habits.size)
 
-                val h1025 = store.addHabit(NewHabit("Total 1025", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
+                val h1025 = store.habits.add(NewHabit("Total 1025", HabitKind.CHECK, WeekdayMask.EVERY_DAY, today))
                 assertEquals(WriteResult.Refused(LimitRefusal.Habits), h1025)
             } finally {
                 store.close()

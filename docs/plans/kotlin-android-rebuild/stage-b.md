@@ -150,7 +150,7 @@ A screen that has closed can't undo anything, so results of editors go to `:app`
 | S5 | A tab is composed at its first visit, the other four in quiet moments after the start. A hidden tab keeps its scroll position, draws nothing, runs no animation and doesn't collect state | `ShellTest` |
 | S6 | No `clip` with rounded corners on Tiles or rows (it costs the A01 a third of its drawing time); round shapes are drawn as backgrounds. Only the Slip stripes and the Welcome ripple clip | review, and the phone measurement |
 | S7 | Tiles far from the screen are drawn as empty boxes of their last size, outside Edit layout | `TodayGridTest` |
-| S8 | Lists on Tiles are `LazyColumn`s with keys and content types | `RecompositionTest` |
+| S8 | Tiles is one scrolling column with a key for each row, and a change composes only its own row. Not a `LazyColumn` (corrected 23 Dec 2026, chat 2): the two panes slide side by side, so neither can be a lazy list of its own | `TilesRecompositionTest` |
 
 **Measured on both phones** at the end of each chat, with the sample data of §7.2, `preview` build: one action ten times, then the share of late frames in `dumpsys SurfaceFlinger --latency` for the app's layer (a gap of more than 1.5 screen refreshes while something moves). Not `gfxinfo`: it calls far too many of the A01's frames late, and it doesn't see Flutter, so the two apps can't be compared with it. **The aim: under 5% on the A15 and never worse to the eye than today's app beside it on the A01.** The numbers go into the work log. Real benchmarks come with Stage F; a number above the aim is written down and repaired in CHECK + FIX, not hidden.
 
