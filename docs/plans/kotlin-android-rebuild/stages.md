@@ -1,6 +1,6 @@
 # Kotlin Android Rebuild: The Six Stages
 
-Written 22 Dec 2026. The brief for each stage: what the PLAN part must decide, and what the CHECK part looks at hardest. How a stage runs, the text to paste for each chat and the rules are in the [README](README.md). CHECK and FIX happen in one chat (K13). IDs such as `T-07` are rows of the parity list in [01 §6](01-charter-and-parity.md#6-parity-inventory); **a stage is finished when all its rows work like today's app.**
+Written 22 Dec 2026. The brief for each stage: what the PLAN part must decide, and what the CHECK part looks at hardest. How a stage runs, the text to paste for each chat and the rules are in the [README](README.md). CHECK and FIX happen in one chat (K13). Which laptop builds which rows is in [two-laptops.md §2](two-laptops.md#2-who-does-what-and-when). IDs such as `T-07` are rows of the parity list in [01 §6](01-charter-and-parity.md#6-parity-inventory); **a stage is finished when all its rows work like today's app.**
 
 Flutter files are under `frontends/mobile/lib/`.
 

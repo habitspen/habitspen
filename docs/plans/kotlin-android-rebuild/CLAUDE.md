@@ -1,4 +1,4 @@
-**Start with the [README](README.md):** the stages, the rules for every session and what each chat (PLAN, up to three BUILD chats, CHECK + FIX) must do.
+**Start with the [README](README.md):** the stages, the rules for every session and what each chat (PLAN, up to three BUILD chats, CHECK + FIX) must do. **Two laptops work at the same time (K16):** which modules this one may write, and what comes before the branch and before the report, is in `two-laptops.md`.
 
 Two owner decisions of 22 Dec 2026 override any older prompt or document that says otherwise (both in `01-charter-and-parity.md` §1):
 

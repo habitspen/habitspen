@@ -257,6 +257,12 @@ Every slice ends with `./gradlew check` green, its rows' tests in place (each na
 
 ### Chat 3
 
+**On laptopA** ([two-laptops.md](two-laptops.md)). It is the biggest chat of the whole rebuild, about twice chat 2. B6 and B7 are good places to stop if the model's limit runs out: both end with an app that works.
+
+- **Before B6:** look at GitHub's first run of *Kotlin app checks*. If it is red only because Linux draws edges differently, §8 says what to do; that is repaired first.
+- **If the A01 is on laptopB,** do everything on the A15. What only the A01 can show (moving Tiles in B7, its speed, its side of the comparison in B8) goes into the log under *Not run*, and CHECK + FIX begins with it.
+- **laptopB plans Stage C meanwhile and then writes in `:core:model`, `:core:database` and `:core:data`.** If Today needs something new there, it goes into a new file.
+
 **B6 · Today's header and Tiles.** *Read:* [stage-b-screens.md](stage-b-screens.md) §2, this file §6.2.
 - *Owns:* `:feature:today` with header, week strip, month calendar, the grid with the three kinds of Tile, ticking, Undo; the shared Tile, strip and ring in `:core:ui`. Deletes `trial`.
 - *Tests:* `TodayViewTest` from `today_view_test.dart`; `TodayViewModelTest` (midnight, zone change, first day of history, future day, Undo); `TilePackingTest`; UI and screenshot tests; `RecompositionTest`.

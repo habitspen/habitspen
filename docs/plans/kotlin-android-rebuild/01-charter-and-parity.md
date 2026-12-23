@@ -27,8 +27,10 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 | **K11** (22 Dec 2026) | **Start fresh.** There are no users to protect yet, so testers simply start over. Nothing is taken over from the Flutter app on the phone, the server may be changed when that helps, and it is fine if old app versions stop working. Smooth upgrades, and care for people on older versions, come back when there are real users ([ADR 0014](adr/0014-start-fresh.md)). |
 | **K12** (22 Dec 2026) | **The Flutter app pauses.** Until the Kotlin app is ready only something that breaks is repaired there, and Google Play's closed test waits. |
 | **K13** (23 Dec 2026) | **Fewer, longer chats.** From Stage B on, a stage is built in at most 3 BUILD chats, each reporting once at its end, and CHECK and FIX share one chat ([README §3](README.md#3-how-one-stage-runs)). |
-| **K14** (23 Dec 2026) | **Claude Sonnet builds.** Every BUILD chat uses Claude Sonnet instead of Gemini. PLAN stays with Claude Opus, CHECK + FIX with GPT-6.3 Astra. |
+| **K14** (23 Dec 2026) | **Changed by K17** the same day: the owner picks for each chat, and this stays the recommendation. Was: **Claude Sonnet builds.** Every BUILD chat uses Claude Sonnet instead of Gemini. PLAN stays with Claude Opus, CHECK + FIX with GPT-6.3 Astra. |
 | **K15** (23 Dec 2026) | **One repository, and a warning.** The Kotlin app stays in its own folder here, `frontends/android/`. A chat that changes the Flutter app, the website, the server or the pipeline says so first in its report ([README §4](README.md#4-rules-for-every-session)). |
+| **K16** (23 Dec 2026) | **Two laptops at the same time.** laptopA has the Galaxy A15, laptopB the Galaxy A01. The work is split so that they clash as little as possible, and no quality is given up for speed ([two-laptops.md](two-laptops.md)). |
+| **K17** (23 Dec 2026) | **The owner picks the model for each chat,** and its depth: Claude Opus 5.6, Claude Sonnet 5.6 or Gemini 4 Neon. Every plan must work with each of them ([two-laptops.md §7](two-laptops.md#7-any-model-the-same-result)). |
 
 **What "parity" means here.**
 

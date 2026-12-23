@@ -95,7 +95,7 @@ All rule names of [02b §2 and §6](02b-coding-standards-and-slop-ban.md#2-forbi
 6. `adb install -r`, with Flutter's four explained failures. The app is `com.habitspen.app.next`, so it never replaces today's app or its data.
 7. Start `com.habitspen.app.next/com.habitspen.app.MainActivity`, wait two seconds, check that it still runs and that Android's log has no `FATAL EXCEPTION` or `UnsatisfiedLinkError`.
 
-`preview` is signed with this PC's Android debug key (`~/.android/debug.keystore`), so no key has to be made. The A01 has a screen-lock PIN that agents don't have: if it is locked, ask the owner.
+`preview` is signed with laptopA's Android debug key (`~/.android/debug.keystore`), so no key has to be made; laptopB gets a copy of it ([two-laptops.md §8](two-laptops.md#8-setting-up-laptopb)). The A01 has a screen-lock PIN that agents don't have: if it is locked, ask the owner.
 
 ---
 
