@@ -1,43 +1,93 @@
 package com.habitspen.app
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.ComponentCallbacks2
+import android.os.Build
 import android.os.StatFs
 import android.os.StrictMode
 import android.os.storage.StorageManager
 import java.io.File
 import java.io.IOException
 
+internal const val TRIM_LEVEL_RUNNING_LOW = 10
+internal const val TRIM_LEVEL_RUNNING_CRITICAL = 15
+
 /**
- * Process entry point owning the single [AppGraph] instance.
+ * Decides whether [HabitsApplication.onTrimMemory] should drop cached figures for [level] (04 §9).
+ *
+ * Ignores `RUNNING_MODERATE` (5) and `UI_HIDDEN` (20) so routine app switches keep figures warm,
+ * and trims on `RUNNING_LOW` (10), `RUNNING_CRITICAL` (15), `BACKGROUND` (40), and higher.
+ */
+internal fun shouldTrimMemory(level: Int): Boolean = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+    level == TRIM_LEVEL_RUNNING_LOW ||
+    level == TRIM_LEVEL_RUNNING_CRITICAL
+
+/**
+ * Process entry point owning the single [AppGraph] instance (02 §5.4, 04 §9).
  */
 class HabitsApplication : Application() {
 
     val graph: AppGraph by lazy {
-        val dbFile = getDatabasePath(DB_FILE_NAME)
+        val dbFile = File(File(applicationInfo.dataDir, DB_DIR_NAME), DB_FILE_NAME)
+        val activityManager = getSystemService(ActivityManager::class.java)
+        val memoryClassMb = activityManager?.memoryClass ?: DEFAULT_MEMORY_CLASS_MB
         AppGraph(
             dbFile = dbFile,
             freeBytes = { availableStorageBytes(dbFile) },
+            memoryClassMb = memoryClassMb,
         )
     }
 
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.DEBUG) {
-            StrictMode.setThreadPolicy(
-                StrictMode.ThreadPolicy.Builder()
-                    .detectAll()
-                    .penaltyLog()
-                    .penaltyDeath()
-                    .build(),
-            )
-            StrictMode.setVmPolicy(
-                StrictMode.VmPolicy.Builder()
-                    .detectAll()
-                    .penaltyLog()
-                    .penaltyDeath()
-                    .build(),
-            )
+            enableStrictMode()
         }
+        graph.store.open()
+    }
+
+    private fun enableStrictMode() {
+        val threadPolicy = StrictMode.ThreadPolicy.Builder()
+            .detectAll()
+            .penaltyLog()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            threadPolicy.penaltyListener(mainExecutor) { violation ->
+                val frames = violation.stackTrace
+                val isAppFrame = frames.any { it.className.startsWith(APP_PACKAGE_PREFIX) }
+                val isSamsungOemFrame = frames.any { frame ->
+                    frame.className == SAMSUNG_IDS_CONTROLLER ||
+                        frame.className.startsWith(SAMSUNG_OEM_PREFIX)
+                }
+                if (isAppFrame || !isSamsungOemFrame) {
+                    throw IllegalStateException("StrictMode ThreadPolicy violation", violation)
+                }
+            }
+        } else {
+            threadPolicy.penaltyDeath()
+        }
+        StrictMode.setThreadPolicy(threadPolicy.build())
+        StrictMode.setVmPolicy(
+            StrictMode.VmPolicy.Builder()
+                .detectAll()
+                .penaltyLog()
+                .penaltyDeath()
+                .build(),
+        )
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (shouldTrimMemory(level)) {
+            graph.store.trimMemory()
+        }
+    }
+
+    // Reason: onLowMemory is still invoked on older Android devices alongside onTrimMemory (04 §9).
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        graph.store.trimMemory()
     }
 
     private fun availableStorageBytes(dbFile: File): Long {
@@ -66,6 +116,11 @@ class HabitsApplication : Application() {
     }
 
     private companion object {
+        const val APP_PACKAGE_PREFIX = "com.habitspen."
+        const val SAMSUNG_IDS_CONTROLLER = "android.app.IdsController"
+        const val SAMSUNG_OEM_PREFIX = "com.samsung."
+        const val DB_DIR_NAME = "databases"
         const val DB_FILE_NAME = "habits.db"
+        const val DEFAULT_MEMORY_CLASS_MB = 64
     }
 }

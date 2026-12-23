@@ -158,6 +158,19 @@ public class HabitsDb(private val file: File, private val io: CoroutineDispatche
             }
         }
 
+    internal suspend fun checkpointTruncateOnWriter(writerDispatcher: CoroutineDispatcher): OpenProblem? =
+        readerMutex.withLock {
+            withContext(writerDispatcher) {
+                val cache = activeWriterCache
+                try {
+                    cache.execOneShot { it.prepare(ConnectionSql.PRAGMA_WAL_CHECKPOINT_TRUNCATE) }
+                    null
+                } catch (_: SQLiteException) {
+                    classifyFailure()
+                }
+            }
+        }
+
     internal suspend fun shrinkMemoryOnBoth(writerDispatcher: CoroutineDispatcher) {
         withContext(writerDispatcher) {
             writerCache?.execOneShot { it.prepare(ConnectionSql.PRAGMA_SHRINK_MEMORY) }

@@ -1,10 +1,29 @@
 package com.habitspen.core.database
 
+import androidx.sqlite.SQLiteException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/**
+ * Outcome of a [WriteGate] operation that converts SQLite failures into [OpenProblem] at the
+ * `:core:database` boundary (02b §3.5 rule 3, 04 §2).
+ */
+public sealed interface GateResult<out T> {
+    /** The turn succeeded and returned [value]. */
+    public data class Ok<out T>(
+        /** Result produced by the turn block. */
+        val value: T,
+    ) : GateResult<T>
+
+    /** SQLite threw during the turn; the transaction rolled back and [problem] classifies the cause. */
+    public data class Failed(
+        /** Classified disk, corruption, or I/O problem. */
+        val problem: OpenProblem,
+    ) : GateResult<Nothing>
+}
 
 /**
  * Serializes every write transaction and snapshot publication behind one [Mutex]
@@ -105,6 +124,26 @@ public class WriteGate internal constructor(
     }
 
     /**
+     * Runs [turn] and converts any [SQLiteException] into [GateResult.Failed] via
+     * [HabitsDb.classifyFailure] (02b §3.5 rule 3, 04 §2).
+     */
+    public suspend fun <T> tryTurn(block: WriteTx.() -> T): GateResult<T> = try {
+        GateResult.Ok(turn(block))
+    } catch (_: SQLiteException) {
+        GateResult.Failed(db.classifyFailure())
+    }
+
+    /**
+     * Runs [exclusive] and converts any [SQLiteException] into [GateResult.Failed] via
+     * [HabitsDb.classifyFailure] (02b §3.5 rule 3, 04c §4.1).
+     */
+    public suspend fun <T> tryExclusive(block: suspend ExclusiveTurn.() -> T): GateResult<T> = try {
+        GateResult.Ok(exclusive(block))
+    } catch (_: SQLiteException) {
+        GateResult.Failed(db.classifyFailure())
+    }
+
+    /**
      * Runs [block] on [writer] while holding the gate without opening a SQLite transaction
      * (used by `trimMemory()`, 04c §4.3).
      */
@@ -201,6 +240,12 @@ public class ExclusiveTurn internal constructor(
      * `VACUUM`, `PRAGMA wal_checkpoint(TRUNCATE)` on the writer connection (04 §7 step 2).
      */
     public suspend fun checkpointAndVacuum(): OpenProblem? = db.checkpointAndVacuumOnWriter(writer)
+
+    /**
+     * Takes the reader's lock (gate -> reader order) and runs `PRAGMA wal_checkpoint(TRUNCATE)`
+     * so the `-wal` file shrinks to 0 bytes after clearing wipe bookkeeping (04 §7).
+     */
+    public suspend fun checkpointTruncate(): OpenProblem? = db.checkpointTruncateOnWriter(writer)
 
     /** Runs `PRAGMA shrink_memory` on both writer and reader connections (04 §9). */
     public suspend fun shrinkMemory() {

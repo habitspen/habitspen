@@ -1,4 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Habits Pen</string>
+
+    <!-- Cannot-open screen (04 §5.3) -->
+    <string name="app_cannot_open_title">Habits Pen can\'t open your data</string>
+    <string name="app_cannot_open_body_full">Your phone is out of space. Free up some space, then tap Try again. Nothing has been deleted.</string>
+    <string name="app_cannot_open_body_newer">Your data was saved by a newer version of Habits Pen. Update the app from Google Play. Nothing has been deleted.</string>
+    <string name="app_cannot_open_body_corrupt_or_io">Something in the saved data can\'t be read. Nothing has been deleted. Tap Try again.</string>
+    <string name="app_cannot_open_code_format">Problem code: %1$s</string>
+    <string name="app_cannot_open_try_again">Try again</string>
+
+    <!-- Stage A trial screen (deleted in Stage B) -->
+    <string name="app_trial_prev_day">◀</string>
+    <string name="app_trial_next_day">▶</string>
+    <string name="app_trial_score_format">Score %1$s</string>
+    <string name="app_trial_nothing_due">Nothing due</string>
+    <plurals name="app_trial_done_format">
+        <item quantity="one">%1$d of %2$d done</item>
+        <item quantity="other">%1$d of %2$d done</item>
+    </plurals>
+    <string name="app_trial_perfect_streak_format">Perfect-day streak: %1$d</string>
+    <string name="app_trial_kind_check">Check-off</string>
+    <string name="app_trial_kind_percent">Percentage</string>
+    <string name="app_trial_kind_avoid">Avoid</string>
+    <string name="app_trial_value_none">—</string>
+    <string name="app_trial_value_percent_format">%1$d%%</string>
+    <string name="app_trial_habit_streak_format">streak %1$d</string>
+    <string name="app_trial_button_tick">Tick</string>
+    <string name="app_trial_button_plus_ten">+10%</string>
+    <string name="app_trial_button_clear">Clear</string>
+    <string name="app_trial_name_placeholder">Habit name</string>
+    <string name="app_trial_button_add">Add</string>
 </resources>

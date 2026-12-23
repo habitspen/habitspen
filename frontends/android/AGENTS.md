@@ -9,7 +9,7 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Current stage plan:** [../../docs/plans/kotlin-android-rebuild/stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md) and [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
 
-## Modules (Stage A, Slice A5)
+## Modules (Stage A, Slices A1–A7)
 
 | Module | Kind | Purpose |
 |---|---|---|
@@ -18,8 +18,9 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 | `:core:model` | JVM | Pure records, IDs, colour/icon keys, `WeekdayMask`, days & `SystemZoneClock`, `DateText`, Dart-compatible text rules, journal tags, 24 built-in prompts |
 | `:core:domain` | JVM | Pure scoring engine (`Plan`, `HabitLog`, `StreakTable`, scores, streaks, rates, perfect runs, schedule shortening), routine timeline & Current rules, Groups rules/reorder/joins, and server-matched limits, checks, stamps, positions & typing caps |
 | `:core:database` | JVM | Bundled SQLite `HabitsDb` (writer + reader connections, WAL, open inspection & `OpenProblem`), schema v1 & Flutter's SQL (`*Sql`, `*Row`, mappers), `WriteGate`, `WriteTx`, `ChangeSet`, `MetaKey` |
+| `:core:data` | JVM | Single-writer `HabitStore`, `StoreState`, immutable `Snapshot` with copy-on-write patching, bounded LRU `Figures` cache (`trimMemory`), `WriteResult`, `NewHabit`, `WipeReason`, guest start & wipe maintenance |
 | `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, and `TempHabitsDb` |
-| `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity`, launcher icons, `debug` / `preview` / `release` variants |
+| `:app` | Android app | `HabitsApplication` (`onTrimMemory`, StrictMode), `AppGraph`, `MainActivity` (`core-splashscreen`), `CannotOpenScreen` (`04 §5.3`), Stage A `TrialScreen` & `TrialViewModel`, launcher icons, `debug` / `preview` / `release` variants |
 
 ## Commands (From `frontends/android/`)
 

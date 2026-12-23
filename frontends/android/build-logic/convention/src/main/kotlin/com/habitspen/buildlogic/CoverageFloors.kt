@@ -19,6 +19,7 @@ object CoverageFloors {
         ":core:model" to Floor(linePercent = 90, branchPercent = 85),
         ":core:domain" to Floor(linePercent = 90, branchPercent = 85),
         ":core:database" to Floor(linePercent = 80, branchPercent = 70),
+        ":core:data" to Floor(linePercent = 80, branchPercent = 70),
     )
 
     /**

@@ -45,6 +45,7 @@ public class EveryStatementPreparesTest {
         EntrySql.SELECT_LIVE_VALUES_FOR_HABIT,
         EntrySql.SELECT_ONE,
         EntrySql.SELECT_HABITS_WITH_NOTE_ON_DAY,
+        EntrySql.SELECT_NOTED_ENTRIES,
         EntrySql.DELETE_ALL,
         DayNoteSql.UPSERT,
         DayNoteSql.SELECT_ONE,

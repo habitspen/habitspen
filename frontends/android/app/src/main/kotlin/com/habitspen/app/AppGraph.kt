@@ -1,13 +1,17 @@
 package com.habitspen.app
 
+import com.habitspen.core.data.HabitStore
 import com.habitspen.core.database.HabitsDb
-import com.habitspen.core.database.OpenResult
-import com.habitspen.core.database.WriteGate
 import com.habitspen.core.model.SystemZoneClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.time.Clock
+
+private const val BYTES_PER_MIB = 1024L * 1024L
+private const val FIGURE_BUDGET_DIVISOR = 16L
+private const val MAX_FIGURE_BUDGET_BYTES = 16L * BYTES_PER_MIB
+private const val MIN_FIGURE_BUDGET_BYTES = BYTES_PER_MIB
 
 /**
  * Hand-written process-wide dependency graph (ADR 0004).
@@ -18,6 +22,7 @@ import java.time.Clock
 class AppGraph(
     dbFile: File,
     freeBytes: () -> Long,
+    memoryClassMb: Int,
     val clock: Clock = SystemZoneClock,
     val io: CoroutineDispatcher = Dispatchers.IO,
     val default: CoroutineDispatcher = Dispatchers.Default,
@@ -25,18 +30,15 @@ class AppGraph(
 ) {
     val db: HabitsDb = HabitsDb(file = dbFile, io = io, freeBytes = freeBytes)
 
-    private val gate: WriteGate = WriteGate(db = db, writer = writer) { null }
+    val figureBudgetBytes: Long = minOf(
+        a = maxOf(a = memoryClassMb.toLong() * BYTES_PER_MIB / FIGURE_BUDGET_DIVISOR, b = MIN_FIGURE_BUDGET_BYTES),
+        b = MAX_FIGURE_BUDGET_BYTES,
+    )
 
-    /**
-     * Opens `habits.db` via [WriteGate] on [writer] and returns the number of saved habits
-     * (Stage A5 preview probe, replaced by `HabitStore` in Stage A6).
-     */
-    suspend fun savedHabitCount(): Int = gate.exclusive {
-        val count = when (open()) {
-            is OpenResult.Ready -> read { habits().items.size }
-            is OpenResult.CannotOpen -> -1
-        }
-        skipPublish()
-        count
-    }
+    val store: HabitStore = HabitStore(
+        db = db,
+        clock = clock,
+        writer = writer,
+        figureBudgetBytes = figureBudgetBytes,
+    )
 }

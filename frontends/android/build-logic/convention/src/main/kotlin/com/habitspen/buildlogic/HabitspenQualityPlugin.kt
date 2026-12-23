@@ -193,7 +193,7 @@ class HabitspenQualityPlugin : Plugin<Project> {
                 "Resolves every configuration in this module for dependency lock and checksum refresh.",
             )
             task.doLast {
-                for (config in project.configurations) {
+                for (config in project.configurations.toList()) {
                     if (config.isCanBeResolved) {
                         config.incoming.resolutionResult.root
                         config.incoming.artifactView { view -> view.lenient(true) }.artifacts.artifactFiles.files

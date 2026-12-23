@@ -56,6 +56,10 @@ public object EntrySql {
     public const val SELECT_HABITS_WITH_NOTE_ON_DAY: String =
         "SELECT habit_id FROM entries WHERE deleted = 0 AND day = ? AND note != ''"
 
+    /** Reads all `(habit_id, day)` pairs that have a non-empty entry note (notes themselves are never loaded). */
+    public const val SELECT_NOTED_ENTRIES: String =
+        "SELECT habit_id, day FROM entries WHERE deleted = 0 AND note != ''"
+
     /** Removes every row from `entries` during a wipe. */
     public const val DELETE_ALL: String = "DELETE FROM entries"
 }
@@ -227,6 +231,18 @@ internal fun readHabitsWithNoteOnDay(cache: StatementCache, day: LocalDate): Set
     val out = LinkedHashSet<HabitId>()
     while (stmt.step()) {
         out.add(HabitId(stmt.getText(0)))
+    }
+    out.toSet()
+}
+
+internal fun readNotedEntries(cache: StatementCache): Set<EntryKey> = cache.use(
+    key = EntrySql.SELECT_NOTED_ENTRIES,
+    prepare = { it.prepare(EntrySql.SELECT_NOTED_ENTRIES) },
+) { stmt ->
+    val out = LinkedHashSet<EntryKey>()
+    while (stmt.step()) {
+        val parsedDay = parseWireDay(stmt.getText(COL_DAY)) ?: continue
+        out.add(EntryKey(habitId = HabitId(stmt.getText(COL_HABIT_ID)), day = parsedDay))
     }
     out.toSet()
 }

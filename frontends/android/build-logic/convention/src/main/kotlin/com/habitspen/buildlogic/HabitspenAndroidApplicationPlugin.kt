@@ -5,6 +5,8 @@ import org.gradle.api.GradleException
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.tasks.testing.Test
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -109,6 +111,33 @@ class HabitspenAndroidApplicationPlugin : Plugin<Project> {
 
             app.lint {
                 checkDependencies = true
+            }
+        }
+
+        target.tasks.withType(Test::class.java).configureEach { testTask ->
+            testTask.useJUnitPlatform()
+        }
+
+        // Host JVM unit tests need the JVM sqlite-bundled artifact rather than Android AARs.
+        target.configurations
+            .matching { it.name.endsWith("UnitTestRuntimeClasspath") }
+            .configureEach { config ->
+                config.exclude(mapOf("group" to "androidx.sqlite", "module" to "sqlite-bundled-android"))
+                config.exclude(mapOf("group" to "androidx.sqlite", "module" to "sqlite-android"))
+            }
+
+        target.afterEvaluate {
+            val hasCoroutinesTest = target.configurations.findByName("testImplementation")
+                ?.allDependencies
+                ?.any { it.group == "org.jetbrains.kotlinx" && it.name == "kotlinx-coroutines-test" } == true
+            if (hasCoroutinesTest) {
+                target.tasks.withType(KotlinJvmCompile::class.java)
+                    .matching { it.name.contains("UnitTest", ignoreCase = true) }
+                    .configureEach { compileTask ->
+                        compileTask.compilerOptions {
+                            optIn.add("kotlinx.coroutines.ExperimentalCoroutinesApi")
+                        }
+                    }
             }
         }
 
