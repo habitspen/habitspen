@@ -11,10 +11,10 @@ the deploy touches anything, this allows only what this app's stack needs:
 
   - images: this app's own three (ghcr.io/habitspen/habitspen-api, -web,
     -postgres), at exactly the tag being deployed;
-  - files from the server: only the folders postgres/, backup/ and data/ of
-    the project folder, and backup/status read-only (the backup status
-    files, for the api's health check and the watchdog), nothing else (no
-    env_file, no configs or secrets);
+  - files from the server: only the folders postgres/ and backup/ of the
+    project folder, and backup/status read-only (the backup status files,
+    for the api's health check and the watchdog), nothing else (no env_file,
+    no configs or secrets);
   - no privileges: every service drops every capability and sets
     no-new-privileges, nothing privileged, no devices, no host network,
     process or user namespace, no lifecycle hooks;
@@ -35,7 +35,7 @@ import subprocess
 import sys
 
 IMAGES = {f"ghcr.io/habitspen/habitspen-{name}" for name in ("api", "web", "postgres")}
-DATA_FOLDERS = ("postgres", "backup", "data")
+DATA_FOLDERS = ("postgres", "backup")
 # Folders inside those that a service may mount only read-only.
 READ_ONLY_FOLDERS = ("backup/status",)
 TOP_LEVEL = {"name", "services", "networks"}

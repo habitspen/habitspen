@@ -29,7 +29,7 @@ Every push runs all test suites, including the sync tests of older phone apps ag
 `remote-deploy.sh` performs a **true zero-downtime blue/green deploy**:
 
 1. **Pre-flight checks (changing nothing):** Validates `~/habit-tracker/.env`, checks `docker-compose.yml` against [compose-policy.py](compose-policy.py) (only this app's images, folders, network, zero capabilities), checks `habits-switch-slot check`, pulls new images, and verifies backup bucket read/write access. Any failure stops here with the live site untouched.
-2. **Start inactive slot alongside live slot:** Saves the current compose file as `docker-compose.previous.yml`. Leaves PostgreSQL running untouched if its image fingerprint and settings did not change (otherwise updates PostgreSQL first). Runs migrations in a one-off container (`--no-deps`), performs the one-time SQLite import if applicable, and starts the new API and web containers in the inactive slot (`blue`: `127.0.0.1:18000`/`13000`; `green`: `127.0.0.1:18001`/`13001`) while the active slot serves all traffic.
+2. **Start inactive slot alongside live slot:** Saves the current compose file as `docker-compose.previous.yml`. Leaves PostgreSQL running untouched if its image fingerprint and settings did not change (otherwise updates PostgreSQL first). Runs migrations in a one-off container (`--no-deps`), and starts the new API and web containers in the inactive slot (`blue`: `127.0.0.1:18000`/`13000`; `green`: `127.0.0.1:18001`/`13001`) while the active slot serves all traffic.
 3. **Verify, switch atomically, drain:** Waits for the new slot's server-only `/api/health/details` and web response. On failure, tears down only the inactive slot (zero downtime). Once healthy, runs root-owned `habits-switch-slot` to atomically update `/etc/nginx/conf.d/habits-upstreams.conf` and reload nginx gracefully, waits 3 seconds for in-flight requests to drain, removes the old slot, updates `watchdog` (and `backup` only if changed), and prints the health summary.
 
 nginx serves `habitspen.com` (with `www` redirecting 301 to apex) and `web.habitspen.com` over HTTPS, routing `/api/` on `web.habitspen.com` to `habits_api_upstream` and everything else to `habits_web_upstream`. Both slots bind `127.0.0.1` only; PostgreSQL publishes no host port.
@@ -43,7 +43,7 @@ nginx serves `habitspen.com` (with `www` redirecting 301 to apex) and `web.habit
 | `~/habit-tracker/.env` | Secrets and settings (`COMPOSE_PROFILES=blue` or `green` tracks the live slot). Never share. |
 | `~/habit-tracker/postgres/` | PostgreSQL data directory |
 | `~/habit-tracker/backup/status/` | `backup.json` and `restore-check.json` (mounted read-only into `api` and `watchdog`) |
-| `~/habit-tracker/data/` | Legacy pre-PostgreSQL SQLite folder (kept untouched as fallback; removable from mid-Dec 2026) |
+| `~/habit-tracker/data/` | Legacy pre-PostgreSQL SQLite folder. Nothing reads it any more; it was kept as a fallback, removable from mid-Dec 2026 |
 | `~/habit-tracker/backups.sh` | Backup status, restore check, and restore helper (copied from installed deploy scripts each deploy) |
 | `/usr/local/lib/habits-deploy/` | Root-owned copies of the five deploy scripts (`habits-deploy`, `remote-deploy.sh`, `compose-policy.py`, `backups.sh`, `habits-switch-slot`) |
 | `/etc/sudoers.d/habits-deploy` | Allows the deploy user to run ONLY `habits-switch-slot blue|green|check` as root |

@@ -12,7 +12,7 @@ Implemented in `app/db_roles.py`, migration `0006`, and `app/gate.py`. Identical
 
 - **Six roles (`python -m app.db_roles` runs before Alembic on deploy/dev):**
   - `habits` (superuser): bootstraps roles and performs restores only.
-  - `habits_owner`: owns database and tables (`BYPASSRLS`), runs Alembic migrations (`alembic/env.py` rejects any other login) and SQLite import. Never used by the API.
+  - `habits_owner`: owns database and tables (`BYPASSRLS`), runs Alembic migrations (`alembic/env.py` rejects any other login). Never used by the API.
   - `habits_app`: API login (`HABITS_DATABASE_URL`). Owns nothing, cannot create objects or temp tables, column/table-level grants only, `statement_timeout=10s`, `idle_in_transaction_session_timeout=30s`, max **40 connections** (`APP_CONNECTIONS`).
   - `habits_housekeeping`: sees only deletion markers and expired leftovers; cannot read live content, emails, password hashes, or tokens.
   - `habits_watchdog`: reads `monitor_counts`, `process_starts` (read/add), `alerts`/`watchdog` (read/write), and housekeeping's two timestamp columns. Zero account data; max 5 connections, 10 s timeout.
@@ -91,4 +91,3 @@ Implemented in `app/db_roles.py`, migration `0006`, and `app/gate.py`. Identical
 - `test_mcp_*.py`: MCP authentication, guardrails, live permissions, and Streamable HTTP protocol.
 - `test_concurrency.py`: real multi-threaded sync/upsert tests verifying cursor ordering, account locks, and `ON CONFLICT`.
 - `test_random_input.py` & `test_api_docs.py`: Schemathesis fuzzing against in-process `app.openapi()`, and `/api/docs` hidden when `HABITS_API_DOCS=false`.
-- `test_sqlite_import.py`: verifies legacy SQLite import completeness, session continuity, idempotency, and rollback safety.

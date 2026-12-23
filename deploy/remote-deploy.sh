@@ -13,8 +13,8 @@
 #    missing stops the deploy here, with a message, and the site keeps running.
 # 2. Prepares & starts the inactive slot: keeps PostgreSQL running untouched
 #    when its image fingerprint and settings did not change, runs migrations
-#    with --no-deps, copies old SQLite data once if needed, and starts the new
-#    version in the inactive blue/green slot alongside the running live slot.
+#    with --no-deps and starts the new version in the inactive blue/green slot
+#    alongside the running live slot.
 # 3. Verifies & switches atomically: waits until the new slot's detailed API
 #    health check and web app both answer; if either fails, removes only the
 #    new slot while the previous slot keeps serving uninterrupted. Once healthy,
@@ -240,7 +240,6 @@ TARGET_WEB_SVC="$(slot_web_service "$TARGET_SLOT")"
 TARGET_API_PORT="$(slot_api_port "$TARGET_SLOT")"
 TARGET_WEB_PORT="$(slot_web_port "$TARGET_SLOT")"
 SWITCHED=0
-OLD_STOPPED=0
 
 if [ -f docker-compose.yml ]; then
     cp docker-compose.yml docker-compose.previous.yml
@@ -354,7 +353,7 @@ go_back() {
     if [ "$SWITCHED" = 1 ]; then
         sudo -n "$HERE/habits-switch-slot" "$ACTIVE_SLOT" || true
     fi
-    if [ "$TARGET_SLOT" != "$ACTIVE_SLOT" ] || [ "$OLD_STOPPED" = 1 ]; then
+    if [ "$TARGET_SLOT" != "$ACTIVE_SLOT" ]; then
         compose --profile "$TARGET_SLOT" rm -sf "$TARGET_API_SVC" "$TARGET_WEB_SVC" >/dev/null 2>&1 || true
     fi
     if [ -f docker-compose.previous.yml ]; then
@@ -362,7 +361,7 @@ go_back() {
     fi
     set_env IMAGE_TAG "$PREVIOUS"
     set_env COMPOSE_PROFILES "$PREVIOUS_PROFILES"
-    if [ "$OLD_STOPPED" = 0 ] && slot_healthy_once "$ACTIVE_API_PORT" "$ACTIVE_WEB_PORT"; then
+    if slot_healthy_once "$ACTIVE_API_PORT" "$ACTIVE_WEB_PORT"; then
         say "Back on $PREVIOUS, and it answers."
         exit 1
     fi
@@ -402,28 +401,6 @@ fi
 # --no-deps: postgres is already healthy above, and without --no-deps Compose
 # would recreate postgres whenever IMAGE_TAG changed even if nothing changed.
 step "Updating the tables (migrations)" compose --profile deploy run --rm --no-deps migrate
-
-if [ -f data/habits.db ]; then
-    set +e
-    compose --profile deploy run --rm --no-deps import-sqlite python -m app.sqlite_import status
-    copy=$?
-    set -e
-    case "$copy" in
-        0) ;;
-        3)
-            # The old version must not write to SQLite during or after the copy.
-            OLD_STOPPED=1
-            step "Stopping the old version for the copy" compose -f docker-compose.previous.yml stop api web
-            step "Copying the SQLite data into PostgreSQL" compose --profile deploy run --rm --no-deps import-sqlite
-            TARGET_SLOT=blue
-            TARGET_API_SVC="$(slot_api_service "$TARGET_SLOT")"
-            TARGET_WEB_SVC="$(slot_web_service "$TARGET_SLOT")"
-            TARGET_API_PORT="$(slot_api_port "$TARGET_SLOT")"
-            TARGET_WEB_PORT="$(slot_web_port "$TARGET_SLOT")"
-            ;;
-        *) go_back "checking whether the SQLite data needs copying" ;;
-    esac
-fi
 
 step "Starting the new version in the $TARGET_SLOT slot" \
     compose --profile "$TARGET_SLOT" up -d --no-deps "$TARGET_API_SVC" "$TARGET_WEB_SVC"
@@ -468,10 +445,6 @@ fi
 
 step "Updating the watchdog" compose up -d --no-deps watchdog
 
-if [ -f data/habits.db ]; then
-    compose --profile deploy run --rm --no-deps import-sqlite python -m app.sqlite_import confirm ||
-        say "Warning: could not record that the copy went live; the next deploy does it."
-fi
 docker image prune -f >/dev/null
 say "Deployed $TAG (active slot: $TARGET_SLOT)"
 health_summary "$TARGET_API_PORT"

@@ -11,9 +11,8 @@ command -v docker >/dev/null || { echo "Docker is not installed."; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose (the 'docker compose' command) is not installed."; exit 1; }
 docker ps >/dev/null 2>&1 || { echo "This user can't use Docker. Add them to the docker group: sudo usermod -aG docker \$USER, then log in again."; exit 1; }
 
-# data: the old SQLite database (read once by the move to PostgreSQL, then kept)
 # postgres: the PostgreSQL database; backup: backup status and restore scratch
-mkdir -p "$DIR/data" "$DIR/postgres" "$DIR/backup/status" "$DIR/backup/scratch"
+mkdir -p "$DIR/postgres" "$DIR/backup/status" "$DIR/backup/scratch"
 cd "$DIR"
 touch .env
 chmod 600 .env

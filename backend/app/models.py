@@ -175,8 +175,7 @@ JOURNAL_COLORS = ("blue", "orange", "aqua", "yellow", "magenta", "green", "viole
 
 # The CHECK constraints repeat the basic rules of app/schemas.py as a last line
 # of defence (migration 0002). Keep the two in step. Positions have no CHECK:
-# the old SQLite data may hold any 64-bit number there, and the one-time copy
-# (app/sqlite_import.py) must take it as it is.
+# data copied from the old SQLite database may hold any 64-bit number there.
 DAYS = "'2000-01-01' AND '2100-12-31'"
 
 # A UUID column that the code reads and writes as a string.

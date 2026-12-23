@@ -4,9 +4,9 @@ The same roles exist everywhere: production, local development, the tests and
 CI. Each part of the system logs in with the least it needs:
 
     habits_owner         owns the database and every table. Runs the migrations
-                         and the one-time SQLite copy, and nothing else. Sees
-                         every row (BYPASSRLS): data migrations must reach every
-                         account. Never used by the API.
+                         and nothing else. Sees every row (BYPASSRLS): data
+                         migrations must reach every account. Never used by the
+                         API.
     habits_app           the API. Reads and writes rows, never the layout: it
                          owns nothing and may create nothing, not even a
                          temporary table. Row-level security (migration 0006)

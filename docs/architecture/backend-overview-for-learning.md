@@ -48,7 +48,7 @@ The Android app also keeps its own copy of everything on the phone, so it works 
 | **psycopg** | the cable between Python and PostgreSQL | used by SQLAlchemy; you rarely see it |
 | **Alembic** | keeps a numbered history of changes to the tables ("migrations") | 24 so far, `0001` to `0024` |
 | **uv** | installs the exact versions of all packages | `uv sync --locked`; versions are in `uv.lock` |
-| **pytest** | runs the tests | 540 tests |
+| **pytest** | runs the tests | 532 tests |
 | **Docker** | runs programs in sealed boxes ("containers") | PostgreSQL on this PC; everything on the server |
 
 ---
@@ -205,7 +205,7 @@ In window 1, `Ctrl+C` stops the server and `exit` removes the database.
 
 ```powershell
 .venv\Scripts\python -m pytest tests/test_scoring_cases.py     # 19 tests, under a minute
-.venv\Scripts\python -m pytest                                 # all 540
+.venv\Scripts\python -m pytest                                 # all 532
 ```
 
 ---

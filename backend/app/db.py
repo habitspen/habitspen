@@ -9,7 +9,7 @@
   same request. No account named: no rows at all.
 - ``housekeeping_engine`` / ``HousekeepingSession``: the clean-up job, as
   habits_housekeeping, which sees only deletion markers (app/housekeeping.py).
-- ``owner_engine()``: migrations and the one-time SQLite copy, as habits_owner.
+- ``owner_engine()``: migrations, as habits_owner.
 - ``watchdog_engine()``: the watchdog (app/watchdog.py), as habits_watchdog,
   which sees no account's data.
 """
@@ -48,8 +48,8 @@ engine = create_engine(
         # Time limits for every statement and for a transaction left idle, so
         # no request can keep the database busy for long. A cancelled statement
         # becomes a 503 "busy" reply (main.py). The role has the same limits of
-        # its own (db_roles.py). Migrations, the one-time SQLite copy and the
-        # housekeeping job lift them (no_time_limits).
+        # its own (db_roles.py). Migrations and the housekeeping job lift them
+        # (no_time_limits).
         "options": (
             f"-c statement_timeout={_settings.statement_timeout_ms}"
             f" -c idle_in_transaction_session_timeout={_settings.idle_in_transaction_timeout_ms}"
@@ -133,7 +133,7 @@ HousekeepingSession = sessionmaker(bind=housekeeping_engine, expire_on_commit=Fa
 
 
 def owner_engine() -> Engine:
-    """The owner's login: migrations (alembic/env.py) and the SQLite copy."""
+    """The owner's login: migrations (alembic/env.py)."""
     return create_engine(
         get_settings().owner_database_url,
         hide_parameters=True,

@@ -22,7 +22,6 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 - `app/security.py`, `app/passwords.py` (at least 8 characters, not the email address; no common-password list since 15 Dec 2026), `app/versions.py`, `app/limits.py`, `app/email_guard.py`, `app/mail.py`, `app/emails.py`.
 - `app/housekeeping.py` (hourly purge job), `app/activity.py` (Recent activity & security emails).
 - Monitoring: `app/logs.py`, `app/observe.py`, `app/errortracking.py`, `app/health.py`, `app/monitor.py`, `app/watchdog.py`.
-- `app/sqlite_import.py`: One-time SQLite-to-PostgreSQL import (tracks completion in `ops.sqlite_import`, outside Alembic). Any new column added to PostgreSQL tables must be listed in `POSTGRES_ONLY` until legacy SQLite import is retired.
 - `app/cli.py`: `.venv/Scripts/python -m app.cli create-user --email ... [--name ...] | set-password --email ... | housekeeping`. Expects a migrated DB (never migrates), enforces password rules, and marks addresses confirmed.
 
 ---
@@ -46,7 +45,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 ## Non-Negotiable Backend Invariants
 
 1. **Account write locks:** Every write route uses `WriteAuthDep` (locking the `users` row before reading); `tests/test_concurrency.py` fails if a write route uses plain `AuthDep`. Exception: `/api/sync` locks inside `store.py` only when applying writes.
-2. **Row-level security & column grants:** API logs in as `habits_app` (`act_as(db, user_id)` per transaction). Any new user table needs forced RLS, policies, explicit grants, `ondelete="CASCADE"`, and `EXPORTED_TABLES` coverage (`test_db_security.py` & `test_retention.py` enforce this). Any new column editable by the API needs `GRANT UPDATE (<col>) TO habits_app`, `store.blanked` + `housekeeping._BLANK` coverage, and `sqlite_import.POSTGRES_ONLY`.
+2. **Row-level security & column grants:** API logs in as `habits_app` (`act_as(db, user_id)` per transaction). Any new user table needs forced RLS, policies, explicit grants, `ondelete="CASCADE"`, and `EXPORTED_TABLES` coverage (`test_db_security.py` & `test_retention.py` enforce this). Any new column editable by the API needs `GRANT UPDATE (<col>) TO habits_app` and `store.blanked` + `housekeeping._BLANK` coverage.
 3. **Expand-now, contract-later migrations:** The API never migrates itself. Every migration must keep the previous production release working cleanly on rollback.
 4. **Protocol compatibility:** Add fields, never rename/remove them; omitted fields keep server values. Raise `min_android_version` / `min_web_version` in `app/config.py` if older apps cannot cope (and replace the version in `ci.yml`'s `old-apps` job, or CI stays red).
 5. **No idle timer writes:** Nothing may write to PostgreSQL on a fast timer while idle (every commit finishes a WAL file within 60 s and ships to Backblaze).
@@ -59,7 +58,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 ```powershell
 cd backend
 uv sync --locked
-.venv\Scripts\python -m pytest                    # 540 tests on temp PG as habits_app
+.venv\Scripts\python -m pytest                    # 532 tests on temp PG as habits_app
 .venv\Scripts\python devdb.py check-migrations    # fails if models.py drifted from Alembic
 ```
 

@@ -102,7 +102,7 @@ PROCESS_STARTS_KEPT_DAYS = 30
 MCP_REVOKED_KEPT_DAYS = 90
 OAUTH_CODES_KEPT_DAYS = 1
 OAUTH_CLIENTS_UNUSED_DAYS = 90
-# Any fixed number, different from the migration and SQLite-copy locks.
+# Any fixed number, different from the migration lock.
 LOCK = 72_026_117_007
 # Each process looks this often whether a run is due.
 CHECK_EVERY_S = 5 * 60

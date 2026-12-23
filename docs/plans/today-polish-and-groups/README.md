@@ -118,7 +118,7 @@ Completed                              ⌄
 - **Model and migration.** New table `groups` and model `Group`, following the routines (`categories`) pattern:
   - columns: UUID `id`; `user_id` with `ondelete="CASCADE"`; `name` (`String(60, collation="C")`); `position`; `updated_at`; soft `deleted`;
   - forced RLS, policies, explicit grants and column `GRANT UPDATE`;
-  - coverage in `EXPORTED_TABLES`, `store.blanked`, `housekeeping._BLANK` and `sqlite_import.POSTGRES_ONLY`.
+  - coverage in `EXPORTED_TABLES`, `store.blanked` and `housekeeping._BLANK`.
 
   Habits get a nullable `group_id` (no foreign key, like `category_id`). It is checked like `_own_category`: a deleted or foreign group leaves the habit ungrouped. Migration `0024_groups` is expand-only.
 - **Rules.** `max_groups = 128` in `app/config.py`. Name rules (40 typed, unique ignoring case among live groups, not "Completed") are enforced by REST create and rename and by both apps. Sync uploads accept duplicates, so an offline device never loses a group.

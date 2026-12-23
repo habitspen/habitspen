@@ -24,8 +24,8 @@ class Settings(BaseSettings):
     housekeeping_database_url: str = (
         "postgresql+psycopg://habits_housekeeping:habits_housekeeping@127.0.0.1:23174/habits"
     )
-    # - Migrations and the one-time SQLite copy: habits_owner. Only the
-    #   deploy's one-off containers have it, never the API.
+    # - Migrations: habits_owner. Only the deploy's one-off container has
+    #   it, never the API.
     owner_database_url: str = "postgresql+psycopg://habits_owner:habits_owner@127.0.0.1:23174/habits"
 
     # A device stays signed in this many days after it was last used.

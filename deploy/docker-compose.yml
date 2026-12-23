@@ -11,7 +11,6 @@
 #                  email); the API's image, no ports, no Docker access
 #   migrate        one-off, run by each deploy before the new api starts: the
 #                  database's roles, then the migrations
-#   import-sqlite  one-off, run by the deploy: copies the old SQLite database once
 #   restore        one-off, used by backups.sh to restore into the data folder
 #
 # COMPOSE_PROFILES in .env names the active slot ("blue" or "green"). Both slots
@@ -22,10 +21,9 @@
 # slots listen, and only on 127.0.0.1 (nginx switches between them atomically).
 #
 # The deploy checks this file before using it (compose-policy.py): only this
-# app's images, only the postgres/, backup/ and data/ folders (and
-# backup/status, read-only), every capability dropped, ports on 127.0.0.1. A
-# setting it doesn't allow yet stops the deploy; see deploy/README.md, "The
-# deploy key".
+# app's images, only the postgres/ and backup/ folders (backup/status
+# read-only), every capability dropped, ports on 127.0.0.1. A setting it
+# doesn't allow yet stops the deploy; see deploy/README.md, "The deploy key".
 name: habit-tracker
 
 # The stack's own network, with a fixed address range. nginx runs on the server
@@ -73,7 +71,7 @@ x-hardening: &hardening
 # roles"). The passwords come from the server's .env; setup-server.sh creates
 # them (hex, so they fit a URL).
 #   habits               the superuser: creates the roles below (migrate), restores
-#   habits_owner         owns the tables: migrations, the one-time SQLite copy
+#   habits_owner         owns the tables: migrations
 #   habits_app           the api: only the signed-in account's rows, never the layout
 #   habits_housekeeping  the api's clean-up job: only deletion markers and leftovers
 #   habits_backup        the backups: reads everything, changes nothing
@@ -284,28 +282,6 @@ services:
       DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:?DB_BACKUP_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}
       DB_WATCHDOG_PASSWORD: ${DB_WATCHDOG_PASSWORD:?DB_WATCHDOG_PASSWORD is missing from .env - run setup-server.sh (deploy/README.md, Database roles)}
     command: ["sh", "-c", "python -m app.db_roles && exec python -m alembic upgrade head"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  # One-off: copies the old SQLite database (~/habit-tracker/data/habits.db)
-  # into PostgreSQL once (backend/app/sqlite_import.py). Its folder is mounted
-  # read-only: the copy can't change it.
-  import-sqlite:
-    image: ghcr.io/habitspen/habitspen-api:${IMAGE_TAG:-latest}
-    networks: [habits]
-    profiles: ["deploy"]
-    <<: *hardening
-    tmpfs:
-      - /tmp:size=1g
-    mem_limit: 1g
-    pids_limit: 50
-    environment:
-      <<: *owner-database
-      HABITS_SQLITE_PATH: /sqlite/habits.db
-    command: ["python", "-m", "app.sqlite_import", "copy"]
-    volumes:
-      - ./data:/sqlite:ro
     depends_on:
       postgres:
         condition: service_healthy
