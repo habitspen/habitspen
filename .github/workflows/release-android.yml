@@ -17,12 +17,12 @@ jobs:
       run:
         working-directory: frontends/mobile
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b1f521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: "17"
-      - uses: subosito/flutter-action@26196cc0e3cc7c8256a92f648e936877cd5e0037 # v2.20.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.20.0
         with:
           flutter-version: "3.47.9"
           channel: stable

@@ -12,7 +12,7 @@ name: habits-dev
 
 services:
   postgres:
-    image: postgres:18.7-alpine3.24@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015
+    image: postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df
     environment:
       POSTGRES_USER: habits
       POSTGRES_PASSWORD: habits

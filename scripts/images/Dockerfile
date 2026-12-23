@@ -5,7 +5,7 @@
 # other base image. Digests are what is used; the tags are for people.
 
 # The vulnerability scanner (CI's "Build and scan the server images" job).
-FROM aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb AS trivy
+FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS trivy
 
 # nginx as the server runs it: Ubuntu 24.04's nginx is 1.24, so only the
 # digest is updated (scripts/test_nginx.py, scripts/test_flood.py; the
@@ -23,4 +23,4 @@ FROM grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c
 # Checks for the workflow and the shell scripts, run by hand
 # (README.md, "Checks").
 FROM rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 AS actionlint
-FROM koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d AS shellcheck
+FROM koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 AS shellcheck
