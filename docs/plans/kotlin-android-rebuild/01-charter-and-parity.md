@@ -26,6 +26,7 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 | **K10** (22 Dec 2026) | **The same app first, everything else later.** The goal is the app running in Kotlin just the way it runs in Flutter. Everything today's app doesn't include is skipped: no widgets, no watch, no new features. Remaining features and polishing come after the Kotlin build is ready for the owner to run and test; widgets are discussed when they are about to be built. |
 | **K11** (22 Dec 2026) | **Start fresh.** There are no users to protect yet, so testers simply start over. Nothing is taken over from the Flutter app on the phone, the server may be changed when that helps, and it is fine if old app versions stop working. Smooth upgrades, and care for people on older versions, come back when there are real users ([ADR 0014](adr/0014-start-fresh.md)). |
 | **K12** (22 Dec 2026) | **The Flutter app pauses.** Until the Kotlin app is ready only something that breaks is repaired there, and Google Play's closed test waits. |
+| **K13** (23 Dec 2026) | **Fewer, longer chats.** From Stage B on, a stage is built in at most 3 BUILD chats, each reporting once at its end, and CHECK and FIX share one chat ([README §3](README.md#3-how-one-stage-runs)). |
 
 **What "parity" means here.**
 
@@ -140,7 +141,7 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 |---|---|---|
 | T-01 | Header: short month + accent ".", **Today** pill when away, Month calendar button, 56 dp score ring (no `%`) | `ui/today_screen.dart`, `ui/today_view.dart` |
 | T-02 | Week strip following the finger, back to the first day of history and 4 weeks ahead, gold crown on exact 100%, picked day fades in 180 ms | `ui/today_week_header.dart` |
-| T-03 | Month calendar unfolds (400 ms), months slide, height glides 5↔6 rows, stays open after picking; **Today** brings strip and calendar back | `ui/today_week_header.dart`, `ui/hp_slide_pager.dart` |
+| T-03 | Month calendar unfolds (400 ms), months slide, always six rows so the height stays the same, stays open after picking; **Today** brings strip and calendar back | `ui/today_week_header.dart`, `ui/hp_slide_pager.dart` |
 | T-04 | Past days editable; future days view-only (*"Future days are view-only previews."*) | `ui/today_screen.dart` |
 | T-05 | Routine carousel: 82% width, live countdown, time range + duration or "Any", "x of y habits", tap to open/close the habit rows, **Current** pill on today | `ui/today_carousel.dart` |
 | T-06 | Habit grid: two columns, compact and wide Tiles; compact layout changes under 380 dp and 340 dp | `ui/today_habit_grid.dart` |
@@ -149,13 +150,13 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | T-09 | Avoid Tile: Clean / Slip sliding pill; tapping the active one clears | `ui/today_habit_grid.dart` |
 | T-10 | Not-done Tiles (no heading), then the **Completed section** with its fold arrow, remembered per device, open by default; future days have no Completed section | `ui/today_habit_grid.dart`, `app_controller.dart` |
 | T-11 | Groups on Today: ungrouped first, group headings that fold (remembered apart from Tiles), a group with nothing left hides; done Tiles go to the Completed section in group order | `ui/today_habit_grid.dart`, `core/groups.dart` |
-| T-12 | **Edit layout**: by button or 300 ms hold; jiggle; compact/wide badge; drag and ‹ › stay inside their own part and Group; no ticking; floating **Done** | `ui/today_habit_grid.dart`, `ui/today_screen.dart` |
+| T-12 | **Edit layout**: by button or by holding a Tile (Android's long press, 500 ms); jiggle; a Tile lifts after 180 ms; compact/wide badge; drag and ‹ › stay inside their own part and Group; no ticking; floating **Done** | `ui/today_habit_grid.dart`, `ui/today_screen.dart` |
 | T-13 | Tile body opens the Habit page ("Back to Today") | `ui/today_habit_grid.dart` |
 | T-14 | Un-ticking a habit with a note: *"Cleared <habit> and its note"* with 6.5 s **Undo** | `ui/today_screen.dart` |
 | T-15 | "Write about today · N" pill opens the journal writer for that day | `ui/today_screen.dart` |
 | T-16 | Create button: + turns into ×, menu **Routine** / **Habit**, light scrim | `ui/today_screen.dart` |
-| T-17 | Empty and error states: *"Rest day — nothing scheduled"*, *"No habits yet — add your first habit"* + **Create habit**, error + **Try again** | `ui/today_view.dart` |
-| T-18 | Perfect-day celebration (3 rings, 5 embers, corner flame, *"N-day streak"*, 1.3 s; flame flickers ~10 s then rests); obeys Celebrations and motion settings | `ui/today_celebration.dart` |
+| T-17 | Empty and error states: *"Rest day — nothing scheduled"*, *"No habits yet — add your first habit"* + **Create habit**. Today has no error text of its own | `ui/today_view.dart` |
+| T-18 | Perfect-day celebration (3 rings, 5 embers, corner flame, *"N-day streak · 100% today"*, 1.3 s; the flame then stays lit and still); obeys Celebrations and motion settings | `ui/today_celebration.dart` |
 | T-19 | **Update required** card after a `426`, app keeps working offline | `ui/hp_theme.dart`, `data/sync_service.dart` |
 | T-20 | Countdown refresh every minute; day rollover at midnight and on resume | `ui/today_screen.dart` |
 
@@ -211,7 +212,7 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | ST-06 | **Data & sync**: status, **Sync now**, refused changes until dismissed; Export everything (JSON), habits log CSV (with `group`), journal CSV; Import (JSON, CSV, Loop `.csv`/`.zip`) with preview, merge or replace (asks) | `ui/settings_screen.dart`, `ui/import_sheet.dart`, `data/csv_export.dart`, `data/importers/` | settings, data, importer |
 | ST-07 | **AI & MCP**: server address + Copy, quick setup (Claude, ChatGPT, Cursor, Antigravity, Other), connected apps and keys, new key shown once, 5 permission switches, Revoke | `ui/settings_ai.dart` | settings |
 | ST-08 | **About**: Privacy policy, Terms of use, Help & support, Open-source licences, Version, Server | `ui/settings_cards.dart`, `ui/links.dart` | settings |
-| AC-01 | Welcome screen on first install only: **Start without an account**, **Log in / Sign up**, "Try it first" live Today preview | `ui/welcome_screen.dart`, `ui/welcome_preview.dart` | auth |
+| AC-01 | Welcome screen on first install only: **Start without an account**, **Log in or sign up**, live Today preview | `ui/welcome_screen.dart`, `ui/welcome_preview.dart` | auth |
 | AC-02 | Log in \| Sign up in place (Name optional), password dots, Show/Hide, unconfirmed email → **Resend** | `ui/login_screen.dart`, `ui/account_screens.dart` | auth |
 | AC-03 | **Self-hosted server** on Log in (HTTPS only in release builds; server checked first) | `ui/login_screen.dart` | auth, network |
 | AC-04 | Forgot password: email → 6-digit code boxes (*FAILED* with tries left / *ACCEPT*) → new password twice | `ui/reset_code_screen.dart` | auth |

@@ -1,4 +1,4 @@
-**Start with the [README](README.md):** the stages, the rules for every session and what each part (PLAN, BUILD, CHECK, FIX) must do.
+**Start with the [README](README.md):** the stages, the rules for every session and what each chat (PLAN, up to three BUILD chats, CHECK + FIX) must do.
 
 Two owner decisions of 22 Dec 2026 override any older prompt or document that says otherwise (both in `01-charter-and-parity.md` §1):
 

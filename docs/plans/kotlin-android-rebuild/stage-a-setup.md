@@ -25,7 +25,7 @@ Looked up on 22 Dec 2026 at Google's Maven repository, Maven Central and service
 
 **Why not the newest Kotlin, Gradle and Android plugin.** Three tables have to agree. Kotlin 2.4.21's Gradle plugin names Gradle up to 9.7.0 and the Android plugin up to 9.3.1 as fully supported. Google's table for R8, which shrinks the release app, ends at Kotlin 2.4. detekt alpha.7 is built for Kotlin 2.4. With Kotlin 2.5.0 (2 Dec 2026) R8's support isn't documented yet, and the newest Android plugin (9.5.3) and Gradle (9.9.4) are outside every Kotlin version's range. The step to 2.5 is one of the monthly updates, once R8's table names it. Sources: [Kotlin](https://kotlinlang.org/docs/gradle-configure-project.html), [Android plugin](https://developer.android.com/build/releases/about-agp), [R8](https://developer.android.com/build/kotlin-support), [detekt](https://github.com/detekt/detekt/releases).
 
-**The catalog holds only what a slice uses.** Robolectric (4.18.1 today) comes in Stage B, OkHttp in Stage E, each looked up again on its day.
+**The catalog holds only what a slice uses.** Robolectric comes in Stage B ([versions](stage-b.md#2-modules-libraries-and-checks-that-arrive)), OkHttp in Stage E, each looked up again on its day.
 
 ---
 

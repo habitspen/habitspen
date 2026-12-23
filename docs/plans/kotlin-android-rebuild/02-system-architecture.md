@@ -77,7 +77,7 @@ frontends/android/                     one Gradle build
 | `:feature:journal` | Journal tab, Journals sheet, entry sheet, writer, prompts (J-*) |
 | `:feature:stats` | Stats tab and the Habit page (S-*, H-*) |
 | `:feature:settings` | Settings tab and every sub-page, guest pages (ST-*, GU-02, GU-06, GU-07) |
-| `:feature:auth` | Welcome screen with the "Try it first" Today preview, Log in / Sign up, Self-hosted server, reset code, Welcome back and moving, *Bring this phone's data?*, lock screen (AC-01…AC-07, GU-03…GU-05) |
+| `:feature:auth` | Welcome screen with the live Today preview, log in and sign up, Self-hosted server, reset code, Welcome back and moving, *Bring this phone's data?*, lock screen (AC-01…AC-07, GU-03…GU-05) |
 | `:app` | `HabitsApplication`, `AppGraph`, `MainActivity` (class name `com.habitspen.app.MainActivity` kept), 5-tab shell, navigation, notification taps, splash and logo settle, steady 60 Hz, recents privacy, `OldAppCleanup`, the manifest |
 | `:benchmark` | cold start, tab switch, scroll and tick macrobenchmarks; baseline and startup profile generator |
 
@@ -193,7 +193,7 @@ Android creates receivers and services itself, so they can't take constructor pa
 | Splash | `androidx.core:core-splashscreen` | SH-01 |
 | Alarms and notifications | platform `AlarmManager` and `NotificationManager` through `androidx.core` | reminders document |
 | Start-up speed | baseline and startup profiles (`androidx.baselineprofile`, `profileinstaller`), R8 full mode | performance document |
-| Tests | JUnit (Jupiter) + `kotlin.test` (JUnit 4 only where Robolectric, Compose tests or devices need it, all on the JUnit Platform), `kotlinx-coroutines-test`, MockWebServer 3, Robolectric, Compose UI tests, Macrobenchmark, Kover | testing document |
+| Tests | JUnit (Jupiter) + `kotlin.test` (JUnit 4 only where Robolectric, Compose tests or devices need it, all on the JUnit Platform), `kotlinx-coroutines-test`, MockWebServer 3, Robolectric, Compose UI tests, Roborazzi for screenshots ([stage-b.md §8](stage-b.md#8-screenshot-tests)), Macrobenchmark, Kover | testing document |
 
 **Banned dependencies.** The `habitspen.quality` plugin rejects these coordinates in every configuration of every module (Gradle `componentSelection` reject, so a transitive arrival fails too), with the listed exceptions:
 

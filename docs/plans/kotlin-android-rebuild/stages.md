@@ -1,6 +1,6 @@
 # Kotlin Android Rebuild: The Six Stages
 
-Written 22 Dec 2026. The brief for each stage: what the PLAN part must decide, and what the CHECK part looks at hardest. How a stage runs and the rules for every session are in the [README](README.md). IDs such as `T-07` are rows of the parity list in [01 §6](01-charter-and-parity.md#6-parity-inventory); **a stage is finished when all its rows work like today's app.**
+Written 22 Dec 2026. The brief for each stage: what the PLAN part must decide, and what the CHECK part looks at hardest. How a stage runs, the text to paste for each chat and the rules are in the [README](README.md). CHECK and FIX happen in one chat (K13). IDs such as `T-07` are rows of the parity list in [01 §6](01-charter-and-parity.md#6-parity-inventory); **a stage is finished when all its rows work like today's app.**
 
 Flutter files are under `frontends/mobile/lib/`.
 
@@ -37,6 +37,8 @@ Flutter files are under `frontends/mobile/lib/`.
 ---
 
 ## Stage B · The Look, Today and Tiles
+
+**Planned:** [stage-b.md](stage-b.md), [stage-b-screens.md](stage-b-screens.md).
 
 **You can try:** the app without an account, every day. Welcome screen → **Start without an account** → make habits, routines and Groups → tick them on Today. All four themes and four accents.
 

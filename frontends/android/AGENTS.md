@@ -7,7 +7,8 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **Playbook & stages:** [../../docs/plans/kotlin-android-rebuild/README.md](../../docs/plans/kotlin-android-rebuild/README.md)
 - **System architecture & module allowlist:** [../../docs/plans/kotlin-android-rebuild/02-system-architecture.md](../../docs/plans/kotlin-android-rebuild/02-system-architecture.md)
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
-- **Current stage plan:** [../../docs/plans/kotlin-android-rebuild/stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md) and [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
+- **Current stage plan:** [stage-b.md](../../docs/plans/kotlin-android-rebuild/stage-b.md) (look, frame, slices) and [stage-b-screens.md](../../docs/plans/kotlin-android-rebuild/stage-b-screens.md) (each screen)
+- **Stage A's plan and the project's setup:** [stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md), [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
 - **Stage A verification and regression tests** [stage-a-check.md](../../docs/plans/kotlin-android-rebuild/stage-a-check.md)
 
 ## Modules (Stage A, Slices A1–A7)

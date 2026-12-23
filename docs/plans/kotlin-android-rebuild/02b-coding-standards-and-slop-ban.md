@@ -145,7 +145,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 
 1. A composable that emits UI takes `modifier: Modifier = Modifier` as its first optional parameter (Compose Lint `ModifierParameter`).
 2. Colours, type, spacing, radii and durations come from `:core:designsystem` (F13, F26; detekt `MagicNumber` with the named-constant exemption).
-3. Every `Content` composable has a screenshot test in all 4 themes at 360×640 dp and 2× text; the tool and the gate are set in the testing document (G7).
+3. Every `Content` composable has screenshot tests at 360×640 dp: its main state in all 4 themes and with 2× text, its other states in Light. Tool and gate: [stage-b.md §8](stage-b.md#8-screenshot-tests) (G7).
 
 ### 3.8 Tests
 
