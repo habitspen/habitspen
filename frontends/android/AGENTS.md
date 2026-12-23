@@ -46,7 +46,7 @@ Set Java in PowerShell first if needed: `$env:JAVA_HOME='C:\Program Files\Androi
 # 4. Regenerate icon vector data from Flutter's hp_icons.dart and shared/habit-icons.json
 python tool\icons_from_flutter.py
 
-# 5. Refresh dependency locks and SHA-256 checksums after changing gradle/libs.versions.toml
+# 5. Refresh dependency locks and SHA-256 checksums after changing gradle/libs.versions.toml (with an empty Gradle folder: stage-a-setup.md §5)
 .\gradlew.bat resolveAllDependencies check :app:assemblePreview --write-locks --write-verification-metadata sha256 --no-configuration-cache
 
 # 6. Make the sample backup both apps load (small or heavy)

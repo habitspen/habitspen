@@ -10,10 +10,17 @@ import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.ScheduleSegment
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.testing.TempHabitsDb
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import java.io.File
+import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -189,7 +196,7 @@ public class CrashRecoveryTest {
         }
     }
 
-    private fun runAndKillChildProcess(dbPath: String, mode: String) {
+    private suspend fun runAndKillChildProcess(dbPath: String, mode: String) {
         val javaBin = File(System.getProperty("java.home"), "bin/java").path
         val classpath = System.getProperty("java.class.path")
         val process = ProcessBuilder(
@@ -210,7 +217,28 @@ public class CrashRecoveryTest {
             assertTrue(exited, "Child writer process did not terminate after destroyForcibly()")
         }
         assertNotNull(File(dbPath))
+        waitUntilWindowsReleases(File("$dbPath-shm"))
     }
+
+    /**
+     * Windows can keep a killed process's memory mapping of `-shm` for a moment, and SQLite's reset of
+     * that file on the next open then fails (SQLITE_IOERR_TRUNCATE, 1546). Waits until the same reset
+     * works. Linux and Android have no such rule, so nothing happens there.
+     */
+    private suspend fun waitUntilWindowsReleases(shmFile: File, realTime: CoroutineDispatcher = Dispatchers.IO): Unit =
+        withContext(realTime) {
+            if (!System.getProperty("os.name").startsWith("Windows")) return@withContext
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10L)
+            while (true) {
+                try {
+                    FileChannel.open(shmFile.toPath(), StandardOpenOption.WRITE).use { it.truncate(0L) }
+                    return@withContext
+                } catch (failure: IOException) {
+                    if (System.nanoTime() > deadline) throw failure
+                    delay(20L)
+                }
+            }
+        }
 
     private data class RecoveredSnapshot(
         val habits: List<Habit>,
