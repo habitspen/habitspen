@@ -54,10 +54,10 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.minuteOfDay
+import com.habitspen.core.ui.startsInText
 import com.habitspen.feature.tiles.R
 import java.time.LocalTime
 
-private const val MINUTES_PER_HOUR = 60
 private val TIME_WIDTH = 62.dp
 private const val TIME_LINE = 1.15f
 private val RAIL_WIDTH = 22.dp
@@ -269,18 +269,6 @@ private fun statusText(status: StopStatus): String = when (status) {
     StopStatus.Later -> stringResource(R.string.tiles_status_later)
     is StopStatus.Left -> pluralStringResource(id = R.plurals.tiles_status_left, count = status.count, status.count)
     is StopStatus.StartsIn -> startsInText(status.minutes)
-}
-
-@Composable
-private fun startsInText(minutes: Int): String {
-    val hours = minutes / MINUTES_PER_HOUR
-    val rest = minutes % MINUTES_PER_HOUR
-    return when {
-        minutes <= 0 -> stringResource(R.string.tiles_starts_now)
-        hours > 0 && rest > 0 -> stringResource(R.string.tiles_starts_in_h_min, hours, rest)
-        hours > 0 -> stringResource(R.string.tiles_starts_in_h, hours)
-        else -> stringResource(R.string.tiles_starts_in_min, rest)
-    }
 }
 
 /** A filled dot once done, a haloed ring for the Routine that matters now, else a plain ring. */

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Word for word from the Flutter app (stage-b-screens.md §2 and §3). -->
+<resources>
+    <string name="today_calendar_open_cd">Open month calendar</string>
+    <string name="today_calendar_close_cd">Close month calendar</string>
+    <string name="today_back">Today</string>
+    <string name="today_back_cd">Back to today</string>
+    <string name="today_ring_future">Not started yet</string>
+    <string name="today_ring_none">No habits due</string>
+    <string name="today_ring_score">Daily score %1$s percent</string>
+    <string name="today_ring_perfect">%1$s, perfect day</string>
+    <plurals name="today_ring_streak">
+        <item quantity="one">%1$s, %2$d-day streak</item>
+        <item quantity="other">%1$s, %2$d-day streak</item>
+    </plurals>
+    <string name="today_future_banner">Future days are view-only previews.</string>
+
+    <string name="today_routine_no_habits">No habits</string>
+    <string name="today_routine_later">Later</string>
+    <string name="today_routine_done">Done</string>
+    <plurals name="today_routine_left">
+        <item quantity="one">%1$d left</item>
+        <item quantity="other">%1$d left</item>
+    </plurals>
+    <string name="today_routine_any">Any</string>
+    <string name="today_routine_none_due">No habits due</string>
+    <plurals name="today_routine_count">
+        <item quantity="one">" of %1$d habit"</item>
+        <item quantity="other">" of %1$d habits"</item>
+    </plurals>
+    <string name="today_routine_open">Tap to open</string>
+    <string name="today_routine_close">Close</string>
+    <string name="today_routine_edit_cd">Edit %1$s routine</string>
+    <string name="today_routine_cd">%1$s, %2$s, %3$s of %4$s habits</string>
+    <string name="today_routine_opens_cd">%1$s, tap to open</string>
+    <string name="today_routine_closes_cd">%1$s, tap to close</string>
+    <string name="today_row_done_cd">%1$s, done</string>
+    <string name="today_row_open_cd">%1$s, not done</string>
+    <string name="today_routine_place_cd">Routine %1$d of %2$d, %3$s</string>
+    <string name="today_current">Current</string>
+    <string name="today_current_cd">Show the current routine</string>
+    <string name="today_current_shown_cd">Current routine, shown</string>
+
+    <string name="today_habits">Habits</string>
+    <string name="today_edit_layout">Edit layout</string>
+    <string name="today_completed">Completed</string>
+    <string name="today_rest_day">Rest day — nothing scheduled</string>
+    <string name="today_no_habits">No habits yet — add your first habit</string>
+    <string name="today_create_habit">Create habit</string>
+    <string name="today_write">Write about today</string>
+
+    <string name="today_drag_cd">%1$s, hold and drag to reorder</string>
+    <string name="today_move_earlier">Move %1$s earlier</string>
+    <string name="today_move_later">Move %1$s later</string>
+    <string name="today_make_compact_cd">Make %1$s compact</string>
+    <string name="today_make_wide_cd">Make %1$s wide</string>
+    <string name="today_done">Done</string>
+    <string name="today_done_cd">Done editing layout</string>
+
+    <string name="today_create">Create</string>
+    <string name="today_create_close_cd">Close create menu</string>
+    <string name="today_create_routine">Routine</string>
+    <string name="today_create_routine_sub">Habits for a time of day</string>
+    <string name="today_create_habit_row">Habit</string>
+    <string name="today_create_habit_sub">Something to do or avoid</string>
+    <string name="today_create_row_cd">%1$s, %2$s</string>
+</resources>

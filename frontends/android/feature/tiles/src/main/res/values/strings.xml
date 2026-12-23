@@ -128,10 +128,6 @@
         <item quantity="one">%1$d left</item>
         <item quantity="other">%1$d left</item>
     </plurals>
-    <string name="tiles_starts_now">Starts now</string>
-    <string name="tiles_starts_in_h_min">Starts in %1$d h %2$d min</string>
-    <string name="tiles_starts_in_h">Starts in %1$d h</string>
-    <string name="tiles_starts_in_min">Starts in %1$d min</string>
     <string name="tiles_chip">%1$s, %2$s</string>
     <string name="tiles_chip_done">done</string>
     <string name="tiles_chip_not_done">not done</string>

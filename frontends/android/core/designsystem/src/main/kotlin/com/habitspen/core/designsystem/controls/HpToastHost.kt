@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpIconName
 import com.habitspen.core.designsystem.icons.HpUiIcons
-import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -224,7 +223,7 @@ private fun ToastCard(message: HpToastMessage, onActionClick: () -> Unit) {
         if (message.actionLabel != null) {
             Box(
                 modifier = Modifier
-                    .hpPress(onClick = onActionClick, haptic = HapticTick.LIGHT, minTapSize = 48.dp)
+                    .hpPress(onClick = onActionClick, minTapSize = 48.dp)
                     .height(ACTION_HEIGHT)
                     .background(
                         color = HpColors.ToastActionBackground,

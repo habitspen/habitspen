@@ -32,7 +32,7 @@ import org.robolectric.RuntimeEnvironment
  * JUnit 4 rule wrapping Compose UI test (`v2.createComposeRule`) and Roborazzi screenshot
  * comparison at 360×640 dp with the 0.5% pixel difference ceiling (stage-b.md §8).
  */
-public class ScreenshotRule : TestRule {
+public class ScreenshotRule(private val windowHeightDp: Int = DEFAULT_HEIGHT_DP) : TestRule {
 
     /** Underlying Compose test rule for interaction, semantics, and virtual clock control. */
     public val compose: ComposeContentTestRule = createComposeRule()
@@ -41,7 +41,7 @@ public class ScreenshotRule : TestRule {
         val inner = compose.apply(base, description)
         return object : Statement() {
             override fun evaluate() {
-                RuntimeEnvironment.setQualifiers("w${DEFAULT_WIDTH_DP}dp-h${DEFAULT_HEIGHT_DP}dp-xhdpi")
+                RuntimeEnvironment.setQualifiers("w${DEFAULT_WIDTH_DP}dp-h${windowHeightDp}dp-xhdpi")
                 inner.evaluate()
             }
         }
@@ -57,7 +57,7 @@ public class ScreenshotRule : TestRule {
         accent: AccentId = AccentId.ORANGE,
         fontScale: Float = DEFAULT_FONT_SCALE,
         widthDp: Int = DEFAULT_WIDTH_DP,
-        heightDp: Int = DEFAULT_HEIGHT_DP,
+        heightDp: Int = windowHeightDp,
         motionLevel: MotionLevel = MotionLevel.FULL,
         content: @Composable () -> Unit,
     ) {
@@ -95,7 +95,7 @@ public class ScreenshotRule : TestRule {
         baseName: String,
         accent: AccentId = AccentId.ORANGE,
         widthDp: Int = DEFAULT_WIDTH_DP,
-        heightDp: Int = DEFAULT_HEIGHT_DP,
+        heightDp: Int = windowHeightDp,
         content: @Composable () -> Unit,
     ) {
         var currentTheme by mutableStateOf(ThemeId.LIGHT)

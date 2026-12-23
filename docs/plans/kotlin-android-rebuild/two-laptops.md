@@ -135,30 +135,12 @@ git push origin main
 
 GitHub runs every check after each push. The live server is only touched when something that runs there has changed ([deploy_gate.py](../../../scripts/deploy_gate.py)); Kotlin work and documents leave it alone. If the first lines of a report warn about the server or the pipeline, read them before you push.
 
-**The other laptop has pushed in the meantime.** The two are joined on the chat's branch, never on `main`:
+**The other laptop has pushed in the meantime.** The agent tests the joined state **before** the report, so that you still get one block (K18):
 
-1. **You:**
-
-   ```powershell
-   git add -A
-   git commit -m "<suggested commit message>"
-   git merge --no-edit origin/main
-   ```
-
-   Then write **joined** in the same chat, whatever git answered, also when it says *CONFLICT*.
-2. **The agent** settles what clashed (§6), runs `check` on the joined state, installs the app on the phone and looks at each place both laptops worked on. The log gets a line *Joined with …* that says what clashed.
-3. **You:**
-
-   ```powershell
-   git add -A
-   git commit -m "chore(mobile): join the work of both laptops"
-   git switch main
-   git pull --ff-only
-   git merge --no-edit <branch>
-   git branch -d <branch>
-   ```
-
-   and then the push.
+1. It copies the working tree into a temporary folder outside the repository, puts the other laptop's changes from `origin/main` in, and joins files both changed with `git merge-file` (§6). No commit, merge or stash in the repository.
+2. It runs `./gradlew check :app:assemblePreview` on that copy. If the other laptop changed anything that goes into the app, it also installs the joined app and looks at each place both worked on. The log gets a line *Joined with …*.
+3. **Nothing clashed and everything is green:** you get the same single block as above. `git pull --ff-only` brings the other laptop's work into `main`, and the merge after it makes exactly the state that was tested. Then you push.
+4. **The same lines clash:** the two are joined on the chat's branch, never on `main`. You get one block that ends with `git merge --no-edit origin/main` and write **joined** in the same chat, whatever git answered. The agent settles the clash, checks the result, and gives you one last block that adds, commits, merges into `main` and deletes the branch.
 
 ### When Something Is in the Way
 

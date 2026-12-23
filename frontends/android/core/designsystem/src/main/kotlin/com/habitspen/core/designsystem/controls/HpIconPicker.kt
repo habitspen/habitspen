@@ -177,7 +177,7 @@ private fun IconSetChip(name: String, open: Boolean, holdsPick: Boolean, dotColo
                 contentDescription = description
                 selected = open
             }
-            .hpPress(onClick = onClick, haptic = HapticTick.LIGHT, minTapSize = 40.dp)
+            .hpPress(onClick = onClick, minTapSize = 40.dp)
             .height(40.dp)
             .background(color = if (open) colors.reverse else colors.card, shape = shape)
             .border(width = 1.dp, color = if (open) Color.Transparent else colors.hairBorder, shape = shape)
@@ -266,10 +266,7 @@ private fun IconPickerCell(
             }
             .then(bg)
             .combinedClickable(
-                onClick = {
-                    haptics.tick(HapticTick.LIGHT)
-                    onSelect()
-                },
+                onClick = onSelect,
                 onLongClick = {
                     haptics.tick(HapticTick.LIGHT)
                     onLongPress()

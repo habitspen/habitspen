@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.R
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
-import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -187,7 +186,7 @@ private fun MoreOptionsCard(expanded: Boolean, summary: String, onToggle: () -> 
         modifier = Modifier
             .fillMaxWidth()
             .semantics { stateDescription = stateLabel }
-            .hpPress(onClick = onToggle, pressedScale = 0.98f, haptic = HapticTick.LIGHT)
+            .hpPress(onClick = onToggle, pressedScale = 0.98f)
             .background(color = colors.card, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
             .heightIn(min = 60.dp)

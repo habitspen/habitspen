@@ -3,9 +3,9 @@
     <string name="ds_brand_logo_cd">Habits Pen logo</string>
     <string name="ds_brand_wordmark_first">Habits</string>
     <string name="ds_brand_wordmark_second">\u0020Pen</string>
-    <plurals name="ds_score_ring_cd">
-        <item quantity="one">Daily score %1$d percent</item>
-        <item quantity="other">Daily score %1$d percent</item>
+    <plurals name="ds_day_streak">
+        <item quantity="one">%1$d-day streak</item>
+        <item quantity="other">%1$d-day streak</item>
     </plurals>
     <string name="ds_tick_done">done</string>
     <string name="ds_tick_not_done">not done</string>

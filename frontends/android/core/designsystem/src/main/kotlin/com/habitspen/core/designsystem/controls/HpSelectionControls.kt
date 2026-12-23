@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.R
-import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpRadii
@@ -106,8 +105,7 @@ public fun HpSwitch(
             }
             .hpPress(
                 onClick = { onCheckedChange(!checked) },
-                enabled = enabled,
-                haptic = HapticTick.LIGHT,
+                enabled = enabled,
                 role = Role.Switch,
             ),
         contentAlignment = Alignment.Center,
@@ -238,8 +236,7 @@ private fun SegmentTab(
             .hpPress(
                 onClick = onClick,
                 enabled = enabled,
-                pressedScale = 0.98f,
-                haptic = HapticTick.LIGHT,
+                pressedScale = 0.98f,
                 minTapSize = 44.dp,
                 role = Role.Tab,
             )
@@ -328,7 +325,7 @@ private fun WeightOptionButton(
     Row(
         modifier = modifier
             .semantics { this.selected = selected }
-            .hpPress(onClick = onClick, haptic = HapticTick.LIGHT)
+            .hpPress(onClick = onClick)
             .then(surface)
             .padding(horizontal = HpSpace.S, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

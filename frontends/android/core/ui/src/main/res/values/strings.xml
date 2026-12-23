@@ -91,6 +91,31 @@
     <string name="ui_duration_hours_minutes">%1$d h %2$d m</string>
     <string name="ui_duration_hours">%1$d h</string>
     <string name="ui_duration_minutes">%1$d m</string>
+    <string name="ui_starts_now">Starts now</string>
+    <string name="ui_starts_in_h_min">Starts in %1$d h %2$d min</string>
+    <string name="ui_starts_in_h">Starts in %1$d h</string>
+    <string name="ui_starts_in_min">Starts in %1$d min</string>
     <string name="ui_save_failed">Couldn\'t save. Try again.</string>
     <string name="ui_save_failed_full">Your phone is out of space. Free up some space, then try again.</string>
+
+    <!-- A habit's Tile -->
+    <string name="ui_tile_open_cd">Open %1$s</string>
+    <string name="ui_avoid_clean">Clean</string>
+    <string name="ui_avoid_slip">Slip</string>
+    <string name="ui_avoid_clean_cd">%1$s, stayed clean</string>
+    <string name="ui_avoid_slip_cd">%1$s, slipped</string>
+    <string name="ui_percent_progress_cd">%1$s progress</string>
+    <string name="ui_percent_value">%1$d%%</string>
+
+    <!-- The week strip and the month calendar -->
+    <string name="ui_week_previous">Previous week</string>
+    <string name="ui_week_next">Next week</string>
+    <string name="ui_month_previous">Previous month</string>
+    <string name="ui_month_next">Next month</string>
+    <string name="ui_day_name">%1$s %2$s</string>
+    <string name="ui_day_planned">%1$s, planned</string>
+    <string name="ui_day_score">%1$s, score %2$d%%</string>
+    <string name="ui_day_perfect">%1$s, perfect day</string>
+    <string name="ui_day_today">%1$s, today</string>
+    <string name="ui_day_future_preview">%1$s, future preview</string>
 </resources>

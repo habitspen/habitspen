@@ -16,6 +16,7 @@ import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.ThemeId
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 import com.habitspen.feature.tiles.navigation.TilesMessage
+import com.habitspen.feature.today.navigation.TodayMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +36,12 @@ public sealed interface AppScreenMode {
         /** Classified open failure. */
         val problem: OpenProblem,
     ) : AppScreenMode
+
+    /**
+     * Nobody uses the phone yet: Welcome. From Stage E a phone that has been past it, with
+     * `welcome_seen`, opens logging in instead.
+     */
+    public data object Welcome : AppScreenMode
 
     /** Store is open and ready; show the five-tab Home shell. */
     public data object Home : AppScreenMode
@@ -59,6 +66,12 @@ public sealed interface AppToastKind {
 
     /** **Load sample data** found no file on the phone. */
     public data object NoSample : AppToastKind
+
+    /** Something Today did or couldn't do. */
+    public data class Today(
+        /** What. */
+        val message: TodayMessage,
+    ) : AppToastKind
 
     /** Something the Tiles tab did or couldn't do. */
     public data class Tiles(
@@ -151,6 +164,12 @@ public sealed interface AppEvent {
     /** **Load sample data** on the testing card. */
     public data object LoadSample : AppEvent
 
+    /** Today has something to say. */
+    public data class TodaySaid(
+        /** What. */
+        val message: TodayMessage,
+    ) : AppEvent
+
     /** The Tiles tab has something to say. */
     public data class TilesSaid(
         /** What. */
@@ -185,7 +204,6 @@ internal class AppViewModel(private val store: HabitStore, private val sample: S
     private val mutableState = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = mutableState.asStateFlow()
 
-    private var guestRequested: Boolean = false
     private var nextToastId: Long = 1L
 
     init {
@@ -212,6 +230,8 @@ internal class AppViewModel(private val store: HabitStore, private val sample: S
 
             AppEvent.LoadSample -> loadSample()
 
+            is AppEvent.TodaySaid -> queueToast(AppToastKind.Today(event.message))
+
             is AppEvent.TilesSaid -> queueToast(AppToastKind.Tiles(event.message))
 
             is AppEvent.EditorDone -> if (event.outcome != EditorOutcome.Closed) {
@@ -237,9 +257,10 @@ internal class AppViewModel(private val store: HabitStore, private val sample: S
             is StoreState.Ready -> {
                 val snap = storeState.snapshot
                 val appearance = snap.meta.appearance
+                val isFresh = snap.meta.mode == Mode.SIGNED_OUT
                 mutableState.update { current ->
                     current.copy(
-                        screenMode = AppScreenMode.Home,
+                        screenMode = if (isFresh) AppScreenMode.Welcome else AppScreenMode.Home,
                         theme = appearance.theme,
                         accent = appearance.accent,
                         celebrations = appearance.celebrations,
@@ -247,11 +268,6 @@ internal class AppViewModel(private val store: HabitStore, private val sample: S
                         haptics = appearance.haptics,
                         hasHabits = snap.habits.isNotEmpty(),
                     )
-                }
-                // Until B8 adds Welcome, a signed-out phone starts as a guest automatically (§7).
-                if (snap.meta.mode == Mode.SIGNED_OUT && !guestRequested) {
-                    guestRequested = true
-                    viewModelScope.launch { store.startGuest() }
                 }
             }
         }

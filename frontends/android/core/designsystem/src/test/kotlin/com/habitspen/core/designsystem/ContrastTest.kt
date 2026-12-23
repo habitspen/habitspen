@@ -40,6 +40,11 @@ public class ContrastTest {
                 assertContrast(label = "$label ink/bg", fg = c.ink, bg = canvas)
                 assertContrast(label = "$label ink/card", fg = c.ink, bg = cardSurface)
                 assertContrast(label = "$label ink/panel", fg = c.ink, bg = panelSurface)
+                // Welcome stands on the desk background in Light.
+                val desk = if (c.isDark) canvas else c.deskBackground
+                assertContrast(label = "$label ink/desk", fg = c.ink, bg = desk)
+                assertContrast(label = "$label muted/desk", fg = c.muted, bg = desk)
+                assertContrast(label = "$label ink/raised", fg = c.ink, bg = c.raised.compositeOver(desk))
                 assertContrast(label = "$label ink/sheet", fg = c.ink, bg = sheetSurface)
                 assertContrast(label = "$label muted/bg", fg = c.muted, bg = canvas)
                 assertContrast(label = "$label muted/card", fg = c.muted, bg = cardSurface)

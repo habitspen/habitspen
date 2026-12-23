@@ -58,7 +58,7 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 ### Next: laptopA
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 3.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part CHECK + FIX.
 ```
 
 ### Next: laptopB
@@ -134,7 +134,7 @@ The last chat stopped before the end. Look at the work log and the changed files
 
 For the model that reads this. They come on top of the repository's [AGENTS.md](../../../AGENTS.md), which always applies.
 
-1. **Never commit, merge, push, deploy or delete a branch.** Start from `main` on **one new branch per chat** (`docs/kotlin-stage-c-plan`, `feat/kotlin-b1-look-and-frame`, `fix/kotlin-stage-b-check`), which holds all its slices; leave the changes in the working tree, and end with one suggested commit message and one set of the owner's PowerShell commands. Before the branch and before the report comes the look at GitHub of [two-laptops.md §5](two-laptops.md#5-start-finish-join).
+1. **Never commit, merge, push, deploy or delete a branch.** Start from `main` on **one new branch per chat** (`docs/kotlin-stage-c-plan`, `feat/kotlin-b1-look-and-frame`, `fix/kotlin-stage-b-check`), which holds all its slices; leave the changes in the working tree, and end with one suggested commit message and the owner's PowerShell commands in **one single code block** (add, commit, merge, delete the branch; K18). Before the branch and before the report comes the look at GitHub of [two-laptops.md §5](two-laptops.md#5-start-finish-join).
 2. **Only what Flutter `4.1.0+42` does** (K10). Not on the parity list ([01 §6](01-charter-and-parity.md#6-parity-inventory)) means not built, not planned, not asked about. Widgets, the watch, new animations and other ideas go nowhere near this work.
 3. **Start fresh** (K11, [ADR 0014](adr/0014-start-fresh.md)). No code that reads the Flutter app's files on the phone, except its backup files.
 4. **Read the source before writing.** The Flutter code in `frontends/mobile/lib/` is the reference for behaviour, texts, sizes and timings; the server code in `backend/app/` for limits and answers. Never guess, never invent a text. `frontends/mobile/` is read, never edited.
