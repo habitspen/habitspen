@@ -1,14 +1,14 @@
 """A tiny API client for scripts/test_production_stack.py (standard library only).
 
-It runs inside the API image on the simulated server, against the API on
-127.0.0.1:18000, so it works the same against the old (SQLite) and the new
-(PostgreSQL) version:
+It runs inside the API image on the simulated server, against the API of the
+active slot, so it talks to the live version and to the new one alike:
 
     python - seed                  sign in as a phone and a browser, fill two accounts
     python - summary TOKEN         what the account holds, as JSON
     python - add-habit TOKEN NAME  create a habit, print its id
     python - delete-habit TOKEN ID
-    python - identity TOKEN        the database identity sync reports (new version only)
+    python - identity TOKEN        the database identity sync reports
+    python - exercise TOKEN        write and read through every part of the API; print the parts
     python - seen-address API FAKE sign in at API claiming to be FAKE (X-Forwarded-For);
                                    print the address the server recorded for the device
 """
@@ -16,6 +16,7 @@ It runs inside the API image on the simulated server, against the API on
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -24,8 +25,10 @@ from datetime import date, timedelta
 API = os.environ.get("HABITS_TEST_API", "http://127.0.0.1:18000/api")
 OWNER = ("owner@example.com", "owner password 1")
 FRIEND = ("friend@example.com", "friend password 1")
-# The phone app's version header (backend/app/versions.py). The old version ignores it.
-PHONE_APP = "android/3.0.0+15"
+# The apps' version headers (backend/app/versions.py): the oldest the server
+# serves (app/config.py, min_android_version / min_web_version).
+PHONE_APP = "android/4.0.0+19"
+WEB_APP = "web/2.0.0"
 
 
 def call(method: str, path: str, token: str | None = None, body=None, cookie: str | None = None, phone=False):
@@ -37,6 +40,7 @@ def call(method: str, path: str, token: str | None = None, body=None, cookie: st
     if cookie:
         headers["Cookie"] = cookie
         headers["X-Requested-With"] = "habits"
+        headers["X-Habits-Client"] = WEB_APP
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(API + path, data=data, method=method, headers=headers)
     try:
@@ -54,7 +58,9 @@ def login(account, platform: str, device: str):
         phone=platform == "android",
     )
     assert status == 200, (status, body)
-    cookie = (headers.get("Set-Cookie") or "").split(";")[0]
+    # A browser gets two cookies; the session is the one that signs requests in.
+    cookie = next((c.split(";")[0] for c in headers.get_all("Set-Cookie") or []
+                   if c.startswith("habits_session=")), "")
     return body.get("token"), cookie
 
 
@@ -131,7 +137,9 @@ def summary(token: str) -> None:
         "account": me["email"],
         "habits": sorted(h["name"] for h in habits),
         "cursor": pulled["cursor"],
-        "rows": {kind: len(changes.get(kind, [])) for kind in ("categories", "habits", "entries", "day_notes")},
+        # Only the kinds that hold something: a migration that adds a new
+        # kind of row doesn't by itself make an account look different.
+        "rows": {kind: len(rows) for kind, rows in sorted(changes.items()) if isinstance(rows, list) and rows},
         # By id: a deletion keeps no name (backend/app/services/store.py, "Deleting").
         "deleted_habits": {h["id"]: h["name"] for h in changes.get("habits", []) if h["deleted"]},
     }, ensure_ascii=False))
@@ -140,6 +148,86 @@ def summary(token: str) -> None:
 def identity(token: str) -> None:
     pulled = ok(call("POST", "/sync", token=token, body={"cursor": 0, "changes": {}}))
     print(json.dumps(pulled["database"]))
+
+
+def exercise(token: str) -> None:
+    """What the apps do, on an account that already holds data, so that a
+    migration the previous version can't live with fails one of these. Prints
+    the parts done. A part the version doesn't have (404 on its list) is left
+    out."""
+    today = date.today().isoformat()
+    now = int(time.time() * 1000)
+    done = []
+
+    def do(method: str, path: str, body=None):
+        status, reply, _ = call(method, path, token=token, body=body)
+        assert status in (200, 201, 204), (method, path, status, reply)
+        return reply
+
+    def has(path: str) -> bool:
+        return call("GET", path, token=token)[0] != 404
+
+    old = next(h for h in do("GET", "/habits") if h["name"] == "Walk 8,000 steps")
+    new = do("POST", "/habits", {"name": "Made by the live version", "kind": "percent", "start_date": today})
+    do("PATCH", f"/habits/{new['id']}", {"name": "Renamed by the live version", "weekdays": 31,
+                                          "effective_from": today})
+    do("PATCH", f"/habits/{old['id']}", {"description": "Edited on the migrated tables"})
+    do("PUT", f"/entries/{old['id']}/{today}", {"value": 100, "note": "after the migration"})
+    do("PUT", f"/entries/{new['id']}/{today}", {"value": 40})
+    do("GET", f"/habits/{old['id']}/entries")
+    do("DELETE", f"/entries/{new['id']}/{today}")
+    do("PUT", f"/days/{today}/note", {"note": "still works"})
+    do("GET", f"/days/{today}")
+    do("POST", "/habits/reorder", {"ids": [h["id"] for h in do("GET", "/habits")]})
+    done.append("habits and days")
+
+    routine = do("POST", "/categories", {"name": "Evening", "color": "blue", "habit_ids": [new["id"]]})
+    do("PATCH", f"/categories/{routine['id']}", {"name": "Late evening", "habit_ids": [new["id"], old["id"]]})
+    do("DELETE", f"/categories/{routine['id']}")
+    done.append("routines")
+
+    if has("/groups"):
+        group = do("POST", "/groups", {"name": "Outdoors", "habit_ids": [new["id"]]})
+        do("PATCH", f"/groups/{group['id']}", {"name": "Fresh air"})
+        do("POST", "/groups/move", {"habit_ids": [old["id"]], "group_id": group["id"]})
+        do("DELETE", f"/groups/{group['id']}")
+        done.append("groups")
+
+    if has("/journals"):
+        journal = do("POST", "/journals", {"name": "Rehearsal"})
+        entry = do("POST", "/journal", {"journal_id": journal["id"], "day": today, "title": "Live",
+                                        "body": "Written by the live version", "mood": "good"})
+        do("PATCH", f"/journal/{entry['id']}", {"body": "And edited"})
+        do("GET", "/journal")
+        prompt = do("POST", "/journal/prompts", {"text": "What still works?"})
+        do("DELETE", f"/journal/prompts/{prompt['id']}")
+        do("DELETE", f"/journal/{entry['id']}")
+        do("DELETE", f"/journals/{journal['id']}")
+        done.append("journal")
+
+    pulled = do("POST", "/sync", {"cursor": 0, "changes": {}})
+    do("POST", "/sync", {"cursor": pulled["cursor"], "changes": {
+        "habits": [{"id": str(uuid.uuid4()), "updated_at": now, "name": "Made offline", "kind": "check",
+                    "start_date": today}],
+        "entries": [{"habit_id": new["id"], "day": today, "value": 70, "updated_at": now}],
+        "day_notes": [{"day": today, "note": "from the phone", "updated_at": now}],
+    }})
+    done.append("sync")
+
+    do("DELETE", f"/habits/{new['id']}")
+    done.append("deleting")
+    do("GET", f"/stats/scores?start={today}&end={today}")
+    do("GET", f"/stats/habits?today={today}")
+    done.append("statistics")
+    for path in ("/export", "/auth/activity", "/auth/sessions"):
+        do("GET", path)
+    done.append("export and account")
+
+    if has("/mcp/connections"):
+        key = do("POST", "/mcp/keys", {"name": "Rehearsal"})
+        do("DELETE", f"/mcp/connections/{key['connection']['id']}")
+        done.append("AI connections")
+    print(json.dumps(done))
 
 
 def add_habit(token: str, name: str) -> None:
@@ -163,8 +251,7 @@ def seen_address(api: str, fake: str) -> None:
             raw = response.read()
             return json.loads(raw) if raw else None
 
-    # Use FRIEND (1 session from seed) and sign out afterwards so the Free
-    # plan's 2-device limit never evicts OWNER's phone_token.
+    # FRIEND, signed out again afterwards: OWNER's devices stay as they are.
     token = send("POST", "/auth/login", body={"email": FRIEND[0], "password": FRIEND[1], "platform": "other"})["token"]
     try:
         print(next(s["ip"] for s in send("GET", "/auth/sessions", token=token) if s["current"]))
@@ -175,5 +262,5 @@ def seen_address(api: str, fake: str) -> None:
 if __name__ == "__main__":
     command, *args = sys.argv[1:]
     commands = {"seed": seed, "summary": summary, "add-habit": add_habit, "delete-habit": delete_habit,
-                "identity": identity, "seen-address": seen_address}
+                "identity": identity, "seen-address": seen_address, "exercise": exercise}
     commands[command](*args)

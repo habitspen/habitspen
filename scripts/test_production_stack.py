@@ -1,38 +1,41 @@
 """The production deploy, end to end, on this PC: no server, no GitHub, no Backblaze.
 
-    backend/.venv/Scripts/python scripts/test_production_stack.py [--keep] [--skip-build]
+    backend/.venv/Scripts/python scripts/test_production_stack.py [--keep] [--skip-build] [--live COMMIT]
 
 A throwaway "server" (a Docker-in-Docker container with a "deploy" user and an
 SSH server, like the VPS) runs the real deploy/ files, and MinIO stands in for
 Backblaze B2: a bucket with object lock and a key that can't delete, behind
-an nginx front that, from step 4 on, refuses conditional uploads as B2
-does (WAL-G 3.0.10 needs them for every base backup). The
-deploy scripts are installed with deploy-install.sh, which ties a "GitHub" key
-to habits-deploy, and every deploy is one SSH call with that key, as in CI.
+an nginx front that refuses conditional uploads as B2 does (WAL-G 3.0.10
+needs them for every base backup). The deploy scripts are installed with
+deploy-install.sh, which ties a "GitHub" key to habits-deploy, and every
+deploy is one SSH call with that key, as in CI.
 
-It follows the live server's own history: the last SQLite version (commit
-OLD_VERSION), filled through its API; then the live version (PREVIOUS_RELEASE:
-its images, deploy scripts and setup-server.sh, as the owner installed them)
-moves it to PostgreSQL, the way production got its database, with every table
-belonging to the superuser; then this version takes over. In order:
+It rehearses what the next push will meet. The server is a new, empty one that
+first gets the live version: the commit of GitHub's last successful
+"production" deployment (read with gh; origin/main if that can't be read;
+--live names another), with that commit's images, deploy scripts, nginx files
+and setup-server.sh, as the owner installed them. Then this working tree
+deploys over it. In order:
 
   0. the GitHub key can only deploy: no shell, no other command; the owner's
      own key still works; the scripts belong to root;
-  1. a deploy before the server is set up stops without changing anything;
-  2. a first PostgreSQL deploy whose new version fails its health check goes
-     back to the SQLite version, which keeps working on its untouched file;
-  3. the next deploy copies the data again (the old version changed it), and
-     everything matches: rows, sync revisions, signed-in devices;
-  4. this version over the live one while it runs: if this version changes
-     the deploy scripts, a deploy before the owner installs them stops before
-     changing anything; one whose new version fails its health check goes
-     back, and the live version keeps working on the migrated database; then
-     this version takes over with the server's .env as it was: same data,
-     setup-server.sh has nothing to add, the watchdog is the new one with its
-     own login, the deploy waits on the detailed health check (reachable from
-     the server only) and prints its summary, the logs are JSON lines with
-     request ids, the API's two processes count as one start, each login is
-     refused what isn't its job, nothing is copied again;
+  1. a deploy before the server is set up, or with a wrong bucket key, stops
+     without changing anything;
+  2. a first deploy whose version fails its health check leaves nothing
+     serving;
+  3. the live version goes live on the empty database and is filled through
+     its API: two accounts, habits, history, routines, deletions;
+  4. this working tree over it while it runs: if it changes the deploy
+     scripts, a deploy before the owner installs them stops before changing
+     anything; one whose new version fails its health check goes back, and the
+     live version, restarted on the migrated tables, still starts, writes and
+     reads (habits, routines, groups, journal, sync, statistics, export,
+     clean-up job, watchdog); then this version takes over with the server's
+     .env as it was: same data, setup-server.sh has nothing to add, the
+     watchdog is the new one with its own login, the deploy waits on the
+     detailed health check (reachable from the server only) and prints its
+     summary, the logs are JSON lines with request ids, the API's two processes
+     count as one start, each login is refused what isn't its job;
   4a. the API believes a forwarded visitor address only from the server itself
      (where nginx runs), never from a container;
   4b. a second deploy changes nothing; the API docs are off and every
@@ -45,7 +48,7 @@ belonging to the superuser; then this version takes over. In order:
   5b. the backup container asks the bucket for its list once, not every round,
      a WAL file costs only its upload, and a quiet server sends no WAL file
      a minute (an account without a card gets about 2,500 lookups a day);
-  6. a point-in-time restore to a moment before this version brings back a
+  6. a point-in-time restore to a moment before this deploy brings back a
      habit deleted afterwards, and the restored database gets this version's
      roles and tables before the site starts; phones are told the database
      was restored to an earlier time;
@@ -53,10 +56,11 @@ belonging to the superuser; then this version takes over. In order:
   8. after "losing the server", a new one restores everything from the bucket,
      and phones are told to send everything they hold.
 
-Needs Docker Desktop and internet access (images, Alpine packages). Takes
-10-20 minutes, most of it building images the first time. Never touches the
-real server, real data or Backblaze. --keep leaves the containers running
-for a look around (remove them with: docker rm -fv prodtest-server prodtest-b2front prodtest-minio).
+Needs Docker Desktop, internet access (images, Alpine packages) and gh signed
+in (else it takes origin/main as live). Takes 10-20 minutes, most of it
+building images the first time. Never touches the real server, real data or
+Backblaze. --keep leaves the containers running for a look around (remove them
+with: docker rm -fv prodtest-server prodtest-b2front prodtest-minio).
 """
 
 import argparse
@@ -79,8 +83,6 @@ REGISTRY = "ghcr.io/habitspen/habitspen"
 SERVER = "prodtest-server"
 MINIO = "prodtest-minio"
 B2_FRONT = "prodtest-b2front"
-# The front's MinIO address and its own endpoint (start_b2_front).
-FRONT: dict[str, str] = {}
 NETWORK = "prodtest"
 # On what this script makes. It removes its containers with their volumes
 # (docker rm -fv): Docker in Docker and MinIO each leave a volume otherwise.
@@ -91,13 +93,19 @@ DIND_IMAGE = tool_image("dind")
 # The deploy scripts deploy-install.sh puts in /usr/local/lib/habits-deploy;
 # CI sends their checksum with every deploy.
 SCRIPTS = ("habits-deploy", "remote-deploy.sh", "compose-policy.py", "backups.sh", "habits-switch-slot")
-# Scripts that an older pre-blue/green PREVIOUS_RELEASE had before habits-switch-slot existed.
-LEGACY_PREV_SCRIPTS = ("habits-deploy", "remote-deploy.sh", "compose-policy.py", "backups.sh")
+# What the owner copies to the server for nginx-install.sh.
+NGINX_FILES = ("nginx-install.sh", "nginx-habits.conf", "nginx-habits-headers.conf",
+               "nginx-habits-api.conf", "nginx-habits-limits.conf", "nginx-habits-upstreams.conf")
+# The image label that says which commit the "prev" images were built from.
+LIVE_LABEL = "habits.rehearsal.live"
 SSH = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes"
 BUCKET = "habits-backups"
 BACKUP_KEY, BACKUP_SECRET = "habits-backup-key", "backup-secret-0123456789"
 ADMIN, ADMIN_SECRET = "admin", "admin-secret-0123456789"
-CLIENT = (ROOT / "scripts" / "production_stack_client.py").read_text()
+CLIENT = (ROOT / "scripts" / "production_stack_client.py").read_text(encoding="utf-8")
+# The oldest phone app the server serves (app/config.py, min_android_version),
+# as production_stack_client.py names itself.
+PHONE_APP = "android/4.0.0+19"
 
 results: list[tuple[bool, str]] = []
 
@@ -153,15 +161,18 @@ def active_api_service() -> str:
     return "api-blue"
 
 
-def client(*args: str) -> str:
+def client_run(*args: str, check_rc: bool = True) -> subprocess.CompletedProcess:
     """production_stack_client.py, run on the server against the active API."""
     api_port = active_ports()[0]
-    out = srv(
+    return srv(
         f"docker run --rm -i --network host -e HABITS_TEST_API=http://127.0.0.1:{api_port}/api "
         f"{REGISTRY}-api:new python - {' '.join(args)}",
-        input=CLIENT,
+        input=CLIENT, check_rc=check_rc,
     )
-    return out.stdout.strip()
+
+
+def client(*args: str) -> str:
+    return client_run(*args).stdout.strip()
 
 
 def summary(token: str) -> dict:
@@ -172,23 +183,60 @@ def scripts_sha(files: dict[str, str] | None = None) -> str:
     """The checksum CI sends: deploy/'s scripts as git stores them (LF). With
     files, those of another version (deploy_files)."""
     if files is not None:
-        names = tuple(name for name in SCRIPTS if name in files)
-        data = b"".join(files[name].replace("\r\n", "\n").encode() for name in names)
+        data = b"".join(files[name].replace("\r\n", "\n").encode() for name in SCRIPTS)
     else:
         data = b"".join((ROOT / "deploy" / name).read_bytes().replace(b"\r\n", b"\n") for name in SCRIPTS)
     return hashlib.sha256(data).hexdigest()
 
 
-def deploy_files(version: str, names: tuple[str, ...]) -> dict[str, str] | None:
-    """deploy/'s files as an earlier commit has them, or None if that commit
-    lacks one of them (habits-deploy, for instance, came with prompt 5)."""
+def deploy_files(version: str, names: tuple[str, ...]) -> dict[str, str]:
+    """deploy/'s files as a commit has them."""
     files = {}
     for name in names:
         result = run("git", "-C", str(ROOT), "show", f"{version}:deploy/{name}", check_rc=False)
         if result.returncode != 0:
-            return None
+            raise SystemExit(f"{version} has no deploy/{name}: the rehearsal can't set up a server with it")
         files[name] = result.stdout
     return files
+
+
+def nginx_changed() -> bool:
+    """Whether this working tree's nginx files differ from the live version's."""
+    return any((ROOT / "deploy" / name).read_bytes().decode().replace("\r\n", "\n") != PREV[name]
+               for name in NGINX_FILES)
+
+
+def deployed_commit() -> str | None:
+    """The commit of GitHub's newest "production" deployment that succeeded, or
+    None if gh can't say (not installed, not signed in, no network)."""
+
+    def gh(url: str):
+        out = subprocess.run(["gh", "api", url], cwd=ROOT, capture_output=True, timeout=60)
+        out.check_returncode()
+        return json.loads(out.stdout)
+
+    try:
+        for found in gh("repos/{owner}/{repo}/deployments?environment=production&per_page=20"):
+            if any(status["state"] == "success" for status in gh(found["statuses_url"])):
+                return found["sha"]
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        print(f"  gh could not list the deployments: {error}")
+    return None
+
+
+def live_commit(asked: str | None) -> tuple[str, str]:
+    """(the commit the server runs now, where that answer came from)."""
+    if asked:
+        name, source = asked, "--live"
+    elif found := deployed_commit():
+        name, source = found, "GitHub's last successful production deployment"
+    else:
+        name = "origin/main"
+        source = "origin/main, because GitHub could not be asked: CHECK that the server runs it"
+    result = run("git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}", check_rc=False)
+    if result.returncode != 0:
+        raise SystemExit(f"the commit {name} ({source}) is not in this clone: run git fetch origin")
+    return result.stdout.strip(), source
 
 
 def as_root(command: str, input: str | None = None, check_rc: bool = True) -> subprocess.CompletedProcess:
@@ -209,7 +257,7 @@ def deploy(tag: str, compose: str | None = None, sha: str | None = None) -> subp
     """What the GitHub pipeline does: one SSH call with the deploy key, which
     the server lets run habits-deploy only. On its input: the registry token
     (the rehearsal's images are already on the server), then the compose file."""
-    text = compose if compose is not None else (ROOT / "deploy" / "docker-compose.yml").read_text()
+    text = compose if compose is not None else (ROOT / "deploy" / "docker-compose.yml").read_text(encoding="utf-8")
     result = ssh("github", f"'habits-deploy {tag} {sha or scripts_sha()} github-actions'",
                  input="no-registry-login\n" + text)
     show(result)
@@ -217,8 +265,8 @@ def deploy(tag: str, compose: str | None = None, sha: str | None = None) -> subp
 
 
 def deploy_prev(tag: str) -> subprocess.CompletedProcess:
-    """A deploy of the live version (PREVIOUS_RELEASE): its compose file and
-    the checksum of its deploy scripts."""
+    """A deploy of the live version: its compose file and the checksum of its
+    deploy scripts."""
     return deploy(tag, compose=PREV["docker-compose.yml"], sha=scripts_sha(PREV))
 
 
@@ -233,9 +281,13 @@ def psql(query: str, role: str | None = None) -> str:
                check_rc=False).stdout.strip()
 
 
+def migrations() -> list[str]:
+    """This version's migrations (backend/alembic/versions/NNNN_*.py), oldest first."""
+    return sorted(path.stem for path in (ROOT / "backend" / "alembic" / "versions").glob("[0-9][0-9][0-9][0-9]_*.py"))
+
+
 def alembic_head() -> str:
-    """The newest migration of this version (backend/alembic/versions/NNNN_*.py)."""
-    return max(path.name[:4] for path in (ROOT / "backend" / "alembic" / "versions").glob("[0-9][0-9][0-9][0-9]_*.py"))
+    return migrations()[-1][:4]
 
 
 def table_owners() -> set[str]:
@@ -284,7 +336,7 @@ targets = [
     ("habitspen.com", "/", {}),
 ]
 if check_db:
-    targets.append(("web.habitspen.com", "/api/habits", {"Authorization": f"Bearer {token}", "X-Habits-Client": "android/3.0.0+15"}))
+    targets.append(("web.habitspen.com", "/api/habits", {"Authorization": f"Bearer {token}", "X-Habits-Client": sys.argv[4]}))
 
 counts = {}
 failures = []
@@ -328,7 +380,8 @@ class LiveTraffic:
     def __enter__(self):
         as_root(f"rm -f {self.stop_file}")
         self.proc = subprocess.Popen(
-            ["docker", "exec", "-i", SERVER, "python3", "-", self.stop_file, self.token, "1" if self.check_db else "0"],
+            ["docker", "exec", "-i", SERVER, "python3", "-", self.stop_file, self.token, "1" if self.check_db else "0",
+             PHONE_APP],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         assert self.proc.stdin is not None
@@ -354,27 +407,6 @@ def containers() -> set[str]:
     return {line.removeprefix("habit-tracker-").removesuffix("-1") for line in out.split()}
 
 
-def sqlite_bytes() -> str:
-    """The SQLite files' exact bytes."""
-    return srv("cd habit-tracker/data && cat habits.db habits.db-wal 2>/dev/null | sha256sum").stdout.split()[0]
-
-
-SQLITE_CONTENT = """
-import glob, hashlib, shutil, sqlite3
-for name in glob.glob("/data/habits.db*"):
-    shutil.copy(name, "/tmp/")
-print(hashlib.sha256("\\n".join(sqlite3.connect("/tmp/habits.db").iterdump()).encode()).hexdigest())
-"""
-
-
-def sqlite_content() -> str:
-    """Everything stored in the SQLite file, read from a copy. (Its bytes also
-    change when the old version itself stops or starts: SQLite folds its
-    write-ahead log into the file then.)"""
-    return srv(f"docker run --rm -i -v /home/deploy/habit-tracker/data:/data:ro --tmpfs /tmp"
-               f" {REGISTRY}-api:new python -", input=SQLITE_CONTENT).stdout.strip()
-
-
 def mc(*args: str, check_rc: bool = True) -> subprocess.CompletedProcess:
     return run("docker", "exec", MINIO, "mc", *args, check_rc=check_rc)
 
@@ -382,19 +414,7 @@ def mc(*args: str, check_rc: bool = True) -> subprocess.CompletedProcess:
 # ---------------------------------------------------------------- setup
 
 
-# The last version that ran on SQLite, as production did before its first
-# PostgreSQL deploy ("Add markdown files to .gitignore", before prompt 1).
-OLD_VERSION = "eea61cd"
-# The version the live server runs now: the last one that deployed there.
-# Its images, deploy scripts and setup-server.sh build the database as
-# production has it (steps 1-3); this working tree then deploys over it
-# (step 4). Move it forward after each successful deploy.
-# Step 4 expects a live version with the watchdog (prompt 9 or later): it
-# checks the upgrade from there, whatever this version changes (deploy
-# scripts, migrations, setup-server.sh). 3d74324 went live on 1 December 2026
-# at 06:04 UTC.
-PREVIOUS_RELEASE = "3d74324"
-# Its deploy files, read from git (main() fills it in).
+# The live version's deploy and nginx files, read from git (main() fills it in).
 PREV: dict[str, str] = {}
 # Each part of the app's own database login (backend/app/db_roles.py), and
 # the .env setting with its password.
@@ -409,30 +429,32 @@ ROLE_PASSWORDS = {"habits_owner": "DB_OWNER_PASSWORD", "habits_app": "DB_APP_PAS
 GIT_ARCHIVE = ("git", "-C", str(ROOT), "-c", "core.autocrlf=false", "archive")
 
 
-def build_images(skip: bool) -> None:
+def build_images(live: str, skip: bool) -> None:
     if skip:
+        built = run("docker", "image", "inspect", "-f", f'{{{{index .Config.Labels "{LIVE_LABEL}"}}}}',
+                    f"{REGISTRY}-api:prev", check_rc=False).stdout.strip()
+        if built != live:
+            raise SystemExit(f"--skip-build: the images from the earlier run are not of {live}; run without it")
         say("Using the images built earlier (--skip-build)")
         return
-    say(f"Building the images (new = this working tree, old = {OLD_VERSION}, the last SQLite version)")
-    run("docker", "build", "-q", "-t", f"{REGISTRY}-api:new", str(ROOT / "backend"))
-    run("docker", "build", "-q", "-t", f"{REGISTRY}-postgres:new", str(ROOT / "deploy" / "postgres"))
-    run("docker", "build", "-q", "-t", f"{REGISTRY}-web:new", str(ROOT / "frontends" / "browser"))
-    old_backend = run(*GIT_ARCHIVE, "--format=tar", f"{OLD_VERSION}:backend", input=b"").stdout
-    run("docker", "build", "-q", "-t", f"{REGISTRY}-api:old", "-", input=old_backend)
-    say(f"Building the live version's images (prev = {PREVIOUS_RELEASE})")
-    for name, folder in (("api", "backend"), ("postgres", "deploy/postgres")):
-        context = run(*GIT_ARCHIVE, "--format=tar", f"{PREVIOUS_RELEASE}:{folder}", input=b"").stdout
-        run("docker", "build", "-q", "-t", f"{REGISTRY}-{name}:prev", "-", input=context)
+    folders = (("api", "backend"), ("postgres", "deploy/postgres"), ("web", "frontends/browser"))
+    say("Building the images (new = this working tree)")
+    for name, folder in folders:
+        run("docker", "build", "-q", "-t", f"{REGISTRY}-{name}:new", str(ROOT / folder))
+    say(f"Building the live version's images (prev = {live[:9]})")
+    for name, folder in folders:
+        context = run(*GIT_ARCHIVE, "--format=tar", f"{live}:{folder}", input=b"").stdout
+        run("docker", "build", "-q", "--label", f"{LIVE_LABEL}={live}", "-t", f"{REGISTRY}-{name}:prev", "-",
+            input=context)
     # Versions whose api never answers: their health check fails.
     for broken, base in (("broken", "new"), ("prevbroken", "prev")):
         dockerfile = f'FROM {REGISTRY}-api:{base}\nCMD ["python", "-c", "import time; time.sleep(100000)"]\n'
         run("docker", "build", "-q", "-t", f"{REGISTRY}-api:{broken}", "-", input=dockerfile)
-    # The web app didn't change between them; one image serves every tag.
-    for tag in ("old", "broken", "new2", "prev", "prevbroken"):
-        run("docker", "tag", f"{REGISTRY}-web:new", f"{REGISTRY}-web:{tag}")
     for tag in ("broken", "new2"):
-        run("docker", "tag", f"{REGISTRY}-postgres:new", f"{REGISTRY}-postgres:{tag}")
-    run("docker", "tag", f"{REGISTRY}-postgres:prev", f"{REGISTRY}-postgres:prevbroken")
+        for name in ("web", "postgres"):
+            run("docker", "tag", f"{REGISTRY}-{name}:new", f"{REGISTRY}-{name}:{tag}")
+    for name in ("web", "postgres"):
+        run("docker", "tag", f"{REGISTRY}-{name}:prev", f"{REGISTRY}-{name}:prevbroken")
     run("docker", "tag", f"{REGISTRY}-api:new", f"{REGISTRY}-api:new2")
 
 
@@ -473,7 +495,7 @@ B2_FRONT_CONF = r"""worker_processes 1;
 events {}
 http {
     map "$request_method:$http_if_none_match" $refused {
-        "~^(PUT|POST):." REFUSE;
+        "~^(PUT|POST):." 1;
         default 0;
     }
     server {
@@ -509,44 +531,22 @@ print(put({"If-None-Match": "*"}), put({}))
 
 
 def start_b2_front(minio_ip: str) -> str:
-    """Starts the front letting everything through, as MinIO alone would: the live
-    version makes the first base backups (production's first was made by WAL-G
-    3.0.9, which sends no conditional upload). b2_rules() then makes it refuse."""
-    say("Putting an nginx front on MinIO (it refuses conditional uploads, as Backblaze B2 does, from step 4 on)")
-    FRONT["minio"] = minio_ip
-    run("docker", "run", "-d", *LABEL, "--name", B2_FRONT, "--network", NETWORK,
-        "-e", f"FRONT_CONF={front_conf(False)}",
+    say("Putting an nginx front on MinIO: it refuses conditional uploads, as Backblaze B2 does")
+    conf = B2_FRONT_CONF.replace("MINIO_ADDRESS", minio_ip)
+    run("docker", "run", "-d", *LABEL, "--name", B2_FRONT, "--network", NETWORK, "-e", f"FRONT_CONF={conf}",
         NGINX_IMAGE, "sh", "-c", 'printf "%s" "$FRONT_CONF" > /etc/nginx/nginx.conf && exec nginx -g "daemon off;"')
     ip = run("docker", "inspect", "-f", f"{{{{.NetworkSettings.Networks.{NETWORK}.IPAddress}}}}", B2_FRONT).stdout.strip()
-    FRONT["endpoint"] = f"http://{ip}:9000"
-    for _ in range(20):
-        if probe_front() == "403 403":
-            break
-        time.sleep(1)
-    return FRONT["endpoint"]
-
-
-def front_conf(refuse: bool) -> str:
-    return B2_FRONT_CONF.replace("MINIO_ADDRESS", FRONT["minio"]).replace("REFUSE", "1" if refuse else "0")
-
-
-def probe_front() -> str:
-    return run("docker", "run", "--rm", "--network", NETWORK, f"{REGISTRY}-api:new", "python", "-c", FRONT_PROBE,
-               f"{FRONT['endpoint']}/{BUCKET}/front-probe.json", check_rc=False).stdout.strip()
-
-
-def b2_rules() -> None:
-    """From now on the stand-in refuses conditional uploads, as B2 does."""
-    run("docker", "exec", B2_FRONT, "sh", "-c", 'printf "%s" "$1" > /etc/nginx/nginx.conf && nginx -s reload', "sh",
-        front_conf(True))
+    endpoint = f"http://{ip}:9000"
     codes = ""
     for _ in range(20):
-        codes = probe_front()
+        codes = run("docker", "run", "--rm", "--network", NETWORK, f"{REGISTRY}-api:new", "python", "-c",
+                    FRONT_PROBE, f"{endpoint}/{BUCKET}/front-probe.json", check_rc=False).stdout.strip()
         if codes == "501 403":
             break
         time.sleep(1)
-    check(codes == "501 403", "from here on the stand-in for Backblaze refuses a conditional upload (501, as B2"
-          f" does) and passes the rest to MinIO (403 without a key): {codes or 'no answer'}")
+    check(codes == "501 403", "the stand-in for Backblaze refuses a conditional upload (501, as B2 does) and"
+          f" passes the rest to MinIO (403 without a key): {codes or 'no answer'}")
+    return endpoint
 
 
 def start_server() -> None:
@@ -598,20 +598,20 @@ def start_server() -> None:
     as_root("cat > /etc/letsencrypt/options-ssl-nginx.conf", input=OPTIONS_SSL)
     as_root("nginx")
     images = [f"{REGISTRY}-{name}:{tag}" for name in ("api", "web", "postgres")
-              for tag in ("old", "new", "new2", "broken", "prev", "prevbroken")
-              if not (name == "postgres" and tag == "old")]
+              for tag in ("new", "new2", "broken", "prev", "prevbroken")]
     saver = subprocess.Popen(["docker", "save", *images], stdout=subprocess.PIPE)
     subprocess.run(["docker", "exec", "-i", SERVER, "docker", "load", "-q"], stdin=saver.stdout, check=True,
                    capture_output=True)
     saver.wait()
 
 
-def install_nginx() -> subprocess.CompletedProcess:
-    """What the owner runs on the server (sudo bash nginx-install.sh)."""
+def install_nginx(files: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    """What the owner runs on the server (sudo bash nginx-install.sh), with
+    files those of another version (deploy_files)."""
     as_root("rm -rf /root/nginx-files && mkdir -p /root/nginx-files")
-    for name in ("nginx-install.sh", "nginx-habits.conf", "nginx-habits-headers.conf",
-                 "nginx-habits-api.conf", "nginx-habits-limits.conf", "nginx-habits-upstreams.conf"):
-        text = (ROOT / "deploy" / name).read_bytes().decode().replace("\r\n", "\n")
+    for name in NGINX_FILES:
+        text = files[name] if files is not None else (ROOT / "deploy" / name).read_bytes().decode()
+        text = text.replace("\r\n", "\n")
         if name != "nginx-install.sh":
             text = text.replace("\n", "\r\n")
         as_root(f"cat > /root/nginx-files/{name}", input=text)
@@ -624,12 +624,9 @@ def install_deploy_scripts(files: dict[str, str] | None = None) -> subprocess.Co
     sent with Windows line endings, as from the owner's PC. With files, those
     of another version (deploy_files) instead of this working tree's."""
     as_root("rm -rf /root/deploy-files && mkdir -p /root/deploy-files")
-    names = tuple(name for name in SCRIPTS if files is None or name in files)
-    for name in (*names, "deploy-install.sh"):
-        if files is not None:
-            text = files[name].replace("\r\n", "\n")
-        else:
-            text = (ROOT / "deploy" / name).read_bytes().decode().replace("\r\n", "\n")
+    for name in (*SCRIPTS, "deploy-install.sh"):
+        text = files[name] if files is not None else (ROOT / "deploy" / name).read_bytes().decode()
+        text = text.replace("\r\n", "\n")
         if name != "deploy-install.sh":
             text = text.replace("\n", "\r\n")
         as_root(f"cat > /root/deploy-files/{name}", input=text)
@@ -686,55 +683,26 @@ def step_deploy_key() -> None:
           "it refuses to restrict a key that is the user's only way in")
 
 
-def start_old_version() -> dict:
-    say(f"The server before PostgreSQL: the SQLite version ({OLD_VERSION}), filled through its API")
-    old_compose = run("git", "-C", str(ROOT), "show", f"{OLD_VERSION}:deploy/docker-compose.yml").stdout
-    old_setup = run("git", "-C", str(ROOT), "show", f"{OLD_VERSION}:deploy/setup-server.sh").stdout
-    srv("mkdir -p habit-tracker && cat > habit-tracker/docker-compose.yml", input=old_compose)
-    srv("bash -s", input=old_setup)
-    set_env("IMAGE_TAG", "old")
-    srv("cd habit-tracker && docker compose up -d --quiet-pull")
-    for _ in range(60):
-        if healthy():
-            break
-        time.sleep(2)
-    for email, password in (("owner@example.com", "owner password 1"), ("friend@example.com", "friend password 1")):
-        srv(f"cd habit-tracker && docker compose exec -T api python -m app.cli create-user --email {email}"
-            f" --name Someone --password '{password}'")
-    tokens = json.loads(client("seed"))
-    check(healthy(), "the old SQLite version runs and holds two accounts' data")
-    return tokens
-
-
-# ---------------------------------------------------------------- the checks
-
-
-def step_not_set_up(tokens: dict) -> None:
+def step_not_set_up() -> None:
     say("1. Deploying before the server is set up stops without changing anything")
-    compose_before = srv("sha256sum habit-tracker/docker-compose.yml").stdout
-    result = deploy("new")
-    check(result.returncode != 0 and "STOPPED before changing anything" in result.stdout,
-          "the deploy stops, naming the missing settings")
-    check(srv("sha256sum habit-tracker/docker-compose.yml").stdout == compose_before and env_value("IMAGE_TAG") == "old",
-          "compose file and version unchanged")
-    check(healthy() and "postgres" not in containers(), "the old version still serves; no database was started")
-
-    # From here until the switch-over (step 4), the server is set up and
-    # deploys exactly as the live one did: with the live version's files.
-    check(install_deploy_scripts(PREV).returncode == 0, f"the live version's deploy scripts ({PREVIOUS_RELEASE}) install")
+    # From here until step 4 the server is set up, and deploys, as the live one
+    # did: with the live version's files.
+    check(install_deploy_scripts(PREV).returncode == 0, "the live version's deploy scripts install")
+    nginx = install_nginx(PREV)
+    check(nginx.returncode == 0 and active_slot() == "blue", "the live version's nginx config installs")
+    result = deploy_prev("prev")
+    check(result.returncode != 0 and "STOPPED before changing anything" in result.stdout
+          and ".env is missing" in result.stdout and not containers(),
+          "with no settings on the server yet, the deploy stops; nothing is started")
     srv("bash -s", input=PREV["setup-server.sh"])
     password, key = env_value("POSTGRES_PASSWORD"), env_value("BACKUP_ENCRYPTION_KEY")
     srv("bash -s", input=PREV["setup-server.sh"])
     check(len(password) == 48 and len(key) == 64 and env_value("POSTGRES_PASSWORD") == password
           and env_value("BACKUP_ENCRYPTION_KEY") == key,
-          "setup-server.sh adds a password and an encryption key, and running it again keeps them")
+          "setup-server.sh makes a password and an encryption key, and running it again keeps them")
     result = deploy_prev("prev")
-    check(result.returncode != 0 and "BACKUP_S3_ENDPOINT" in result.stdout and healthy(),
-          "with the bucket settings still empty, the deploy stops again; the site still serves")
-    if "habits-switch-slot" in PREV:
-        ng = install_nginx()
-        check(ng.returncode == 0 and active_slot() == "blue",
-              "nginx blue/green config is installed before the live version's first deploy")
+    check(result.returncode != 0 and "BACKUP_S3_ENDPOINT" in result.stdout and not containers(),
+          "with the bucket settings still empty, the deploy stops again; nothing is started")
 
 
 def fill_bucket_settings(endpoint: str, secret: str = BACKUP_SECRET) -> None:
@@ -749,7 +717,7 @@ def step_wrong_key(endpoint: str) -> None:
     result = deploy_prev("prev")
     out = result.stdout + result.stderr
     check(result.returncode != 0 and "backup storage check failed" in out
-          and env_value("IMAGE_TAG") == "old" and healthy(), "stopped at the storage check; old version serves")
+          and env_value("IMAGE_TAG") == "" and not containers(), "stopped at the storage check; nothing is started")
     # For the right reason: the bucket refused the key. (A Docker error, such
     # as a network it couldn't change, once stopped it here unnoticed.)
     check("can't read the bucket" in out and "Error response from daemon" not in out,
@@ -757,42 +725,32 @@ def step_wrong_key(endpoint: str) -> None:
     fill_bucket_settings(endpoint)
 
 
-def step_failed_cutover(tokens: dict) -> None:
-    say("2. A first PostgreSQL deploy that fails its health check goes back to SQLite")
-    before = summary(tokens["phone_token"])
-    sqlite_before = sqlite_content()
+def step_failed_first_deploy() -> None:
+    say("2. A first deploy whose version fails its health check leaves nothing serving")
     result = deploy_prev("prevbroken")
-    out = result.stdout
-    check(result.returncode != 0 and "copied and checked" in out and "Going back to old" in out
-          and "Back on old, and it answers" in out, "data copied, health check failed, went back to the old version")
-    check(env_value("IMAGE_TAG") == "old" and "postgres" not in containers() and "backup" not in containers(),
-          "the old compose file and version are back; the database containers are gone")
-    check(sqlite_content() == sqlite_before, "the SQLite data is unchanged")
-    check(summary(tokens["phone_token"]) == before, "the old version serves exactly the same data")
+    check(result.returncode != 0 and "There is no earlier version to go back to" in result.stdout,
+          "the database starts, the health check fails, and there is nothing to go back to")
+    left = containers()
+    check(not any(name.startswith(("api", "web")) for name in left),
+          f"no api or web container is left ({', '.join(sorted(left)) or 'nothing'} still running)")
 
 
-def step_first_deploy(tokens: dict) -> dict:
-    say("3. The old version keeps being used; then the real first PostgreSQL deploy (the live version's)")
-    client("add-habit", tokens["phone_token"], "Added-after-the-rollback")
-    before = summary(tokens["phone_token"])
-    friend_before = summary(tokens["friend_token"])
-    sqlite_before = sqlite_content()
+def step_first_deploy() -> dict:
+    say("3. The live version goes live on the empty database and is used")
     result = deploy_prev("prev")
-    out = result.stdout
-    print(f"  the owner's account before: {json.dumps(before, ensure_ascii=False)}")
-    check(result.returncode == 0 and "copying it again" in out and "copied and checked" in out
-          and "sync revision counters match" in out, "copied again (the SQLite file had changed), counts checked")
-    after = summary(tokens["phone_token"])
-    check(after == before, "same habits, rows, deleted rows and sync cursor through the new API")
-    check(summary(tokens["friend_token"]) == friend_before, "the second account matches too")
-    check("Added-after-the-rollback" in after["habits"], "the change made after the rollback is there")
-    expected_svcs = (
-        {"postgres", active_api_service(), f"web-{active_slot()}", "backup"}
-        if "habits-switch-slot" in PREV
-        else {"postgres", "api", "web", "backup"}
-    )
-    check(expected_svcs <= containers(), "postgres, api, web and backup are running")
-    check(sqlite_content() == sqlite_before, "the SQLite data is still unchanged")
+    check(result.returncode == 0 and "Deployed prev" in result.stdout and healthy(), "the live version deploys")
+    check({"postgres", "api-blue", "web-blue", "backup", "watchdog"} <= containers() and active_slot() == "blue",
+          "postgres, api, web, backup and watchdog are running")
+    check(table_owners() == {"habits_owner"} and api_logins() == {"habits_app"},
+          "the tables belong to the owner role; the api logs in as habits_app")
+    for email, password in (("owner@example.com", "owner password 1"), ("friend@example.com", "friend password 1")):
+        srv(f"cd habit-tracker && docker compose exec -T api-blue python -m app.cli create-user --email {email}"
+            f" --name Someone --password '{password}'")
+    tokens = json.loads(client("seed"))
+    held = summary(tokens["phone_token"])
+    print(f"  the owner's account: {json.dumps(held, ensure_ascii=False)}")
+    check(len(held["habits"]) >= 5 and held["rows"].get("entries", 0) > 100 and held["deleted_habits"],
+          "two accounts are filled through the live version's API")
     inspect = srv("docker inspect habit-tracker-postgres-1 --format "
                   "'{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.CapAdd}} "
                   "{{.HostConfig.SecurityOpt}} {{.Config.User}} {{.HostConfig.Memory}} {{.HostConfig.PortBindings}}'").stdout
@@ -805,7 +763,7 @@ def step_first_deploy(tokens: dict) -> dict:
                  "\"SELECT datlocprovider::text || ' ' || datlocale FROM pg_database WHERE datname = 'habits'\"").stdout
     check(set(auth[1::2]) == {"scram-sha-256"} and locale.strip() == "b C.UTF-8",
           "network logins need scram-sha-256; locale is PostgreSQL's own C.UTF-8")
-    return after
+    return tokens
 
 
 # Tries to open a connection to each HOST:PORT given; prints the ones it reached.
@@ -843,20 +801,45 @@ def step_forwarded_address() -> None:
     check(other == "", f"a container of another app can't reach the api at all ({other or 'nothing reached'})")
 
 
-def step_upgrade(tokens: dict, expected: dict) -> tuple[dict, tuple[str, str]]:
-    """This version over the live one (PREVIOUS_RELEASE, which has the watchdog
-    since prompt 9), as the owner merges it: first the deploy scripts, if they
-    changed (deploy/README.md, "Setting it up, or updating the scripts"), with
-    the server's .env as it is. Returns the data afterwards, and a habit made
-    just before, with the moment, for the restore in step 6."""
-    say(f"4. This version over the live one ({PREVIOUS_RELEASE}) while it runs")
-    b2_rules()
-    check(table_owners() == {"habits_owner"} and api_logins() == {"habits_app"} and "watchdog" in containers(),
-          "before: the live version runs with its database roles and its watchdog")
-    # The clean-up job's first run (1-3 minutes after any api start) blanks
-    # what the SQLite copy left in deletion markers (a deleted habit's name),
-    # which moves the sync cursor. Run it now, so the comparisons below see
-    # only what the deploys change.
+def live_version_still_works(tokens: dict) -> None:
+    """After going back: the live version's api against the tables this
+    version's migrations left, started afresh (as after a server reboot), then
+    everything it can do with them."""
+    api = active_api_service()
+    srv(f"cd habit-tracker && docker compose restart {api} 2>&1")
+    for _ in range(60):
+        if healthy():
+            break
+        time.sleep(1)
+    check(healthy(), "the live version's api starts again on the migrated tables")
+    result = client_run("exercise", tokens["phone_token"], check_rc=False)
+    if result.returncode != 0:
+        show(result)
+        done = []
+    else:
+        done = json.loads(result.stdout)
+    check(result.returncode == 0 and len(done) >= 6,
+          f"the live version writes and reads on the migrated tables: {', '.join(done) or 'FAILED (above)'}")
+    cleaned = srv(f"cd habit-tracker && docker compose exec -T {api} python -m app.cli housekeeping", check_rc=False)
+    once = srv("cd habit-tracker && docker compose exec -T watchdog python -m app.watchdog once", check_rc=False)
+    if cleaned.returncode != 0 or once.returncode != 0:
+        show(cleaned)
+        show(once)
+    check(cleaned.returncode == 0 and "Housekeeping done" in cleaned.stdout and once.returncode == 0
+          and "database       ok" in once.stdout,
+          "the live version's clean-up job and watchdog run on the migrated tables")
+
+
+def step_upgrade(tokens: dict, live: str) -> tuple[dict, tuple[str, str]]:
+    """This working tree over the live version, as the owner merges it: first
+    the deploy scripts and nginx files, if they changed (deploy/README.md,
+    "Updating the deploy scripts"), with the server's .env as it is. Returns the
+    data afterwards, and a habit made just before, with the moment, for the
+    restore in step 6."""
+    say(f"4. This working tree over the live version ({live[:9]}) while it runs")
+    # The clean-up job's first run (1-3 minutes after any api start) changes
+    # what it finds due, which moves the sync cursor. Run it now, so the
+    # comparisons below see only what the deploys change.
     srv(f"cd habit-tracker && docker compose exec -T {active_api_service()} python -m app.cli housekeeping")
     # Made with the live version; step 6 restores the database to this moment.
     habit = client("add-habit", tokens["phone_token"], "Precious-habit")
@@ -865,12 +848,9 @@ def step_upgrade(tokens: dict, expected: dict) -> tuple[dict, tuple[str, str]]:
     time.sleep(3)
     expected = summary(tokens["phone_token"])
     friend = summary(tokens["friend_token"])
-    prev_version = psql("SELECT version_num FROM alembic_version")
-    # Migration 0017 creates one main journal per existing account, advancing
-    # users.rev (and the sync cursor) by +1 while leaving all other data equal.
-    cursor_bump = 1 if int(prev_version) < 17 else 0
-    expected_migrated = {**expected, "cursor": expected["cursor"] + cursor_bump}
-    friend_migrated = {**friend, "cursor": friend["cursor"] + cursor_bump}
+    before_version = psql("SELECT version_num FROM alembic_version")
+    added = [name for name in migrations() if name[:4] > before_version]
+    print(f"  migrations this deploy adds: {', '.join(added) or 'none (the live version has the same tables)'}")
     compose_before = srv("sha256sum habit-tracker/docker-compose.yml").stdout
 
     def unchanged() -> bool:
@@ -883,20 +863,15 @@ def step_upgrade(tokens: dict, expected: dict) -> tuple[dict, tuple[str, str]]:
               and unchanged(), "this version changes the deploy scripts: merged before installing them, the deploy"
               " stops and nothing changes")
         check(install_deploy_scripts().returncode == 0, "the owner installs this version's deploy scripts")
-        if "habits-switch-slot" not in PREV:
-            before_nginx = deploy("new")
-            check(before_nginx.returncode != 0 and "STOPPED before changing anything" in before_nginx.stdout
-                  and "slot switching is not ready" in before_nginx.stdout and unchanged(),
-                  "before nginx-install.sh sets up blue/green upstreams, the deploy stops unchanged")
-        ng = install_nginx()
-        show(ng)
-        check(ng.returncode == 0 and active_slot() == "blue",
-              "the owner installs the blue/green nginx config (starts on blue: 18000/13000)")
     else:
         installed = as_root("cd /usr/local/lib/habits-deploy && cat " + " ".join(SCRIPTS) + " | sha256sum")
         check(installed.stdout.split()[0] == scripts_sha(),
               "this version's deploy scripts are the live version's: nothing to install on the server")
-        check(install_nginx().returncode == 0, "nginx blue/green config is installed")
+    if nginx_changed():
+        nginx = install_nginx()
+        show(nginx)
+        check(nginx.returncode == 0 and active_slot() == "blue",
+              "this version changes the nginx files: the owner installs them, and the slot stays")
 
     with LiveTraffic(tokens["phone_token"], check_db=False) as broken_probe:
         result = deploy("broken")
@@ -907,9 +882,15 @@ def step_upgrade(tokens: dict, expected: dict) -> tuple[dict, tuple[str, str]]:
     check(broken_probe.report["total"] >= 10 and not broken_probe.report["failures"],
           f"zero nginx errors during the failed deploy ({broken_probe.report['counts']})")
     version = psql("SELECT version_num FROM alembic_version")
-    check(env_value("IMAGE_TAG") == "prev" and summary(tokens["phone_token"]) == expected_migrated
-          and version == alembic_head() and "watchdog" in containers(),
-          f"the live version keeps working on the migrated database ({version}), with the same data")
+    check(env_value("IMAGE_TAG") == "prev" and version == alembic_head() and "watchdog" in containers(),
+          f"the live version serves on the migrated database (now at {version})")
+    # A migration that itself writes to accounts (as 0017 did) shows up here:
+    # make sure the change is meant, then allow for it.
+    now = summary(tokens["phone_token"])
+    check(now == expected and summary(tokens["friend_token"]) == friend,
+          "both accounts read the same data after the migrations" + ("" if now == expected else f": {now}"))
+    live_version_still_works(tokens)
+    expected = summary(tokens["phone_token"])
 
     # With the server's .env as the live version left it: a version that
     # needs a new setting there stops here, naming it (rewrite this step then).
@@ -920,20 +901,18 @@ def step_upgrade(tokens: dict, expected: dict) -> tuple[dict, tuple[str, str]]:
     check(result.returncode == 0 and "Deployed new" in out and healthy(),
           "the deploy succeeds with the server's .env as it was (this version needs no new setting)")
     check(active_slot() == "green" and {"postgres", "api-green", "web-green", "backup", "watchdog"} <= containers()
-          and "api" not in containers() and "web" not in containers() and "api-blue" not in containers(),
-          "nginx switched atomically to green (18001/13001) and old legacy api/web containers were cleaned up")
+          and "api-blue" not in containers() and "web-blue" not in containers(),
+          "nginx switched atomically to green (18001/13001) and the blue containers are gone")
     check(upgrade_probe.report["total"] >= 10 and not upgrade_probe.report["failures"],
           f"zero nginx 502s during upgrade deploy blue -> green ({upgrade_probe.report['counts']})")
     check("[deploy] Health: " in out and "[deploy]   database ok" in out and "[deploy]   newest backup" in out,
           "the deploy waited on the detailed health check and printed its summary")
-    check("copied before and that version went live" in out and "Copying the SQLite data" not in out,
-          "nothing is copied again")
-    check(summary(tokens["phone_token"]) == expected_migrated and summary(tokens["friend_token"]) == friend_migrated,
+    check(summary(tokens["phone_token"]) == expected and summary(tokens["friend_token"]) == friend,
           "both accounts' data unchanged through the new API")
     check(table_owners() == {"habits_owner"} and api_logins() == {"habits_app"},
           "the tables still belong to the owner role; the api logs in as habits_app")
     env_before = srv("cat habit-tracker/.env").stdout
-    added = srv("bash -s", input=(ROOT / "deploy" / "setup-server.sh").read_text()).stdout
+    added = srv("bash -s", input=(ROOT / "deploy" / "setup-server.sh").read_text(encoding="utf-8")).stdout
     check("nothing changed" in added and srv("cat habit-tracker/.env").stdout == env_before,
           "this version's setup-server.sh finds nothing to add and changes nothing")
 
@@ -979,11 +958,13 @@ def step_upgrade(tokens: dict, expected: dict) -> tuple[dict, tuple[str, str]]:
           and ours and ours[-1]["status"] == 401,
           f"the api's logs are JSON lines ({len(parsed)} of {len(lines)}), each request's with its id, as in its reply")
 
-    forced = psql("SELECT string_agg(relname, ' ' ORDER BY relname) FROM pg_class WHERE relrowsecurity"
-                  " AND relforcerowsecurity AND relnamespace = 'public'::regnamespace")
-    check(forced == "activity categories day_notes email_links entries habits journal_entries journal_prompts"
-          " journals mcp_connections oauth_codes sessions users",
-          f"row-level security is on and forced for every table with account data ({forced})")
+    forced = set(psql("SELECT relname FROM pg_class WHERE relrowsecurity AND relforcerowsecurity"
+                      " AND relnamespace = 'public'::regnamespace").split())
+    with_account = set(psql("SELECT table_name FROM information_schema.columns"
+                            " WHERE table_schema = 'public' AND column_name = 'user_id'").split()) | {"users"}
+    check(len(with_account) > 10 and forced == with_account,
+          f"row-level security is on and forced for every table with account data ({len(forced)} tables"
+          + ("" if forced == with_account else f"; differs: {sorted(forced ^ with_account)}") + ")")
     refused = {
         "the api's login creates a table": psql("CREATE TABLE planted (x integer)", "habits_app"),
         "the api's login reads another account's rows without naming one": psql("SELECT count(*) FROM habits", "habits_app"),
@@ -1004,8 +985,6 @@ def step_upgrade(tokens: dict, expected: dict) -> tuple[dict, tuple[str, str]]:
 
 def step_second_deploy(tokens: dict, expected: dict) -> None:
     say("4b. A second deploy switches green -> blue with true zero downtime and keeps PostgreSQL untouched")
-    # The old version is gone now, so the SQLite file's bytes must never change again.
-    sqlite_before = sqlite_bytes()
     pg_before = postgres_identity()
     backup_before = srv("docker inspect habit-tracker-backup-1 --format '{{.Id}}'").stdout.strip()
     with LiveTraffic(tokens["phone_token"], check_db=True) as live_probe:
@@ -1013,9 +992,8 @@ def step_second_deploy(tokens: dict, expected: dict) -> None:
     print(f"  live traffic during green -> blue deploy (including DB-backed /api/habits): {live_probe.report}")
     pg_after = postgres_identity()
     backup_after = srv("docker inspect habit-tracker-backup-1 --format '{{.Id}}'").stdout.strip()
-    check(result.returncode == 0 and "copied before and that version went live" in result.stdout
-          and "Copying the SQLite data" not in result.stdout and "now owned by" not in result.stdout,
-          "no copy this time, and nothing changes hands")
+    check(result.returncode == 0 and "now owned by" not in result.stdout,
+          "the deploy succeeds, and no table changes hands")
     check(active_slot() == "blue" and {"postgres", "api-blue", "web-blue", "backup", "watchdog"} <= containers()
           and "api-green" not in containers() and "web-green" not in containers(),
           "nginx switched atomically from green to blue (18000/13000) and drained/removed green")
@@ -1026,7 +1004,6 @@ def step_second_deploy(tokens: dict, expected: dict) -> None:
     check(backup_before == backup_after and "Backup container unchanged" in result.stdout,
           "backup container stayed running unchanged")
     check(summary(tokens["phone_token"]) == expected, "data unchanged")
-    check(sqlite_bytes() == sqlite_before, "the SQLite files are byte for byte unchanged by the deploy's checks")
     check(api_logins() == {"habits_app"}, "the api still logs in as habits_app")
     api_port = active_ports()[0]
     codes = srv("for path in docs openapi.json health; do"
@@ -1043,7 +1020,7 @@ def step_second_deploy(tokens: dict, expected: dict) -> None:
 def step_refused_deploys(tokens: dict, expected: dict) -> None:
     say("4c. Deploys that ask for too much, or need newer scripts, stop before changing anything")
     compose_before = srv("sha256sum habit-tracker/docker-compose.yml").stdout
-    base = (ROOT / "deploy" / "docker-compose.yml").read_text()
+    base = (ROOT / "deploy" / "docker-compose.yml").read_text(encoding="utf-8")
     api = "  api-blue:\n    <<: *api-service\n"
     # The web service has no volumes of its own (a second "volumes:" key would
     # only make the file unreadable, a different refusal).
@@ -1086,8 +1063,8 @@ def step_backups() -> None:
     check(restore.get("ok") is True, "the first restore check restored the backup and matched the live database")
     logs = srv("cd habit-tracker && docker compose logs backup").stdout
     check("OK: last good backup at" in logs, "the backup container logs the last good backup")
-    # The first restore check above ran with the live version, as the
-    # superuser. Now both as the backup role (habits_backup).
+    # The first restore check above ran on the live version's first start.
+    # Now both again, with this version, as the backup role (habits_backup).
     backup = srv("bash habit-tracker/backups.sh backup-now", check_rc=False)
     check(backup.returncode == 0 and "OK: last good backup" in backup.stderr,
           "a base backup works as the backup role")
@@ -1228,7 +1205,7 @@ def step_bucket_requests() -> None:
 
 
 def step_point_in_time(tokens: dict, point: tuple[str, str]) -> dict:
-    say("6. A point-in-time restore to before this version brings back a habit deleted afterwards")
+    say("6. A point-in-time restore to before this deploy brings back a habit deleted afterwards")
     habit, moment = point
     identity_before = json.loads(client("identity", tokens["phone_token"]))
     client("delete-habit", tokens["phone_token"], habit)
@@ -1248,7 +1225,7 @@ def step_point_in_time(tokens: dict, point: tuple[str, str]) -> dict:
     check("Bringing the restored database up to this version" in out and table_owners() == {"habits_owner"}
           and api_logins() == {"habits_app"} and psql("SELECT version_num FROM alembic_version") == alembic_head()
           and psql("SELECT count(*) FROM pg_roles WHERE rolname = 'habits_watchdog'") == "1",
-          "the restored database (from before this version) got this version's roles and tables before the site started")
+          "the restored database (from before this deploy) got this version's roles and tables before the site started")
     check(srv("ls -d habit-tracker/postgres-before-restore-*", check_rc=False).returncode == 0,
           "the replaced database is kept aside")
     identity = json.loads(client("identity", tokens["phone_token"]))
@@ -1285,7 +1262,7 @@ def step_server_lost(tokens: dict, expected: dict) -> None:
     # ("After losing the server"): nothing has run on the new server yet.
     srv("cd habit-tracker && docker compose --profile blue --profile green down && cd && mv habit-tracker habit-tracker-lost"
         " && mkdir habit-tracker && grep -vE '^(IMAGE_TAG|COMPOSE_PROFILES)=' habit-tracker-lost/.env > habit-tracker/.env")
-    added = srv("bash -s", input=(ROOT / "deploy" / "setup-server.sh").read_text()).stdout
+    added = srv("bash -s", input=(ROOT / "deploy" / "setup-server.sh").read_text(encoding="utf-8")).stdout
     check("IMAGE_TAG" in added and env_value("IMAGE_TAG") == "",
           "on a new server, setup-server.sh leaves the version empty: nothing has run there yet")
     result = deploy("new2")
@@ -1320,30 +1297,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--keep", action="store_true", help="leave the containers running afterwards")
     parser.add_argument("--skip-build", action="store_true", help="reuse the images from an earlier run")
+    parser.add_argument("--live", metavar="COMMIT", help="rehearse from this commit, not the one deployed last")
     args = parser.parse_args()
     # Docker Compose prints characters like "✓"; Windows' default encoding for
     # output sent to a file can't write them.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    files = deploy_files(PREVIOUS_RELEASE, (*SCRIPTS, "deploy-install.sh", "docker-compose.yml", "setup-server.sh"))
-    if files is None:
-        files = deploy_files(PREVIOUS_RELEASE, (*LEGACY_PREV_SCRIPTS, "deploy-install.sh", "docker-compose.yml", "setup-server.sh"))
-    if files is None:
-        raise SystemExit(f"{PREVIOUS_RELEASE} lacks deploy files this rehearsal needs (habits-deploy came with prompt 5)")
-    PREV.update(files)
+    live, source = live_commit(args.live)
+    say(f"The live version: {live[:9]} ({source})")
+    PREV.update(deploy_files(live, (*SCRIPTS, "deploy-install.sh", "docker-compose.yml", "setup-server.sh",
+                                    *NGINX_FILES)))
     cleanup()
     run("docker", "network", "create", *LABEL, NETWORK)
     started = time.time()
     try:
-        build_images(args.skip_build)
+        build_images(live, args.skip_build)
         endpoint = start_minio()
         start_server()
         step_deploy_key()
-        tokens = start_old_version()
-        step_not_set_up(tokens)
+        step_not_set_up()
         step_wrong_key(endpoint)
-        step_failed_cutover(tokens)
-        step_first_deploy(tokens)
-        expected, point = step_upgrade(tokens, summary(tokens["phone_token"]))
+        step_failed_first_deploy()
+        tokens = step_first_deploy()
+        expected, point = step_upgrade(tokens, live)
         step_forwarded_address()
         step_second_deploy(tokens, expected)
         step_refused_deploys(tokens, expected)
@@ -1356,7 +1331,8 @@ def main() -> int:
         if not args.keep:
             cleanup()
     failed = [what for ok, what in results if not ok]
-    say(f"{len(results) - len(failed)} of {len(results)} checks passed in {(time.time() - started) / 60:.1f} min")
+    say(f"{len(results) - len(failed)} of {len(results)} checks passed in {(time.time() - started) / 60:.1f} min"
+        f" (from the live version {live[:9]})")
     for what in failed:
         print(f"  FAILED: {what}")
     return 1 if failed else 0
