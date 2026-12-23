@@ -15,4 +15,4 @@ The Kotlin Android rebuild is planned and built in stages instead of prompts: it
 | [android-smoothness-v4/](android-smoothness-v4/README.md) | 17 Dec 2026 | Done 18 Dec 2026 (`4.0.15+34`, log: [2026-12-17-android-smoothness-v4-wave.md](../logs/work/2026-12/2026-12-17-android-smoothness-v4-wave.md)) | 60 fps foundation & calendars · Welcome, multi-tab swipe, auth & journal jump · Today split, routines, flame & smooth detail/editors · Web parity & full verification · A15 + weak-phone profiling, video audit & release `4.0.15+34` |
 | [mobile-smoothness/](mobile-smoothness/README.md) | 16 Dec 2026 | Done 17 Dec 2026 (log: [2026-12-16-mobile-smoothness-icons-create-forms.md](../logs/work/2026-12/2026-12-16-mobile-smoothness-icons-create-forms.md)) | Android verify & finish · Web & backend verify + editor parity · Phone timing, final review & release hand-off |
 
-Older waves listed in [docs/README.md](../README.md) (`journal-and-mcp/`, `bug-fixes/`, `frontend-redesign/`, `backend-hardening/`) are not in this repository.
+Older waves (`journal-and-mcp/`, `bug-fixes/`, `frontend-redesign/`, `backend-hardening/`) are not in this repository.

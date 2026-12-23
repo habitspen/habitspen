@@ -51,7 +51,7 @@
 - **The phone's own routine limit is 64**, the server's 100 (`maxCategories` vs `max_categories`); the new fit check uses the server's. Out of scope; worth aligning.
 
 ## 7. Next Steps & Gotchas
-- Before adding any blur that stays on screen, measure on a weak phone: on the A15 each extra `BackdropFilter` band cost 8–16 ms a frame (see [mobile-gotchas.md](../../../architecture/mobile-gotchas.md#frame-times-on-a-real-phone)).
+- Before adding any blur that stays on screen, measure on a weak phone: on the A15 each extra `BackdropFilter` band cost 8–16 ms a frame (see [mobile-gotchas.md](../../../architecture/mobile-gotchas.md#performance-rules-311)).
 - The walk-through needs the phone awake (`stay_on_while_plugged_in 3`, then back to `0`) and no system dialog on top.
 - Option for Glass on weak phones: a plain bar (12.4 ms), the owner's call.
 

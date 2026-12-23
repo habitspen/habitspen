@@ -4,13 +4,13 @@
 16 December 2026. Infrastructure (`deploy/postgres/Dockerfile`), prepared on branch `fix/walg-go-cves` from `main` at `d98b874`. Uncommitted in the working tree for owner review, commit, merge, and push.
 
 ## 2. Owner decisions
-- Approved the plan to fix the failing Trivy vulnerability scan in [deploy/postgres/Dockerfile](../../../deploy/postgres/Dockerfile) by updating the Go builder image and `WALG_LIBRARIES` rather than adding `.trivyignore.yaml` exceptions (matching the guidance in [.trivyignore.yaml](../../../.trivyignore.yaml)).
+- Approved the plan to fix the failing Trivy vulnerability scan in [deploy/postgres/Dockerfile](../../../../deploy/postgres/Dockerfile) by updating the Go builder image and `WALG_LIBRARIES` rather than adding `.trivyignore.yaml` exceptions (matching the guidance in [.trivyignore.yaml](../../../../.trivyignore.yaml)).
 
 ## 3. What the app does now
 - **Root cause:** CI/CD run `49758974078` on `main` (`d98b874`) passed all five test suites (server tests, Android checks, web checks, browser E2E, and phone live sync) and failed in **Build and scan the server images → Scan for known vulnerabilities** on `usr/local/bin/wal-g` inside `habitspen-postgres`. Trivy reported 7 fixable `HIGH` vulnerabilities (0 `CRITICAL`) from Go's 8 December 2026 security release:
   - `golang.org/x/net` `v0.63.0` (fixed in `0.64.0`): `CVE-2026-97044`, `CVE-2026-97047`.
   - Go `stdlib` `v1.27.4` (fixed in `1.27.5`): `CVE-2026-97044`, `CVE-2026-97047`, `CVE-2026-97048`, `CVE-2026-97049`, `CVE-2026-97053`.
-- **Change in [deploy/postgres/Dockerfile](../../../deploy/postgres/Dockerfile):**
+- **Change in [deploy/postgres/Dockerfile](../../../../deploy/postgres/Dockerfile):**
   - Updated the WAL-G builder image from `golang:1.27.4-trixie` to `golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c` (published 8 December 2026, past the 7-day cooldown).
   - Updated `WALG_LIBRARIES` from `golang.org/x/net@v0.63.0 golang.org/x/crypto@v0.59.0` to `golang.org/x/net@v0.64.0 golang.org/x/crypto@v0.60.0` (`x/crypto@v0.60.0` is required by `x/net@v0.64.0`'s `go.mod` and was published 4 December 2026).
   - Kept WAL-G itself at `3.0.9` (`WALG_COMMIT=3e493188db28335fb93a45bd680c6ff8fc3028c1`) so Backblaze B2 compatibility (no `If-None-Match` conditional uploads) is preserved.

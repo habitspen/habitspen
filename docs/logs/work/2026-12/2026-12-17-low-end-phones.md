@@ -80,7 +80,7 @@
   - The app lost its window (08:26:12), the next action recorded 0 frames, and the test failed.
   - `flutter drive` then did what it does at the end of every run: `am force-stop`, then uninstall.
 
-  No other program or Claude session touched the phone (checked in the session transcripts). The walk was rerun in Light and Liquid Glass only. [mobile-gotchas.md](../../../architecture/mobile-gotchas.md#frame-times-on-a-real-phone) now warns about Samsung Pass.
+  No other program or Claude session touched the phone (checked in the session transcripts). The walk was rerun in Light and Liquid Glass only. [mobile-gotchas.md](../../../architecture/mobile-gotchas.md#performance-rules-311) now warns about Samsung Pass.
 - **Release notes** (402 characters):
   ```
   <en-US>

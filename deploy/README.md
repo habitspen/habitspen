@@ -4,15 +4,17 @@ Production architecture, day-to-day server commands, and index of operational ru
 
 ## Runbook Index
 
-Every operational topic referenced by server scripts, CI errors, and watchdog alerts lives in a focused runbook under [../docs/operations/](../docs/operations/):
+Where each topic named by server scripts, CI errors and watchdog alerts is explained. The step-by-step guides for a new server, the move to PostgreSQL and the pre-launch checklist are in the old private repository, not here.
 
-| Topic (referenced in scripts/alerts) | Runbook |
+| Topic (referenced in scripts/alerts) | Where |
 |---|---|
-| **Before launch: your checklist** (backups, restore drill, rotating secrets, DNS, Play Store data safety) | [pre-launch-checklist.md](../docs/operations/pre-launch-checklist.md) |
-| **One-time setup (a new server)**, **Moving to PostgreSQL**, **Database roles** & live switch-over | [server-setup-and-migrations.md](../docs/operations/server-setup-and-migrations.md) |
+| **One-time setup (a new server)** | [setup-server.sh](setup-server.sh) (what it does is at its top) |
+| **Database roles** | [backend-security-and-ops.md](../docs/architecture/backend-security-and-ops.md#database-security-roles--rls) |
 | **Backups** (WAL-G, Backblaze B2, limits), **Restoring** (point-in-time), **After losing the server** | [backups-and-restore.md](../docs/operations/backups-and-restore.md) |
 | **Email** (Resend SMTP, DNS, budgets), **Monitoring and alerts** (logs, Sentry, watchdog, Discord, UptimeRobot) | [email-and-monitoring.md](../docs/operations/email-and-monitoring.md) |
-| **Rate limits** (nginx & API, two workers, `HABITS_SUBNET_PREFIX`), **The deploy key** / **Updating the deploy scripts**, **nginx** | [security-nginx-and-limits.md](../docs/operations/security-nginx-and-limits.md) |
+| **Rate limits** | API: [backend-security-and-ops.md](../docs/architecture/backend-security-and-ops.md#limits-heavy-work--housekeeping-limitspy-housekeepingpy) · nginx: [nginx-habits-limits.conf](nginx-habits-limits.conf) |
+| **The deploy key**, **Updating the deploy scripts** | [deploy-install.sh](deploy-install.sh) (what it does is at its top), [checking the key](../docs/operations/vps-hardening.md#2-ssh-hardening--deploy-key-check) |
+| **nginx** | [nginx-install.sh](nginx-install.sh) (what it does is at its top) |
 | **VPS host hardening** (`ufw`, SSH, `fail2ban`, `sysctl`, swap, DDoS) | [vps-hardening.md](../docs/operations/vps-hardening.md) |
 
 ---
@@ -22,7 +24,7 @@ Every operational topic referenced by server scripts, CI errors, and watchdog al
 Every push runs all test suites, builds the three Docker images (`api`, `web`, `postgres`), and scans them for known vulnerabilities ([.github/workflows/ci.yml](../.github/workflows/ci.yml)). A passing push to `main` also:
 
 1. Publishes the images privately to `ghcr.io`.
-2. Makes **one SSH call** with the restricted deploy key, which can only execute `habits-deploy` ([security-nginx-and-limits.md](../docs/operations/security-nginx-and-limits.md#the-deploy-key)). It receives the new image tag, a one-time registry token, and [docker-compose.yml](docker-compose.yml), and runs the root-owned [remote-deploy.sh](remote-deploy.sh) already installed on the server.
+2. Makes **one SSH call** with the restricted deploy key, which can only execute `habits-deploy` (set up by [deploy-install.sh](deploy-install.sh)). It receives the new image tag, a one-time registry token, and [docker-compose.yml](docker-compose.yml), and runs the root-owned [remote-deploy.sh](remote-deploy.sh) already installed on the server.
 
 `remote-deploy.sh` performs a **true zero-downtime blue/green deploy**:
 
@@ -92,5 +94,5 @@ Run all commands on the server from `~/habit-tracker` (commands targeting the ac
 
 - **Missing secrets:** If GitHub Actions deploy secrets are unset, test jobs still run and the deploy job stops naming the missing secret.
 - **Database changes & rollbacks:** Every migration runs before the new slot starts. Because a failed deploy keeps the previous slot running against the upgraded schema, **every migration must stay backward-compatible with the previous release** ("expand now, contract in a later release"; [../docs/architecture/backend-data-and-sync.md](../docs/architecture/backend-data-and-sync.md#changing-tables--migration-history)).
-- **Updating root-owned deploy scripts:** Changing any of the five scripts (`habits-deploy`, `remote-deploy.sh`, `compose-policy.py`, `backups.sh`, `habits-switch-slot`) makes the next deploy stop unchanged until reinstalled via `sudo bash deploy-install.sh` ([security-nginx-and-limits.md](../docs/operations/security-nginx-and-limits.md#updating-the-deploy-scripts)).
+- **Updating root-owned deploy scripts:** Changing any of the five scripts (`habits-deploy`, `remote-deploy.sh`, `compose-policy.py`, `backups.sh`, `habits-switch-slot`) makes the next deploy stop unchanged until reinstalled via `sudo bash deploy-install.sh` ([deploy-install.sh](deploy-install.sh)).
 - **Local rehearsal:** Run `backend\.venv\Scripts\python scripts\test_production_stack.py` after any change in `deploy/` or migrations (a full Docker-in-Docker fake server with MinIO + B2-emulating proxy). Also run `scripts/test_nginx.py` for nginx changes and `scripts/test_alerts.py` for watchdog changes. After each successful production deploy, update `PREVIOUS_RELEASE` near the top of `scripts/test_production_stack.py` to the live commit SHA.

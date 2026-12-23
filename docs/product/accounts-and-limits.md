@@ -2,7 +2,7 @@
 
 How accounts, emailed codes/links, security activity, limits, rate limits, quotas, and backend environment variables work in **Habits Pen**.
 
-For general app screens and scoring, see [behaviour.md](behaviour.md). For deletion retention and privacy facts, see [privacy-and-retention.md](privacy-and-retention.md). For nginx and server-level limit reasoning, see [../operations/security-nginx-and-limits.md](../operations/security-nginx-and-limits.md).
+For general app screens and scoring, see [behaviour.md](behaviour.md). For deletion retention and privacy facts, see [privacy-and-retention.md](privacy-and-retention.md). For nginx's own limits, see [deploy/nginx-habits-limits.conf](../../deploy/nginx-habits-limits.conf).
 
 ---
 

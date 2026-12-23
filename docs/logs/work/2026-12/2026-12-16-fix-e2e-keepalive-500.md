@@ -8,10 +8,10 @@
 
 ## 3. What the app does now
 - **Root cause (CI run `49793824023`):** All 210 browser assertions passed and FastAPI/Uvicorn logged zero `5xx` responses or exceptions. The single console error (`500 Internal Server Error` on `GET /api/journal?start=2026-12-16&end=2026-12-16&limit=1` during section 22) came from Next.js 16's rewrite proxy (`httpxy`), which pools upstream sockets in a LIFO `http.Agent` with no client-side idle timeout while Uvicorn defaulted to a 5-second `--timeout-keep-alive`. Exactly 5.0 seconds after a 6-request burst (`12:18:44.807` → `12:18:49.8`), Uvicorn closed an idle socket just as `httpxy` popped it for a new request (`ECONNRESET` / socket hang up → Next.js returned `500` without FastAPI ever seeing the request). Production (`web.habitspen.com`) is unaffected because nginx proxies `/api/*` directly to Uvicorn over HTTP/1.0.
-- **Changes in [scripts/test_web_e2e.py](../../../scripts/test_web_e2e.py):**
+- **Changes in [scripts/test_web_e2e.py](../../../../scripts/test_web_e2e.py):**
   - Passed `--timeout-keep-alive 1800` (30 minutes, longer than the 20-minute CI `e2e` job timeout) to `uvicorn` so Uvicorn never closes idle keep-alive connections out from under Next.js `httpxy` during E2E runs.
   - Captured `next start`'s `stderr` to a temporary file in `--built` mode (instead of discarding it to `subprocess.DEVNULL`) and printed any non-`output: standalone` lines when the E2E run exits non-zero, so any future proxy or SSR error is visible in CI logs.
-- **Changes in [frontends/browser/e2e/web.mjs](../../../frontends/browser/e2e/web.mjs):**
+- **Changes in [frontends/browser/e2e/web.mjs](../../../../frontends/browser/e2e/web.mjs):**
   - Added the 5xx `response` timestamp `NOTE` listener (matching the main `page` handler) to section 22's `watch(p)` helper and sections 24–25's tabs (`mcpTab`, `pTab`).
 
 ## 4. What was checked

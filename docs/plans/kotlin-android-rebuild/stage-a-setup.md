@@ -139,7 +139,7 @@ Slice A1 adds these once they are true, with the numbers of that day.
 
 **`AGENTS.md`, folder table:**
 
-> | `frontends/android/` | The same app rebuilt in Kotlin, in progress; on the phone **Habits Pen (new)**, `com.habitspen.app.next` | Kotlin 2.4, Jetpack Compose, SQLite. Rules and stages: [docs/plans/kotlin-android-rebuild/](docs/plans/kotlin-android-rebuild/README.md) |
+> | `frontends/android/` | The same app rebuilt in Kotlin, in progress; on the phone **Habits Pen (new)**, `com.habitspen.app.next` | Kotlin 2.4, Jetpack Compose, SQLite. Rules and stages: [docs/plans/kotlin-android-rebuild/](README.md) |
 
 **`AGENTS.md`, quick test commands:**
 

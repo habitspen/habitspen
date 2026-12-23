@@ -26,7 +26,7 @@
   - `POST /api/oauth/register` enforces `OAUTH_REGISTERS_PER_DAY` (`20/day` per IP) and `max_oauth_clients` (`5,000`); `POST /api/oauth/revoke` only refunds rate-limit attempts when an active token is revoked.
   - `mail.py` bounds SMTP concurrency (`BoundedSemaphore(4)`), `SMTP_TIMEOUT = 10`, and `RETRY_WAITS = (2, 5)`; `backend/Dockerfile` adds `--limit-concurrency 120 --timeout-keep-alive 5`.
   - `deploy/nginx-habits-limits.conf` groups IPv6 clients by `/64` (`$habits_limit_key`), adds `habits_web` (`20r/s`) and `habits_logout` (`60r/m`); `nginx-habits.conf` applies web rate limits + Slowloris timeouts; `nginx-habits-api.conf` isolates `/api/auth/logout` and sets `Retry-After: 10` on strict auth/import; `nginx-habits-headers.conf` adds `Content-Security-Policy`, `Permissions-Policy`, and `Cross-Origin-Opener-Policy`; `deploy/docker-compose.yml` bounds all `tmpfs` mounts with `size` and `noexec,nosuid,nodev` (except `/tmp` and `/var/run/postgresql` on postgres/backup/restore keeping `nosuid,nodev`).
-  - Added host-level VPS hardening runbook [docs/operations/vps-hardening.md](../../operations/vps-hardening.md).
+  - Added host-level VPS hardening runbook [docs/operations/vps-hardening.md](../../../operations/vps-hardening.md).
 
 ## 4. What was checked
 - **Backend (`backend/`):**
@@ -46,7 +46,7 @@
 ## 5. Owner actions
 - Review, commit, and push/merge to `main` (no root-owned deploy scripts changed, so `deploy-install.sh` does not need reinstalling).
 - Update nginx on the VPS using the two-step workflow (copy from PowerShell via `scp`, then run `sudo bash nginx-install.sh` in an interactive `ssh` session).
-- Walk through [docs/operations/vps-hardening.md](../../operations/vps-hardening.md) on the VPS (`ufw`, `sshd`, `unattended-upgrades`, `fail2ban`, `sysctl`, swap).
+- Walk through [docs/operations/vps-hardening.md](../../../operations/vps-hardening.md) on the VPS (`ufw`, `sshd`, `unattended-upgrades`, `fail2ban`, `sysctl`, swap).
 - Optionally connect the Galaxy A15 and run `frontends/mobile/tool/install_phone_build.ps1` to install the updated Android build.
 
 ## 6. Scope

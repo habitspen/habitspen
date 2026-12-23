@@ -2,7 +2,7 @@
 
 Continuous encrypted PostgreSQL backups with WAL-G to Backblaze B2, point-in-time recovery (PITR), and rebuilding or moving servers.
 
-For rotating `BACKUP_ENCRYPTION_KEY` safely, see [pre-launch-checklist.md#3-rotate-postgres_password--backup_encryption_key](pre-launch-checklist.md#3-rotate-postgres_password--backup_encryption_key).
+For rotating `BACKUP_ENCRYPTION_KEY` safely, see section 3 of `pre-launch-checklist.md` in the old private repository (it isn't in this one).
 
 ---
 
@@ -97,7 +97,7 @@ You need your saved `BACKUP_ENCRYPTION_KEY` and the five `BACKUP_S3_*` values fr
 > 2. If copying `.env` lines from the old server, **omit `IMAGE_TAG`** (leave it empty as `setup-server.sh` creates it), so a failed first deploy never rolls back to an old version on an empty DB (tracker P24).
 
 Steps on the new server:
-1. Complete Steps 1–7 of [server-setup-and-migrations.md](server-setup-and-migrations.md). At Step 5, put your saved `BACKUP_ENCRYPTION_KEY` and `BACKUP_S3_*` values into `~/habit-tracker/.env`.
+1. Complete Steps 1–7 of `server-setup-and-migrations.md`, which is in the old private repository, not in this one. At Step 5, put your saved `BACKUP_ENCRYPTION_KEY` and `BACKUP_S3_*` values into `~/habit-tracker/.env`.
 2. Add one line to `~/habit-tracker/.env`:
    ```bash
    RESTORE_FROM_BACKUP=latest

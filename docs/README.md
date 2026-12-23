@@ -6,13 +6,13 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 
 | Working on… | Read first | Deep-dive docs |
 |---|---|---|
-| **Any task** | [AGENTS.md](../AGENTS.md), [trackers/decisions-active.md](trackers/decisions-active.md), [trackers/problems-open.md](trackers/problems-open.md) | [logs/README.md](logs/README.md) |
+| **Any task** | [AGENTS.md](../AGENTS.md), [trackers/decisions-ui-and-product.md](trackers/decisions-ui-and-product.md) | the newest logs in [logs/work/](logs/work/) |
 | **Product specs & copy** | [README.md](../README.md) | [product/behaviour.md](product/behaviour.md), [product/accounts-and-limits.md](product/accounts-and-limits.md), [product/privacy-and-retention.md](product/privacy-and-retention.md) |
 | **Backend & database** | [backend/AGENTS.md](../backend/AGENTS.md) | [architecture/backend-data-and-sync.md](architecture/backend-data-and-sync.md), [architecture/backend-security-and-ops.md](architecture/backend-security-and-ops.md) |
 | **Web app (`Next.js`)** | [frontends/browser/AGENTS.md](../frontends/browser/AGENTS.md) | [architecture/web-architecture.md](architecture/web-architecture.md), [architecture/web-verification-and-gotchas.md](architecture/web-verification-and-gotchas.md) |
 | **Android app (`Flutter`)** | [frontends/mobile/AGENTS.md](../frontends/mobile/AGENTS.md) | [architecture/mobile-architecture.md](architecture/mobile-architecture.md), [architecture/mobile-gotchas.md](architecture/mobile-gotchas.md), [product/play-store-release.md](product/play-store-release.md) |
 | **Android app (Kotlin, being built)** | [plans/kotlin-android-rebuild/README.md](plans/kotlin-android-rebuild/README.md) | [plans/kotlin-android-rebuild/stages.md](plans/kotlin-android-rebuild/stages.md), [stage-b.md](plans/kotlin-android-rebuild/stage-b.md), [stage-b-screens.md](plans/kotlin-android-rebuild/stage-b-screens.md), [stage-a.md](plans/kotlin-android-rebuild/stage-a.md) |
-| **Deploy, VPS, nginx, backups** | [deploy/README.md](../deploy/README.md) | [operations/](operations/) (6 focused runbooks) |
+| **Deploy, VPS, nginx, backups** | [deploy/README.md](../deploy/README.md) | [operations/](operations/) (3 focused runbooks) |
 | **Testing, CI & benchmarks** | [AGENTS.md](../AGENTS.md) | [architecture/testing.md](architecture/testing.md) |
 
 ---
@@ -41,29 +41,21 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [mobile-gotchas.md](architecture/mobile-gotchas.md) — Flutter test/clock rules, UI pitfalls, accessibility exceptions, release builds, `pubspec.lock`
 
 ### 3. Production Operations (`docs/operations/`)
-- [server-setup-and-migrations.md](operations/server-setup-and-migrations.md) — New VPS setup (steps 1–8), SQLite→PostgreSQL move, DB roles & switch-over
 - [backups-and-restore.md](operations/backups-and-restore.md) — WAL-G continuous encrypted backups, Backblaze B2 setup/limits, PITR & lost-server restore
 - [email-and-monitoring.md](operations/email-and-monitoring.md) — Resend SMTP setup/limits, structured logs, Sentry, watchdog alerts, Discord & UptimeRobot
-- [security-nginx-and-limits.md](operations/security-nginx-and-limits.md) — Measured traffic, nginx/API rate limits, 2 workers, forced-command deploy key, nginx headers
 - [vps-hardening.md](operations/vps-hardening.md) — Ubuntu VPS host firewall (`ufw`), SSH hardening, `fail2ban`, `sysctl`, swap, and DDoS/Cloudflare notes
 
 ### 4. Living Trackers (`docs/trackers/`), Glossary & ADRs
 - [decisions-ui-and-product.md](trackers/decisions-ui-and-product.md) — Product & UX decisions made in this repository (from 19 Dec 2026: Today polish & Groups, `G1`–`G27`)
 - [../GLOSSARY.md](../GLOSSARY.md) — The project's words (Habit, Routine, Group, Completed section, Edit layout…) and the ones to avoid
 - [adr/](adr/) — Architecture decision records (`0001`: Groups are separate from Routines)
-- **Not in this repository** (they stayed in the old private repo when it was ported on 16 Dec 2026; their decisions still apply unless a newer row replaces them): the tracker rules `README.md` and the files below.
-- [README.md](trackers/README.md) — Rules for maintaining decisions and problem trackers
-- [decisions-active.md](trackers/decisions-active.md) — Pre-launch second-look items and all currently active owner decisions (incl. bug-fix D1–D7)
-- [decisions-history.md](trackers/decisions-history.md) — Superseded/changed decisions and all declined options
-- [problems-open.md](trackers/problems-open.md) — Master P1–P49 index, full details of open problems, and known caveats/deferred follow-ups
-- [problems-resolved-backend-infra.md](trackers/problems-resolved-backend-infra.md) — Resolved backend, sync, backup, deploy & tooling problems (`P1`–`P21`, `P35`) + 18 Nov doc audit
-- [problems-resolved-frontend-qa.md](trackers/problems-resolved-frontend-qa.md) — Resolved web, design, mobile & QA problems (`P27`–`P34`, `P36`, `P38`, `P40`)
+- **Not in this repository:** the older decision and problem trackers, the log index, and the runbooks for server setup, nginx and rate limits, and the pre-launch checklist. They stayed in the old private repo when this one was made on 16 Dec 2026. Their decisions still apply unless a newer row replaces them; a label such as *tracker P24* means an entry there.
 
 ### 5. Plans & Work Logs (`docs/plans/`, `docs/logs/`)
 
 - [Kotlin Android rebuild](plans/kotlin-android-rebuild/README.md) — the playbook: six stages, the text to paste for each chat, the rules, and where every specification is. The first version does only what today's app does and starts fresh, without an upgrade from the Flutter app
 - [plans/README.md](plans/README.md) — Active wave `android-smoothness-v4/` (5 prompts, run one at a time) and completed wave `mobile-smoothness/` (3 prompts)
-- [logs/README.md](logs/README.md) — Log conventions and full categorized index of all prompt & standalone work logs
+- [logs/work/](logs/work/) — One log per finished piece of work, by month; the required sections are in [AGENTS.md](../AGENTS.md)
 
 ---
 
@@ -72,4 +64,4 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 1. **Keep files under 400 lines.** When a document grows past ~350–400 lines, split it cleanly by subject and link from its index.
 2. **Single source of truth.** Put detailed specs in one canonical file and link to it from `README.md` or `AGENTS.md` instead of copying tables or numbers across multiple files.
 3. **Update docs with code.** Any change to commands, behaviour, settings, schema, or architecture updates the matching `README.md`, `AGENTS.md`, `docs/`, and living trackers in the same change.
-4. **Never lose history.** Mark superseded decisions as **Changed** (never delete them) and move resolved problems to the resolved archive rather than deleting them.
+4. **Never lose history.** Mark superseded decisions as **Changed** (never delete them).

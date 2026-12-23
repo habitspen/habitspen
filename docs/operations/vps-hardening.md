@@ -5,7 +5,7 @@ Plain-language checklist for keeping the Ubuntu VPS running **Habits Pen** (`hab
 The application stack already runs in read-only, capability-free Docker containers with `127.0.0.1`-only ports, least-privilege PostgreSQL roles, and nginx rate limits. This guide covers the **host OS layer** around it.
 
 > [!NOTE]
-> **What a single VPS can and cannot stop:** These steps block password-guessing bots, SSH brute force, Slowloris slow-connection attacks, IPv6 subnet rotation, and single-IP floods. A large volumetric DDoS flood aimed at your server's IP address must be absorbed *before* it reaches the VPS — either by your VPS provider's network DDoS shield or by placing Cloudflare in front of the domain (see [Volumetric DDoS & Cloudflare](#volumetric-ddos--cloudflare)).
+> **What a single VPS can and cannot stop:** These steps block password-guessing bots, SSH brute force, Slowloris slow-connection attacks, IPv6 subnet rotation, and single-IP floods. A large volumetric DDoS flood aimed at your server's IP address must be absorbed *before* it reaches the VPS — either by your VPS provider's network DDoS shield or by placing Cloudflare in front of the domain (see [Volumetric DDoS & Cloudflare](#8-volumetric-ddos--cloudflare)).
 
 ---
 
