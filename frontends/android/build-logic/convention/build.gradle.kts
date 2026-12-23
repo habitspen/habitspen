@@ -27,6 +27,7 @@ dependencies {
     implementation(libs.kotlin.compose.gradlePlugin)
     implementation(libs.detekt.gradlePlugin)
     implementation(libs.kover.gradlePlugin)
+    implementation(libs.roborazzi.gradlePlugin)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
@@ -49,6 +50,10 @@ gradlePlugin {
         register("habitspenJvmLibrary") {
             id = "habitspen.jvm.library"
             implementationClass = "com.habitspen.buildlogic.HabitspenJvmLibraryPlugin"
+        }
+        register("habitspenAndroidLibrary") {
+            id = "habitspen.android.library"
+            implementationClass = "com.habitspen.buildlogic.HabitspenAndroidLibraryPlugin"
         }
         register("habitspenAndroidCompose") {
             id = "habitspen.android.compose"

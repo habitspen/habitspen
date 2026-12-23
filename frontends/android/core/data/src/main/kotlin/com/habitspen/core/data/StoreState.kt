@@ -2,8 +2,10 @@ package com.habitspen.core.data
 
 import com.habitspen.core.database.MetaKey
 import com.habitspen.core.database.OpenProblem
+import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.GroupId
 import com.habitspen.core.model.JournalId
+import com.habitspen.core.model.ThemeId
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -43,60 +45,6 @@ public enum class Mode {
 
     /** Local-only guest mode; nothing is uploaded to a server. */
     GUEST,
-}
-
-/**
- * The four Habits Pen themes, stored per device in `meta.theme` (04 §3.1).
- */
-public enum class ThemeId(
-    /** Wire value stored in `meta.theme`. */
-    public val wire: String,
-) {
-    /** Light (*Grey mist*, default). */
-    LIGHT("light"),
-
-    /** Dark (*Graphite*). */
-    DARK("dark"),
-
-    /** True black for OLED. */
-    BLACK("black"),
-
-    /** Frosted Liquid Glass. */
-    GLASS("glass"),
-    ;
-
-    /** Wire parsing for [ThemeId]. */
-    public companion object {
-        /** Parses [raw] into a [ThemeId], falling back to [LIGHT] when absent or unknown. */
-        public fun fromWire(raw: String?): ThemeId = entries.firstOrNull { it.wire == raw } ?: LIGHT
-    }
-}
-
-/**
- * The four per-device accent colours, stored in `meta.hp_accent` (04 §3.1).
- */
-public enum class AccentId(
-    /** Wire value stored in `meta.hp_accent`. */
-    public val wire: String,
-) {
-    /** Orange (default). */
-    ORANGE("orange"),
-
-    /** Blue. */
-    BLUE("blue"),
-
-    /** Green. */
-    GREEN("green"),
-
-    /** Magenta. */
-    MAGENTA("magenta"),
-    ;
-
-    /** Wire parsing for [AccentId]. */
-    public companion object {
-        /** Parses [raw] into an [AccentId], falling back to [ORANGE] when absent or unknown. */
-        public fun fromWire(raw: String?): AccentId = entries.firstOrNull { it.wire == raw } ?: ORANGE
-    }
 }
 
 /**

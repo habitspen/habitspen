@@ -172,4 +172,122 @@ public class ApiOwnerDetectorTest {
             .run()
             .expectClean()
     }
+
+    private val composeStubs: Array<TestFile> = arrayOf(
+        kotlin(
+            "src/test/kotlin/androidx/compose/runtime/Composable.kt",
+            """
+            package androidx.compose.runtime
+
+            annotation class Composable
+            """,
+        ).indented(),
+        kotlin(
+            "src/test/kotlin/androidx/compose/animation/core/Specs.kt",
+            """
+            package androidx.compose.animation.core
+
+            fun <T> tween(durationMillis: Int = 300): Any = durationMillis
+            fun <T> spring(): Any = Unit
+            fun animateFloatAsState(targetValue: Float, animationSpec: Any? = null): Float = targetValue
+            """,
+        ).indented(),
+        kotlin(
+            "src/test/kotlin/androidx/compose/ui/platform/LocalHapticFeedback.kt",
+            """
+            package androidx.compose.ui.platform
+
+            object LocalHapticFeedback
+            """,
+        ).indented(),
+        kotlin(
+            "src/main/kotlin/com/habitspen/core/data/HabitStore.kt",
+            """
+            package com.habitspen.core.data
+
+            class HabitStore
+            """,
+        ).indented(),
+    )
+
+    @Test
+    public fun `flags animation specs, haptics, and HabitStore in composables outside designsystem`() {
+        lint()
+            .allowMissingSdk()
+            .testModes(TestMode.DEFAULT)
+            .files(
+                *stubs,
+                *composeStubs,
+                kotlin(
+                    "src/main/kotlin/com/habitspen/feature/today/BadComposeUsage.kt",
+                    """
+                    package com.habitspen.feature.today
+
+                    import androidx.compose.animation.core.animateFloatAsState
+                    import androidx.compose.animation.core.spring
+                    import androidx.compose.animation.core.tween
+                    import androidx.compose.runtime.Composable
+                    import androidx.compose.ui.platform.LocalHapticFeedback
+                    import com.habitspen.core.data.HabitStore
+
+                    @Composable
+                    fun BadScreen(store: HabitStore) {
+                        val a = tween<Float>(200)
+                        val b = spring<Float>()
+                        val c = animateFloatAsState(1f)
+                        val h = LocalHapticFeedback
+                    }
+                    """,
+                ).indented(),
+            )
+            .issues(ApiOwnerDetector.ISSUE)
+            .run()
+            .expectErrorCount(6)
+    }
+
+    @Test
+    public fun `allows animation specs and haptics inside designsystem and explicit spec outside`() {
+        lint()
+            .allowMissingSdk()
+            .testModes(TestMode.DEFAULT)
+            .files(
+                *stubs,
+                *composeStubs,
+                kotlin(
+                    "src/main/kotlin/com/habitspen/core/designsystem/MotionAndHaptics.kt",
+                    """
+                    package com.habitspen.core.designsystem
+
+                    import androidx.compose.animation.core.animateFloatAsState
+                    import androidx.compose.animation.core.tween
+                    import androidx.compose.runtime.Composable
+                    import androidx.compose.ui.platform.LocalHapticFeedback
+
+                    @Composable
+                    fun DesignMotion() {
+                        val s = tween<Float>(200)
+                        val v = animateFloatAsState(1f)
+                        val h = LocalHapticFeedback
+                    }
+                    """,
+                ).indented(),
+                kotlin(
+                    "src/main/kotlin/com/habitspen/feature/today/GoodComposeUsage.kt",
+                    """
+                    package com.habitspen.feature.today
+
+                    import androidx.compose.animation.core.animateFloatAsState
+                    import androidx.compose.runtime.Composable
+
+                    @Composable
+                    fun GoodScreen(spec: Any) {
+                        val v = animateFloatAsState(1f, animationSpec = spec)
+                    }
+                    """,
+                ).indented(),
+            )
+            .issues(ApiOwnerDetector.ISSUE)
+            .run()
+            .expectClean()
+    }
 }

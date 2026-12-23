@@ -87,6 +87,9 @@ public class HabitStore internal constructor(
     /** Live lifecycle state and latest immutable [Snapshot]. */
     public val state: StateFlow<StoreState> = mutableState.asStateFlow()
 
+    /** Per-device settings writer sharing this store's [WriteGate] (`stage-b.md §9.1`). */
+    public val settings: DeviceSettings = DeviceSettings(gate = gate)
+
     internal val epoch: Long
         get() = gate.epoch
 

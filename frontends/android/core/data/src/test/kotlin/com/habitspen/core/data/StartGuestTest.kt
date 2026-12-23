@@ -1,7 +1,9 @@
 package com.habitspen.core.data
 
 import com.habitspen.core.database.MetaKey
+import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.PaletteColor
+import com.habitspen.core.model.ThemeId
 import com.habitspen.core.testing.TempHabitsDb
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest

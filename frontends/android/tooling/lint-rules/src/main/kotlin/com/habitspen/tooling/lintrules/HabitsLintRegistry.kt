@@ -11,6 +11,8 @@ import com.android.tools.lint.detector.api.Issue
 public class HabitsLintRegistry : IssueRegistry() {
 
     override val issues: List<Issue> = listOf(
+        ColorLiteralDetector.ISSUE,
+        HardcodedTextDetector.ISSUE,
         ForbiddenTypeNameDetector.ISSUE,
         InterfaceAllowlistDetector.ISSUE,
         ExposedMutableStateDetector.ISSUE,

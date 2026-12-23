@@ -28,7 +28,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 | Stage | What gets built | What you can try at the end | Status |
 |---|---|---|---|
 | **A** | the project itself, the scoring rules, the database | a plain test screen: add a habit, tick it, watch the score, close the app, open it again | **done** · [A1–A7](stage-a.md) · [check and repairs on both phones](stage-a-check.md) |
-| **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | planned: [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md). **Next: BUILD chat 1** |
+| **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | in progress: [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md) · Chat 1 (B1–B3) done. **Next: BUILD chat 2** |
 | **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | — |
 | **D** | reminders, sounds, App Lock | it rings on time; it locks | — |
 | **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | — |
@@ -56,7 +56,7 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 **Next text to paste:**
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 1.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 2.
 ```
 
 ### Every text to paste

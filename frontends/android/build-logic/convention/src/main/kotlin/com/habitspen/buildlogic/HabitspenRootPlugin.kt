@@ -215,6 +215,7 @@ abstract class VerifyTestCountsTask : DefaultTask() {
                 file.isFile &&
                     file.name.startsWith("TEST-") &&
                     file.name.endsWith(".xml") &&
+                    file.parentFile?.name in COUNTED_TEST_TASKS &&
                     file.parentFile?.parentFile?.name == "test-results"
             }
             .toList()
@@ -233,5 +234,9 @@ abstract class VerifyTestCountsTask : DefaultTask() {
             counts[moduleKey] = (counts[moduleKey] ?: 0) + (testsAttr - skippedAttr)
         }
         return counts
+    }
+
+    private companion object {
+        val COUNTED_TEST_TASKS: Set<String> = setOf("test", "testDebugUnitTest")
     }
 }

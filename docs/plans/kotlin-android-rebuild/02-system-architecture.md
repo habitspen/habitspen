@@ -104,7 +104,7 @@ A module may depend only on what its row lists. `core:` prefixes are dropped in 
 | `:app` | every non-test `:core:*` module, every `:feature:*` |
 | `:benchmark` | `:app` (as the app under test) |
 | `:core:testing` (tests only) | model, domain, sync-protocol, importer, network, database, data |
-| `:core:testing-android` (tests only) | testing, data, security, reminders, designsystem |
+| `:core:testing-android` (tests only) | model, testing, data, security, reminders, designsystem |
 | `:tooling:lint-rules` | — (Lint API only; reaches modules through `lintChecks`) |
 
 **Rules that follow from the table:**

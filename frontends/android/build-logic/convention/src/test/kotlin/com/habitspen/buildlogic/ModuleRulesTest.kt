@@ -19,6 +19,7 @@ class ModuleRulesTest {
         assertNull(ModuleRules.violationOrNull(":core:model", ":core:testing", "testImplementation"))
         assertNull(ModuleRules.violationOrNull(":core:testing", ":core:model", "implementation"))
         assertNull(ModuleRules.violationOrNull(":core:domain", ":core:testing", "testImplementation"))
+        assertNull(ModuleRules.violationOrNull(":core:testing-android", ":core:model", "implementation"))
         assertNull(ModuleRules.violationOrNull(":core:testing-android", ":core:testing", "implementation"))
         assertNull(ModuleRules.violationOrNull(":app", ":tooling:lint-rules", "lintChecks"))
         assertNull(ModuleRules.violationOrNull(":core:model", ":tooling:lint-rules", "lintChecks"))

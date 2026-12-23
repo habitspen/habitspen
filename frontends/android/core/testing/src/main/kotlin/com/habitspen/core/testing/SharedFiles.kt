@@ -14,6 +14,7 @@ public object SharedFiles {
 
     private const val SHARED_PROP = "habitspen.shared"
     private const val BACKEND_PROP = "habitspen.backend"
+    private const val FLUTTER_PROP = "habitspen.flutter"
 
     /**
      * Resolves [relativePath] inside the repository's `shared/` directory and verifies it exists.
@@ -36,6 +37,17 @@ public object SharedFiles {
      */
     public fun readBackendText(relativePath: String): String =
         Files.readString(backendFile(relativePath), StandardCharsets.UTF_8)
+
+    /**
+     * Resolves [relativePath] inside the repository's `frontends/mobile/lib/` directory and verifies it exists.
+     */
+    public fun flutterFile(relativePath: String): Path = resolveChecked(FLUTTER_PROP, relativePath)
+
+    /**
+     * Reads UTF-8 text from [relativePath] inside the repository's `frontends/mobile/lib/` directory.
+     */
+    public fun readFlutterText(relativePath: String): String =
+        Files.readString(flutterFile(relativePath), StandardCharsets.UTF_8)
 
     private fun resolveChecked(propertyName: String, relativePath: String): Path {
         val baseDir = checkNotNull(System.getProperty(propertyName)) {
