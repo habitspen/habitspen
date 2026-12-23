@@ -135,6 +135,15 @@ internal class FigureMaps(private val budgetBytes: Long) {
         for (entryKey in changeSet.valueChanges) {
             invalidateForEntryChange(entryKey.habitId, entryKey.day)
         }
+        // Readers may have cached another day between preparation and COMMIT.
+        val firstEdit = changeSet.valueChanges.minOfOrNull { it.day }
+        if (firstEdit != null) {
+            for (day in habitStats.keys.toList()) {
+                if (!day.isBefore(firstEdit) && day !in patchedHabitStats) {
+                    removeKey(CacheKey.HabitStatsDay(day))
+                }
+            }
+        }
         applyHabitStatsUpdates(patchedHabitStats)
         for (noteKey in changeSet.noteOnlyChanges) {
             removeKey(CacheKey.DayViewDay(noteKey.day))

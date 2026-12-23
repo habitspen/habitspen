@@ -3,6 +3,7 @@ package com.habitspen.app
 import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.StatFs
 import android.os.StrictMode
@@ -41,7 +42,7 @@ class HabitsApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        if (BuildConfig.DEBUG) {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             enableStrictMode()
         }
         graph.store.open()

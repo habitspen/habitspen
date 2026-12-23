@@ -67,6 +67,10 @@ private class TrialViewModelFactory(private val graph: AppGraph) : ViewModelProv
         require(modelClass == TrialViewModel::class.java) { "Unsupported ViewModel class: $modelClass" }
         // Reason: type equality is checked directly on the line above before returning T.
         @Suppress("UNCHECKED_CAST")
-        return TrialViewModel(store = graph.store, clock = graph.clock) as T
+        return TrialViewModel(
+            store = graph.store,
+            clock = graph.clock,
+            default = graph.default,
+        ) as T
     }
 }

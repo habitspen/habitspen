@@ -18,7 +18,7 @@ public sealed interface GateResult<out T> {
         val value: T,
     ) : GateResult<T>
 
-    /** SQLite threw during the turn; the transaction rolled back and [problem] classifies the cause. */
+    /** SQLite failed. An exclusive turn may already have committed earlier transactions. */
     public data class Failed(
         /** Classified disk, corruption, or I/O problem. */
         val problem: OpenProblem,
@@ -85,9 +85,7 @@ public class WriteGate internal constructor(
                     db.rollbackIfActiveOnWriter()
                 }
             }
-            hooks.onCommitted()
-            publish?.invoke()
-            hooks.onPublished()
+            publishCommitted(publish)
             result
         }
     }
@@ -108,16 +106,10 @@ public class WriteGate internal constructor(
                 },
             )
             try {
-                val result = turn.block()
+                turn.block()
+            } finally {
                 withContext(NonCancellable) {
                     publishExclusiveOnWriter(turn)
-                }
-                result
-            } finally {
-                if (turn.hasUnpublishedCommit) {
-                    withContext(NonCancellable) {
-                        publishExclusiveOnWriter(turn)
-                    }
                 }
             }
         }
@@ -130,7 +122,7 @@ public class WriteGate internal constructor(
     public suspend fun <T> tryTurn(block: WriteTx.() -> T): GateResult<T> = try {
         GateResult.Ok(turn(block))
     } catch (_: SQLiteException) {
-        GateResult.Failed(db.classifyFailure())
+        withContext(writer) { GateResult.Failed(db.classifyFailure()) }
     }
 
     /**
@@ -140,7 +132,7 @@ public class WriteGate internal constructor(
     public suspend fun <T> tryExclusive(block: suspend ExclusiveTurn.() -> T): GateResult<T> = try {
         GateResult.Ok(exclusive(block))
     } catch (_: SQLiteException) {
-        GateResult.Failed(db.classifyFailure())
+        withContext(writer) { GateResult.Failed(db.classifyFailure()) }
     }
 
     /**
@@ -170,10 +162,16 @@ public class WriteGate internal constructor(
                 db.rollbackIfActiveOnWriter()
             }
         }
-        turn.markPublished()
-        hooks.onCommitted()
-        publish?.invoke()
-        hooks.onPublished()
+        publishCommitted(publish)
+    }
+
+    private fun publishCommitted(publish: (() -> Unit)?) {
+        try {
+            hooks.onCommitted()
+        } finally {
+            publish?.invoke()
+            hooks.onPublished()
+        }
     }
 }
 
@@ -187,7 +185,6 @@ public class ExclusiveTurn internal constructor(
     private val incrementEpoch: () -> Long,
 ) {
     private var changeSet: ChangeSet = ChangeSet.EMPTY
-    private var published: Boolean = false
     private var publishSkipped: Boolean = false
 
     internal val accumulatedChangeSet: ChangeSet
@@ -195,9 +192,6 @@ public class ExclusiveTurn internal constructor(
 
     internal val isPublishSkipped: Boolean
         get() = publishSkipped
-
-    internal val hasUnpublishedCommit: Boolean
-        get() = !published && !publishSkipped && !changeSet.isEmpty && db.isOpen
 
     /** Opens or creates `habits.db` on the writer dispatcher. */
     public suspend fun open(): OpenResult = withContext(writer + NonCancellable) {
@@ -226,7 +220,6 @@ public class ExclusiveTurn internal constructor(
             }
         }
         changeSet = changeSet.plus(builder.build())
-        published = false
         result
     }
 
@@ -258,16 +251,11 @@ public class ExclusiveTurn internal constructor(
     /** Marks the end-of-turn publication as a full snapshot reload. */
     public fun markReload() {
         changeSet = changeSet.plus(ChangeSet.RELOAD)
-        published = false
     }
 
     /** Suppresses snapshot publication at the end of this turn (e.g. after [OpenResult.CannotOpen]). */
     public fun skipPublish() {
         publishSkipped = true
-    }
-
-    internal fun markPublished() {
-        published = true
     }
 }
 

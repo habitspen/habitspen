@@ -23,7 +23,10 @@ import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
+import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -160,20 +163,92 @@ class TrialViewModelTest {
         }
     }
 
-    private suspend fun withTrialVm(scope: TestScope, block: suspend (HabitStore, TrialViewModel) -> Unit) {
+    /** SY-01. These events arrive before the writer has returned to the screen. */
+    @Test
+    fun `rapid percentage taps and clear run in tap order`() = runTest(dispatcher) {
+        withTrialVm(this) { _, vm ->
+            vm.onEvent(TrialEvent.CycleKind)
+            vm.onEvent(TrialEvent.DraftNameChanged("Study"))
+            vm.onEvent(TrialEvent.AddHabit)
+            advanceUntilIdle()
+            val id = vm.state.value.habits.single().id
+            repeat(3) { vm.onEvent(TrialEvent.TickHabit(id)) }
+            advanceUntilIdle()
+            assertEquals(30, vm.state.value.habits.single().value)
+            vm.onEvent(TrialEvent.ClearHabit(id))
+            vm.onEvent(TrialEvent.TickHabit(id))
+            advanceUntilIdle()
+            assertEquals(10, vm.state.value.habits.single().value)
+        }
+    }
+
+    /** SY-01. A pending save belongs to the submitted draft only. */
+    @Test
+    fun `adding twice cannot duplicate a submission or erase the next draft`() = runTest(dispatcher) {
+        withTrialVm(this) { _, vm ->
+            vm.onEvent(TrialEvent.DraftNameChanged("Walk"))
+            repeat(2) { vm.onEvent(TrialEvent.AddHabit) }
+            vm.onEvent(TrialEvent.DraftNameChanged("Water"))
+            advanceUntilIdle()
+            assertEquals(listOf("Walk"), vm.state.value.habits.map { it.name })
+            assertEquals("Water", vm.state.value.draftName)
+        }
+    }
+
+    /** SH-20. The trial screen must use the same typing cap as the editor. */
+    @Test
+    fun `new habit name stops at sixty code points without splitting emoji`() = runTest(dispatcher) {
+        withTrialVm(this) { _, vm ->
+            val allowed = "A".repeat(59) + "🍊"
+            vm.onEvent(TrialEvent.DraftNameChanged(allowed + "oops"))
+            vm.onEvent(TrialEvent.AddHabit)
+            advanceUntilIdle()
+            assertEquals(allowed, vm.state.value.habits.single().name)
+        }
+    }
+
+    /** SH-16. A draft edit alone must not ask the snapshot to walk every streak again. */
+    @Test
+    fun `typing a name leaves the current day figures alone`() = runTest(dispatcher) {
+        val clock = object : Clock() {
+            var reads = 0
+
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+
+            override fun withZone(zone: ZoneId): Clock = MutableClock(initialZone = zone)
+
+            override fun instant(): Instant {
+                reads++
+                return MutableClock.DEFAULT_INSTANT
+            }
+        }
+        withTrialVm(this, clock) { _, vm ->
+            val before = clock.reads
+            vm.onEvent(TrialEvent.DraftNameChanged("A"))
+            advanceUntilIdle()
+            assertEquals("A", vm.state.value.draftName)
+            assertEquals(before, clock.reads)
+        }
+    }
+
+    private suspend fun withTrialVm(
+        scope: TestScope,
+        storeClock: Clock? = null,
+        block: suspend (HabitStore, TrialViewModel) -> Unit,
+    ) {
         val today = LocalDate.of(2026, 12, 23)
         val clock = MutableClock(date = today, zone = ZoneOffset.UTC)
         TempHabitsDb.create(io = dispatcher).use { temp ->
             val store = HabitStore(
                 db = temp.db,
-                clock = clock,
+                clock = storeClock ?: clock,
                 writer = dispatcher,
                 figureBudgetBytes = TEST_BUDGET_BYTES,
             )
             try {
                 store.open()
                 store.state.first { it is StoreState.Ready }
-                val vm = TrialViewModel(store = store, clock = clock)
+                val vm = TrialViewModel(store = store, clock = clock, default = dispatcher)
                 val collectJob = scope.backgroundScope.launch(dispatcher) { vm.state.collect() }
                 scope.advanceUntilIdle()
                 try {

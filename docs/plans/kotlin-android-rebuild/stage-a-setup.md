@@ -1,6 +1,6 @@
 # Stage A: The Project, Its Checks, the Phone Script and CI
 
-Written 22 Dec 2026 · status: **ready to build** · for slice A1 of [stage-a.md](stage-a.md). The shape of the build is in [02 §7](02-system-architecture.md#7-build-system) and the rules in [02b](02b-coding-standards-and-slop-ban.md); this file adds the exact versions and what a trial on this PC taught us. The trial was a throwaway project outside the repository; [§9](#9-what-was-tried-on-22-dec-2026) says what ran and what didn't.
+Written 22 Dec 2026 · status: **built and checked** ([results](stage-a-check.md)) · for slice A1 of [stage-a.md](stage-a.md). The shape of the build is in [02 §7](02-system-architecture.md#7-build-system) and the rules in [02b](02b-coding-standards-and-slop-ban.md); this file adds the exact versions and what a trial on this PC taught us. The trial was a throwaway project outside the repository; [§9](#9-what-was-tried-on-22-dec-2026) says what ran and what didn't.
 
 ---
 

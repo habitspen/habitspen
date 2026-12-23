@@ -1,6 +1,6 @@
 # Stage A: Foundation, Slice by Slice
 
-Written 22 Dec 2026 · status: **ready to build** · brief: [stages.md](stages.md#stage-a--foundation). For the sessions that build and check Stage A. The versions, the Gradle project, the checks, the phone script and the CI job are in [stage-a-setup.md](stage-a-setup.md). This file says what each slice builds and settles what the older documents left open. It repeats none of them: a rule named here with a link is written there.
+Written 22 Dec 2026 · status: **built, checked and repaired** ([results](stage-a-check.md)) · brief: [stages.md](stages.md#stage-a--foundation). For the sessions that build and check Stage A. The versions, the Gradle project, the checks, the phone script and the CI job are in [stage-a-setup.md](stage-a-setup.md). This file says what each slice builds and settles what the older documents left open. It repeats none of them: a rule named here with a link is written there.
 
 ---
 

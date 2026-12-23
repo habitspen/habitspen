@@ -148,10 +148,10 @@ Only for a phone where the new app was installed over the Flutter one. `HabitsAp
 
 ## 7. Wipe and Account Switch
 
-`HabitStore.wipe(reason)` replaces Flutter's `_wipePhone` at all its callers; which reasons exist and when each must ask is in [04c §3](04c-accounts-writes-and-privacy.md#3-when-data-may-be-deleted). The whole wipe is one `exclusive` turn. `meta.wipe_pending` is set first; an open that finds it does the wipe before anything else.
+`HabitStore.wipe(reason)` replaces Flutter's `_wipePhone` at all its callers; which reasons exist and when each must ask is in [04c §3](04c-accounts-writes-and-privacy.md#3-when-data-may-be-deleted). The whole wipe is one `exclusive` turn. `meta.wipe_pending` is set first; an open that finds it checks the reason against the stored mode before deleting. In Stage A a signed-out phone may resume Start without an account and a guest phone may resume Delete guest data. An unknown mode, unknown reason or mismatch stops opening with `DB-CORRUPT` and keeps the records.
 
 1. Read the kept keys (§3.1 "yes" column); in one `BEGIN IMMEDIATE` transaction `DELETE FROM` the 9 tables in Flutter's order and write the kept keys back (`wipe_pending` is not among them). `app_lock` is not kept, as in Flutter.
-2. With the reader's `Mutex` held (no open read): `PRAGMA wal_checkpoint(TRUNCATE)`, `VACUUM`, `PRAGMA wal_checkpoint(TRUNCATE)`. The old account's rows leave the free pages of `habits.db` and the `-wal` shrinks to 0 bytes. If this fails (a full phone), `meta.vacuum_after_wipe = 1` and the next open does it first.
+2. With the reader's `Mutex` held (no open read): `PRAGMA wal_checkpoint(TRUNCATE)`, `VACUUM`, `PRAGMA wal_checkpoint(TRUNCATE)`. The old account's rows leave the free pages of `habits.db` and the `-wal` shrinks to 0 bytes. If this fails (including a busy checkpoint or a full phone), `meta.vacuum_after_wipe = 1` and the next open does it first.
 3. Delete the stage file and `cacheDir/import/` (04b).
 4. Publish the empty snapshot (a `reload`, §8.2).
 
@@ -176,13 +176,13 @@ This is Flutter's split: `repository.dart` keeps habits, routines, Groups and va
 
 - **No text in a cache.** A day view holds each habit's value and whether it has a note (`hasNote`), never the note: 64 views of 512 habits with 5,000-character notes would be over 150 MB. Screens read the note of the row they show.
 - **A budget in bytes** as well as counts: each figure states its size (arrays and lists: elements × width), and the oldest are dropped above the budget. The budget is 1/16 of `ActivityManager.memoryClass`, at most 16 MB; the performance document may lower it from measurements.
-- **Every figure is stored with a stamp** (`revision`, `generation`). `revision` belongs to the snapshot it was computed from, `generation` rises at each `trimMemory()`. A figure is computed on first use from any thread, outside a lock, and stored only if both are still current; otherwise the caller gets its result and the cache doesn't. Only the newest snapshot reads the cache; a screen still holding an older one computes for itself, and keeps that snapshot's logs alive but no figures.
+- **Every figure is stored with a stamp** (`revision`, `generation`). `revision` belongs to the snapshot it was computed from, `generation` rises at each `trimMemory()`. A figure is computed on first use from any thread, outside a lock, and stored only if both are still current; otherwise the caller gets its result and the cache doesn't. When a write publishes, any affected stats first cached after preparation began and missing from the prepared updates are discarded. Only the newest snapshot reads the cache; a screen still holding an older one computes for itself, and keeps that snapshot's logs alive but no figures.
 
 ### 8.2 What a write changes (`ChangeSet`) and how the next snapshot is made
 
 Flutter's `writeCount` told `Repository` when something outside it had written. In Kotlin the store is the only writer ([02 §5.2](02-system-architecture.md#52-the-single-writer-contract) item 3), so each write transaction returns a `ChangeSet` built from `changes()` (§4): the `(habit, day)` pairs whose **value** changed, the pairs of which only the **note** changed, flags for habits, routines, Groups, journals, prompts, day notes and journal entries, the observable `meta` keys whose value changed, and `reload`.
 
-**Every row that matches applies, together.** Deleting a habit, for example, changes the habit list, its entries and its linked journal entries in one transaction, and the next snapshot shows all of it at once. What is dropped is the union; `reload` includes everything.
+**Every row that matches applies, together.** A change to entry note text advances `notesRevision` once even if the value changed too. The index of which days have notes stays shared across habit-only writes. Deleting a habit, for example, changes the habit list, its entries and its linked journal entries in one transaction, and the next snapshot shows all of it at once. What is dropped is the union; `reload` includes everything.
 
 | `ChangeSet` holds | Next snapshot | `Figures`: what is dropped |
 |---|---|---|

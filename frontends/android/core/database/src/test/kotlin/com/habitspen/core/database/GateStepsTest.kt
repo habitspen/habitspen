@@ -8,12 +8,14 @@ import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.testing.TempHabitsDb
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import java.time.LocalDate
+import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -24,6 +26,76 @@ import kotlin.test.assertTrue
  * and `epoch` advancement (04c §4.5, ADR 0009, Gate 1 C3). Parity: SY-01.
  */
 public class GateStepsTest {
+
+    /** SY-01. A thrown observer after COMMIT must not prevent publication. */
+    @Test
+    public fun `post-commit failure still publishes the committed rows in either kind of turn`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        for (exclusive in listOf(false, true)) {
+            TempHabitsDb.open(dispatcher).use { temp ->
+                var published = emptyList<String>()
+                val gate = gateWithHook(
+                    db = temp.db,
+                    dispatcher = dispatcher,
+                    step = HookStep.COMMITTED,
+                    action = { error("Stopped after commit") },
+                    onPublish = { published = it },
+                )
+                assertFailsWith<IllegalStateException> {
+                    if (exclusive) {
+                        gate.exclusive { tx { habits.put(sampleHabit("h"), dirty = true) } }
+                    } else {
+                        gate.turn { habits.put(sampleHabit("h"), dirty = true) }
+                    }
+                }
+                assertEquals(listOf("h"), temp.db.readOnReader { habits().items.map { it.id.value } })
+                assertEquals(listOf("h"), published)
+            }
+        }
+    }
+
+    /** SY-01. Error handling must also be main-safe for callers in a ViewModel. */
+    @Test
+    public fun `failed writes inspect storage off the caller thread`() = runTest {
+        val caller = Thread.currentThread()
+        val checks = mutableListOf<Thread>()
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { io ->
+            TempHabitsDb.open(io) {
+                checks.add(Thread.currentThread())
+                Long.MAX_VALUE
+            }.use { temp ->
+                checks.clear()
+                val gate = temp.gate(io)
+                val failure = GateResult.Failed(OpenProblem.Io)
+                assertEquals(failure, gate.tryTurn { failStatement(temp.db) })
+                assertEquals(failure, gate.tryExclusive { tx { failStatement(temp.db) } })
+                assertEquals(2, checks.size)
+                assertTrue(checks.none { it == caller })
+            }
+        }
+    }
+
+    /** SY-01. A failed snapshot read after an exclusive commit must not be repeated automatically. */
+    @Test
+    public fun `exclusive readback failure is reported once and retains the committed row`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        TempHabitsDb.open(dispatcher).use { temp ->
+            var attempts = 0
+            val gate = temp.gate {
+                attempts++
+                failStatement(temp.db)
+                null
+            }
+            val result = gate.tryExclusive { tx { habits.put(sampleHabit("h"), dirty = true) } }
+            assertEquals(GateResult.Failed(OpenProblem.Io), result)
+            assertEquals(listOf("h"), temp.db.readOnReader { habits().items.map { it.id.value } })
+            assertEquals(1, attempts)
+        }
+    }
+
+    private fun failStatement(db: HabitsDb) {
+        db.activeWriterCache.execOneShot { it.prepare("SELECT * FROM missing_table") }
+    }
 
     private val day: LocalDate = LocalDate.of(2026, 12, 22)
 

@@ -8,6 +8,7 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **System architecture & module allowlist:** [../../docs/plans/kotlin-android-rebuild/02-system-architecture.md](../../docs/plans/kotlin-android-rebuild/02-system-architecture.md)
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Current stage plan:** [../../docs/plans/kotlin-android-rebuild/stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md) and [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
+- **Stage A verification and regression tests** [stage-a-check.md](../../docs/plans/kotlin-android-rebuild/stage-a-check.md)
 
 ## Modules (Stage A, Slices A1–A7)
 

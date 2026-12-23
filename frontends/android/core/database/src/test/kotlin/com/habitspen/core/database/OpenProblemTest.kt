@@ -21,6 +21,31 @@ import kotlin.test.assertTrue
  */
 public class OpenProblemTest {
 
+    /** SY-01. A busy checkpoint returns a status row, even when SQLite throws nothing. */
+    @Test
+    public fun `blocked truncate cannot report that wipe cleanup succeeded`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        TempHabitsDb.open(dispatcher).use { temp ->
+            val gate = temp.gate()
+            val reader = BundledSQLiteDriver().open(temp.file.path, SQLITE_OPEN_READWRITE)
+            try {
+                reader.prepare("BEGIN").use { it.step() }
+                reader.prepare("SELECT count(*) FROM meta").use { it.step() }
+                gate.turn { meta.set(MetaKey.VACUUM_AFTER_WIPE, "1") }
+                gate.withoutTransaction {
+                    temp.db.activeWriterCache.execOneShot { it.prepare("PRAGMA busy_timeout = 0") }
+                }
+                val results = gate.exclusive { listOf(checkpointTruncate(), checkpointAndVacuum()) }
+                assertTrue(temp.walFile.length() > 0)
+                assertEquals(listOf(OpenProblem.Io, OpenProblem.Io), results)
+            } finally {
+                reader.close()
+            }
+            assertEquals(null, gate.exclusive { checkpointAndVacuum() })
+            assertEquals(0L, temp.walFile.length())
+        }
+    }
+
     @Test
     public fun `random bytes fail with Corrupt and keep file byte-identical`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

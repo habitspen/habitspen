@@ -8,21 +8,26 @@ import com.habitspen.core.data.NewHabit
 import com.habitspen.core.data.Snapshot
 import com.habitspen.core.data.StoreState
 import com.habitspen.core.data.WriteResult
+import com.habitspen.core.domain.limits.MAX_HABIT_NAME
+import com.habitspen.core.domain.limits.SOFT_MAX_HABIT_NAME
+import com.habitspen.core.domain.limits.clampTypedText
 import com.habitspen.core.domain.scoring.perfectStreakOn
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.model.trimWhiteSpace
 import com.habitspen.core.model.weekdayMonthDay
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
-import java.util.concurrent.atomic.AtomicBoolean
 
 private const val STOP_TIMEOUT_MS = 5_000L
 private const val COMPLETE_VALUE = 100
@@ -72,20 +77,34 @@ internal sealed interface TrialEvent {
 /**
  * ViewModel for the Stage A plain test screen (stage-a.md §2.3, §3 A7; deleted in Stage B).
  */
-internal class TrialViewModel(private val store: HabitStore, private val clock: Clock) : ViewModel() {
+internal class TrialViewModel(private val store: HabitStore, private val clock: Clock, default: CoroutineDispatcher) :
+    ViewModel() {
 
-    private val guestStartTriggered = AtomicBoolean(false)
+    private var lastEdit: Job? = null
     private val todayFlow = MutableStateFlow(LocalDate.now(clock))
-    private val selectedDay = MutableStateFlow(LocalDate.now(clock))
+    private val selectedDay = MutableStateFlow(todayFlow.value)
     private val draft = MutableStateFlow(TrialDraft())
 
-    val state: StateFlow<TrialUiState> = combine(
+    private val figures = combine(
         flow = store.state,
         flow2 = todayFlow,
         flow3 = selectedDay,
-        flow4 = draft,
-    ) { storeState, today, pickedDay, currentDraft ->
-        buildUiState(storeState, today, pickedDay, currentDraft)
+    ) { state, today, picked ->
+        val snapshot = (state as? StoreState.Ready)?.snapshot
+        when (snapshot?.meta?.mode) {
+            null -> TrialUiState()
+
+            Mode.SIGNED_OUT -> {
+                store.startGuest()
+                TrialUiState()
+            }
+
+            Mode.GUEST -> snapshotToUiState(snapshot, minOf(a = picked, b = today), today)
+        }
+    }.flowOn(default)
+
+    val state: StateFlow<TrialUiState> = combine(figures, draft) { day, current ->
+        day.copy(draftName = current.name, draftKind = current.kind, refusalText = current.refusal)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -97,47 +116,15 @@ internal class TrialViewModel(private val store: HabitStore, private val clock: 
             TrialEvent.PreviousDay -> selectedDay.value = selectedDay.value.minusDays(1)
             TrialEvent.NextDay -> stepForwardDay()
             TrialEvent.RefreshToday -> refreshToday()
-            is TrialEvent.DraftNameChanged -> draft.value = draft.value.copy(name = event.value, refusal = null)
-            TrialEvent.CycleKind -> draft.value = draft.value.copy(kind = nextKind(draft.value.kind))
+            is TrialEvent.DraftNameChanged -> changeName(event.value)
+            TrialEvent.CycleKind -> draft.value = draft.value.copy(kind = nextKind(draft.value.kind), saving = false)
             TrialEvent.AddHabit -> addDraftHabit()
-            is TrialEvent.TickHabit -> tickHabit(event.habitId)
-            is TrialEvent.ClearHabit -> clearHabit(event.habitId)
+            is TrialEvent.TickHabit -> editEntry(event.habitId, clear = false)
+            is TrialEvent.ClearHabit -> editEntry(event.habitId, clear = true)
         }
     }
 
-    private fun buildUiState(
-        storeState: StoreState,
-        today: LocalDate,
-        pickedDay: LocalDate,
-        currentDraft: TrialDraft,
-    ): TrialUiState {
-        val day = if (pickedDay.isAfter(today)) today else pickedDay
-        val dateLabel = weekdayMonthDay(day = day, today = today)
-        val canGoNext = day.isBefore(today)
-        val ready = storeState as? StoreState.Ready
-            ?: return TrialUiState(
-                dateLabel = dateLabel,
-                canGoNext = canGoNext,
-                draftName = currentDraft.name,
-                draftKind = currentDraft.kind,
-                refusalText = currentDraft.refusal,
-            )
-        val snapshot = ready.snapshot
-        if (snapshot.meta.mode == Mode.SIGNED_OUT && guestStartTriggered.compareAndSet(false, true)) {
-            viewModelScope.launch {
-                store.startGuest()
-            }
-        }
-        return snapshotToUiState(snapshot, day, dateLabel, canGoNext, currentDraft)
-    }
-
-    private fun snapshotToUiState(
-        snapshot: Snapshot,
-        day: LocalDate,
-        dateLabel: String,
-        canGoNext: Boolean,
-        currentDraft: TrialDraft,
-    ): TrialUiState {
+    private fun snapshotToUiState(snapshot: Snapshot, day: LocalDate, today: LocalDate): TrialUiState {
         val view = snapshot.dayView(day)
         val streaksByHabit = snapshot.streaksOn(day)
         val runBefore = snapshot.perfectRunBefore(day)
@@ -154,16 +141,13 @@ internal class TrialViewModel(private val store: HabitStore, private val clock: 
                 )
             }
         return TrialUiState(
-            dateLabel = dateLabel,
-            canGoNext = canGoNext,
+            dateLabel = weekdayMonthDay(day, today),
+            canGoNext = day.isBefore(today),
             score = view.totals.score,
             complete = view.totals.complete,
             due = view.totals.due,
             perfectStreak = perfectStreak,
             habits = rows,
-            draftName = currentDraft.name,
-            draftKind = currentDraft.kind,
-            refusalText = currentDraft.refusal,
         )
     }
 
@@ -185,45 +169,60 @@ internal class TrialViewModel(private val store: HabitStore, private val clock: 
         }
     }
 
+    private fun changeName(value: String) {
+        val name = clampTrialName(next = value, previous = draft.value.name)
+        if (name != draft.value.name) draft.value = TrialDraft(name = name, kind = draft.value.kind)
+    }
+
     private fun addDraftHabit() {
         val trimmed = draft.value.name.trimWhiteSpace()
-        if (trimmed.isEmpty()) return
-        val kind = draft.value.kind
+        if (trimmed.isEmpty() || draft.value.saving) return
+        val ready = store.state.value as? StoreState.Ready ?: return
+        if (ready.snapshot.meta.mode != Mode.GUEST) return
+        val submitted = draft.value.copy(saving = true)
+        draft.value = submitted
         val startDate = LocalDate.now(clock)
         viewModelScope.launch {
             val result = store.addHabit(
                 NewHabit(
                     name = trimmed,
-                    kind = kind,
+                    kind = submitted.kind,
                     weekdays = WeekdayMask.EVERY_DAY,
                     startDate = startDate,
                 ),
             )
-            when (result) {
-                is WriteResult.Saved -> draft.value = draft.value.copy(name = "", refusal = null)
-                is WriteResult.Refused -> draft.value = draft.value.copy(refusal = result.refusal::class.simpleName)
-                is WriteResult.Failed -> draft.value = draft.value.copy(refusal = result.problem::class.simpleName)
-                WriteResult.Gone -> draft.value = draft.value.copy(refusal = "Gone")
+            if (draft.value === submitted) {
+                draft.value = if (result is WriteResult.Saved) {
+                    TrialDraft(kind = submitted.kind)
+                } else {
+                    submitted.copy(saving = false, refusal = result.problemName())
+                }
             }
         }
     }
 
-    private fun tickHabit(habitId: HabitId) {
-        val ready = store.state.value as? StoreState.Ready ?: return
-        val habit = ready.snapshot.habits.firstOrNull { it.id == habitId } ?: return
+    private fun editEntry(habitId: HabitId, clear: Boolean) {
         val day = currentActiveDay()
-        val currentValue = ready.snapshot.logs[habitId]?.valueOn(day)
-        val nextValue = nextTickValue(habit.kind, currentValue)
-        viewModelScope.launch {
-            store.logEntry(habit = habitId, day = day, value = nextValue)
+        val previous = lastEdit
+        lastEdit = viewModelScope.launch {
+            previous?.join()
+            val ready = store.state.value as? StoreState.Ready ?: return@launch
+            val habit = ready.snapshot.habits.firstOrNull { it.id == habitId } ?: return@launch
+            val result = if (clear) {
+                store.clearEntry(habitId, day)
+            } else {
+                val current = ready.snapshot.logs[habitId]?.valueOn(day)
+                store.logEntry(habitId, day, nextTickValue(habit.kind, current))
+            }
+            draft.value = draft.value.copy(refusal = result.problemName())
         }
     }
 
-    private fun clearHabit(habitId: HabitId) {
-        val day = currentActiveDay()
-        viewModelScope.launch {
-            store.clearEntry(habit = habitId, day = day)
-        }
+    private fun WriteResult<*>.problemName(): String? = when (this) {
+        is WriteResult.Saved -> null
+        is WriteResult.Refused -> refusal::class.simpleName
+        is WriteResult.Failed -> problem::class.simpleName
+        WriteResult.Gone -> WriteResult.Gone::class.simpleName
     }
 
     private fun currentActiveDay(): LocalDate {
@@ -252,4 +251,8 @@ private data class TrialDraft(
     val name: String = "",
     val kind: HabitKind = HabitKind.CHECK,
     val refusal: String? = null,
+    val saving: Boolean = false,
 )
+
+internal fun clampTrialName(next: String, previous: String): String =
+    clampTypedText(next = next, previous = previous, softMax = SOFT_MAX_HABIT_NAME, hardMax = MAX_HABIT_NAME)

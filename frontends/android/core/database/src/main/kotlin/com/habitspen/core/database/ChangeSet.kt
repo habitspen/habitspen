@@ -24,6 +24,8 @@ public data class ChangeSet(
     val valueChanges: Set<EntryKey> = emptySet(),
     /** Entries whose note changed while their live value stayed identical. */
     val noteOnlyChanges: Set<EntryKey> = emptySet(),
+    /** Includes text changes made alongside a new value in the same turn. */
+    val entryNotesChanged: Boolean = false,
     /** True when any habit row changed. */
     val habitsChanged: Boolean = false,
     /** True when any routine (`categories`) row changed. */
@@ -48,6 +50,7 @@ public data class ChangeSet(
         get() = !reload &&
             valueChanges.isEmpty() &&
             noteOnlyChanges.isEmpty() &&
+            !entryNotesChanged &&
             !habitsChanged &&
             !routinesChanged &&
             !groupsChanged &&
@@ -66,6 +69,7 @@ public data class ChangeSet(
         return ChangeSet(
             valueChanges = mergedValues,
             noteOnlyChanges = mergedNotes,
+            entryNotesChanged = entryNotesChanged || other.entryNotesChanged,
             habitsChanged = habitsChanged || other.habitsChanged,
             routinesChanged = routinesChanged || other.routinesChanged,
             groupsChanged = groupsChanged || other.groupsChanged,
@@ -102,6 +106,7 @@ internal class ChangeSetBuilder {
     private val valueChanges = LinkedHashSet<EntryKey>()
     private val noteOnlyChanges = LinkedHashSet<EntryKey>()
     private val metaChanges = LinkedHashSet<MetaKey>()
+    var entryNotesChanged: Boolean = false
     private var habitsChanged = false
     private var routinesChanged = false
     private var groupsChanged = false
@@ -163,6 +168,7 @@ internal class ChangeSetBuilder {
     fun build(): ChangeSet = ChangeSet(
         valueChanges = valueChanges.toSet(),
         noteOnlyChanges = noteOnlyChanges.toSet(),
+        entryNotesChanged = entryNotesChanged,
         habitsChanged = habitsChanged,
         routinesChanged = routinesChanged,
         groupsChanged = groupsChanged,

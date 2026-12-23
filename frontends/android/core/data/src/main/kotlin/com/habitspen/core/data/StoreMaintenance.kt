@@ -21,6 +21,16 @@ internal class StoreStepHooks(
     val afterStartGuestVacuum: () -> Unit = {},
 )
 
+internal suspend fun ExclusiveTurn.hasValidRecoveryState(): Boolean = read {
+    val mode = meta(MetaKey.MODE)
+    val pending = meta(MetaKey.WIPE_PENDING)
+    when (mode) {
+        null -> pending == null || pending == WipeReason.START_WITHOUT_ACCOUNT.wire
+        MODE_GUEST -> pending == null || pending == WipeReason.DELETE_GUEST_DATA.wire
+        else -> false
+    }
+}
+
 internal suspend fun ExclusiveTurn.finishPendingWipeOrVacuum() {
     val pendingWipe = read { meta(MetaKey.WIPE_PENDING) }
     if (pendingWipe != null) {
@@ -77,10 +87,7 @@ internal suspend fun ExclusiveTurn.performWipe(reason: WipeReason, stepHooks: St
     stepHooks.afterWipeDelete()
     val vacuumProblem = checkpointAndVacuum()
     stepHooks.afterWipeVacuum()
-    if (vacuumProblem == null) {
-        tx { meta.remove(MetaKey.VACUUM_AFTER_WIPE) }
-        checkpointTruncate()
-    }
+    if (vacuumProblem == null) clearVacuumMarker()
 }
 
 internal suspend fun ExclusiveTurn.performStartGuest(
@@ -102,10 +109,7 @@ internal suspend fun ExclusiveTurn.performStartGuest(
     stepHooks.afterStartGuestCommit()
     val vacuumProblem = checkpointAndVacuum()
     stepHooks.afterStartGuestVacuum()
-    if (vacuumProblem == null) {
-        tx { meta.remove(MetaKey.VACUUM_AFTER_WIPE) }
-        checkpointTruncate()
-    }
+    if (vacuumProblem == null) clearVacuumMarker()
 }
 
 internal fun buildMainJournal(clock: Clock, idGenerator: () -> String): Journal = Journal(
@@ -117,10 +121,14 @@ internal fun buildMainJournal(clock: Clock, idGenerator: () -> String): Journal 
     updatedAt = nextStamp(nowMs = clock.millis(), previous = null),
 )
 
+private suspend fun ExclusiveTurn.clearVacuumMarker() {
+    tx { meta.remove(MetaKey.VACUUM_AFTER_WIPE) }
+    if (checkpointTruncate() != null) {
+        tx { meta.set(MetaKey.VACUUM_AFTER_WIPE, META_TRUE_ONE) }
+    }
+}
+
 private suspend fun ExclusiveTurn.finishVacuumAndTruncate() {
     val vacuumProblem = checkpointAndVacuum()
-    if (vacuumProblem == null) {
-        tx { meta.remove(MetaKey.VACUUM_AFTER_WIPE) }
-        checkpointTruncate()
-    }
+    if (vacuumProblem == null) clearVacuumMarker()
 }

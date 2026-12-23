@@ -41,8 +41,8 @@ public class SnapshotReads internal constructor(private val cache: StatementCach
     /** Reads the habit IDs that have a non-empty entry note on [day]. */
     public fun habitsWithNoteOn(day: LocalDate): Set<HabitId> = readHabitsWithNoteOnDay(cache, day)
 
-    /** Reads all `(habitId, day)` pairs that have a non-empty entry note (without reading note text). */
-    public fun notedEntries(): Set<EntryKey> = readNotedEntries(cache)
+    /** Reads IDs grouped by day for non-empty entry notes, without reading the note text. */
+    public fun notedEntries(): Map<LocalDate, Set<HabitId>> = readNotedEntries(cache)
 
     /** Reads one live entry (including its note), or null if absent or deleted. */
     public fun entry(habitId: HabitId, day: LocalDate): Entry? =

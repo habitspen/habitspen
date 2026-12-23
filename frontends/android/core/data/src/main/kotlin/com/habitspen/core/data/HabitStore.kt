@@ -3,9 +3,11 @@ package com.habitspen.core.data
 import com.habitspen.core.database.ChangeSet
 import com.habitspen.core.database.DayNoteRow
 import com.habitspen.core.database.EntryRow
+import com.habitspen.core.database.ExclusiveTurn
 import com.habitspen.core.database.GateResult
 import com.habitspen.core.database.HabitsDb
 import com.habitspen.core.database.MetaKey
+import com.habitspen.core.database.OpenProblem
 import com.habitspen.core.database.OpenResult
 import com.habitspen.core.database.SnapshotReads
 import com.habitspen.core.database.WriteGate
@@ -110,15 +112,16 @@ public class HabitStore internal constructor(
      * and in the same transaction sets `welcome_seen = 1`, `mode = guest`, and creates the main
      * journal (stage-a.md §2.4). Does nothing unless currently signed out.
      */
-    public suspend fun startGuest(): WriteResult<Unit> = gate.tryExclusive {
+    public suspend fun startGuest(): WriteResult<Unit> = changeMode {
         if (read { meta(MetaKey.MODE) } == MODE_GUEST) {
             skipPublish()
-            return@tryExclusive WriteResult.Saved(Unit)
+            return@changeMode WriteResult.Saved(Unit)
         }
+        if (!hasValidRecoveryState()) return@changeMode WriteResult.Failed(OpenProblem.Corrupt)
         performStartGuest(clock = clock, idGenerator = idGenerator, stepHooks = stepHooks)
         markReload()
         WriteResult.Saved(Unit)
-    }.toWriteResult()
+    }
 
     /**
      * Creates and persists a new habit after checking [checkNewHabit] (`ActiveHabits(ADD)` then
@@ -221,12 +224,12 @@ public class HabitStore internal constructor(
      * Wipes all 9 tables in Flutter's order while keeping device settings, checkpoints and vacuums
      * `habits.db`, and publishes an empty snapshot (04 §7, 04c §3, stage-a.md §2.4).
      */
-    public suspend fun wipe(reason: WipeReason): WriteResult<Unit> = gate.tryExclusive {
+    public suspend fun wipe(reason: WipeReason): WriteResult<Unit> = changeMode {
         verifyWipeAllowed(reason)
         performWipe(reason, stepHooks)
         markReload()
         WriteResult.Saved(Unit)
-    }.toWriteResult()
+    }
 
     /**
      * Drops derived [Figures] and shrinks SQLite page caches without publishing a new snapshot or
@@ -255,6 +258,14 @@ public class HabitStore internal constructor(
 
     internal suspend fun <T> applyTurn(block: WriteTx.() -> T): GateResult<T> = gate.tryTurn(block)
 
+    private suspend fun changeMode(block: suspend ExclusiveTurn.() -> WriteResult<Unit>): WriteResult<Unit> {
+        val result = gate.tryExclusive(block).toWriteResult()
+        if (result is WriteResult.Failed) {
+            mutableState.value = StoreState.CannotOpen(result.problem)
+        }
+        return result
+    }
+
     private suspend fun openInternal() {
         val result = gate.tryExclusive {
             when (val opened = open()) {
@@ -265,6 +276,11 @@ public class HabitStore internal constructor(
                 }
 
                 is OpenResult.Ready -> Unit
+            }
+            if (!hasValidRecoveryState()) {
+                skipPublish()
+                mutableState.value = StoreState.CannotOpen(OpenProblem.Corrupt)
+                return@tryExclusive
             }
             finishPendingWipeOrVacuum()
             ensureGuestDefaults(clock = clock, idGenerator = idGenerator)

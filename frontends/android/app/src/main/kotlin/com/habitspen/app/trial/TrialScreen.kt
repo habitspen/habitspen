@@ -11,14 +11,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,37 +75,40 @@ internal fun TrialScreen(viewModel: TrialViewModel, modifier: Modifier = Modifie
  */
 @Composable
 internal fun TrialContent(state: TrialUiState, onEvent: (TrialEvent) -> Unit, modifier: Modifier = Modifier) {
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(Color.White)
             .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
             .padding(SCREEN_PAD_DP.dp),
         verticalArrangement = Arrangement.spacedBy(SECTION_GAP_DP.dp),
     ) {
-        DateBar(
-            dateLabel = state.dateLabel,
-            canGoNext = state.canGoNext,
-            onPrev = { onEvent(TrialEvent.PreviousDay) },
-            onNext = { onEvent(TrialEvent.NextDay) },
-        )
-        SummaryBox(state = state)
-        for (row in state.habits) {
+        item {
+            DateBar(
+                dateLabel = state.dateLabel,
+                canGoNext = state.canGoNext,
+                onPrev = { onEvent(TrialEvent.PreviousDay) },
+                onNext = { onEvent(TrialEvent.NextDay) },
+            )
+        }
+        item { SummaryBox(state = state) }
+        items(state.habits, key = { it.id.value }) { row ->
             HabitRowBox(
                 row = row,
                 onTick = { onEvent(TrialEvent.TickHabit(row.id)) },
                 onClear = { onEvent(TrialEvent.ClearHabit(row.id)) },
             )
         }
-        AddHabitBox(
-            draftName = state.draftName,
-            draftKind = state.draftKind,
-            refusalText = state.refusalText,
-            onNameChanged = { onEvent(TrialEvent.DraftNameChanged(it)) },
-            onCycleKind = { onEvent(TrialEvent.CycleKind) },
-            onAdd = { onEvent(TrialEvent.AddHabit) },
-        )
+        item {
+            AddHabitBox(
+                draftName = state.draftName,
+                draftKind = state.draftKind,
+                refusalText = state.refusalText,
+                onNameChanged = { onEvent(TrialEvent.DraftNameChanged(it)) },
+                onCycleKind = { onEvent(TrialEvent.CycleKind) },
+                onAdd = { onEvent(TrialEvent.AddHabit) },
+            )
+        }
     }
 }
 
@@ -260,6 +263,11 @@ private fun DraftNameInput(draftName: String, onNameChanged: (String) -> Unit) {
         }
         BasicTextField(
             state = textState,
+            inputTransformation = {
+                val next = asCharSequence().toString()
+                val allowed = clampTrialName(next = next, previous = originalText.toString())
+                if (next != allowed) replace(start = 0, end = length, text = allowed)
+            },
             lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = TextStyle(color = Color.Black, fontSize = BODY_SP.sp),
             modifier = Modifier.fillMaxWidth(),

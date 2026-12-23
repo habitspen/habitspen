@@ -1,6 +1,7 @@
 package com.habitspen.core.data
 
 import com.habitspen.core.database.MetaKey
+import com.habitspen.core.database.OpenProblem
 import com.habitspen.core.model.ColorKey
 import com.habitspen.core.model.Group
 import com.habitspen.core.model.GroupId
@@ -14,6 +15,7 @@ import com.habitspen.core.model.PromptId
 import com.habitspen.core.model.Routine
 import com.habitspen.core.model.RoutineId
 import com.habitspen.core.testing.TempHabitsDb
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -34,6 +36,39 @@ private const val SIMULATED_WIPE_STOP = "Simulated process stop during wipe"
  * raw bytes (04 §7, §10, 04c §3, stage-a.md §3 A6).
  */
 public class WipeTest {
+
+    /** SY-01. Corrupt metadata cannot authorize deleting the phone's records. */
+    @Test
+    public fun `opening rejects unknown or contradictory wipe markers and unknown modes without deleting`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cases = listOf(
+            "guest" to "unknown",
+            "guest" to WipeReason.START_WITHOUT_ACCOUNT.wire,
+            null to WipeReason.DELETE_GUEST_DATA.wire,
+            "unknown" to null,
+        )
+        for ((mode, marker) in cases) {
+            TempHabitsDb.create(dispatcher).use { temp ->
+                val seed = openStore(temp.db, dispatcher)
+                val habit = seed.addTestHabit("Keep")
+                seed.applyTurn {
+                    meta.set(MetaKey.MODE, mode)
+                    meta.set(MetaKey.WIPE_PENDING, marker)
+                }
+                seed.close()
+                temp.db.close()
+                val store = HabitStore(temp.db, testClock(), dispatcher, DEFAULT_TEST_BUDGET_BYTES)
+                try {
+                    store.open()
+                    val state = store.state.first { it !is StoreState.Opening }
+                    assertEquals(listOf(habit), temp.db.readOnReader { habits().items })
+                    assertEquals(StoreState.CannotOpen(OpenProblem.Corrupt), state)
+                } finally {
+                    store.close()
+                }
+            }
+        }
+    }
 
     @Test
     public fun `wipe removes all data and sensitive bytes while keeping device settings`() = runTest {

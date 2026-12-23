@@ -148,10 +148,10 @@ public class HabitsDb(private val file: File, private val io: CoroutineDispatche
             withContext(writerDispatcher) {
                 val cache = activeWriterCache
                 try {
-                    cache.execOneShot { it.prepare(ConnectionSql.PRAGMA_WAL_CHECKPOINT_TRUNCATE) }
-                    cache.execOneShot { it.prepare(ConnectionSql.VACUUM) }
-                    cache.execOneShot { it.prepare(ConnectionSql.PRAGMA_WAL_CHECKPOINT_TRUNCATE) }
-                    null
+                    cache.truncateWal() ?: run {
+                        cache.execOneShot { it.prepare(ConnectionSql.VACUUM) }
+                        cache.truncateWal()
+                    }
                 } catch (_: SQLiteException) {
                     classifyFailure()
                 }
@@ -163,8 +163,7 @@ public class HabitsDb(private val file: File, private val io: CoroutineDispatche
             withContext(writerDispatcher) {
                 val cache = activeWriterCache
                 try {
-                    cache.execOneShot { it.prepare(ConnectionSql.PRAGMA_WAL_CHECKPOINT_TRUNCATE) }
-                    null
+                    cache.truncateWal()
                 } catch (_: SQLiteException) {
                     classifyFailure()
                 }
@@ -240,6 +239,15 @@ public class HabitsDb(private val file: File, private val io: CoroutineDispatche
             // Best-effort cleanup after an open failure.
         }
     }
+}
+
+// SQLite signals a busy checkpoint through column zero, even if stepping the statement succeeded.
+private fun StatementCache.truncateWal(): OpenProblem? {
+    val busy = singleIntOrNull(
+        key = ConnectionSql.PRAGMA_WAL_CHECKPOINT_TRUNCATE,
+        prepare = { it.prepare(ConnectionSql.PRAGMA_WAL_CHECKPOINT_TRUNCATE) },
+    )
+    return if (busy == 0) null else OpenProblem.Io
 }
 
 private fun inspectFileBeforeWrite(driver: BundledSQLiteDriver, file: File, freeBytes: () -> Long): OpenDecision {

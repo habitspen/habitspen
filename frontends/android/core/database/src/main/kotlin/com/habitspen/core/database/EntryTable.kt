@@ -169,7 +169,11 @@ public class EntryWriter internal constructor(
         readEntryRow(cache = cache, habitId = habitId.value, day = day.toString())
 
     private fun recordChange(existing: EntryRow?, incoming: EntryRow) {
-        val parsedDay = parseWireDay(incoming.day) ?: return
+        val parsedDay = parseWireDay(incoming.day)
+        if (parsedDay == null) {
+            if ((existing?.deleted == false) != !incoming.deleted) changes.markReload()
+            return
+        }
         val key = EntryKey(habitId = HabitId(incoming.habitId), day = parsedDay)
         val oldLiveValue = existing?.takeIf { !it.deleted }?.value?.coerceIn(
             minimumValue = 0,
@@ -179,8 +183,9 @@ public class EntryWriter internal constructor(
             minimumValue = 0,
             maximumValue = MAX_ENTRY_VALUE,
         )
-        val oldLiveNote = existing?.takeIf { !it.deleted }?.note
-        val newLiveNote = incoming.takeIf { !it.deleted }?.note
+        val oldLiveNote = existing?.takeUnless { it.deleted }?.note.orEmpty()
+        val newLiveNote = incoming.takeUnless { it.deleted }?.note.orEmpty()
+        if (oldLiveNote != newLiveNote) changes.entryNotesChanged = true
 
         when {
             oldLiveValue != newLiveValue -> changes.recordValueChange(key)
@@ -235,16 +240,19 @@ internal fun readHabitsWithNoteOnDay(cache: StatementCache, day: LocalDate): Set
     out.toSet()
 }
 
-internal fun readNotedEntries(cache: StatementCache): Set<EntryKey> = cache.use(
+internal fun readNotedEntries(cache: StatementCache): Map<LocalDate, Set<HabitId>> = cache.use(
     key = EntrySql.SELECT_NOTED_ENTRIES,
     prepare = { it.prepare(EntrySql.SELECT_NOTED_ENTRIES) },
 ) { stmt ->
-    val out = LinkedHashSet<EntryKey>()
+    val grouped = HashMap<LocalDate, MutableSet<HabitId>>()
+    val ids = HashMap<String, HabitId>()
     while (stmt.step()) {
-        val parsedDay = parseWireDay(stmt.getText(COL_DAY)) ?: continue
-        out.add(EntryKey(habitId = HabitId(stmt.getText(COL_HABIT_ID)), day = parsedDay))
+        val day = parseWireDay(stmt.getText(COL_DAY)) ?: continue
+        val rawId = stmt.getText(COL_HABIT_ID)
+        val id = ids.getOrPut(rawId) { HabitId(rawId) }
+        grouped.getOrPut(day) { HashSet() }.add(id)
     }
-    out.toSet()
+    grouped
 }
 
 private fun bindEntryUpsert(stmt: SQLiteStatement, row: EntryRow, dirty: Boolean, known: Boolean) {
@@ -262,13 +270,15 @@ private fun bindEntryUpsert(stmt: SQLiteStatement, row: EntryRow, dirty: Boolean
 
 private fun collectEntryValues(stmt: SQLiteStatement): LoadedRows<EntryValueRow> {
     val out = ArrayList<EntryValueRow>()
+    val ids = HashMap<String, HabitId>()
     var skipped = 0
     while (stmt.step()) {
         val parsedDay = parseWireDay(stmt.getText(COL_DAY))
         if (parsedDay != null) {
+            val rawId = stmt.getText(COL_HABIT_ID)
             out.add(
                 EntryValueRow(
-                    habitId = HabitId(stmt.getText(COL_HABIT_ID)),
+                    habitId = ids.getOrPut(rawId) { HabitId(rawId) },
                     day = parsedDay,
                     value = stmt.getInt(COL_VALUE).coerceIn(minimumValue = 0, maximumValue = MAX_ENTRY_VALUE),
                 ),
@@ -277,5 +287,5 @@ private fun collectEntryValues(stmt: SQLiteStatement): LoadedRows<EntryValueRow>
             skipped++
         }
     }
-    return LoadedRows(items = out.toList(), skippedRows = skipped)
+    return LoadedRows(items = out, skippedRows = skipped)
 }

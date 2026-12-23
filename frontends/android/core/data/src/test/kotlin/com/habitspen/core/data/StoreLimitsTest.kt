@@ -17,12 +17,45 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /**
  * Verifies habit quota checks (512 active, 1,024 total, room restored after archiving) and that
  * ticking is never refused even with 365,000 stored entry values (stage-a.md §3 A6, §4). Parity: SH-20.
  */
 public class StoreLimitsTest {
+
+    /** SH-16, SH-20. Reopen a full history on the A01 budget, including the presence of notes. */
+    @Test
+    public fun `full noted history opens and adding a habit reuses the note index`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val today = LocalDate.of(2026, 6, 30)
+        val count = 365
+        val days = List(MAX_LOGGED_HABIT_DAYS / count) { today.minusDays(it.toLong()) }
+        TempHabitsDb.open(dispatcher).use { temp ->
+            val gate = temp.gate()
+            repeat(count) { index ->
+                val habit = seedHabit(java.util.UUID(0, index.toLong()).toString(), days.last(), index)
+                gate.turn {
+                    habits.put(habit, dirty = false)
+                    for (day in days) {
+                        entries.put(Entry(habit.id, day, 100, "ok", 1L), dirty = false)
+                    }
+                }
+            }
+            temp.db.close()
+            val store = openStore(temp.db, dispatcher)
+            try {
+                val before = store.requireSnapshot()
+                assertEquals(MAX_LOGGED_HABIT_DAYS, before.notedDays.values.sumOf { it.size })
+                assertEquals(days.size, before.streaksOn(today).values.first().current)
+                store.addTestHabit("One more")
+                assertTrue(before.notedDays === store.requireSnapshot().notedDays)
+            } finally {
+                store.close()
+            }
+        }
+    }
 
     @Test
     public fun `enforces active 512 and total 1024 habit limits and restores room after archiving`() = runTest {

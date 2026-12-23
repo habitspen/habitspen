@@ -26,7 +26,8 @@ internal fun SnapshotReads.prepareNextSnapshot(
     clock: Clock,
 ): PreparedSnapshot? {
     if (changeSet.isEmpty && previous != null) return null
-    if (previous == null || changeSet.reload) {
+    val recountSkipped = changeSet.habitsChanged && (previous?.diagnostics?.skippedRows ?: 0) > 0
+    if (previous == null || changeSet.reload || recountSkipped) {
         return loadFullSnapshot(previous = previous, figures = figures, clock = clock)
     }
     return patchSnapshot(previous = previous, changeSet = changeSet, figures = figures, clock = clock)
@@ -48,7 +49,7 @@ private fun SnapshotReads.loadFullSnapshot(previous: Snapshot?, figures: Figures
             logs = buildLogsMap(loadedValues.items),
             meta = parseStoreMeta(allMeta()),
             diagnostics = StoreDiagnostics(skippedRows = loadedHabits.skippedRows + loadedValues.skippedRows),
-            notedDays = buildNotedDaysMap(notedEntries()),
+            notedDays = notedEntries(),
         ),
         figures = figures,
         clock = clock,
@@ -92,11 +93,7 @@ private fun SnapshotReads.buildPatchedSnapshot(
     val nextNotedDays = updateNotedDays(previous.notedDays, changeSet)
     val nextNotesRev = nextRevisionIf(
         current = previous.notesRevision,
-        changed = notesChanged(
-            changeSet = changeSet,
-            previousNoted = previous.notedDays,
-            nextNoted = nextNotedDays,
-        ),
+        changed = changeSet.entryNotesChanged || changeSet.dayNotesChanged,
     )
     val nextJournalRev = nextRevisionIf(previous.journalRevision, journalChanged(changeSet))
     return Snapshot(
@@ -123,12 +120,6 @@ private fun requiresFullFigureDrop(changeSet: ChangeSet): Boolean = changeSet.ha
     changeSet.routinesChanged ||
     changeSet.groupsChanged ||
     changeSet.valueChanges.size > MAX_INCREMENTAL_VALUE_CHANGES
-
-private fun notesChanged(
-    changeSet: ChangeSet,
-    previousNoted: Map<LocalDate, Set<HabitId>>,
-    nextNoted: Map<LocalDate, Set<HabitId>>,
-): Boolean = changeSet.noteOnlyChanges.isNotEmpty() || changeSet.dayNotesChanged || nextNoted != previousNoted
 
 private fun journalChanged(changeSet: ChangeSet): Boolean =
     changeSet.journalsChanged || changeSet.promptsChanged || changeSet.journalEntriesChanged
@@ -189,11 +180,9 @@ private fun SnapshotReads.updateNotedDays(
     previousNoted: Map<LocalDate, Set<HabitId>>,
     changeSet: ChangeSet,
 ): Map<LocalDate, Set<HabitId>> {
+    if (!changeSet.entryNotesChanged) return previousNoted
     val totalChanged = changeSet.valueChanges.size + changeSet.noteOnlyChanges.size
-    if (totalChanged == 0 && !changeSet.habitsChanged) return previousNoted
-    if (totalChanged > MAX_INCREMENTAL_VALUE_CHANGES || changeSet.habitsChanged) {
-        return buildNotedDaysMap(notedEntries())
-    }
+    if (totalChanged > MAX_INCREMENTAL_VALUE_CHANGES) return notedEntries()
     val affectedDays = LinkedHashSet<LocalDate>(totalChanged)
     for (key in changeSet.valueChanges) {
         affectedDays.add(key.day)
@@ -269,13 +258,4 @@ private fun buildLogsMap(rows: List<EntryValueRow>): Map<HabitId, HabitLog> {
         out[habitId] = HabitLog.of(byDay)
     }
     return out.toMap()
-}
-
-private fun buildNotedDaysMap(keys: Set<EntryKey>): Map<LocalDate, Set<HabitId>> {
-    if (keys.isEmpty()) return emptyMap()
-    val grouped = HashMap<LocalDate, LinkedHashSet<HabitId>>()
-    for (key in keys) {
-        grouped.getOrPut(key.day) { LinkedHashSet() }.add(key.habitId)
-    }
-    return grouped.mapValues { (_, ids) -> ids.toSet() }
 }
