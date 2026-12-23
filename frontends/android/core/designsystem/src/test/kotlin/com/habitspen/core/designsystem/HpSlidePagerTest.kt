@@ -141,6 +141,58 @@ public class HpSlidePagerTest {
     }
 
     @Test
+    public fun flickBackCancelsADragPastTheTurningPoint() {
+        val settled = mutableListOf<Int>()
+        var current by mutableIntStateOf(1)
+        composeRule.setContent {
+            PagerHarness(
+                current = current,
+                motion = HpMotion(MotionLevel.FULL),
+                onSettled = {
+                    settled.add(it)
+                    current = it
+                },
+            )
+        }
+
+        composeRule.onNodeWithTag("pager").performTouchInput {
+            down(centerRight)
+            repeat(12) { moveBy(Offset(x = -width * 0.05f, y = 0f), delayMillis = 30L) }
+            repeat(4) { moveBy(Offset(x = width * 0.03f, y = 0f), delayMillis = 10L) }
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("a flick back stays on the page: $settled", settled.isEmpty())
+        assertEquals(0f, composeRule.onNodeWithTag("page-1").getUnclippedBoundsInRoot().left.value, 1f)
+    }
+
+    @Test
+    public fun oneLongDragPassesSeveralPagesAndReportsOnlyTheLast() {
+        val settled = mutableListOf<Int>()
+        var current by mutableIntStateOf(0)
+        composeRule.setContent {
+            PagerHarness(
+                current = current,
+                motion = HpMotion(MotionLevel.FULL),
+                onSettled = {
+                    settled.add(it)
+                    current = it
+                },
+            )
+        }
+
+        composeRule.onNodeWithTag("pager").performTouchInput {
+            down(centerRight)
+            repeat(42) { moveBy(Offset(x = -width * 0.05f, y = 0f), delayMillis = 30L) }
+            advanceEventTime(300L)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(2), settled)
+        assertEquals(0f, composeRule.onNodeWithTag("page-2").getUnclippedBoundsInRoot().left.value, 1f)
+    }
+
+    @Test
     public fun pastFirstPageStretchesWithin12PercentAndRebounds() {
         val settled = mutableListOf<Int>()
         var current by mutableIntStateOf(0)

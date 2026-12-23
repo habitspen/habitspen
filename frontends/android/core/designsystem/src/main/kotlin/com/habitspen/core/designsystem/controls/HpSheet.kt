@@ -2,6 +2,7 @@ package com.habitspen.core.designsystem.controls
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,14 +61,21 @@ private const val DISMISS_FLING_DP_PER_SEC = 500f
 private const val BLOCKED_MAX_PULL_DP = 56f
 private const val BLOCKED_DAMPING = 0.25f
 
+/** `Curves.easeOutCubic` run backwards, as Flutter's `reverseCurve` plays it. */
+private val SheetOutEasing = Easing { fraction -> 1f - HpEasing.EaseOutCubic.transform(1f - fraction) }
+
 /**
  * Habits Pen bottom sheet (`showHpBottomSheet`, stage-b.md §5.1):
  * - Top corner radius 28 dp with grab bar, 340 ms in and 260 ms out over `colors.scrim`.
  * - Swiping down follows the finger when [canClose] is true; when [canClose] is false it follows
  *   with light resistance, rebounds in 240 ms, and invokes [onCloseBlocked].
  * - System Back, predictive back, and tapping the scrim follow the exact same guard (E-06).
+ * - It always slides in, also when it is [visible] from its first frame; [onClosed] runs once it has
+ *   slid out after [visible] turned false.
  * - `imePadding()` pushes only the sheet's content above the keyboard, never the screen behind.
  */
+// Reason: the sheet's guard, its two callbacks and its content are one public contract.
+@Suppress("LongParameterList")
 @Composable
 public fun HpSheet(
     visible: Boolean,
@@ -74,6 +83,7 @@ public fun HpSheet(
     modifier: Modifier = Modifier,
     canClose: Boolean = true,
     onCloseBlocked: () -> Unit = {},
+    onClosed: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val motion = HpTheme.motion
@@ -81,7 +91,7 @@ public fun HpSheet(
     val density = LocalDensity.current
     var mounted by remember { mutableStateOf(visible) }
     var sheetHeightPx by remember { mutableIntStateOf(0) }
-    val enterFraction = remember { Animatable(if (visible) 1f else 0f) }
+    val enterFraction = remember { Animatable(0f) }
     val dragOffsetPx = remember { Animatable(0f) }
     var rawDragPx by remember { mutableFloatStateOf(0f) }
 
@@ -91,15 +101,15 @@ public fun HpSheet(
         enterFraction = enterFraction,
         dragOffsetPx = dragOffsetPx,
         onMountedChange = { mounted = it },
+        onClosed = onClosed,
     )
     if (!mounted) return
 
     val maxBlockedPx = with(density) { BLOCKED_MAX_PULL_DP.dp.toPx() }
     val flingPx = with(density) { DISMISS_FLING_DP_PER_SEC.dp.toPx() }
+    val reboundSpec = motion.slide<Float>(durationMs = SHEET_REBOUND_MS)
     val rebound: () -> Unit = {
-        scope.launch {
-            dragOffsetPx.animateTo(targetValue = 0f, animationSpec = motion.slide(durationMs = SHEET_REBOUND_MS))
-        }
+        scope.launch { dragOffsetPx.animateTo(targetValue = 0f, animationSpec = reboundSpec) }
     }
     val attemptClose: () -> Unit = {
         if (canClose) {
@@ -145,22 +155,25 @@ private fun SheetVisibilityEffect(
     enterFraction: Animatable<Float, *>,
     dragOffsetPx: Animatable<Float, *>,
     onMountedChange: (Boolean) -> Unit,
+    onClosed: () -> Unit,
 ) {
     val motion = HpTheme.motion
+    val latestOnClosed by rememberUpdatedState(onClosed)
     LaunchedEffect(visible) {
         if (visible) {
             onMountedChange(true)
             dragOffsetPx.snapTo(0f)
             enterFraction.animateTo(
                 targetValue = 1f,
-                animationSpec = motion.motionTween(durationMs = SHEET_IN_MS, easing = HpEasing.EaseOut),
+                animationSpec = motion.motionTween(durationMs = SHEET_IN_MS, easing = HpEasing.EaseOutCubic),
             )
         } else if (mounted) {
             enterFraction.animateTo(
                 targetValue = 0f,
-                animationSpec = motion.motionTween(durationMs = SHEET_OUT_MS, easing = HpEasing.EaseIn),
+                animationSpec = motion.motionTween(durationMs = SHEET_OUT_MS, easing = SheetOutEasing),
             )
             onMountedChange(false)
+            latestOnClosed()
         }
     }
 }

@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -59,6 +60,12 @@ public object HpEasing {
 
     /** Bottom bar pill glide and tab colour fade (`navGlide`). */
     public val NavGlide: CubicBezierEasing = CubicBezierEasing(a = 0.25f, b = 0.1f, c = 0.25f, d = 1.0f)
+
+    /** Flutter's own `Curves.easeOutCubic`: tab slide, launch logo and wordmark. */
+    public val EaseOutCubic: CubicBezierEasing = CubicBezierEasing(a = 0.215f, b = 0.61f, c = 0.355f, d = 1.0f)
+
+    /** Flutter's own `Curves.easeInOutCubic`: launch card fading away. */
+    public val EaseInOutCubic: CubicBezierEasing = CubicBezierEasing(a = 0.645f, b = 0.045f, c = 0.355f, d = 1.0f)
 }
 
 /**
@@ -169,10 +176,13 @@ public data class HpMotion(
         return if (ms <= 0) snap() else tween(durationMillis = ms, delayMillis = delayMs, easing = easing)
     }
 
-    /** Cold-start launch intro spec (780 ms Full / 200 ms Fades / snap None; SH-01). */
-    public fun <T> launchFade(easing: Easing = HpEasing.EaseOut): FiniteAnimationSpec<T> {
+    /**
+     * Cold-start launch intro clock (780 ms Full / 200 ms Fades / snap None; SH-01). It runs evenly:
+     * each part of the intro eases its own share of it.
+     */
+    public fun <T> launchFade(): FiniteAnimationSpec<T> {
         val ms = launchSettleMillis()
-        return if (ms <= 0) snap() else tween(durationMillis = ms, easing = easing)
+        return if (ms <= 0) snap() else tween(durationMillis = ms, easing = LinearEasing)
     }
 
     /** Bottom navigation pill glide spec (`HpEasing.NavGlide`). */

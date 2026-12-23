@@ -152,7 +152,7 @@ A screen that has closed can't undo anything, so results of editors go to `:app`
 | S7 | Tiles far from the screen are drawn as empty boxes of their last size, outside Edit layout | `TodayGridTest` |
 | S8 | Lists on Tiles are `LazyColumn`s with keys and content types | `RecompositionTest` |
 
-**Measured on both phones** at the end of each chat, with the sample data of §7.2, `preview` build: `dumpsys gfxinfo com.habitspen.app.next reset`, one action ten times, then its *Janky frames* line. **The aim: under 5% on the A15 and never worse to the eye than today's app beside it on the A01.** The numbers go into the work log. Real benchmarks come with Stage F; a number above the aim is written down and repaired in CHECK + FIX, not hidden.
+**Measured on both phones** at the end of each chat, with the sample data of §7.2, `preview` build: one action ten times, then the share of late frames in `dumpsys SurfaceFlinger --latency` for the app's layer (a gap of more than 1.5 screen refreshes while something moves). Not `gfxinfo`: it calls far too many of the A01's frames late, and it doesn't see Flutter, so the two apps can't be compared with it. **The aim: under 5% on the A15 and never worse to the eye than today's app beside it on the A01.** The numbers go into the work log. Real benchmarks come with Stage F; a number above the aim is written down and repaired in CHECK + FIX, not hidden.
 
 ---
 
@@ -247,6 +247,7 @@ Every slice ends with `./gradlew check` green, its rows' tests in place (each na
 **B4 · Saving, and both editors.** *Read:* [stage-b-screens.md](stage-b-screens.md) §1, §5 and §6, [03b §2.3](03b-domain-rules-spec.md#23-schedules-normalize-change-shorten).
 - *Owns:* the writes of §9.1, `:core:ui` with its texts, `:feature:tiles` with both editors, their keys.
 - *Tests:* `HabitWritesTest`, `RoutineWritesTest`, `GroupWritesTest` (each write against Flutter's `repository_test.dart` and `groups_test.dart`, over a real file, and the patched snapshot equal to a freshly loaded one); `KeepThePastTest` (a weekday change alters no earlier day; the one that can't is declined and changes nothing); `RefusalTextTest`; the editors' ViewModel, UI and screenshot tests.
+- *Mind:* `SheetSceneStrategy` closes every sheet without asking so far. The editors need `HpSheet`'s `canClose` and `onCloseBlocked` passed through it, for *"Discard unsaved changes?"* (§5.1, E-06), and a test with the keyboard open.
 - *On the phone:* **+** on the Tiles tab opens the editors; the saved habits appear in a plain list until B5.
 
 **B5 · The Tiles tab.** *Read:* [stage-b-screens.md](stage-b-screens.md) §4, [03b §4](03b-domain-rules-spec.md).

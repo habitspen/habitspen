@@ -31,7 +31,7 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 Set Java in PowerShell first if needed: `$env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'`.
 
 ```powershell
-# 1. Full quality gate (format, type-aware detekt, Lint, Compose stability, 412 tests, Roborazzi, ratchet, locks, checksums)
+# 1. Full quality gate (format, type-aware detekt, Lint, Compose stability, 426 tests, Roborazzi, ratchet, locks, checksums)
 .\gradlew.bat check
 
 # 2. Record updated Roborazzi screenshot baselines after intentional UI changes

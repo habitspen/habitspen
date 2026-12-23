@@ -1,6 +1,6 @@
 package com.habitspen.app.shell
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,19 +10,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -48,8 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.habitspen.app.R
-import com.habitspen.core.designsystem.icons.HpIcon
-import com.habitspen.core.designsystem.icons.HpIconMotionState
 import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
@@ -63,28 +64,20 @@ private val PILL_HEIGHT: Dp = 30.dp
 private val PILL_RADIUS: Dp = 15.dp
 private val BLUR_STRIP_HEIGHT: Dp = 120.dp
 private const val BAR_MAX_FONT_SCALE = 1.3f
-private const val BAR_ICON_DP = 23
 private const val BAR_LABEL_SP = 14f
 private const val BAR_LABEL_MIN_SP = 10f
 private const val BAR_PADDING_H = 4
 private const val PILL_TOP_OFFSET_DP = 10
-private const val KNOB_SLIDE_UNITS = 7f
-private const val TILES_PART_COUNT = 4
-private const val TILES_STAGGER = 0.1f
-private const val TILES_SPAN = 0.7f
-private const val TILES_MIN_SCALE = 0.48f
-private const val TILES_SCALE_SPAN = 0.52f
-private const val STATS_BAR_COUNT = 3
-private const val STATS_STAGGER = 0.12f
-private const val STATS_SPAN = 0.76f
-private const val STATS_MIN_SCALE = 0.55f
-private const val STATS_SCALE_SPAN = 0.45f
+private const val WASH_MIDDLE_STOP = 0.28f
+private const val WASH_MIDDLE_ALPHA = 0.45f
+private const val WASH_FULL_STOP = 0.70f
+private const val TAB_COLOUR_MS = 250
 
 /** Total bottom clearance content should reserve above the floating bar. */
 public val HpBottomBarTotalClearance: Dp = HpSpace.BOTTOM_BAR_HEIGHT + HpSpace.BOTTOM_BAR_INSET * 2
 
 /**
- * 120 dp vertical bottom gradient wash painted behind [HpBottomBar] (`HpBottomBarBlurStrip`).
+ * Bottom gradient wash, 120 dp above the system bar, painted behind [HpBottomBar] (`HpBottomBarBlurStrip`).
  */
 @Composable
 public fun HpBottomBarBlurStrip(modifier: Modifier = Modifier) {
@@ -92,10 +85,13 @@ public fun HpBottomBarBlurStrip(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(BLUR_STRIP_HEIGHT)
+            .windowInsetsBottomHeight(WindowInsets.navigationBars.add(WindowInsets(bottom = BLUR_STRIP_HEIGHT)))
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, wash),
+                    0f to wash.copy(alpha = 0f),
+                    WASH_MIDDLE_STOP to wash.copy(alpha = wash.alpha * WASH_MIDDLE_ALPHA),
+                    WASH_FULL_STOP to wash,
+                    1f to wash,
                 ),
             ),
     )
@@ -107,7 +103,8 @@ public fun HpBottomBarBlurStrip(modifier: Modifier = Modifier) {
  * - Matches Flutter's `srf` / `sheetBg` bar surface, `raise` indicator pill, `on2` / `off` tints,
  *   and `navFill` / `acc` icon fills across all four themes.
  * - Bar labels cap text scale at 1.3× and scale down cleanly so all 5 tabs fit without clipping.
- * - Full hit shield blocks taps from leaking to content underneath the bar zone.
+ * - A hit shield from the bar's top edge down stops taps and swipes from reaching the page; the
+ *   gradient above it lets them through.
  * - Continuous [positionProvider] is read strictly inside `graphicsLayer` (S1).
  */
 @Composable
@@ -131,17 +128,19 @@ public fun HpBottomBar(
     val tabs = HomeTab.entries
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .pointerInput(Unit) { detectTapGestures {} },
+        modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter,
     ) {
         HpBottomBarBlurStrip()
         CompositionLocalProvider(LocalDensity provides cappedDensity) {
             Box(
                 modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) { detectTapGestures {} }
                     .navigationBarsPadding()
-                    .padding(horizontal = HpSpace.BOTTOM_BAR_INSET, vertical = HpSpace.BOTTOM_BAR_INSET)
+                    .padding(horizontal = HpSpace.BOTTOM_BAR_INSET)
+                    .padding(bottom = HpSpace.BOTTOM_BAR_INSET)
+                    .wrapContentWidth()
                     .widthIn(max = HpSpace.BOTTOM_BAR_MAX_WIDTH)
                     .fillMaxWidth()
                     .heightIn(min = HpSpace.BOTTOM_BAR_HEIGHT)
@@ -215,22 +214,13 @@ private fun BottomBarTabItem(
     val motion = HpTheme.motion
     val label = stringResource(tab.labelRes)
     val cd = stringResource(R.string.app_tab_cd_format, label, index + 1, totalCount)
-    val animProgress = remember { Animatable(1f) }
     val interactionSource = remember { MutableInteractionSource() }
 
-    LaunchedEffect(isSelected) {
-        if (isSelected && motion.isFull) {
-            animProgress.snapTo(0f)
-            animProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = motion.motionTween(durationMs = tab.iconMotionMs, easing = HpEasing.EaseOut),
-            )
-        } else {
-            animProgress.snapTo(1f)
-        }
-    }
-
-    val tint = if (isSelected) colors.onSurfaceStrong else colors.offSurface
+    val tint by animateColorAsState(
+        targetValue = if (isSelected) colors.onSurfaceStrong else colors.offSurface,
+        animationSpec = motion.fade(durationMs = TAB_COLOUR_MS, easing = HpEasing.NavGlide),
+        label = "tab colour",
+    )
     Column(
         modifier = modifier
             .semantics(mergeDescendants = true) {
@@ -243,11 +233,12 @@ private fun BottomBarTabItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TabIconBox(
+        TabIcon(
             tab = tab,
             isSelected = isSelected,
             tint = tint,
-            progressProvider = { animProgress.value },
+            interactionSource = interactionSource,
+            modifier = Modifier.size(width = PILL_WIDTH, height = PILL_HEIGHT),
         )
         BasicText(
             text = label,
@@ -259,55 +250,6 @@ private fun BottomBarTabItem(
                 weight = FontWeight.SemiBold,
                 color = tint,
             ),
-        )
-    }
-}
-
-@Composable
-private fun TabIconBox(tab: HomeTab, isSelected: Boolean, tint: Color, progressProvider: () -> Float) {
-    val colors = HpTheme.colors
-    Box(
-        modifier = Modifier.size(width = PILL_WIDTH, height = PILL_HEIGHT),
-        contentAlignment = Alignment.Center,
-    ) {
-        HpIcon(
-            icon = tab.icon,
-            size = BAR_ICON_DP.dp,
-            active = isSelected,
-            tint = tint,
-            fillColor = colors.navFill,
-            accent = colors.accent,
-            motionStateProvider = {
-                if (isSelected) tabIconMotionState(tab = tab, t = progressProvider()) else null
-            },
-        )
-    }
-}
-
-private fun tabIconMotionState(tab: HomeTab, t: Float): HpIconMotionState = when (tab) {
-    HomeTab.TODAY -> HpIconMotionState(koDraw = HpEasing.EaseTilt.transform(t))
-
-    HomeTab.TILES -> HpIconMotionState(
-        dpScales = List(TILES_PART_COUNT) { idx ->
-            val local = ((t - idx * TILES_STAGGER) / TILES_SPAN).coerceIn(minimumValue = 0f, maximumValue = 1f)
-            TILES_MIN_SCALE + TILES_SCALE_SPAN * HpEasing.SpringPop.transform(local)
-        },
-    )
-
-    HomeTab.JOURNAL -> HpIconMotionState(ribbonClip = HpEasing.EaseOut.transform(t))
-
-    HomeTab.STATS -> HpIconMotionState(
-        barScales = List(STATS_BAR_COUNT) { idx ->
-            val local = ((t - idx * STATS_STAGGER) / STATS_SPAN).coerceIn(minimumValue = 0f, maximumValue = 1f)
-            STATS_MIN_SCALE + STATS_SCALE_SPAN * HpEasing.SpringPop.transform(local)
-        },
-    )
-
-    HomeTab.SETTINGS -> {
-        val eased = HpEasing.SpringKnob.transform(t)
-        HpIconMotionState(
-            knob1Dx = -KNOB_SLIDE_UNITS * (1f - eased),
-            knob2Dx = KNOB_SLIDE_UNITS * (1f - eased),
         )
     }
 }

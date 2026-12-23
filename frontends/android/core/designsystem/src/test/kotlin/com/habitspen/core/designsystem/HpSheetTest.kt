@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,8 +19,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.HpSheet
+import com.habitspen.core.designsystem.motion.HpMotion
+import com.habitspen.core.designsystem.motion.MotionLevel
 import com.habitspen.core.designsystem.theme.HpTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,6 +111,24 @@ public class HpSheetTest {
         assertEquals(1, dismissed)
         assertEquals(0, blocked)
         composeRule.onNodeWithTag("sheet-body").assertDoesNotExist()
+    }
+
+    @Test
+    public fun sheetThatIsVisibleFromItsFirstFrameStillSlidesIn() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            HpTheme(motion = HpMotion(MotionLevel.FULL)) {
+                HpSheet(visible = true, onDismiss = {}) {
+                    Box(modifier = Modifier.testTag("sheet-body").fillMaxWidth().height(300.dp))
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+        val early = composeRule.onNodeWithTag("sheet-body").getUnclippedBoundsInRoot().top.value
+        composeRule.mainClock.advanceTimeBy(400L)
+        val settled = composeRule.onNodeWithTag("sheet-body").getUnclippedBoundsInRoot().top.value
+        assertTrue("starts lower ($early) than it ends ($settled)", early > settled + 100f)
     }
 
     @Test

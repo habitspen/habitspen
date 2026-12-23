@@ -1,6 +1,9 @@
 package com.habitspen.app.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.OverlayScene
@@ -9,9 +12,11 @@ import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import androidx.savedstate.serialization.SavedStateConfiguration
 import com.habitspen.core.designsystem.controls.HpSheet
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.serializer
 
 /**
  * The single root Navigation 3 key for Habits Pen's five-tab home shell (ADR 0005, stage-b.md §7).
@@ -25,7 +30,7 @@ public data object HomeKey : NavKey
  */
 public val appNavSerializersModule: SerializersModule = SerializersModule {
     polymorphic(NavKey::class) {
-        subclass(HomeKey::class, HomeKey.serializer())
+        subclass(HomeKey::class, serializer<HomeKey>())
     }
 }
 
@@ -43,13 +48,19 @@ public val appNavSavedStateConfig: SavedStateConfiguration = SavedStateConfigura
  */
 public class SheetSceneStrategy<T : Any> : SceneStrategy<T> {
 
+    /** Navigation 3 makes a new scene whenever the back stack changes; a sheet's state outlives them. */
+    private val sheets = mutableMapOf<Any, SheetSceneState>()
+
     override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
         val lastEntry = entries.lastOrNull() ?: return null
         val isSheet = lastEntry.metadata[SHEET_KEY] as? Boolean ?: false
         if (!isSheet) return null
         val previous = entries.dropLast(1)
+        val state = sheets[lastEntry.contentKey]?.takeIf { it.isOpen }
+            ?: SheetSceneState().also { sheets[lastEntry.contentKey] = it }
         return SheetOverlayScene(
             entry = lastEntry,
+            state = state,
             previousEntries = previous,
             onBack = onBack,
         )
@@ -64,8 +75,14 @@ public class SheetSceneStrategy<T : Any> : SceneStrategy<T> {
     }
 }
 
+private class SheetSceneState {
+    val closed = CompletableDeferred<Unit>()
+    var isOpen: Boolean by mutableStateOf(true)
+}
+
 private data class SheetOverlayScene<T : Any>(
     private val entry: NavEntry<T>,
+    private val state: SheetSceneState,
     override val previousEntries: List<NavEntry<T>>,
     private val onBack: () -> Unit,
 ) : OverlayScene<T> {
@@ -74,11 +91,17 @@ private data class SheetOverlayScene<T : Any>(
     override val overlaidEntries: List<NavEntry<T>> = previousEntries
     override val content: @Composable () -> Unit = {
         HpSheet(
-            visible = true,
-            canClose = true,
+            visible = state.isOpen,
             onDismiss = onBack,
+            onClosed = { state.closed.complete(Unit) },
         ) {
             entry.Content()
         }
+    }
+
+    /** The entry has left the back stack: Navigation 3 keeps the sheet until it has slid out. */
+    override suspend fun onRemove() {
+        state.isOpen = false
+        state.closed.await()
     }
 }

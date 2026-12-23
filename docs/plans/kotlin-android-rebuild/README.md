@@ -1,6 +1,6 @@
 # Kotlin Android Rebuild: The Playbook
 
-This replaces the "12-Step Opus Playbook" (written before 20 Dec 2026). Rewritten 22 Dec 2026 for three owner decisions: the first Kotlin app does **only what today's app does** (K10), it **starts fresh** with no upgrade from the old app (K11), and the owner wants to see things run and learn from them. Changed 23 Dec 2026: **fewer, longer chats** from Stage B on (K13).
+This replaces the "12-Step Opus Playbook" (written before 20 Dec 2026). Rewritten 22 Dec 2026 for three owner decisions: the first Kotlin app does **only what today's app does** (K10), it **starts fresh** with no upgrade from the old app (K11), and the owner wants to see things run and learn from them. Changed 23 Dec 2026: **fewer, longer chats** from Stage B on (K13), built by **Claude Sonnet** (K14).
 
 ## 1. What Changed From the 12 Steps
 
@@ -28,7 +28,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 | Stage | What gets built | What you can try at the end | Status |
 |---|---|---|---|
 | **A** | the project itself, the scoring rules, the database | a plain test screen: add a habit, tick it, watch the score, close the app, open it again | **done** · [A1–A7](stage-a.md) · [check and repairs on both phones](stage-a-check.md) |
-| **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | in progress: [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md) · Chat 1 (B1–B3) done. **Next: BUILD chat 2** |
+| **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | in progress: [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md) · Chat 1 (B1–B3) done and [repaired](../../logs/work/2026-12/2026-12-23-kotlin-b1-repairs.md). **Next: BUILD chat 2** |
 | **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | — |
 | **D** | reminders, sounds, App Lock | it rings on time; it locks | — |
 | **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | — |
@@ -42,7 +42,7 @@ This holds for **Stages B to F** (K13). Stage A was built one slice per chat.
 
 ```text
 PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX  →  you use it
-(Opus)   (Gemini, several slices in each chat)               (Astra)
+(Opus)   (Claude Sonnet, several slices in each chat)        (Astra)
 ```
 
 **A stage has at most five chats.** The plan cuts the work into slices and puts them into **at most 3 BUILD chats**. In a BUILD chat the agent builds its slices one after the other, gets every check green after each one, and comes back to you **once, at the end**, with one report and one set of git commands. CHECK and FIX are one chat too: it looks for mistakes, writes them down, repairs them and reports once.
@@ -67,9 +67,9 @@ If a plan needs fewer than 3 BUILD chats, it says so and removes the lines too m
 
 | Chat | Model, effort | Paste this |
 |---|---|---|
-| BUILD chat 1 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 1.` |
-| BUILD chat 2 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 2.` |
-| BUILD chat 3 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 3.` |
+| BUILD chat 1 | done (Gemini 4 Neon) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 1.` |
+| BUILD chat 2 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 2.` |
+| BUILD chat 3 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 3.` |
 | CHECK + FIX | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part CHECK + FIX.` |
 
 **Stage C: Journal, Stats, Habit page, Settings, backups**
@@ -77,9 +77,9 @@ If a plan needs fewer than 3 BUILD chats, it says so and removes the lines too m
 | Chat | Model, effort | Paste this |
 |---|---|---|
 | PLAN | Claude Opus, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part PLAN.` |
-| BUILD chat 1 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 1.` |
-| BUILD chat 2 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.` |
-| BUILD chat 3 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 3.` |
+| BUILD chat 1 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 1.` |
+| BUILD chat 2 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.` |
+| BUILD chat 3 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 3.` |
 | CHECK + FIX | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part CHECK + FIX.` |
 
 **Stage D: reminders and App Lock**
@@ -87,9 +87,9 @@ If a plan needs fewer than 3 BUILD chats, it says so and removes the lines too m
 | Chat | Model, effort | Paste this |
 |---|---|---|
 | PLAN | Claude Opus, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part PLAN.` |
-| BUILD chat 1 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 1.` |
-| BUILD chat 2 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 2.` |
-| BUILD chat 3 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 3.` |
+| BUILD chat 1 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 1.` |
+| BUILD chat 2 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 2.` |
+| BUILD chat 3 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 3.` |
 | CHECK + FIX | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part CHECK + FIX.` |
 
 **Stage E: accounts and sync**
@@ -97,9 +97,9 @@ If a plan needs fewer than 3 BUILD chats, it says so and removes the lines too m
 | Chat | Model, effort | Paste this |
 |---|---|---|
 | PLAN | Claude Opus, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part PLAN.` |
-| BUILD chat 1 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 1.` |
-| BUILD chat 2 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 2.` |
-| BUILD chat 3 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 3.` |
+| BUILD chat 1 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 1.` |
+| BUILD chat 2 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 2.` |
+| BUILD chat 3 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 3.` |
 | CHECK + FIX | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part CHECK + FIX.` |
 
 **Stage F: compare, speed up, release**
@@ -107,9 +107,9 @@ If a plan needs fewer than 3 BUILD chats, it says so and removes the lines too m
 | Chat | Model, effort | Paste this |
 |---|---|---|
 | PLAN | Claude Opus, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part PLAN.` |
-| BUILD chat 1 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 1.` |
-| BUILD chat 2 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 2.` |
-| BUILD chat 3 | Gemini 4 Neon | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 3.` |
+| BUILD chat 1 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 1.` |
+| BUILD chat 2 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 2.` |
+| BUILD chat 3 | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 3.` |
 | CHECK + FIX | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part CHECK + FIX.` |
 
 **If a chat stops before its end** (out of room, the PC restarted), don't commit. Open a fresh chat and paste its text again with this sentence behind it:
@@ -136,7 +136,8 @@ For the model that reads this. They come on top of the repository's [AGENTS.md](
 8. **Scoring never changes.** `shared/scoring-cases.json` is generated, never edited by hand.
 9. **Documents stay under 400 lines** and say each thing once, linking instead of copying.
 10. **Light on the PC** (16 GB): one heavy job at a time; Robolectric tests one fork at a time.
-11. **Finish properly:** the work log (`docs/logs/work/YYYY-MM/`), the stage table in §2, and any document the work made wrong.
+11. **Stay in the Kotlin folder, or say so (K15).** The new app lives in `frontends/android/` of this same repository; its documents in `docs/`. If the work changes anything in `backend/`, `frontends/browser/`, `frontends/mobile/`, `shared/`, `scripts/`, `deploy/` or `.github/`, the report starts with a warning: which files, which pipeline jobs they touch, whether one can fail, and what goes live with the next push. Nothing outside changed: say that in one line.
+12. **Finish properly:** the work log (`docs/logs/work/YYYY-MM/`), the stage table in §2, and any document the work made wrong.
 
 **The owner is learning.** They know how an app should behave but not the languages and frameworks. So every report, one per chat, ends with a short part called **"What this was"**: what was built in plain words, one or two new terms explained with an example from this app, and the one file worth opening first. No lecture, at most ten lines.
 

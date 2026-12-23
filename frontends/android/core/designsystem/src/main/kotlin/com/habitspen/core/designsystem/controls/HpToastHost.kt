@@ -4,15 +4,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -32,14 +31,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpIconName
+import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpRadii
-import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import kotlinx.coroutines.delay
@@ -76,8 +76,8 @@ public data class HpToastMessage(
     } else {
         HpToastDuration.DEFAULT.millis
     },
-    /** Optional leading icon rendered in `colors.toastIcon`. */
-    val icon: HpIconName? = null,
+    /** Leading icon rendered in `colors.toastIcon`: the tick, or [HpUiIcons.INFO] for an error. */
+    val icon: HpIconName = HpUiIcons.CHECK,
     /** Callback invoked when the action pill is tapped. */
     val onAction: (() -> Unit)? = null,
 )
@@ -89,9 +89,15 @@ public data class HpToastMessage(
 public class HpToastState {
     private var nextId by mutableLongStateOf(1L)
 
-    /** Currently visible toast, or `null` when hidden. */
-    public var current: HpToastMessage? by mutableStateOf(null)
+    private var isVisible by mutableStateOf(false)
+
+    /** The toast shown last; it keeps its text while it fades out. */
+    internal var latest: HpToastMessage? by mutableStateOf(null)
         private set
+
+    /** Currently visible toast, or `null` when hidden. */
+    public val current: HpToastMessage?
+        get() = latest.takeIf { isVisible }
 
     /** Shows [text], replacing any visible toast immediately (`stage-b.md §5.2`). */
     public fun show(
@@ -102,10 +108,10 @@ public class HpToastState {
         } else {
             HpToastDuration.DEFAULT
         },
-        icon: HpIconName? = null,
+        icon: HpIconName = HpUiIcons.CHECK,
         onAction: (() -> Unit)? = null,
     ) {
-        current = HpToastMessage(
+        latest = HpToastMessage(
             id = nextId++,
             text = text,
             actionLabel = actionLabel,
@@ -113,11 +119,12 @@ public class HpToastState {
             icon = icon,
             onAction = onAction,
         )
+        isVisible = true
     }
 
     /** Dismisses the currently visible toast if its id matches [id] (or unconditionally if null). */
     public fun dismiss(id: Long? = null) {
-        if (id == null || current?.id == id) current = null
+        if (id == null || current?.id == id) isVisible = false
     }
 }
 
@@ -127,6 +134,10 @@ public fun rememberHpToastState(): HpToastState = remember { HpToastState() }
 
 private val BOTTOM_BAR_CLEARANCE: Dp = 68.dp + 12.dp + 14.dp
 private val NO_BAR_BOTTOM_MARGIN: Dp = 24.dp
+private val SIDE_MARGIN: Dp = 20.dp
+private val CARD_RADIUS: Dp = 16.dp
+private val ACTION_HEIGHT: Dp = 36.dp
+private const val ICON_STROKE = 2.3f
 
 /**
  * Floating black toast host (`showHpToast`, stage-b.md §5.2):
@@ -149,23 +160,23 @@ public fun HpToastHost(state: HpToastState, hasBottomBar: Boolean, modifier: Mod
         modifier = modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(start = HpSpace.M, end = HpSpace.M, bottom = bottomPadding),
+            .padding(start = SIDE_MARGIN, end = SIDE_MARGIN, bottom = bottomPadding),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
             visible = message != null,
             enter = fadeIn(animationSpec = motion.fade()) +
                 slideInVertically(animationSpec = motion.slide(), initialOffsetY = { it / 2 }),
-            exit = fadeOut(animationSpec = motion.fade()) +
-                slideOutVertically(animationSpec = motion.slide(), targetOffsetY = { it / 2 }),
+            exit = fadeOut(animationSpec = motion.fade()),
         ) {
-            val active = message ?: return@AnimatedVisibility
+            val active = state.latest ?: return@AnimatedVisibility
             ToastCard(
                 message = active,
                 onActionClick = {
-                    val action = active.onAction
-                    state.dismiss(active.id)
-                    action?.invoke()
+                    if (state.current?.id == active.id) {
+                        state.dismiss(active.id)
+                        active.onAction?.invoke()
+                    }
                 },
             )
         }
@@ -175,7 +186,8 @@ public fun HpToastHost(state: HpToastState, hasBottomBar: Boolean, modifier: Mod
 @Composable
 private fun ToastCard(message: HpToastMessage, onActionClick: () -> Unit) {
     val colors = HpTheme.colors
-    val shape = RoundedCornerShape(HpRadii.R20)
+    val hasAction = message.actionLabel != null
+    val shape = RoundedCornerShape(CARD_RADIUS)
     val borderMod = if (colors.isDark) {
         Modifier.border(width = 1.dp, color = HpColors.ToastDarkBorder, shape = shape)
     } else {
@@ -188,39 +200,42 @@ private fun ToastCard(message: HpToastMessage, onActionClick: () -> Unit) {
             .semantics { liveRegion = LiveRegionMode.Polite }
             .background(color = HpColors.ToastBackground, shape = shape)
             .then(borderMod)
-            .padding(horizontal = HpSpace.M, vertical = 12.dp),
+            .padding(
+                start = 18.dp,
+                end = if (hasAction) 10.dp else 18.dp,
+                top = if (hasAction) 4.dp else 12.dp,
+                bottom = if (hasAction) 4.dp else 12.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (message.icon != null) {
-            HpIcon(
-                icon = message.icon,
-                size = 18.dp,
-                active = true,
-                tint = colors.toastIcon,
-                accent = colors.toastIcon,
-            )
-        }
+        HpIcon(
+            icon = message.icon,
+            size = 17.dp,
+            tint = colors.toastIcon,
+            accent = colors.toastIcon,
+            strokeWidth = ICON_STROKE,
+        )
         BasicText(
             text = message.text,
-            style = HpType.body().copy(color = HpColors.ToastText),
+            style = HpType.body(weight = FontWeight.SemiBold, color = HpColors.ToastText),
             modifier = Modifier.weight(1f),
         )
         if (message.actionLabel != null) {
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
-                    .hpPress(onClick = onActionClick, haptic = HapticTick.LIGHT, minTapSize = 40.dp)
+                    .hpPress(onClick = onActionClick, haptic = HapticTick.LIGHT, minTapSize = 48.dp)
+                    .height(ACTION_HEIGHT)
                     .background(
                         color = HpColors.ToastActionBackground,
                         shape = RoundedCornerShape(HpRadii.FULL),
                     )
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
                     text = message.actionLabel,
-                    style = HpType.label().copy(color = colors.toastAction),
+                    style = HpType.body(weight = FontWeight.Bold, color = colors.toastAction),
                 )
             }
         }

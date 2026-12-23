@@ -60,7 +60,8 @@ Stage B, part BUILD, Chat 1 (slices B1, B2, B3) per `docs/plans/kotlin-android-r
 
 ## 7. Follow-up
 
-- **Stage B, BUILD chat 2** (branch `feat/kotlin-b2-today-and-welcome`): slices B4 (Welcome screen) and B5 (Today tab: header, score ring, date strip, habit rows, percent sheet, day-note sheet, Completed fold, perfect-day crown + celebration).
+- **Stage B, BUILD chat 2** (branch `feat/kotlin-b2-tiles-and-editors`): slices B4 (saving, and both editors) and B5 (the Tiles tab), as in [stage-b.md §9](../../../plans/kotlin-android-rebuild/stage-b.md). *Corrected 23 Dec 2026: this line named Today and Welcome, which are chat 3.*
+- Nine faults were found in this chat's work afterwards and repaired: [2026-12-23-kotlin-b1-repairs.md](2026-12-23-kotlin-b1-repairs.md).
 - Note for Stage F phone speed work: Galaxy A01's 10-tap rapid tab switching shows elevated `Slow issue draw commands` (`97` of `404` frames, `27.7%` jank) due to the floating bar drop shadow + vector icon redraws on 32-bit Adreno 308; single-tap transitions are already `2.56%`.
 
 ## 8. Files changed

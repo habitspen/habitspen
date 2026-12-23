@@ -4,10 +4,14 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -69,7 +73,7 @@ public class ShellTest {
         }
         composeRule.waitForIdle()
 
-        // S5: only Today is active on start; hidden tabs are not composed yet.
+        // S5: only Today is shown on start; the others are not composed yet.
         assertEquals(true, activeMap[HomeTab.TODAY])
         composeRule.onNodeWithTag("tab-SETTINGS").assertDoesNotExist()
 
@@ -77,13 +81,14 @@ public class ShellTest {
         composeRule.onNodeWithContentDescription("Today, tab 1 of 5").performClick()
         assertEquals(1, reselected)
 
-        // Tap Settings -> light tick, Settings active, Today removed from active viewport.
+        // Tap Settings -> light tick, Settings shown, Today kept but hidden.
         composeRule.onNodeWithContentDescription("Settings, tab 5 of 5").performClick()
         composeRule.waitForIdle()
         assertTrue(ticks.contains(HapticTick.LIGHT))
         composeRule.onNodeWithText("Tab SETTINGS").assertIsDisplayed()
         assertEquals(true, activeMap[HomeTab.SETTINGS])
-        composeRule.onNodeWithTag("tab-TODAY").assertDoesNotExist()
+        assertEquals(false, activeMap[HomeTab.TODAY])
+        composeRule.onNodeWithTag("tab-TODAY").assertIsNotDisplayed()
 
         // System Back from Settings returns to Today.
         composeRule.runOnIdle { checkNotNull(triggerBack).invoke() }
@@ -122,6 +127,7 @@ public class ShellTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Body JOURNAL").assertIsDisplayed()
         assertTrue("expected boundary ticks during multi-tab swipe: $ticks", ticks.size >= 2)
+        assertTrue("Today only learns that it is hidden now", todayProbe.compositions <= 1)
     }
 
     @Test
@@ -153,7 +159,8 @@ public class ShellTest {
 
     @Test
     public fun tabBackHandlerRunsBeforeSwitchingToToday() {
-        var overlayOpen = true
+        var overlayOpen by mutableStateOf(true)
+        var closings = 0
         var triggerBack: (() -> Unit)? = null
         composeRule.setContent {
             val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -161,13 +168,10 @@ public class ShellTest {
             HpTheme(motion = HpMotion(MotionLevel.NONE)) {
                 HomeShell(
                     initialTab = HomeTab.TILES,
-                    onTabBack = { tab ->
-                        if (tab == HomeTab.TILES && overlayOpen) {
-                            overlayOpen = false
-                            true
-                        } else {
-                            false
-                        }
+                    hasOpenPart = { tab -> tab == HomeTab.TILES && overlayOpen },
+                    onCloseOpenPart = {
+                        closings++
+                        overlayOpen = false
                     },
                 ) { tab, _ ->
                     Box(modifier = Modifier.fillMaxSize()) { BasicText(text = "Tab ${tab.name}") }
@@ -176,6 +180,7 @@ public class ShellTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Tab TILES").assertIsDisplayed()
+        assertEquals("nothing closes before Back is pressed", 0, closings)
 
         // First Back closes the open tab overlay and stays on Tiles.
         composeRule.runOnIdle { checkNotNull(triggerBack).invoke() }

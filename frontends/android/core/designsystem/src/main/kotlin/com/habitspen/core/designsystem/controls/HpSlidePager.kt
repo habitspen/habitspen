@@ -1,39 +1,32 @@
 package com.habitspen.core.designsystem.controls
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -55,6 +48,9 @@ public const val HP_SLIDE_TURN_SHARE: Float = 0.35f
 /** Maximum rubber-band overscroll share at the outer edges (12%). */
 public const val HP_SLIDE_EDGE_STRETCH: Float = 0.12f
 
+/** How far a label drifts while it fades (`HpSlideLabel.drift`). */
+private val LABEL_DRIFT = 28.dp
+
 /**
  * Snapshot of [HpSlidePager]'s live position (`HpSlideState` in `hp_slide_pager.dart`).
  */
@@ -75,15 +71,18 @@ public data class HpSlideState<T : Any>(
  */
 @Stable
 public class HpSlideController<T : Any> {
-    internal var stateHolder: HpSlideState<T>? by mutableStateOf(null)
+    internal var holder: SlidePagerHolder<T>? by mutableStateOf(null)
 
-    /** Latest pager position, or `null` before the first frame. */
+    /** Latest pager position, or `null` before the first frame. Read it while drawing, not composing. */
     public val state: HpSlideState<T>?
-        get() = stateHolder
-
-    internal fun update(next: HpSlideState<T>) {
-        stateHolder = next
-    }
+        get() = holder?.let {
+            HpSlideState(
+                shown = it.shown,
+                incoming = it.incoming,
+                dir = it.dir,
+                t = it.position.coerceIn(minimumValue = -1f, maximumValue = 1f),
+            )
+        }
 }
 
 /** Remembers a scoped [HpSlideController]. */
@@ -95,7 +94,8 @@ public fun <T : Any> rememberHpSlideController(): HpSlideController<T> = remembe
  * - Renders at most two pages strictly side by side (never overlapping) and smoothly interpolates
  *   container height between them.
  * - Settles on a critically damped spring (`stiffness = 320`, `damping = 1.0`) preserving fling
- *   velocity, turning past 35% or faster than 300 dp/s.
+ *   velocity, turning past 35% or faster than 300 dp/s; a flick back cancels the drag, and one long
+ *   drag carries on over several pages.
  * - Reports [onSettled] only after coming to rest so heavy work never stutters the slide.
  * - Supports `yieldAtEdges` so outer pagers (main bottom tabs) can take over past the first/last
  *   page instead of rubber-banding.
@@ -121,228 +121,75 @@ public fun <T : Any> HpSlidePager(
 ) {
     val holder = rememberSlidePagerHolder(
         initial = current,
-        prev = prev,
-        next = next,
-        onSettled = onSettled,
-        pageGap = pageGap,
-        yieldAtEdges = yieldAtEdges,
-        swipeEnabled = swipeEnabled,
+        inputs = SlidePagerInputs(
+            prev = rememberUpdatedState(prev),
+            next = rememberUpdatedState(next),
+            compare = rememberUpdatedState(compare),
+            onSettled = rememberUpdatedState(onSettled),
+            glideChanges = rememberUpdatedState(glideChanges),
+            swipeEnabled = rememberUpdatedState(swipeEnabled),
+            yieldAtEdges = rememberUpdatedState(yieldAtEdges),
+            motion = rememberUpdatedState(HpTheme.motion),
+        ),
     )
-    SlidePagerEffects(
-        current = current,
-        compare = compare,
-        glideChanges = glideChanges,
-        controller = controller,
-        holder = holder,
-    )
+    SideEffect { controller?.holder = holder }
+    LaunchedEffect(holder, current) { holder.follow(current) }
+
     SlidePagerLayout(
         holder = holder,
+        gapPx = with(LocalDensity.current) { pageGap.toPx() },
         modifier = modifier
             .fillMaxWidth()
             .clipToBounds()
-            .slideA11y(
-                shown = holder.shown,
-                prev = prev,
-                next = next,
-                prevLabel = prevActionLabel,
-                nextLabel = nextActionLabel,
-                onJump = { target -> holder.callbacks.latestOnSettled.value(target) },
-            )
+            .slideA11y(holder = holder, prevLabel = prevActionLabel, nextLabel = nextActionLabel)
             .slideDrag(holder),
         pageContent = pageContent,
     )
 }
 
-internal data class SlidePagerCallbacks<T : Any>(
-    val latestPrev: State<(T) -> T?>,
-    val latestNext: State<(T) -> T?>,
-    val latestOnSettled: State<(T) -> Unit>,
-    val latestSwipeEnabled: State<Boolean>,
-    val latestYieldAtEdges: State<Boolean>,
-    val latestMotion: State<HpMotion>,
-)
-
-@Stable
-internal class SlidePagerHolder<T : Any>(
-    initial: T,
-    val scope: CoroutineScope,
-    val touchSlop: Float,
-    val flingThresholdPx: Float,
-    val gapPx: Float,
-    val callbacks: SlidePagerCallbacks<T>,
-) {
-    val pos: Animatable<Float, *> = Animatable(0f)
-    var shown: T by mutableStateOf(initial)
-    var incoming: T? by mutableStateOf(null)
-    var dir: Int by mutableIntStateOf(0)
-    var widthPx: Float by mutableFloatStateOf(1f)
-
-    fun resetTo(target: T) {
-        shown = target
-        incoming = null
-        dir = 0
-        scope.launch { pos.snapTo(0f) }
-    }
-
-    fun updateDragDirection(t: Float) {
-        val targetDir = when {
-            t > 0f -> 1
-            t < 0f -> -1
-            else -> 0
-        }
-        if (targetDir != dir) {
-            dir = targetDir
-            incoming = neighborFor(targetDir)
-        }
-        scope.launch { pos.snapTo(if (callbacks.latestMotion.value.isFull) t else 0f) }
-    }
-
-    fun neighborFor(direction: Int): T? = when (direction) {
-        1 -> callbacks.latestNext.value(shown)
-        -1 -> callbacks.latestPrev.value(shown)
-        else -> null
-    }
-
-    fun finishDrag(velocityPx: Float, finalT: Float) {
-        settleAfterDrag(
-            scope = scope,
-            pos = pos,
-            currentT = finalT,
-            velocityPx = velocityPx,
-            widthPx = widthPx.coerceAtLeast(1f),
-            flingThresholdPx = flingThresholdPx,
-            incoming = incoming,
-            dir = dir,
-            motion = callbacks.latestMotion.value,
-            onFinished = { landed ->
-                if (landed != null && landed != shown) {
-                    resetTo(landed)
-                    callbacks.latestOnSettled.value(landed)
-                } else {
-                    resetTo(shown)
-                }
-            },
-        )
-    }
-}
-
-// Reason: internal remember helper collects pager configuration inputs once per scope.
-@Suppress("LongParameterList")
 @Composable
-private fun <T : Any> rememberSlidePagerHolder(
-    initial: T,
-    prev: (T) -> T?,
-    next: (T) -> T?,
-    onSettled: (T) -> Unit,
-    pageGap: Dp,
-    yieldAtEdges: Boolean,
-    swipeEnabled: Boolean,
-): SlidePagerHolder<T> {
-    val motion = HpTheme.motion
-    val density = LocalDensity.current
-    val touchSlop = LocalViewConfiguration.current.touchSlop
+private fun <T : Any> rememberSlidePagerHolder(initial: T, inputs: SlidePagerInputs<T>): SlidePagerHolder<T> {
     val scope = rememberCoroutineScope()
-    val callbacks = SlidePagerCallbacks(
-        latestPrev = rememberUpdatedState(prev),
-        latestNext = rememberUpdatedState(next),
-        latestOnSettled = rememberUpdatedState(onSettled),
-        latestSwipeEnabled = rememberUpdatedState(swipeEnabled),
-        latestYieldAtEdges = rememberUpdatedState(yieldAtEdges),
-        latestMotion = rememberUpdatedState(motion),
-    )
-    val flingPx = with(density) { HP_SLIDE_FLING_VELOCITY_DP.dp.toPx() }
-    val gapPx = with(density) { pageGap.toPx() }
-    return remember(scope, touchSlop, flingPx, gapPx) {
-        SlidePagerHolder(
-            initial = initial,
-            scope = scope,
-            touchSlop = touchSlop,
-            flingThresholdPx = flingPx,
-            gapPx = gapPx,
-            callbacks = callbacks,
-        )
-    }
-}
-
-@Composable
-private fun <T : Any> SlidePagerEffects(
-    current: T,
-    compare: (T, T) -> Int,
-    glideChanges: Boolean,
-    controller: HpSlideController<T>?,
-    holder: SlidePagerHolder<T>,
-) {
-    LaunchedEffect(controller, holder) {
-        if (controller == null) return@LaunchedEffect
-        snapshotFlow {
-            HpSlideState(shown = holder.shown, incoming = holder.incoming, dir = holder.dir, t = holder.pos.value)
-        }.collect { state -> controller.update(state) }
-    }
-    LaunchedEffect(current) {
-        if (current == holder.shown && holder.incoming == null) return@LaunchedEffect
-        val cmp = compare(current, holder.shown)
-        if (cmp == 0 || !glideChanges || !holder.callbacks.latestMotion.value.isFull) {
-            holder.shown = current
-            holder.incoming = null
-            holder.dir = 0
-            holder.pos.snapTo(0f)
-            return@LaunchedEffect
-        }
-        val stepDir = if (cmp > 0) 1 else -1
-        holder.incoming = current
-        holder.dir = stepDir
-        holder.pos.snapTo(0f)
-        holder.pos.animateTo(
-            targetValue = stepDir.toFloat(),
-            animationSpec = holder.callbacks.latestMotion.value.slide(durationMs = HP_SLIDE_GLIDE_MS),
-        )
-        holder.shown = current
-        holder.incoming = null
-        holder.dir = 0
-        holder.pos.snapTo(0f)
+    val flingPx = with(LocalDensity.current) { HP_SLIDE_FLING_VELOCITY_DP.dp.toPx() }
+    return remember(scope, flingPx) {
+        SlidePagerHolder(initial = initial, scope = scope, flingThresholdPx = flingPx, inputs = inputs)
     }
 }
 
 @Composable
 private fun <T : Any> SlidePagerLayout(
     holder: SlidePagerHolder<T>,
+    gapPx: Float,
     modifier: Modifier,
     pageContent: @Composable (T) -> Unit,
 ) {
     Layout(
         content = {
-            key(holder.shown) {
-                Box(modifier = Modifier.fillMaxWidth()) { pageContent(holder.shown) }
-            }
-            val nextPage = holder.incoming
-            if (nextPage != null && nextPage != holder.shown) {
-                key(nextPage) {
-                    Box(modifier = Modifier.fillMaxWidth()) { pageContent(nextPage) }
+            for (page in listOfNotNull(holder.shown, holder.incoming).distinct()) {
+                key(page) {
+                    Box(modifier = Modifier.fillMaxWidth()) { pageContent(page) }
                 }
             }
         },
         modifier = modifier,
     ) { measurables, constraints ->
         val pageWidth = constraints.maxWidth.coerceAtLeast(1)
-        holder.widthPx = pageWidth.toFloat()
+        val stride = pageWidth + gapPx
+        holder.stridePx = stride
         val childConstraints = constraints.copy(minWidth = pageWidth, maxWidth = pageWidth, minHeight = 0)
         val shownPlaceable = measurables[0].measure(childConstraints)
         val incomingPlaceable = measurables.getOrNull(1)?.measure(childConstraints)
-        val t = holder.pos.value
-        val progress = abs(t).coerceIn(minimumValue = 0f, maximumValue = 1f)
+        val t = holder.position
+        val progress = abs(t).coerceAtMost(1f)
         val layoutHeight = if (incomingPlaceable != null) {
             (shownPlaceable.height + (incomingPlaceable.height - shownPlaceable.height) * progress).roundToInt()
         } else {
             shownPlaceable.height
         }
-        val stride = pageWidth + holder.gapPx
         layout(width = pageWidth, height = layoutHeight) {
             val shownX = (-t * stride).roundToInt()
             shownPlaceable.placeRelative(x = shownX, y = 0)
-            if (incomingPlaceable != null && holder.dir != 0) {
-                val incomingX = (shownX + holder.dir * stride).roundToInt()
-                incomingPlaceable.placeRelative(x = incomingX, y = 0)
-            }
+            incomingPlaceable?.placeRelative(x = (shownX + holder.dir * stride).roundToInt(), y = 0)
         }
     }
 }
@@ -359,11 +206,10 @@ public fun <T : Any> HpSlideLabel(
     style: TextStyle = HpType.heading(sizeSp = 18f),
     color: Color = HpTheme.colors.ink,
 ) {
-    val state = controller.state
-    val shown = state?.shown ?: fallback
-    val incoming = state?.incoming
-    val t = state?.t ?: 0f
-    val progress = abs(t).coerceIn(minimumValue = 0f, maximumValue = 1f)
+    val shown by remember(controller, fallback) {
+        derivedStateOf { controller.state?.takeIf { it.incoming != null }?.shown ?: fallback }
+    }
+    val incoming by remember(controller) { derivedStateOf { controller.state?.incoming } }
     val resolvedStyle = style.copy(color = color)
 
     Box(modifier = modifier.clipToBounds()) {
@@ -371,17 +217,20 @@ public fun <T : Any> HpSlideLabel(
             text = labelFor(shown),
             style = resolvedStyle,
             modifier = Modifier.graphicsLayer {
-                alpha = 1f - progress
-                translationX = -t * 24f
+                val t = controller.state?.t ?: 0f
+                alpha = (1f - abs(t) * 2f).coerceAtLeast(0f)
+                translationX = -t * LABEL_DRIFT.toPx()
             },
         )
-        if (incoming != null && incoming != shown && progress > 0.01f) {
+        incoming?.let { page ->
             BasicText(
-                text = labelFor(incoming),
+                text = labelFor(page),
                 style = resolvedStyle,
                 modifier = Modifier.graphicsLayer {
-                    alpha = progress
-                    translationX = (state.dir - t) * 24f
+                    val state = controller.state
+                    val t = state?.t ?: 0f
+                    alpha = ((abs(t) - 0.4f) / 0.6f).coerceIn(minimumValue = 0f, maximumValue = 1f)
+                    translationX = ((state?.dir ?: 0) - t) * LABEL_DRIFT.toPx()
                 },
             )
         }
