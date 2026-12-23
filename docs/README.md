@@ -11,7 +11,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 | **Backend & database** | [backend/AGENTS.md](../backend/AGENTS.md) | [architecture/backend-data-and-sync.md](architecture/backend-data-and-sync.md), [architecture/backend-security-and-ops.md](architecture/backend-security-and-ops.md) |
 | **Web app (`Next.js`)** | [frontends/browser/AGENTS.md](../frontends/browser/AGENTS.md) | [architecture/web-architecture.md](architecture/web-architecture.md), [architecture/web-verification-and-gotchas.md](architecture/web-verification-and-gotchas.md) |
 | **Android app (`Flutter`)** | [frontends/mobile/AGENTS.md](../frontends/mobile/AGENTS.md) | [architecture/mobile-architecture.md](architecture/mobile-architecture.md), [architecture/mobile-gotchas.md](architecture/mobile-gotchas.md), [product/play-store-release.md](product/play-store-release.md) |
-| **Android app (Kotlin, being built)** | [plans/kotlin-android-rebuild/README.md](plans/kotlin-android-rebuild/README.md) | [plans/kotlin-android-rebuild/stages.md](plans/kotlin-android-rebuild/stages.md), [stage-b.md](plans/kotlin-android-rebuild/stage-b.md), [stage-b-screens.md](plans/kotlin-android-rebuild/stage-b-screens.md), [stage-a.md](plans/kotlin-android-rebuild/stage-a.md) |
+| **Android app (Kotlin, being built)** | [plans/kotlin-android-rebuild/README.md](plans/kotlin-android-rebuild/README.md) | [plans/kotlin-android-rebuild/two-laptops.md](plans/kotlin-android-rebuild/two-laptops.md), [stages.md](plans/kotlin-android-rebuild/stages.md), [stage-b.md](plans/kotlin-android-rebuild/stage-b.md), [stage-b-screens.md](plans/kotlin-android-rebuild/stage-b-screens.md), [stage-a.md](plans/kotlin-android-rebuild/stage-a.md) |
 | **Deploy, VPS, nginx, backups** | [deploy/README.md](../deploy/README.md) | [operations/](operations/) (3 focused runbooks) |
 | **Testing, CI & benchmarks** | [AGENTS.md](../AGENTS.md) | [architecture/testing.md](architecture/testing.md) |
 
@@ -53,7 +53,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 
 ### 5. Plans & Work Logs (`docs/plans/`, `docs/logs/`)
 
-- [Kotlin Android rebuild](plans/kotlin-android-rebuild/README.md) — the playbook: six stages, the text to paste for each chat, the rules, and where every specification is. The first version does only what today's app does and starts fresh, without an upgrade from the Flutter app
+- [Kotlin Android rebuild](plans/kotlin-android-rebuild/README.md) — the playbook: six stages, the text to paste for each chat, the rules, and where every specification is. Two laptops build it at the same time ([who does what](plans/kotlin-android-rebuild/two-laptops.md)). The first version does only what today's app does and starts fresh, without an upgrade from the Flutter app
 - [plans/README.md](plans/README.md) — Active wave `android-smoothness-v4/` (5 prompts, run one at a time) and completed wave `mobile-smoothness/` (3 prompts)
 - [logs/work/](logs/work/) — One log per finished piece of work, by month; the required sections are in [AGENTS.md](../AGENTS.md)
 

@@ -5,13 +5,14 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 ## Where the Rules Live
 
 - **Playbook & stages:** [../../docs/plans/kotlin-android-rebuild/README.md](../../docs/plans/kotlin-android-rebuild/README.md)
+- **Two laptops at once: whose module is whose, how to join, which model fits:** [../../docs/plans/kotlin-android-rebuild/two-laptops.md](../../docs/plans/kotlin-android-rebuild/two-laptops.md)
 - **System architecture & module allowlist:** [../../docs/plans/kotlin-android-rebuild/02-system-architecture.md](../../docs/plans/kotlin-android-rebuild/02-system-architecture.md)
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Current stage plan:** [stage-b.md](../../docs/plans/kotlin-android-rebuild/stage-b.md) (look, frame, slices) and [stage-b-screens.md](../../docs/plans/kotlin-android-rebuild/stage-b-screens.md) (each screen)
 - **Stage A's plan and the project's setup:** [stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md), [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
 - **Stage A verification and regression tests:** [stage-a-check.md](../../docs/plans/kotlin-android-rebuild/stage-a-check.md)
 
-## Modules (Stage A + Stage B Slices B1–B5)
+## Modules
 
 | Module | Kind | Purpose |
 |---|---|---|
@@ -33,7 +34,7 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 Set Java in PowerShell first if needed: `$env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'`.
 
 ```powershell
-# 1. Full quality gate (format, type-aware detekt, Lint, Compose stability, 499 tests, Roborazzi, ratchet, locks, checksums)
+# 1. Full quality gate (format, type-aware detekt, Lint, Compose stability, all tests (how many: config/test-counts.properties), Roborazzi, ratchet, locks, checksums)
 .\gradlew.bat check
 
 # 2. Record updated Roborazzi screenshot baselines after intentional UI changes
