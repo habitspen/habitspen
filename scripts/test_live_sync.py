@@ -15,6 +15,12 @@ Run it from anywhere with the backend's Python:
 
 Exit code 0 means every live test ran and passed.
 
+    ... scripts/test_live_sync.py --app-at <commit>
+
+runs the phone app as it was at that commit, with its own tests, against
+today's server: what a phone that hasn't updated will do (CI: "Older phone
+apps against the new server").
+
 The phone tests simulate a restore from a backup through two commands of this
 script, which they run themselves against the temporary database:
 
@@ -43,12 +49,14 @@ and read a confirmation link for a sign-up made in a test:
 
 import email
 import email.policy
+import io
 import os
 import re
 import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.request
@@ -202,6 +210,22 @@ def print_confirmation_token(address: str) -> int:
     sys.exit(f"no confirmation email to {address}")
 
 
+def unpack_app(commit: str, folder: Path) -> Path:
+    """The phone app (and the shared files it reads) as committed at ``commit``."""
+    if subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT).returncode != 0:
+        # CI checks out one commit only.
+        subprocess.run(["git", "fetch", "--quiet", "--depth=1", "origin", commit], cwd=ROOT, check=True)
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", commit, "frontends/mobile", "shared"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as files:
+        files.extractall(folder, filter="data")
+    return folder / "frontends" / "mobile"
+
+
 def main() -> int:
     if sys.argv[1:2] == ["--simulate"]:
         return simulate(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
@@ -209,6 +233,20 @@ def main() -> int:
     if flutter is None:
         sys.exit("flutter was not found on PATH.")
 
+    commit = None
+    if sys.argv[1:]:
+        if len(sys.argv) != 3 or sys.argv[1] != "--app-at":
+            sys.exit("usage: test_live_sync.py [--app-at <commit>]")
+        commit = sys.argv[2]
+    with tempfile.TemporaryDirectory(prefix="habits-old-app-", ignore_cleanup_errors=True) as folder:
+        app = MOBILE
+        if commit is not None:
+            app = unpack_app(commit, Path(folder))
+            subprocess.run([flutter, "pub", "get"], cwd=app, check=True)
+        return run_against_throwaway_server(flutter, app)
+
+
+def run_against_throwaway_server(flutter: str, app: Path) -> int:
     with (
         devdb.temporary_database("livesync", migrated=True) as database,
         tempfile.TemporaryDirectory(prefix="habits-livesync-mail-") as mail_folder,
@@ -216,10 +254,10 @@ def main() -> int:
         # Emails (a guest's sign-up confirmation, say) are written to a
         # temporary folder that is removed afterwards; nothing is sent.
         mail = {"HABITS_MAIL_PROVIDER": "folder", "HABITS_MAIL_FOLDER": mail_folder}
-        return run(flutter, {**os.environ, **database.env, **mail})
+        return run(flutter, app, {**os.environ, **database.env, **mail})
 
 
-def run(flutter: str, env: dict) -> int:
+def run(flutter: str, app: Path, env: dict) -> int:
     url = f"http://127.0.0.1:{free_port()}"
     server = None
     try:
@@ -249,7 +287,7 @@ def run(flutter: str, env: dict) -> int:
                 f"--dart-define=HABITS_TEST_SCRIPT={Path(__file__).resolve()}",
                 f"--dart-define=HABITS_TEST_DATABASE={env['HABITS_DATABASE_URL']}",
             ],
-            cwd=MOBILE,
+            cwd=app,
             # The simulations it starts (simulate() above) need the other logins too.
             env=env,
         )

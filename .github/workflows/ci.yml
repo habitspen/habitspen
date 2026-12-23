@@ -4,6 +4,9 @@ on:
   push:
     branches-ignore: ["dependabot/**"]
   pull_request:
+  # "Run workflow" on main: deploys even when nothing for the server changed
+  # (scripts/deploy_gate.py), e.g. to pick up operating system security updates.
+  workflow_dispatch:
 
 # Cancel superseded runs on feature/PR branches, but never cancel a push to
 # main (prevents interrupting image publishing or a live deploy mid-flight).
@@ -55,6 +58,8 @@ jobs:
         run: .venv/bin/python -m pytest -n 3 --dist worksteal -q --durations=15
       - name: Database migrations match the tables
         run: .venv/bin/python devdb.py check-migrations
+      - name: The deploy decision (which pushes reach the server)
+        run: .venv/bin/python ../scripts/test_deploy_gate.py
       - name: Tear down the test database
         if: always()
         run: docker compose -p "$PG_PROJECT" -f compose.dev.yml -f compose.ci.yml down -v --remove-orphans
@@ -159,6 +164,56 @@ jobs:
         if: always()
         run: docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml down -v --remove-orphans
 
+  # Phones update when their owners let them, so a new server must keep working
+  # with the app they have: each version below runs its own sync tests against
+  # this server. The first is the oldest the server still serves
+  # (min_android_version in backend/app/config.py): raising the minimum above it
+  # turns this red until it is replaced here, so nobody is locked out by
+  # accident. Add a version when it reaches Google Play and the app moves on.
+  old-apps:
+    name: Older phone app (${{ matrix.version }}) against the new server
+    needs: [backend, mobile]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "4.0.0+19"
+            commit: b30ca5478be997586ac10529590363517e1a66bc
+          - version: "4.1.0+42"
+            commit: edf2f76c1a93fda0588452e79d7266fc4fb0b684
+    env:
+      PG_PROJECT: habit-tracker-ci-old-app-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --locked
+        working-directory: backend
+      - name: Start the test database
+        run: |
+          set -euo pipefail
+          docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml up --detach --wait --quiet-pull
+          port="$(docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml port postgres 5432 | awk -F: '{print $NF}')"
+          echo "HABITS_TEST_POSTGRES_URL=postgresql://habits:habits@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - run: backend/.venv/bin/python scripts/test_live_sync.py --app-at ${{ matrix.commit }}
+      - name: Tear down the test database
+        if: always()
+        run: docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml down -v --remove-orphans
+
   e2e:
     name: Web app in a real browser
     needs: [backend, web]
@@ -209,7 +264,7 @@ jobs:
   images:
     name: Build and scan the server images
     # Only spend VPS CPU/disk on Docker builds once all test suites pass.
-    needs: [backend, web, mobile, sync, e2e]
+    needs: [backend, web, mobile, sync, old-apps, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -233,7 +288,7 @@ jobs:
           driver: docker
       - name: Publish only from main
         id: publish
-        run: echo "yes=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
+        run: echo "yes=${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
       - name: Today's date
         id: day
         run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
@@ -309,7 +364,7 @@ jobs:
   deploy:
     name: Deploy to the server
     needs: [images]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
@@ -319,15 +374,27 @@ jobs:
     permissions:
       contents: read
       packages: read
+      deployments: read
     env:
       REGISTRY_PATH: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history: to compare with the commit deployed last.
+          fetch-depth: 0
+      # Docs, the Android apps and test runners don't touch the server; neither
+      # does a re-run of an old run. Every step below waits for this answer.
+      - name: Does the server need this?
+        id: gate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+        run: python3 scripts/deploy_gate.py --head "$GITHUB_SHA" ${FORCE:+"$FORCE"}
       # Single step with umask 077 + mktemp + EXIT trap so no key or known_hosts
       # file ever persists in /home/github-runner.
       - name: Deploy over SSH
+        if: steps.gate.outputs.deploy == 'true'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
@@ -372,11 +439,16 @@ jobs:
               "habits-deploy $GITHUB_SHA $scripts $REGISTRY_USER"
 
       - name: Verify live deployment
+        if: steps.gate.outputs.deploy == 'true'
         run: |
           set -euo pipefail
-          curl -fsS --retry 6 --retry-delay 5 --retry-connrefused --max-time 10 \
-            https://web.habitspen.com/api/health | grep -q '"ok"'
-          echo "Verified https://web.habitspen.com/api/health returned ok."
+          get() {
+            curl -fsS --retry 6 --retry-delay 5 --retry-all-errors --max-time 10 "$1"
+          }
+          get https://web.habitspen.com/api/health | grep '"ok"' >/dev/null
+          get https://web.habitspen.com/login >/dev/null
+          get https://habitspen.com/ >/dev/null
+          echo "Verified: the API, the web app's sign-in page and the website answer."
 
       # Surgically remove old habit-tracker SHA tags only (never touches
       # sibling Next.js images or currently running containers).

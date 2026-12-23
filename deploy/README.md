@@ -21,10 +21,10 @@ Where each topic named by server scripts, CI errors and watchdog alerts is expla
 
 ## How Zero-Downtime Deploys Work
 
-Every push runs all test suites, builds the three Docker images (`api`, `web`, `postgres`), and scans them for known vulnerabilities ([.github/workflows/ci.yml](../.github/workflows/ci.yml)). A passing push to `main` also:
+Every push runs all test suites, including the sync tests of older phone apps against the new server, builds the three Docker images (`api`, `web`, `postgres`), and scans them for known vulnerabilities ([.github/workflows/ci.yml](../.github/workflows/ci.yml)). A passing push to `main` publishes the images privately to `ghcr.io`. The deploy job then asks [scripts/deploy_gate.py](../scripts/deploy_gate.py) whether anything for the server (`backend/`, `frontends/browser/`, `deploy/`, `ci.yml`) changed since the last successful deploy. If not, the server isn't touched. If so, it:
 
-1. Publishes the images privately to `ghcr.io`.
-2. Makes **one SSH call** with the restricted deploy key, which can only execute `habits-deploy` (set up by [deploy-install.sh](deploy-install.sh)). It receives the new image tag, a one-time registry token, and [docker-compose.yml](docker-compose.yml), and runs the root-owned [remote-deploy.sh](remote-deploy.sh) already installed on the server.
+1. Makes **one SSH call** with the restricted deploy key, which can only execute `habits-deploy` (set up by [deploy-install.sh](deploy-install.sh)). It receives the new image tag, a one-time registry token, and [docker-compose.yml](docker-compose.yml), and runs the root-owned [remote-deploy.sh](remote-deploy.sh) already installed on the server.
+2. Checks that the API, the web app's sign-in page and the website answer.
 
 `remote-deploy.sh` performs a **true zero-downtime blue/green deploy**:
 
@@ -57,7 +57,8 @@ Every container runs as the server user with all Linux capabilities dropped, rea
 
 Run all commands on the server from `~/habit-tracker` (commands targeting the active slot resolve `COMPOSE_PROFILES` automatically; log commands query both slots):
 
-- **Deploy:** Merge or push to `main`. Blue/green switches automatically with zero downtime.
+- **Deploy:** Merge or push to `main`. Blue/green switches automatically with zero downtime. To deploy without a server change (say, for operating system security updates): GitHub > Actions > CI/CD > **Run workflow** on `main`.
+- **A red deploy that says the commit is older:** an old run was re-run. Nothing changed on the server.
 - **Live logs:** `docker compose logs -f --tail 100` (each container caps logs at ~50 MB). Searching by request reference or errors: [email-and-monitoring.md](../docs/operations/email-and-monitoring.md#looking-at-logs).
 - **Detailed health check (server-only):**
   ```bash

@@ -52,3 +52,13 @@ Answers given while resolving the [Gate 1 audit](../plans/kotlin-android-rebuild
 | **K14** | Which model builds the Kotlin app? | **Claude's Sonnet models, not Gemini** (*"They are way better"*). For every BUILD chat; PLAN stays with Claude Opus and CHECK + FIX with GPT-6.3 Astra | In force since 23 Dec 2026, from Stage B chat 2 on |
 | **K15** | A new repository for the Kotlin app, or a folder in this one? | **A folder in this one**, `frontends/android/`, where it already is. An agent that changes the Flutter app, the website, the server or the pipeline must say so and warn what it does to the pipeline | In force since 23 Dec 2026: root `AGENTS.md` and the Kotlin [README §4](../plans/kotlin-android-rebuild/README.md#4-rules-for-every-session) |
 | **C17** | A full account can't take some of the phone's habits | **Good decision** (the owner, on the agent's proposal): they stay on the phone and are listed. Flutter `4.1.0` removes them | Specified for `5.0.0` |
+
+## Pipeline (23 December 2026)
+
+The owner: *"ensure that pushing the code does some basic checks but does not break the production server or the flutter frontend"*. `O1` is the request; `O2`–`O3` are the agent's choices, told (the owner may change them).
+
+| ID | Question | Chosen | Status |
+|---|---|---|---|
+| **O1** | What must a push guarantee? | It runs checks and **doesn't break the production server or the Flutter app** | In force |
+| **O2** | Which pushes touch the server? | Only those with a change that goes to the server since the last successful deploy | In force once merged and pushed |
+| **O3** | How is the Flutter app protected? | The sync tests of 4.0.0 and 4.1.0 run against every new server; a failure stops the deploy | In force once merged and pushed |
