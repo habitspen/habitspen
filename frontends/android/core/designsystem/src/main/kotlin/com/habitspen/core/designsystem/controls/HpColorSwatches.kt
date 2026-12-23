@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.R
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
-import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.theme.HabitColors
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -88,8 +87,7 @@ private fun Swatch(palette: PaletteColor, isPicked: Boolean, onSelect: (PaletteC
             }
             .hpPress(
                 onClick = { onSelect(palette) },
-                pressedScale = 0.94f,
-                haptic = HapticTick.LIGHT,
+                pressedScale = 0.94f,
                 role = Role.RadioButton,
             ),
         contentAlignment = Alignment.Center,

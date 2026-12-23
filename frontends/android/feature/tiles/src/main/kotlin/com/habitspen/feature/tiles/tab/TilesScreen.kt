@@ -5,7 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -47,6 +47,7 @@ private val MOVE_BUTTON_ROOM = 72.dp
 // As today's app: the list ends 44 dp above the bar, and the move button floats 14 dp over it.
 private val SCROLL_TAIL = 32.dp
 private val MOVE_BUTTON_LIFT = 2.dp
+private val MOVE_PADDING = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
 
 /** What the tab asks its host to do. */
 internal data class TilesActions(
@@ -153,10 +154,17 @@ private fun Panes(state: TilesUiState, onEvent: (TilesEvent) -> Unit, actions: T
     val segment by rememberUpdatedState(state.segment)
     val habits = stringResource(R.string.tiles_habits)
     val routines = stringResource(R.string.tiles_routines)
+    val haptics = HpTheme.haptics
+    val show = { next: TilesSegment ->
+        if (next != segment) {
+            haptics.light()
+            onEvent(TilesEvent.Show(next))
+        }
+    }
     HpSegmented(
         options = listOf(habits, routines),
         selectedIndex = state.segment.ordinal,
-        onSelect = { onEvent(TilesEvent.Show(TilesSegment.entries[it])) },
+        onSelect = { show(TilesSegment.entries[it]) },
         modifier = Modifier.padding(horizontal = HpSpace.TAB_PADDING).padding(top = HpSpace.L),
         position = { pager.state?.let { it.shown.ordinal + it.t } ?: segment.ordinal.toFloat() },
         large = true,
@@ -170,7 +178,7 @@ private fun Panes(state: TilesUiState, onEvent: (TilesEvent) -> Unit, actions: T
         prev = { if (it == TilesSegment.ROUTINES) TilesSegment.HABITS else null },
         next = { if (it == TilesSegment.HABITS) TilesSegment.ROUTINES else null },
         compare = { a, b -> a.compareTo(b) },
-        onSettled = { if (it != segment) onEvent(TilesEvent.Show(it)) },
+        onSettled = show,
         modifier = Modifier.padding(top = HpSpace.L),
         controller = pager,
         yieldAtEdges = true,
@@ -199,7 +207,8 @@ private fun MoveButton(count: Int, onClick: () -> Unit, modifier: Modifier = Mod
             onClick = onClick,
             primary = false,
             reversed = true,
-            modifier = Modifier.defaultMinSize(minHeight = 52.dp),
+            minHeight = 52.dp,
+            contentPadding = MOVE_PADDING,
         )
     }
 }

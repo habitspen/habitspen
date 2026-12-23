@@ -14,10 +14,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.habitspen.app.navigation.SheetSceneStrategy
 import com.habitspen.app.notyet.SampleLoader
-import com.habitspen.app.trial.TrialEvent
-import com.habitspen.app.trial.TrialViewModel
+import com.habitspen.feature.auth.navigation.welcomeViewModelFactory
 import com.habitspen.feature.tiles.navigation.tilesEntries
 import com.habitspen.feature.tiles.navigation.tilesViewModelFactory
+import com.habitspen.feature.today.navigation.todayViewModelFactory
 import java.io.File
 
 /** Where `adb push` leaves the sample backup (stage-b.md §7.2). */
@@ -33,11 +33,6 @@ class MainActivity : ComponentActivity() {
         val files = applicationContext
         val sample = SampleLoader(graph.store, graph.io) { File(files.getExternalFilesDir(null), SAMPLE_FILE) }
         ViewModelProvider(this, AppViewModelFactory(graph, sample))[AppViewModel::class.java]
-    }
-
-    private val trialViewModel: TrialViewModel by lazy {
-        val graph = (application as HabitsApplication).graph
-        ViewModelProvider(this, TrialViewModelFactory(graph))[TrialViewModel::class.java]
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,7 +56,11 @@ class MainActivity : ComponentActivity() {
             splashView.remove()
         }
 
-        val features = Features(tiles = tilesViewModelFactory(graph.store, graph.clock)) { scope, onDone, onHistory ->
+        val features = Features(
+            welcome = welcomeViewModelFactory(graph.store, graph.clock),
+            today = todayViewModelFactory(graph.store, graph.clock),
+            tiles = tilesViewModelFactory(graph.store, graph.clock),
+        ) { scope, onDone, onHistory ->
             scope.tilesEntries(
                 store = graph.store,
                 clock = graph.clock,
@@ -88,7 +87,6 @@ class MainActivity : ComponentActivity() {
                 playColdIntro = shouldPlayColdIntro,
                 onColdIntroFinished = { introPlayed = true },
                 onEvent = appViewModel::onEvent,
-                trialViewModel = trialViewModel,
                 features = features,
             )
         }
@@ -97,7 +95,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SteadyRefreshRate.apply(this)
-        trialViewModel.onEvent(TrialEvent.RefreshToday)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -119,18 +116,5 @@ private class AppViewModelFactory(private val graph: AppGraph, private val sampl
         // Reason: type equality is checked directly on the line above before returning T.
         @Suppress("UNCHECKED_CAST")
         return AppViewModel(store = graph.store, sample = sample) as T
-    }
-}
-
-private class TrialViewModelFactory(private val graph: AppGraph) : ViewModelProvider.Factory {
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        require(modelClass == TrialViewModel::class.java) { "Unsupported ViewModel class: $modelClass" }
-        // Reason: type equality is checked directly on the line above before returning T.
-        @Suppress("UNCHECKED_CAST")
-        return TrialViewModel(
-            store = graph.store,
-            clock = graph.clock,
-            default = graph.default,
-        ) as T
     }
 }

@@ -44,30 +44,6 @@
     <string name="app_toast_deleted">%1$s deleted</string>
     <string name="app_toast_routine_saved">Routine saved</string>
 
-    <!-- The plain list on Tiles until B5 builds the tab -->
-
-    <!-- Stage A trial screen (deleted in Stage B6) -->
-    <string name="app_trial_heading">Today</string>
-    <string name="app_trial_prev_day">◀</string>
-    <string name="app_trial_next_day">▶</string>
-    <string name="app_trial_score_format">Score %1$s</string>
-    <string name="app_trial_nothing_due">Nothing due</string>
-    <plurals name="app_trial_done_format">
-        <item quantity="one">%1$d of %2$d done</item>
-        <item quantity="other">%1$d of %2$d done</item>
-    </plurals>
-    <string name="app_trial_perfect_streak_format">Perfect-day streak: %1$d</string>
-    <string name="app_trial_kind_check">Check-off</string>
-    <string name="app_trial_kind_percent">Percentage</string>
-    <string name="app_trial_kind_avoid">Avoid</string>
-    <string name="app_trial_value_none">—</string>
-    <string name="app_trial_value_percent_format">%1$d%%</string>
-    <string name="app_trial_row_details_format">%1$s · %2$s · streak %3$d</string>
-    <string name="app_trial_button_tick">Tick</string>
-    <string name="app_trial_button_plus_ten">+10%</string>
-    <string name="app_trial_button_clear">Clear</string>
-    <string name="app_trial_name_placeholder">Habit name</string>
-    <string name="app_trial_button_add">Add</string>
     <string name="app_toast_no_sample">No sample file on this phone.</string>
     <plurals name="app_toast_moved_to">
         <item quantity="one">Moved %1$d habit to %2$s</item>
@@ -80,4 +56,10 @@
     <string name="app_toast_restored">%1$s restored</string>
     <string name="app_toast_group_deleted">Deleted the group %1$s</string>
     <string name="app_toast_cleared">Cleared %1$s</string>
+    <string name="app_toast_cleared_note">Cleared %1$s and its note</string>
+    <plurals name="app_toast_perfect_streak">
+        <item quantity="one">%1$d-day streak · 100%% today</item>
+        <item quantity="other">%1$d-day streak · 100%% today</item>
+    </plurals>
+    <string name="app_toast_perfect">100% today!</string>
 </resources>

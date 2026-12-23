@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_welcome_headline">One small habit\na day.</string>
+    <string name="auth_welcome_line">Tick it off, watch your day fill up, and write a line about how it went.</string>
+    <string name="auth_welcome_guest">Start without an account</string>
+    <string name="auth_welcome_account">Log in or sign up</string>
+    <string name="auth_welcome_starting">Setting up…</string>
+    <string name="auth_welcome_starting_cd">Setting up</string>
+    <string name="auth_preview_today">Today</string>
+    <string name="auth_preview_score">Daily score %1$d</string>
+    <string name="auth_preview_perfect">Perfect day</string>
+    <string name="auth_preview_water">Drink water</string>
+    <string name="auth_preview_read">Read 10 pages</string>
+    <string name="auth_preview_tick">Tick %1$s</string>
+</resources>

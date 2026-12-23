@@ -110,7 +110,7 @@ public class ControlsBehaviorTest {
         composeRule.setContent {
             HpTheme {
                 Column {
-                    HpScoreRing(scorePercent = 75, modifier = Modifier.testTag("ring"))
+                    HpScoreRing(score = 75.0, spoken = "Daily score 75 percent", modifier = Modifier.testTag("ring"))
                     HpTickCircle(done = done, onToggle = { done = !done }, modifier = Modifier.testTag("tick"))
                     HpRollingNumber(value = counter)
                     HpCountUp(value = 42, suffix = "d")

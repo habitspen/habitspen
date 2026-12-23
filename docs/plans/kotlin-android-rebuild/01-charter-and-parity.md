@@ -31,6 +31,7 @@ This is the charter for rebuilding the Android app (`com.habitspen.app`, today F
 | **K15** (23 Dec 2026) | **One repository, and a warning.** The Kotlin app stays in its own folder here, `frontends/android/`. A chat that changes the Flutter app, the website, the server or the pipeline says so first in its report ([README §4](README.md#4-rules-for-every-session)). |
 | **K16** (23 Dec 2026) | **Two laptops at the same time.** laptopA has the Galaxy A15, laptopB the Galaxy A01. The work is split so that they clash as little as possible, and no quality is given up for speed ([two-laptops.md](two-laptops.md)). |
 | **K17** (23 Dec 2026) | **The owner picks the model for each chat,** and its depth: Claude Opus 5.6, Claude Sonnet 5.6 or Gemini 4 Neon. Every plan must work with each of them ([two-laptops.md §7](two-laptops.md#7-any-model-the-same-result)). |
+| **K18** (23 Dec 2026) | **Git commands come in one single block** that adds, commits, merges and deletes the branch, from every agent, never as separate one-liners. |
 
 **What "parity" means here.**
 

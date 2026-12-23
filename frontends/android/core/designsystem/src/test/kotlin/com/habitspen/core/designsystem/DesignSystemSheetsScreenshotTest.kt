@@ -104,7 +104,7 @@ private fun ControlsSheet() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
             ) {
-                HpScoreRing(scorePercent = 75)
+                HpScoreRing(score = 75.0, spoken = "Daily score 75 percent")
                 HpTickCircle(done = true, onToggle = {})
                 HpTickCircle(done = false, onToggle = {}, diameter = 32.dp)
             }

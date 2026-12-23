@@ -23,11 +23,13 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 | `:core:database` | JVM | Bundled SQLite `HabitsDb` (writer + reader connections, WAL, open inspection & `OpenProblem`), schema v1 & Flutter's SQL (`*Sql`, `*Row`, mappers), `WriteGate`, `WriteTx`, `ChangeSet`, `MetaKey` |
 | `:core:data` | JVM | Single-writer `HabitStore`, `DeviceSettings` (`store.settings`), `StoreState`, immutable `Snapshot` with copy-on-write patching, writes by subject (`store.habits`, `store.routines`, `store.groups`), bounded LRU `Figures` cache (`trimMemory`), `WriteResult`, `NewHabit`, `WipeReason`, guest start & wipe maintenance |
 | `:core:designsystem` | Android library | 4 themes, 4 accents, 9 habit colours, Outfit/Urbanist typography, spacing/shadows, Liquid Glass backdrop, motion/haptics, `HpIcon` + 144 generated icons (`tool/icons_from_flutter.py`) + brand marks, all shared controls, `HpSheet`, `HpToastHost`, `HpSlidePager` |
-| `:core:ui` | Android library | Words shared by screens (refusals, days, log types, weights, sounds, vibrations), `SheetGuard` |
+| `:core:ui` | Android library | Words shared by screens (refusals, days, log types, weights, sounds, vibrations, a Routine's times), `SheetGuard`, the habit Tile (`tile/`), the week strip and month calendar (`week/`), `ScaleDown` |
 | `:feature:tiles` | Android library | The Tiles tab (habits, Groups, Reorder, Archived, Routines, Today's timeline), both editors, their keys, `TilesTab` and `tilesEntries` |
+| `:feature:today` | Android library | The Today tab: header, week strip and month calendar, Routine cards, the grid of Tiles with Groups and Completed, Edit layout, the + menu, the celebration; `TodayTab` |
+| `:feature:auth` | Android library | Welcome with its playing preview (logging in and signing up come in Stage E) |
 | `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, and `TempHabitStore` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, and `sampleSnapshot` |
-| `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, temporary `TrialScreen`, Settings "For testing" card with *Load sample data* (`SampleLoader`, thrown away in Stage C) |
+| `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out, Settings "For testing" card with *Load sample data* (`SampleLoader`, thrown away in Stage C) |
 
 ## Commands (From `frontends/android/`)
 

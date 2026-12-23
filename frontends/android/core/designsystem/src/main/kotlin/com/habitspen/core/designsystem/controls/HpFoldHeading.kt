@@ -21,7 +21,6 @@ import com.habitspen.core.designsystem.R
 import com.habitspen.core.designsystem.icons.HpHabitIcons
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
-import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 
@@ -58,7 +57,7 @@ public fun HpFoldHeading(
             modifier = Modifier
                 .weight(1f)
                 .semantics { stateDescription = stateLabel }
-                .hpPress(onClick = onToggle, pressedScale = 0.98f, haptic = HapticTick.LIGHT)
+                .hpPress(onClick = onToggle, pressedScale = 0.98f)
                 .defaultMinSize(minHeight = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),

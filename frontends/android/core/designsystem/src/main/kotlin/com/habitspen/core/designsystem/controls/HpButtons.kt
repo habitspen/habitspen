@@ -2,7 +2,9 @@ package com.habitspen.core.designsystem.controls
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,11 +32,15 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.icons.HpIcon
@@ -47,32 +53,37 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpRaised
 import com.habitspen.core.designsystem.theme.hpSurface
+import com.habitspen.core.designsystem.theme.hpTopHighlight
 
 private const val DEFAULT_PRESSED_SCALE = 0.96f
 private const val DEFAULT_PRESS_MS = 150
 private const val DISABLED_ALPHA = 0.35f
+private const val CIRCLE_PRESSED_SCALE = 0.92f
 private val MIN_TAP_SIZE: Dp = 48.dp
 
 /**
  * Press feedback modifier matching `HpPress` in `hp_controls.dart` (stage-b.md §5):
  * shrinks to [pressedScale] in [durationMs], enforces at least [minTapSize] (48 dp) hit area,
- * announces [role] (`Role.Button`), and fires [haptic] on click.
+ * announces [role] (`Role.Button`), and fires [haptic] on click, which buttons don't do by themselves.
+ * While [isHeld] it looks pressed without a finger.
  */
 public fun Modifier.hpPress(
     onClick: () -> Unit,
     enabled: Boolean = true,
     pressedScale: Float = DEFAULT_PRESSED_SCALE,
     durationMs: Int = DEFAULT_PRESS_MS,
-    haptic: HapticTick? = HapticTick.LIGHT,
+    haptic: HapticTick? = null,
     minTapSize: Dp = MIN_TAP_SIZE,
     role: Role = Role.Button,
     onClickLabel: String? = null,
+    isHeld: Boolean = false,
 ): Modifier = composed {
     val motion = HpTheme.motion
     val haptics = HpTheme.haptics
     var pressed by remember { mutableStateOf(false) }
+    val shrinks = enabled && motion.isFull && (pressed || isHeld)
     val scaleState = animateFloatAsState(
-        targetValue = if (pressed && enabled && motion.isFull) pressedScale else 1f,
+        targetValue = if (shrinks) pressedScale else 1f,
         animationSpec = motion.motionTween(durationMs = durationMs),
         label = "HpPressScale",
     )
@@ -85,15 +96,7 @@ public fun Modifier.hpPress(
             scaleY = s
         }
         .pointerInput(enabled) {
-            if (!enabled) return@pointerInput
-            awaitPointerEventScope {
-                while (true) {
-                    awaitFirstDown(requireUnconsumed = false)
-                    pressed = true
-                    waitForUpOrCancellation()
-                    pressed = false
-                }
-            }
+            if (enabled) followFinger { pressed = it }
         }
         .clickable(
             interactionSource = interactionSource,
@@ -108,10 +111,20 @@ public fun Modifier.hpPress(
         )
 }
 
+private suspend fun PointerInputScope.followFinger(onPressed: (Boolean) -> Unit) = awaitEachGesture {
+    awaitFirstDown(requireUnconsumed = false)
+    onPressed(true)
+    waitForUpOrCancellation()
+    onPressed(false)
+}
+
 /** `HpSurfaceButton` and `HpRaisedButton`: drawn 40 dp tall inside a 48 dp press area. */
 private val COMPACT_PILL = 44.dp
+private val SMALL_PILL_GAP = 7.dp
+private val COMPACT_PADDING = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+private val PILL_PADDING = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
 private val SMALL_PILL_HEIGHT = 40.dp
-private val SMALL_PILL_PADDING = PaddingValues(start = 10.dp, top = 6.dp, end = 14.dp, bottom = 6.dp)
+private val SMALL_PILL_PADDING = PaddingValues(start = 11.dp, top = 6.dp, end = 15.dp, bottom = 6.dp)
 
 /**
  * Surface control button (`HpSurfaceButton` in `hp_controls.dart`). Grows with large text and
@@ -124,7 +137,7 @@ public fun HpSurfaceButton(
     enabled: Boolean = true,
     cornerRadius: Dp = HpRadii.FULL,
     contentPadding: PaddingValues = SMALL_PILL_PADDING,
-    haptic: HapticTick? = HapticTick.LIGHT,
+    haptic: HapticTick? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = HpTheme.colors
@@ -153,7 +166,7 @@ public fun HpRaisedButton(
     enabled: Boolean = true,
     cornerRadius: Dp = HpRadii.FULL,
     contentPadding: PaddingValues = SMALL_PILL_PADDING,
-    haptic: HapticTick? = HapticTick.LIGHT,
+    haptic: HapticTick? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = HpTheme.colors
@@ -185,51 +198,99 @@ public fun HpPillButton(
     enabled: Boolean = true,
     leadingIcon: HpIconName? = null,
     trailingIcon: HpIconName? = null,
-    haptic: HapticTick? = HapticTick.LIGHT,
+    haptic: HapticTick? = null,
     reversed: Boolean = false,
     compact: Boolean = false,
+    minHeight: Dp? = null,
+    contentPadding: PaddingValues? = null,
+    spoken: String? = null,
 ) {
     val colors = HpTheme.colors
+    val drawnHeight = minHeight ?: COMPACT_PILL.takeIf { compact }
+    // The full-width answers of a dialog are written larger than the pills on a screen.
+    val isSmall = reversed || drawnHeight != null
     val foreground = when {
         destructive -> HpColors.PureWhite
         reversed -> colors.reverseInk
         primary -> colors.callToActionForeground
-        else -> colors.ink
-    }
-    val shape = RoundedCornerShape(HpRadii.FULL)
-    val bgModifier = when {
-        destructive -> Modifier.background(color = colors.destructive, shape = shape)
-        reversed -> Modifier.background(color = colors.reverse, shape = shape)
-        primary -> Modifier.background(color = colors.callToActionBackground, shape = shape)
-        else -> Modifier.hpSurface(colors = colors, cornerRadius = HpRadii.FULL)
+        else -> if (isSmall) colors.onSurfaceStrong else colors.ink
     }
     Row(
         modifier = modifier
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .hpPress(onClick = onClick, enabled = enabled, haptic = haptic)
-            // Compact draws 44 dp and keeps the 48 dp touch target.
-            .then(if (compact) Modifier.wrapContentHeight().defaultMinSize(minHeight = COMPACT_PILL) else Modifier)
-            .then(bgModifier)
-            .padding(horizontal = 20.dp, vertical = if (compact) 10.dp else 12.dp),
+            .spokenAs(spoken)
+            .hpPress(onClick = onClick, enabled = enabled, pressedScale = CIRCLE_PRESSED_SCALE, haptic = haptic)
+            .drawnAt(drawnHeight)
+            .pillGround(colors = colors, primary = primary, destructive = destructive, reversed = reversed)
+            .padding(contentPadding ?: if (compact) COMPACT_PADDING else PILL_PADDING),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(space = HpSpace.S, alignment = Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(
+            space = if (isSmall) SMALL_PILL_GAP else HpSpace.S,
+            alignment = Alignment.CenterHorizontally,
+        ),
     ) {
-        if (leadingIcon != null) {
-            HpIcon(icon = leadingIcon, size = 18.dp, tint = foreground, accent = foreground)
-        }
+        PillIcon(icon = leadingIcon, tint = foreground)
         BasicText(
             text = label,
-            style = HpType.label().copy(color = foreground),
+            // A name of its own replaces the label for TalkBack.
+            modifier = if (spoken != null) Modifier.clearAndSetSemantics {} else Modifier,
+            style = pillText(isSmall = isSmall, isFilled = primary || reversed, color = foreground),
         )
-        if (trailingIcon != null) {
-            HpIcon(icon = trailingIcon, size = 18.dp, tint = foreground, accent = foreground)
-        }
+        PillIcon(icon = trailingIcon, tint = foreground)
+    }
+}
+
+@Composable
+private fun PillIcon(icon: HpIconName?, tint: Color) {
+    if (icon != null) HpIcon(icon = icon, size = 18.dp, tint = tint, accent = tint)
+}
+
+/** Drawn lower than 48 dp, a pill keeps the 48 dp touch target. */
+private fun Modifier.drawnAt(height: Dp?): Modifier =
+    if (height == null) this else wrapContentHeight().defaultMinSize(minHeight = height)
+
+private fun pillText(isSmall: Boolean, isFilled: Boolean, color: Color): TextStyle = when {
+    !isSmall -> HpType.label(color = color)
+
+    else -> HpType.body(
+        sizeSp = 14f,
+        weight = if (isFilled) FontWeight.Bold else FontWeight.SemiBold,
+        color = color,
+        lineHeightMultiple = 1.15f,
+    )
+}
+
+private fun Modifier.spokenAs(name: String?): Modifier =
+    if (name == null) this else semantics { contentDescription = name }
+
+private fun Modifier.pillGround(
+    colors: HpColors,
+    primary: Boolean,
+    destructive: Boolean,
+    reversed: Boolean,
+): Modifier {
+    val shape = RoundedCornerShape(HpRadii.FULL)
+    return when {
+        destructive -> background(color = colors.destructive, shape = shape)
+
+        // On Liquid Glass a reversed pill has the raised edge and its light line on top.
+        reversed && colors.isGlass ->
+            background(color = colors.reverse, shape = shape)
+                .border(width = 1.dp, color = colors.raisedBorder, shape = shape)
+                .hpTopHighlight(color = colors.raisedTopHighlight, cornerRadius = HpRadii.FULL)
+
+        reversed -> background(color = colors.reverse, shape = shape)
+
+        primary -> background(color = colors.callToActionBackground, shape = shape)
+
+        else -> hpSurface(colors = colors, cornerRadius = HpRadii.FULL)
     }
 }
 
 /**
  * Circular icon button (`HpCircleButton` in `hp_controls.dart`) with a guaranteed 48 dp touch
- * target regardless of visual [diameter].
+ * target regardless of visual [diameter]. An arrow gives [nudge] when tapped, to the right or, below
+ * zero, to the left; an icon that becomes [active] straightens up from a slight tilt.
  */
 @Composable
 public fun HpCircleButton(
@@ -243,10 +304,12 @@ public fun HpCircleButton(
     raised: Boolean = false,
     active: Boolean = false,
     tint: Color? = null,
-    haptic: HapticTick? = HapticTick.LIGHT,
+    haptic: HapticTick? = null,
+    nudge: Dp = 0.dp,
 ) {
     val colors = HpTheme.colors
-    val resolvedTint = tint ?: if (active) colors.accentText else colors.ink
+    val moves = rememberCircleButtonMoves(active = active, nudge = nudge)
+    val resolvedTint = tint ?: colors.onSurfaceStrong
     val circleSurface = if (raised) {
         Modifier.hpRaised(colors = colors, cornerRadius = diameter / 2)
     } else {
@@ -259,7 +322,15 @@ public fun HpCircleButton(
                 this.contentDescription = contentDescription
                 this.role = Role.Button
             }
-            .hpPress(onClick = onClick, enabled = enabled, haptic = haptic),
+            .hpPress(
+                onClick = {
+                    moves.nudge()
+                    onClick()
+                },
+                enabled = enabled,
+                pressedScale = CIRCLE_PRESSED_SCALE,
+                haptic = haptic,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         CircleButtonFace(
@@ -268,9 +339,11 @@ public fun HpCircleButton(
         ) {
             HpIcon(
                 icon = icon,
+                modifier = Modifier.graphicsLayer(block = moves.layer),
                 size = iconSize,
                 active = active,
                 tint = resolvedTint,
+                fillColor = colors.navFill,
                 accent = colors.accent,
             )
         }

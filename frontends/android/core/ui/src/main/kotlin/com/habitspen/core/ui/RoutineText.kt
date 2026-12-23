@@ -41,6 +41,19 @@ public fun durationText(time: RoutineTime): String? {
     }
 }
 
+/** How long until a Routine begins (`formatStartsIn`): "Starts in 1 h 5 min", "Starts now". */
+@Composable
+public fun startsInText(minutes: Int): String {
+    val hours = minutes / MINUTES_PER_HOUR
+    val rest = minutes % MINUTES_PER_HOUR
+    return when {
+        minutes <= 0 -> stringResource(R.string.ui_starts_now)
+        hours > 0 && rest > 0 -> stringResource(R.string.ui_starts_in_h_min, hours, rest)
+        hours > 0 -> stringResource(R.string.ui_starts_in_h, hours)
+        else -> stringResource(R.string.ui_starts_in_min, rest)
+    }
+}
+
 /** A Routine's sound by name. */
 @Composable
 public fun soundName(sound: RoutineSound): String = stringResource(

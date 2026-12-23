@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.R
-import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -102,7 +101,7 @@ private fun DayToggle(
                 selected = active
                 role = Role.Checkbox
             }
-            .hpPress(onClick = onClick, pressedScale = 0.94f, haptic = HapticTick.LIGHT, role = Role.Checkbox),
+            .hpPress(onClick = onClick, pressedScale = 0.94f, role = Role.Checkbox),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -128,7 +127,7 @@ private fun PresetChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .semantics { this.selected = selected }
-            .hpPress(onClick = onClick, haptic = HapticTick.LIGHT),
+            .hpPress(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(

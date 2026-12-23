@@ -63,23 +63,39 @@ public object HpType {
     public const val INHERITED_LINE: Float = 1.43f
 
     /**
-     * Today's app inherits Material's 0.25 on body text wherever its own style names no spacing.
+     * Today's app inherits Material's 0.25 wherever its own style names no spacing.
      * The segmented control and the toast replace that default, so they pass 0.
      */
-    private const val BODY_LETTER_SPACING = 0.25f
+    private const val INHERITED_SPACING = 0.25f
 
     private val platformStyle: PlatformTextStyle = PlatformTextStyle(includeFontPadding = false)
-    private val lineHeightStyle: LineHeightStyle = LineHeightStyle(
-        alignment = LineHeightStyle.Alignment.Proportional,
+
+    /** Text stands in the middle of its line, as Material's own text styles ask for in Flutter. */
+    private val roomyLine: LineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
         trim = LineHeightStyle.Trim.None,
     )
+
+    /** A line lower than the font's own height is really that low, as in Flutter. */
+    private val tightLine: LineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.Both,
+        mode = LineHeightStyle.Mode.Tight,
+    )
+
+    /** The heights of the two fonts' own lines, as multiples of the size. */
+    private const val OUTFIT_LINE = 1.26f
+    private const val URBANIST_LINE = 1.2f
+
+    private fun lineStyle(multiple: Float?, own: Float): LineHeightStyle =
+        if (multiple != null && multiple < own) tightLine else roomyLine
 
     /** Display style in [HpFonts.Outfit] with tabular numerals (`tnum`). */
     public fun display(
         sizeSp: Float,
         weight: FontWeight = FontWeight.SemiBold,
         color: Color = Color.Unspecified,
-        letterSpacingSp: Float? = null,
+        letterSpacingSp: Float = INHERITED_SPACING,
         lineHeightMultiple: Float? = null,
         textAlign: TextAlign = TextAlign.Unspecified,
     ): TextStyle {
@@ -90,12 +106,12 @@ public object HpType {
             fontSize = clampedSize.sp,
             fontWeight = clampedWeight,
             color = color,
-            letterSpacing = letterSpacingSp?.sp ?: TextUnit.Unspecified,
+            letterSpacing = letterSpacingSp.sp,
             lineHeight = lineHeightMultiple?.let { (clampedSize * it).sp } ?: TextUnit.Unspecified,
             fontFeatureSettings = "tnum",
             textAlign = textAlign,
             platformStyle = platformStyle,
-            lineHeightStyle = lineHeightStyle,
+            lineHeightStyle = lineStyle(multiple = lineHeightMultiple, own = OUTFIT_LINE),
         )
     }
 
@@ -104,7 +120,7 @@ public object HpType {
         sizeSp: Float = 15f,
         weight: FontWeight = FontWeight.Medium,
         color: Color = Color.Unspecified,
-        letterSpacingSp: Float = BODY_LETTER_SPACING,
+        letterSpacingSp: Float = INHERITED_SPACING,
         lineHeightMultiple: Float? = null,
         tabular: Boolean = false,
         textAlign: TextAlign = TextAlign.Unspecified,
@@ -121,7 +137,7 @@ public object HpType {
             fontFeatureSettings = if (tabular) "tnum" else null,
             textAlign = textAlign,
             platformStyle = platformStyle,
-            lineHeightStyle = lineHeightStyle,
+            lineHeightStyle = lineStyle(multiple = lineHeightMultiple, own = URBANIST_LINE),
         )
     }
 

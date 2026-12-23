@@ -2,7 +2,6 @@ package com.habitspen.core.designsystem.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import com.habitspen.core.model.ColorKey
 import com.habitspen.core.model.Mood
 import com.habitspen.core.model.PaletteColor
@@ -160,8 +159,8 @@ public object HabitColors {
         return if (isDark) colorMix(foreground = base, percent = 55f, background = HpColors.PureWhite) else base
     }
 
-    /** Linear sRGB colour mix matching CSS `color-mix(in srgb, fg percent%, bg)` (`hpColorMix`). */
-    public fun colorMix(foreground: Color, percent: Float, background: Color): Color = lerp(
+    /** sRGB colour mix matching CSS `color-mix(in srgb, fg percent%, bg)` (`hpColorMix`). */
+    public fun colorMix(foreground: Color, percent: Float, background: Color): Color = mixColors(
         start = background,
         stop = foreground,
         fraction = (percent / 100f).coerceIn(minimumValue = 0f, maximumValue = 1f),
@@ -169,17 +168,17 @@ public object HabitColors {
 
     /** A finished Routine's row: its colour washed into each theme's surface (`habits_screen.dart`). */
     public fun doneRowColor(color: Color, theme: HpColors): Color = when (theme.id) {
-        ThemeId.LIGHT -> lerp(
-            start = lerp(start = theme.card, stop = color, fraction = DONE_WASH_LIGHT),
+        ThemeId.LIGHT -> mixColors(
+            start = mixColors(start = theme.card, stop = color, fraction = DONE_WASH_LIGHT),
             stop = Color(0xFF18181B),
             fraction = DONE_INK_LIGHT,
         )
 
-        ThemeId.DARK -> lerp(start = Color(0xFF121215), stop = color, fraction = DONE_WASH_DARK)
+        ThemeId.DARK -> mixColors(start = Color(0xFF121215), stop = color, fraction = DONE_WASH_DARK)
 
-        ThemeId.BLACK -> lerp(start = Color(0xFF0A0A0D), stop = color, fraction = DONE_WASH_BLACK)
+        ThemeId.BLACK -> mixColors(start = Color(0xFF0A0A0D), stop = color, fraction = DONE_WASH_BLACK)
 
-        ThemeId.GLASS -> lerp(start = Color(0x3608080E), stop = color, fraction = DONE_WASH_GLASS)
+        ThemeId.GLASS -> mixColors(start = Color(0x3608080E), stop = color, fraction = DONE_WASH_GLASS)
     }
 
     /** The quiet second line on a [doneRowColor] row; darker in Light to stay readable. */

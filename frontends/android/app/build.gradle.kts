@@ -14,6 +14,8 @@ dependencies {
     implementation(projects.core.data)
     implementation(projects.core.designsystem)
     implementation(projects.core.ui)
+    implementation(projects.feature.auth)
+    implementation(projects.feature.today)
     implementation(projects.feature.tiles)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.animation)

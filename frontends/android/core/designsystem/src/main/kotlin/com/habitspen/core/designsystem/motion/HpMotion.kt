@@ -7,7 +7,10 @@ import android.provider.Settings
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.InfiniteRepeatableSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -154,6 +157,18 @@ public data class HpMotion(
         durationMs: Int = DEFAULT_SPRING_MS,
         easing: Easing = HpEasing.Spring,
     ): FiniteAnimationSpec<T> = motionTween(durationMs, easing)
+
+    /** From one end to the other and back, without an end: the swing of the Tiles in Edit layout. */
+    public fun swing(durationMs: Int): InfiniteRepeatableSpec<Float> = infiniteRepeatable(
+        animation = tween(durationMillis = durationMs, easing = LinearEasing),
+        repeatMode = RepeatMode.Reverse,
+    )
+
+    /** One even turn after another, without an end: a spinner. */
+    public fun turning(durationMs: Int): InfiniteRepeatableSpec<Float> = infiniteRepeatable(
+        animation = tween(durationMillis = durationMs, easing = LinearEasing),
+        repeatMode = RepeatMode.Restart,
+    )
 
     /** Physics-based spring spec; snaps when motion is reduced or removed. */
     public fun <T> physicsSpring(

@@ -37,7 +37,6 @@ import com.habitspen.core.designsystem.R
 import com.habitspen.core.designsystem.icons.HpHabitIcons
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
-import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -189,7 +188,7 @@ private fun TimeReadout(text: String, hint: String, size: ReadoutSize, onClick: 
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .semantics { contentDescription = "$text. $hint" }
-            .hpPress(onClick = onClick, haptic = HapticTick.LIGHT)
+            .hpPress(onClick = onClick)
             .background(color = if (colors.isDark) colors.raised else LIGHT_READOUT, shape = shape)
             .border(width = 1.5.dp, color = if (colors.isDark) colors.lineStrong else LIGHT_READOUT_EDGE, shape = shape)
             .padding(start = 14.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
