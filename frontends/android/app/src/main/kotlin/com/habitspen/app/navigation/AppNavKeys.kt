@@ -1,0 +1,84 @@
+package com.habitspen.app.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.scene.OverlayScene
+import androidx.navigation3.scene.Scene
+import androidx.navigation3.scene.SceneStrategy
+import androidx.navigation3.scene.SceneStrategyScope
+import androidx.savedstate.serialization.SavedStateConfiguration
+import com.habitspen.core.designsystem.controls.HpSheet
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+
+/**
+ * The single root Navigation 3 key for Habits Pen's five-tab home shell (ADR 0005, stage-b.md §7).
+ */
+@Serializable
+public data object HomeKey : NavKey
+
+/**
+ * Explicit [SerializersModule] registering every [NavKey] subclass without runtime reflection
+ * (ADR 0005, F22).
+ */
+public val appNavSerializersModule: SerializersModule = SerializersModule {
+    polymorphic(NavKey::class) {
+        subclass(HomeKey::class, HomeKey.serializer())
+    }
+}
+
+/**
+ * Saved-state configuration passed to `rememberNavBackStack` for [NavKey] persistence across
+ * configuration changes.
+ */
+public val appNavSavedStateConfig: SavedStateConfiguration = SavedStateConfiguration {
+    serializersModule = appNavSerializersModule
+}
+
+/**
+ * Navigation 3 [SceneStrategy] that renders entries marked with [sheetMetadata] inside [HpSheet]
+ * as an [OverlayScene] over the underlying screen (ADR 0005 rule 4, stage-b.md §5.1).
+ */
+public class SheetSceneStrategy<T : Any> : SceneStrategy<T> {
+
+    override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
+        val lastEntry = entries.lastOrNull() ?: return null
+        val isSheet = lastEntry.metadata[SHEET_KEY] as? Boolean ?: false
+        if (!isSheet) return null
+        val previous = entries.dropLast(1)
+        return SheetOverlayScene(
+            entry = lastEntry,
+            previousEntries = previous,
+            onBack = onBack,
+        )
+    }
+
+    /** Metadata builders for sheet-presented Navigation 3 entries. */
+    public companion object {
+        private const val SHEET_KEY = "habitspen.sheet"
+
+        /** Marks a Navigation 3 `entry(...)` to render as an [HpSheet] overlay. */
+        public fun sheetMetadata(): Map<String, Any> = mapOf(SHEET_KEY to true)
+    }
+}
+
+private data class SheetOverlayScene<T : Any>(
+    private val entry: NavEntry<T>,
+    override val previousEntries: List<NavEntry<T>>,
+    private val onBack: () -> Unit,
+) : OverlayScene<T> {
+    override val key: Any = entry.contentKey
+    override val entries: List<NavEntry<T>> = listOf(entry)
+    override val overlaidEntries: List<NavEntry<T>> = previousEntries
+    override val content: @Composable () -> Unit = {
+        HpSheet(
+            visible = true,
+            canClose = true,
+            onDismiss = onBack,
+        ) {
+            entry.Content()
+        }
+    }
+}

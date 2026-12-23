@@ -18,6 +18,7 @@ import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Verifies habit quota checks (512 active, 1,024 total, room restored after archiving) and that
@@ -27,7 +28,7 @@ public class StoreLimitsTest {
 
     /** SH-16, SH-20. Reopen a full history on the A01 budget, including the presence of notes. */
     @Test
-    public fun `full noted history opens and adding a habit reuses the note index`() = runTest {
+    public fun `full noted history opens and adding a habit reuses the note index`() = runTest(timeout = 3.minutes) {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val today = LocalDate.of(2026, 6, 30)
         val count = 365

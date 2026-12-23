@@ -65,6 +65,7 @@ object ModuleRules {
             ":core:data",
         ),
         ":core:testing-android" to setOf(
+            ":core:model",
             ":core:testing",
             ":core:data",
             ":core:security",

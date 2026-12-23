@@ -1,6 +1,7 @@
 package com.habitspen.buildlogic
 
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.dsl.LibraryExtension
 import com.android.build.api.dsl.Lint
 import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.extensions.DetektExtension
@@ -114,6 +115,15 @@ class HabitspenQualityPlugin : Plugin<Project> {
             }
         }
 
+        project.pluginManager.withPlugin("com.android.library") {
+            project.extensions.configure(LibraryExtension::class.java) { lib ->
+                lib.lint(configureOptions)
+            }
+            if (project.path != LINT_RULES_PATH) {
+                project.dependencies.add("lintChecks", project.project(LINT_RULES_PATH))
+            }
+        }
+
         project.pluginManager.withPlugin("com.android.lint") {
             project.extensions.configure(Lint::class.java, configureOptions)
             if (project.path != LINT_RULES_PATH) {
@@ -210,6 +220,8 @@ class HabitspenQualityPlugin : Plugin<Project> {
         val repoRoot = project.rootProject.layout.projectDirectory.dir("../..").asFile
         val sharedDir = repoRoot.resolve("shared")
         val backendAppDir = repoRoot.resolve("backend/app")
+        val flutterLibDir = repoRoot.resolve("frontends/mobile/lib")
+        val flutterUiDir = flutterLibDir.resolve("ui")
         val serverFiles = listOf(
             backendAppDir.resolve("config.py"),
             backendAppDir.resolve("schemas.py"),
@@ -221,6 +233,7 @@ class HabitspenQualityPlugin : Plugin<Project> {
             testTask.maxHeapSize = "512m"
             testTask.systemProperty("habitspen.shared", sharedDir.absolutePath)
             testTask.systemProperty("habitspen.backend", backendAppDir.absolutePath)
+            testTask.systemProperty("habitspen.flutter", flutterLibDir.absolutePath)
             if (sharedDir.exists()) {
                 testTask.inputs.dir(sharedDir)
                     .withPropertyName("habitspenSharedFixtures")
@@ -230,6 +243,11 @@ class HabitspenQualityPlugin : Plugin<Project> {
             if (existingServerFiles.isNotEmpty()) {
                 testTask.inputs.files(existingServerFiles)
                     .withPropertyName("habitspenServerLimitFiles")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
+            }
+            if (flutterUiDir.exists()) {
+                testTask.inputs.dir(flutterUiDir)
+                    .withPropertyName("habitspenFlutterUiReference")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
             }
         }

@@ -10,7 +10,34 @@
     <string name="app_cannot_open_code_format">Problem code: %1$s</string>
     <string name="app_cannot_open_try_again">Try again</string>
 
-    <!-- Stage A trial screen (deleted in Stage B) -->
+    <!-- Bottom navigation bar (stage-b.md §7) -->
+    <string name="app_tab_today">Today</string>
+    <string name="app_tab_tiles">Tiles</string>
+    <string name="app_tab_journal">Journal</string>
+    <string name="app_tab_stats">Stats</string>
+    <string name="app_tab_settings">Settings</string>
+    <string name="app_tab_cd_format">%1$s, tab %2$d of %3$d</string>
+
+    <!-- Not-yet placeholders & Settings "For testing" card (stage-b.md §7.1, C21) -->
+    <string name="app_not_yet_body">Comes in a later stage of the new app.</string>
+    <string name="app_testing_card_title">For testing</string>
+    <string name="app_testing_theme">Theme</string>
+    <string name="app_testing_theme_light">Light</string>
+    <string name="app_testing_theme_dark">Dark</string>
+    <string name="app_testing_theme_black">Black</string>
+    <string name="app_testing_theme_glass">Glass</string>
+    <string name="app_testing_accent">Accent</string>
+    <string name="app_testing_accent_orange">Orange</string>
+    <string name="app_testing_accent_blue">Blue</string>
+    <string name="app_testing_accent_green">Green</string>
+    <string name="app_testing_accent_magenta">Magenta</string>
+    <string name="app_testing_reduce_motion">Reduce motion</string>
+    <string name="app_testing_celebrations">Celebrate perfect days</string>
+    <string name="app_testing_haptics">Vibrate on ticks</string>
+    <string name="app_testing_load_sample">Load sample data</string>
+
+    <!-- Stage A trial screen (deleted in Stage B6) -->
+    <string name="app_trial_heading">Today</string>
     <string name="app_trial_prev_day">◀</string>
     <string name="app_trial_next_day">▶</string>
     <string name="app_trial_score_format">Score %1$s</string>
@@ -25,7 +52,7 @@
     <string name="app_trial_kind_avoid">Avoid</string>
     <string name="app_trial_value_none">—</string>
     <string name="app_trial_value_percent_format">%1$d%%</string>
-    <string name="app_trial_habit_streak_format">streak %1$d</string>
+    <string name="app_trial_row_details_format">%1$s · %2$s · streak %3$d</string>
     <string name="app_trial_button_tick">Tick</string>
     <string name="app_trial_button_plus_ten">+10%</string>
     <string name="app_trial_button_clear">Clear</string>

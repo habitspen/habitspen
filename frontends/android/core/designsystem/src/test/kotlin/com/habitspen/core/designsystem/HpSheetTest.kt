@@ -1,0 +1,139 @@
+package com.habitspen.core.designsystem
+
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
+import com.habitspen.core.designsystem.controls.HpSheet
+import com.habitspen.core.designsystem.theme.HpTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * E-06. Verifies `HpSheet` guarded swipe, scrim tap, Back, and rebound behaviour (`stage-b.md §5.1`).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w360dp-h640dp-xhdpi")
+public class HpSheetTest {
+
+    @get:Rule
+    public val composeRule = createComposeRule()
+
+    @Test
+    public fun guardedSwipeScrimAndBackCallOnCloseBlockedInsteadOfDismissing() {
+        var dismissed = 0
+        var blocked = 0
+        var triggerBack: (() -> Unit)? = null
+        composeRule.setContent {
+            val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            triggerBack = { backDispatcher?.onBackPressed() }
+            HpTheme {
+                HpSheet(
+                    visible = true,
+                    canClose = false,
+                    onDismiss = { dismissed++ },
+                    onCloseBlocked = { blocked++ },
+                ) {
+                    Box(modifier = Modifier.testTag("sheet-body").fillMaxWidth().height(240.dp)) {
+                        BasicText(text = "Unsaved editor")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Swipe down past threshold -> rebounds & calls onCloseBlocked, never dismisses.
+        composeRule.onNodeWithTag("sheet-body").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissed)
+        assertEquals(1, blocked)
+
+        // Tap scrim -> same guard.
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, dismissed)
+        assertEquals(2, blocked)
+
+        // System Back -> same guard.
+        composeRule.runOnIdle { checkNotNull(triggerBack).invoke() }
+        composeRule.waitForIdle()
+        assertEquals(0, dismissed)
+        assertEquals(3, blocked)
+    }
+
+    @Test
+    public fun unguardedSwipeAndScrimDismissSheetCleanly() {
+        var visible by mutableStateOf(true)
+        var dismissed = 0
+        var blocked = 0
+        composeRule.setContent {
+            HpTheme {
+                HpSheet(
+                    visible = visible,
+                    canClose = true,
+                    onDismiss = {
+                        dismissed++
+                        visible = false
+                    },
+                    onCloseBlocked = { blocked++ },
+                ) {
+                    Box(modifier = Modifier.testTag("sheet-body").fillMaxWidth().height(240.dp)) {
+                        BasicText(text = "Clean sheet")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sheet-body").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        assertEquals(1, dismissed)
+        assertEquals(0, blocked)
+        composeRule.onNodeWithTag("sheet-body").assertDoesNotExist()
+    }
+
+    @Test
+    public fun scrimTapDismissesWhenCanCloseIsTrue() {
+        var visible by mutableStateOf(true)
+        var dismissed = 0
+        composeRule.setContent {
+            HpTheme {
+                HpSheet(
+                    visible = visible,
+                    canClose = true,
+                    onDismiss = {
+                        dismissed++
+                        visible = false
+                    },
+                ) {
+                    Box(modifier = Modifier.testTag("sheet-body").fillMaxWidth().height(200.dp)) {
+                        BasicText(text = "Dismiss via scrim")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissed)
+        composeRule.onNodeWithTag("sheet-body").assertDoesNotExist()
+    }
+}

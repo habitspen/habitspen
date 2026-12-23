@@ -112,11 +112,17 @@ class HabitspenAndroidApplicationPlugin : Plugin<Project> {
             app.lint {
                 checkDependencies = true
             }
+
+            app.testOptions {
+                unitTests.isIncludeAndroidResources = true
+            }
         }
 
         target.tasks.withType(Test::class.java).configureEach { testTask ->
             testTask.useJUnitPlatform()
         }
+
+        configureOfflineRobolectric(target)
 
         // Host JVM unit tests need the JVM sqlite-bundled artifact rather than Android AARs.
         target.configurations

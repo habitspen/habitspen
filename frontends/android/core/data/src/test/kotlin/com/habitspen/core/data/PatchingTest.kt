@@ -5,6 +5,7 @@ import com.habitspen.core.database.GroupRow
 import com.habitspen.core.database.HabitRow
 import com.habitspen.core.database.HabitsDb
 import com.habitspen.core.database.MetaKey
+import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.ColorKey
 import com.habitspen.core.model.DayNote
 import com.habitspen.core.model.Entry
@@ -23,6 +24,7 @@ import com.habitspen.core.model.PaletteColor
 import com.habitspen.core.model.PromptId
 import com.habitspen.core.model.Routine
 import com.habitspen.core.model.RoutineId
+import com.habitspen.core.model.ThemeId
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.testing.MutableClock
 import com.habitspen.core.testing.TempHabitsDb

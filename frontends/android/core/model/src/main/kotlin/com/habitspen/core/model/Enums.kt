@@ -193,3 +193,59 @@ public enum class RoutineVibration(
         public fun fromWire(raw: String?): RoutineVibration = entries.firstOrNull { it.wire == raw } ?: PULSE
     }
 }
+
+/**
+ * The four Habits Pen themes, stored per device in `meta.theme` (04 §3.1).
+ */
+public enum class ThemeId(
+    /** Wire value stored in `meta.theme`. */
+    public val wire: String,
+    /** True for Dark, Black, and Liquid Glass themes. */
+    public val isDark: Boolean,
+) {
+    /** Light (*Grey mist*, default). */
+    LIGHT(wire = "light", isDark = false),
+
+    /** Dark (*Graphite*). */
+    DARK(wire = "dark", isDark = true),
+
+    /** True black for OLED. */
+    BLACK(wire = "black", isDark = true),
+
+    /** Frosted Liquid Glass. */
+    GLASS(wire = "glass", isDark = true),
+    ;
+
+    /** Wire parsing for [ThemeId]. */
+    public companion object {
+        /** Parses [raw] into a [ThemeId], falling back to [LIGHT] when absent or unknown. */
+        public fun fromWire(raw: String?): ThemeId = entries.firstOrNull { it.wire == raw } ?: LIGHT
+    }
+}
+
+/**
+ * The four per-device accent colours, stored in `meta.hp_accent` (04 §3.1).
+ */
+public enum class AccentId(
+    /** Wire value stored in `meta.hp_accent`. */
+    public val wire: String,
+) {
+    /** Orange (default). */
+    ORANGE("orange"),
+
+    /** Blue. */
+    BLUE("blue"),
+
+    /** Green. */
+    GREEN("green"),
+
+    /** Magenta. */
+    MAGENTA("magenta"),
+    ;
+
+    /** Wire parsing for [AccentId]. */
+    public companion object {
+        /** Parses [raw] into an [AccentId], falling back to [ORANGE] when absent or unknown. */
+        public fun fromWire(raw: String?): AccentId = entries.firstOrNull { it.wire == raw } ?: ORANGE
+    }
+}

@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(projects.core.model)
     implementation(projects.core.database)
+    implementation(projects.core.data)
     implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(platform(libs.junit.bom))
