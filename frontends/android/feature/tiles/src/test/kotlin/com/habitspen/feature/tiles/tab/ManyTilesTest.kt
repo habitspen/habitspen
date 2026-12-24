@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,7 +20,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -52,6 +57,9 @@ private const val NEAR = 30
 /** What the lists of the tab may build in one frame while they fill up. */
 private const val A_FEW = 6
 
+/** Well over two screens. */
+private const val FAR_PX = 4_000f
+
 /** A full Tiles tab: the first look builds only what can be seen, and the rest follows in the quiet. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -65,6 +73,7 @@ public class ManyTilesTest {
     private val phone = StateRestorationTester(rule.compose)
     private val composed = mutableListOf<String>()
     private var isShown by mutableStateOf(true)
+    private val events = mutableListOf<TilesEvent>()
     private var state by mutableStateOf(full(groups = 0))
 
     private fun look(name: String) =
@@ -93,6 +102,17 @@ public class ManyTilesTest {
                     GroupPart(group = group, folded = false, rows = part)
                 }
             },
+            reorder = if (groups == 0) {
+                rows.mapIndexed { at, row ->
+                    ReorderRow.Item(look = row.look, groupId = null, canUp = at > 0, canDown = at < rows.lastIndex)
+                }
+            } else {
+                rows.chunked(HABITS / groups).flatMapIndexed { index, part ->
+                    val group = Group(id = GroupId("g$index"), name = "Group $index", position = index)
+                    listOf(ReorderRow.Heading(group = group, canUp = index > 0, canDown = true)) +
+                        part.map { ReorderRow.Item(look = it.look, groupId = group.id, canUp = true, canDown = true) }
+                }
+            },
             archived = List(HABITS) { look("Old $it") },
             timeline = List(stops) {
                 TimelineStop(
@@ -116,7 +136,7 @@ public class ManyTilesTest {
                 HpTheme {
                     TilesContent(
                         state = state,
-                        onEvent = {},
+                        onEvent = { events += it },
                         actions = TilesActions({}, {}, {}, {}, {}, {}),
                         bottomInset = 0.dp,
                         modifier = Modifier.layout { measurable, constraints ->
@@ -202,6 +222,94 @@ public class ManyTilesTest {
         compose.onNode(hasContentDescription("Restore Old 0")).assertIsDisplayed()
         compose.onAllNodes(hasContentDescription("Restore Old 100")).assertCountEquals(0)
     }
+
+    /** Reorder swaps every row for one with a handle and arrows: those that can be seen come first. */
+    @Test
+    public fun reorderStartsWithTheRowsThatCanBeSeen() {
+        show(full(groups = 2))
+
+        state = state.copy(mode = TilesMode.REORDERING)
+        assertTrue("Reorder", busiestFrame(frames = 30) in 4..NEAR)
+
+        assertTrue(busiestFrame(frames = 30) <= A_FEW)
+    }
+
+    @Test
+    public fun inALongReorderListARowDragsPastItsNeighbour() {
+        show(full(groups = 0).copy(mode = TilesMode.REORDERING))
+
+        compose.onNode(hasContentDescription("Drag Habit 1")).performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 90.dp.toPx(), durationMillis = 300)
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf<TilesEvent>(TilesEvent.DropRow(key = habitKey(HabitId("Habit 1")), to = 2)), events)
+    }
+
+    /** The page scrolls under the drag, and rows are built as they come near: the drag goes on. */
+    @Test
+    public fun aDragLastsWhileThePageScrolls() {
+        show(full(groups = 0).copy(mode = TilesMode.REORDERING))
+        val handle = compose.onNode(hasContentDescription("Drag Habit 1"))
+        handle.performTouchInput {
+            down(center)
+            moveBy(Offset(x = 0f, y = 40.dp.toPx()))
+        }
+
+        compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, FAR_PX) }
+        compose.waitForIdle()
+        compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -FAR_PX) }
+        compose.waitForIdle()
+        handle.performTouchInput {
+            moveBy(Offset(x = 0f, y = 50.dp.toPx()))
+            up()
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf<TilesEvent>(TilesEvent.DropRow(key = habitKey(HabitId("Habit 1")), to = 2)), events)
+    }
+
+    /** A step with an arrow builds the rows it changes again, not the hundreds that stand still. */
+    @Test
+    public fun aStepInALongListBuildsOnlyTheRowsItChanges() {
+        show(full(groups = 0).copy(mode = TilesMode.REORDERING))
+        composed.clear()
+
+        state = state.copy(reorder = movedRows(rows = state.reorder, from = 0, to = 1))
+        compose.waitForIdle()
+
+        assertTrue("${built()} rows", built() in 2..A_FEW)
+    }
+
+    /** One row at a time: a finger on another handle neither takes the drag over nor drops it. */
+    @Test
+    public fun aSecondFingerOnAnotherHandleLeavesTheDragAlone() {
+        show(full(groups = 0).copy(mode = TilesMode.REORDERING))
+        val first = middleOf("Drag Habit 1")
+        val other = middleOf("Drag Habit 4")
+        val step = with(compose.density) { 45.dp.toPx() }
+
+        compose.onRoot().performTouchInput {
+            down(pointerId = 0, position = first)
+            moveBy(pointerId = 0, delta = Offset(x = 0f, y = step))
+            down(pointerId = 1, position = other)
+            moveBy(pointerId = 1, delta = Offset(x = 0f, y = -step))
+            up(pointerId = 1)
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<TilesEvent>(), events)
+
+        compose.onRoot().performTouchInput {
+            moveBy(pointerId = 0, delta = Offset(x = 0f, y = step))
+            up(pointerId = 0)
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf<TilesEvent>(TilesEvent.DropRow(key = habitKey(HabitId("Habit 1")), to = 2)), events)
+    }
+
+    private fun middleOf(description: String): Offset =
+        compose.onNode(hasContentDescription(description)).fetchSemanticsNode().boundsInRoot.center
 
     private fun TilesUiState.folded() = copy(parts = parts.map { it.copy(folded = true) })
 

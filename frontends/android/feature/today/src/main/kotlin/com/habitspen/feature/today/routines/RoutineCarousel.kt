@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.habitspen.core.designsystem.controls.LocalHpTabSwipe
 import com.habitspen.core.designsystem.controls.detectHpSlide
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -140,6 +141,7 @@ private fun CardRow(
         derivedStateOf { (floor(carousel.position).toInt() - 1)..(ceil(carousel.position).toInt() + 1) }
     }
     val fling = with(LocalDensity.current) { FLING.toPx() }
+    val tabs = LocalHpTabSwipe.current
     Layout(
         content = {
             for (index in routines.cards.indices) {
@@ -158,14 +160,19 @@ private fun CardRow(
         modifier = Modifier
             // A taller neighbour ends where the middle card does, instead of running over the dots.
             .clipToBounds()
-            .pointerInput(carousel, fling) {
+            .pointerInput(carousel, fling, tabs) {
                 val stride = { size.width * CARD_SHARE }
+                val past = PastTheLastCard(tabs)
                 detectHpSlide(
                     mayStart = carousel::mayDrag,
                     onStart = carousel::startDrag,
-                    onDrag = { carousel.dragBy(cards = -it / stride(), motion = motion()) },
+                    onDrag = {
+                        val forCards = past.share(dxPx = it, roomPx = carousel.cardsAhead * stride())
+                        carousel.dragBy(cards = -forCards / stride(), motion = motion())
+                    },
                     onEnd = {
-                        carousel.endDrag(velocityPx = it, flingPx = fling, stridePx = stride(), motion = motion())
+                        val speed = past.letGo(velocityPx = it)
+                        carousel.endDrag(velocityPx = speed, flingPx = fling, stridePx = stride(), motion = motion())
                     },
                 )
             },

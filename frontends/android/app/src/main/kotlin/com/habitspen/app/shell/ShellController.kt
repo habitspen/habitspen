@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.habitspen.core.designsystem.controls.HP_SLIDE_SPRING_DAMPING
 import com.habitspen.core.designsystem.controls.HP_SLIDE_SPRING_STIFFNESS
+import com.habitspen.core.designsystem.controls.HpTabSwipe
 import com.habitspen.core.designsystem.controls.hpSlideTurn
 import com.habitspen.core.designsystem.motion.HapticTick
 import com.habitspen.core.designsystem.motion.HpEasing
@@ -97,6 +98,14 @@ internal class ShellController(
 
     val isAtRest: Boolean
         get() = incoming == null && !pillFollowsFinger
+
+    /** What a row inside a tab gets, to hand the rest of its drag to the tabs. */
+    val handOver: HpTabSwipe = HpTabSwipe(
+        isEnabled = { isSwipeEnabled },
+        start = ::startDrag,
+        dragBy = ::dragBy,
+        end = ::endDrag,
+    )
 
     fun isShown(tab: HomeTab): Boolean = tab == active || tab == incoming
 

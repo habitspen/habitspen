@@ -154,6 +154,20 @@ Branch `fix/kotlin-stage-b-follow-ups`, laptopA with the A15. Details: [work log
 | Close a Group of 128 | 640–792 ms | 74–80 ms |
 | Open a Group of 128 | 471–481 ms | 51–66 ms |
 
+### The last leftovers
+
+Branch `fix/kotlin-stage-b-leftovers`, laptopA with the A15. Details: [work log](../../logs/work/2026-12/2026-12-24-kotlin-stage-b-leftovers.md).
+
+- **Reorder** builds only the rows near the screen; a step builds only the rows it changes. A second finger no longer loses a running drag. ManyTilesTest.
+- **The word "Medium"** of the importance picker shrinks at large text instead of ending in "…", as today's app does. The habit editor uses another control and was already whole. ControlsBehaviorTest.
+- **A drag that runs past the last Routine card** goes on to the Tiles tab, as in today's app ([stage-b-screens.md](stage-b-screens.md) §3 asked for it). CarouselSwipeTest, ShellSwipeTest.
+
+| Longest pause on the A15, 320 habits in 128 Groups | Before | Now |
+|---|---|---|
+| Open Reorder | 781–853 ms | 62–77 ms; 101–112 ms the first time after an app start |
+| Move a habit with an arrow | 152–197 ms | 37–48 ms |
+| Move a Group of 128 with an arrow | 163–313 ms | 263–321 ms (not repaired) |
+
 ## Mistakes in the plan
 
 - **P1** [stage-b-screens.md](stage-b-screens.md) §3 describes a second line on wide Tiles. Today's app works it out and never draws it.

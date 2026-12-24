@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -19,7 +18,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.habitspen.core.designsystem.controls.HpCircleButton
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
@@ -53,14 +50,22 @@ import com.habitspen.feature.tiles.R
 private const val SHIFT_MS = 200
 private const val GRIP_STROKE = 2.6f
 
-/** Reorder mode (G23): one row each, dragged by its handle or stepped with its arrows. */
+/** How tall a habit's row and a Group's heading are, while their names fit beside the 48 dp handle. */
+private val ITEM_GUESS = 66.dp
+private val HEADING_GUESS = 58.dp
+
+/**
+ * Reorder mode (G23): one row each, dragged by its handle or stepped with its arrows. With hundreds of
+ * habits only the rows near the screen are built at once.
+ */
 @Composable
 internal fun ReorderList(state: TilesUiState, onEvent: (TilesEvent) -> Unit, modifier: Modifier = Modifier) {
     // The order as dropped, until the store has caught up.
     var rows by remember(state.reorder, state.notice?.id) { mutableStateOf(state.reorder) }
     val drag = remember { RowDrag() }
+    val near = rememberNearRows(atOnce = ROWS_AT_ONCE)
     val spacing = with(LocalDensity.current) { HpSpace.S.toPx() }
-    val visible = visibleRows(rows, drag.key)
+    val visible = remember(rows, drag.key) { visibleRows(rows, drag.key) }
     val drop by rememberUpdatedState {
         drag.drop(visible, spacing)?.let { (from, to) ->
             val start = rows.indexOf(visible[from])
@@ -69,40 +74,74 @@ internal fun ReorderList(state: TilesUiState, onEvent: (TilesEvent) -> Unit, mod
             onEvent(TilesEvent.DropRow(key = visible[from].key, to = end))
         }
     }
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HpSpace.S)) {
-        // Read as a whole number, so a drag composes the list only when the gap moves (S1).
-        val to by remember(visible, spacing) { derivedStateOf { drag.target(visible, spacing) } }
-        visible.forEachIndexed { index, row ->
-            key(row.key) {
-                val aside = animateFloatAsState(
-                    targetValue = drag.stepAside(visible, index, to, spacing),
-                    animationSpec = HpTheme.motion.motionTween(durationMs = SHIFT_MS),
-                    label = "ReorderShift",
-                )
-                val handle = Modifier.dragHandle(drag = drag, key = row.key, onDrop = { drop() })
-                Box(modifier = Modifier.draggedRow(drag = drag, key = row.key, aside = { aside.value })) {
-                    ReorderRowContent(row = row, count = rows.size, modifier = handle, onEvent = onEvent)
-                }
-            }
-        }
+    // Read as a whole number, so a drag composes the rows only when the gap moves (S1).
+    val to by remember(visible, spacing) { derivedStateOf { drag.target(visible, spacing) } }
+    NearColumn(
+        rows = visible,
+        near = near,
+        keyOf = { it.key },
+        guess = { HpSpace.S + if (it is ReorderRow.Heading) HEADING_GUESS else ITEM_GUESS },
+        modifier = modifier,
+        onTop = { drag.key },
+    ) { index, row ->
+        ReorderEntry(
+            row = row,
+            isFirst = index == 0,
+            drag = drag,
+            aside = drag.stepAside(visible, index, to, spacing),
+            onDrop = { drop() },
+            onEvent = onEvent,
+        )
     }
 }
 
-private fun Modifier.dragHandle(drag: RowDrag, key: String, onDrop: () -> Unit): Modifier = pointerInput(key) {
-    detectDragGestures(
-        onDragStart = { drag.start(key) },
-        onDragEnd = onDrop,
-        onDragCancel = { drag.stop() },
-        onDrag = { change, amount ->
-            change.consume()
-            drag.pull(amount.y)
-        },
+/**
+ * One row in its place, lifted or stepped [aside] by a drag. A row nothing has changed for isn't
+ * built again, so a step with an arrow stays quick however long the list is.
+ */
+@Composable
+private fun ReorderEntry(
+    row: ReorderRow,
+    isFirst: Boolean,
+    drag: RowDrag,
+    aside: Float,
+    onDrop: () -> Unit,
+    onEvent: (TilesEvent) -> Unit,
+) {
+    val shift = animateFloatAsState(
+        targetValue = aside,
+        animationSpec = HpTheme.motion.motionTween(durationMs = SHIFT_MS),
+        label = "ReorderShift",
     )
+    val handle = Modifier.dragHandle(drag = drag, key = row.key, onDrop = onDrop)
+    // The gap above belongs to the place, not to the row, so it isn't part of the row's height.
+    val gap = Modifier.padding(top = if (isFirst) 0.dp else HpSpace.S)
+    Box(modifier = gap.draggedRow(drag = drag, key = row.key, aside = { shift.value })) {
+        ReorderRowContent(row = row, modifier = handle, onEvent = onEvent)
+    }
+}
+
+/** Only the handle that began a drag moves it and ends it: a second finger on another one does nothing. */
+private fun Modifier.dragHandle(drag: RowDrag, key: String, onDrop: () -> Unit): Modifier = pointerInput(key) {
+    var isMine = false
+    try {
+        detectDragGestures(
+            onDragStart = { isMine = drag.start(key) },
+            onDragEnd = { if (isMine) onDrop() },
+            onDragCancel = { if (isMine) drag.stop() },
+            onDrag = { change, amount ->
+                change.consume()
+                if (isMine) drag.pull(amount.y)
+            },
+        )
+    } finally {
+        // A row taken off the screen in the middle of its drag must not keep the others from theirs.
+        if (isMine && drag.key == key) drag.stop()
+    }
 }
 
 /** Lifts the dragged row over the others, which [aside] moves out of its way. */
 private fun Modifier.draggedRow(drag: RowDrag, key: String, aside: () -> Float): Modifier = this
-    .zIndex(if (drag.key == key) 1f else 0f)
     .onSizeChanged { drag.measured(key, it.height) }
     .graphicsLayer {
         val dragged = drag.key == key
@@ -116,10 +155,11 @@ private fun Modifier.draggedRow(drag: RowDrag, key: String, aside: () -> Float):
     }
 
 @Composable
-private fun ReorderRowContent(row: ReorderRow, count: Int, modifier: Modifier, onEvent: (TilesEvent) -> Unit) {
+private fun ReorderRowContent(row: ReorderRow, modifier: Modifier, onEvent: (TilesEvent) -> Unit) {
+    LocalRowProbe.current?.invoke(row.key)
     when (row) {
         is ReorderRow.Heading -> HeadingRow(row = row, modifier = modifier, onEvent = onEvent)
-        is ReorderRow.Item -> ItemRow(row = row, count = count, modifier = modifier, onEvent = onEvent)
+        is ReorderRow.Item -> ItemRow(row = row, modifier = modifier, onEvent = onEvent)
     }
 }
 
@@ -151,7 +191,7 @@ private fun HeadingRow(row: ReorderRow.Heading, modifier: Modifier, onEvent: (Ti
 }
 
 @Composable
-private fun ItemRow(row: ReorderRow.Item, count: Int, modifier: Modifier, onEvent: (TilesEvent) -> Unit) {
+private fun ItemRow(row: ReorderRow.Item, modifier: Modifier, onEvent: (TilesEvent) -> Unit) {
     val colors = HpTheme.colors
     val look = row.look
     val color = HabitColors.forPalette(look.color.palette, colors.isDark)
@@ -181,12 +221,11 @@ private fun ItemRow(row: ReorderRow.Item, count: Int, modifier: Modifier, onEven
             overflow = TextOverflow.Ellipsis,
             style = HpType.body(sizeSp = 16f, weight = FontWeight.Bold, color = colors.ink).forName(look.name),
         )
-        val position = row.position
         StepButtons(
             up = stringResource(R.string.tiles_move_up, look.name),
             down = stringResource(R.string.tiles_move_down, look.name),
-            canUp = position > 0,
-            canDown = position < count - 1,
+            canUp = row.canUp,
+            canDown = row.canDown,
             onStep = { onEvent(TilesEvent.StepHabit(look.id, it)) },
         )
     }

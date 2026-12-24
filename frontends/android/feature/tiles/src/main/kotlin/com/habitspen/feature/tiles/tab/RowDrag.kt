@@ -26,9 +26,12 @@ internal class RowDrag {
         heights[row] = height
     }
 
-    fun start(row: String) {
+    /** Starts dragging [row], unless another row is being dragged. */
+    fun start(row: String): Boolean {
+        if (dragged != null) return false
         dragged = row
         pulled = 0f
+        return true
     }
 
     fun pull(by: Float) {
@@ -65,6 +68,8 @@ internal class RowDrag {
 
     /** How far the row at [index] steps aside to open a gap at [to]. */
     fun stepAside(rows: List<ReorderRow>, index: Int, to: Int, spacing: Float): Float {
+        // Asked of every row whenever the list changes: without a drag there is nothing to look for.
+        if (key == null) return 0f
         val from = rows.indexOfFirst { it.key == key }
         if (from < 0 || index == from) return 0f
         val gap = height(rows[from]) + spacing
@@ -99,5 +104,7 @@ internal fun movedRows(rows: List<ReorderRow>, from: Int, to: Int): List<Reorder
     return numbered(blocks[null].orEmpty() + order.flatMap { blocks[it.key].orEmpty() })
 }
 
-private fun numbered(rows: List<ReorderRow>): List<ReorderRow> =
-    rows.mapIndexed { position, row -> if (row is ReorderRow.Item) row.copy(position = position) else row }
+/** A habit's arrows follow its place: only the first row can't step up, only the last one down. */
+private fun numbered(rows: List<ReorderRow>): List<ReorderRow> = rows.mapIndexed { index, row ->
+    if (row is ReorderRow.Item) row.copy(canUp = index > 0, canDown = index < rows.lastIndex) else row
+}

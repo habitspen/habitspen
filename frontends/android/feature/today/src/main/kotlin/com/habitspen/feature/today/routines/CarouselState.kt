@@ -110,6 +110,9 @@ internal class CarouselState(
         active = card.coerceAtLeast(0)
     }
 
+    /** How many cards further on the row can still go. */
+    val cardsAhead: Float get() = (last - position).coerceAtLeast(0f)
+
     /** A drag past the last card, or before the first, belongs to the tabs. */
     fun mayDrag(goingNext: Boolean): Boolean = if (goingNext) active < last else active > 0
 

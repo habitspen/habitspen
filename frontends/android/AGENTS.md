@@ -21,7 +21,7 @@ Each of these was wrong once and is now covered by a test:
 - **A tab in a mode** (Edit layout, Reorder, Group mode) tells the shell what ends it through `onMode`; Back and swiping follow from that.
 - **Names people typed** get `.forName(name)` on their text style, or Arabic and Urdu lose letters where a line is cut.
 - **Anything at the screen's edge** gets `hpSideInsets()`, for phones turned sideways.
-- **Swipes go through `detectHpSlide`:** a slow phone delivers a quick flick in one piece, and it reads that too.
+- **Swipes go through `detectHpSlide`:** a slow phone delivers a quick flick in one piece, and it reads that too. It also reads right on a row that its own drag moves. A row in a tab that runs out of its own pages hands the rest of the drag to the tabs through `LocalHpTabSwipe`.
 - **12 or 24 hours** comes from `HpTheme.is24Hour`, never from `DateFormat` directly: it follows the phone's setting while the app is open.
 - **A list that can hold hundreds of rows** inside a page that scrolls as a whole is a `NearColumn` (`:feature:tiles`). Never compose all rows in one frame.
 - **What someone opened or picked** outlives a turned phone: `rememberSaveable`, not `remember`.

@@ -84,6 +84,7 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part PLAN.
 | BUILD chat 3 | A | [done](../../logs/work/2026-12/2026-12-23-kotlin-stage-b-chat-3.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 3.` |
 | CHECK + FIX | A | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-b-check-fix.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part CHECK + FIX.` |
 | K7–K10 of the check | A | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-b-follow-ups.md) | `Read docs/plans/kotlin-android-rebuild/stage-b-check.md and repair K7, K8, K9 and K10. This is laptopA.` |
+| The last leftovers | A | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-b-leftovers.md) | none, nothing to start |
 
 **Stage C: Journal, Stats, Habit page, Settings, backups**
 

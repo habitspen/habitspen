@@ -167,7 +167,8 @@ internal fun rememberNearRows(atOnce: Int): NearRows = rememberSaveable(
  * Rows under each other for a list inside a page that scrolls as a whole. The first look builds only
  * what can be seen; the others keep their room, the height they had or a guess, and follow in the
  * quiet. Once built they stay, so scrolling builds nothing. A hidden page isn't placed and its
- * lifecycle stands still, so there nothing is built.
+ * lifecycle stands still, so there nothing is built. The row whose key [onTop] says is drawn over
+ * the others, as a dragged one is.
  */
 @Composable
 internal fun <T : Any> NearColumn(
@@ -176,6 +177,7 @@ internal fun <T : Any> NearColumn(
     keyOf: (T) -> String,
     guess: (T) -> Dp,
     modifier: Modifier = Modifier,
+    onTop: () -> String? = { null },
     row: @Composable (index: Int, T) -> Unit,
 ) {
     val keys = remember(rows) { rows.map(keyOf).also { near.follow(it.size) } }
@@ -202,7 +204,10 @@ internal fun <T : Any> NearColumn(
             guess = { guess(rows[it]).roundToPx() },
         )
         layout(width = constraints.maxWidth, height = tops.last()) {
-            for ((index, placeable) in built) placeable.placeRelative(x = 0, y = tops[index])
+            val top = onTop()
+            for ((index, placeable) in built) {
+                placeable.placeRelative(x = 0, y = tops[index], zIndex = if (keys[index] == top) 1f else 0f)
+            }
         }
     }
 }
