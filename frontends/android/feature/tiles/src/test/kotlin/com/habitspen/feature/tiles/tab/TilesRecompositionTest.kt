@@ -59,6 +59,16 @@ public class TilesRecompositionTest {
     }
 
     @Test
+    public fun goingToRoutinesAndBackBuildsNoHabitAgain() {
+        state = tilesContent(snapshot = sample, today = DAY, minute = NOON)
+        show()
+
+        change(state.copy(segment = TilesSegment.ROUTINES))
+
+        assertEquals(emptyList<String>(), change(state.copy(segment = TilesSegment.HABITS)))
+    }
+
+    @Test
     public fun selectingOneHabitComposesOneRow() {
         show()
         val water = sample.habits.single { it.name == "Water" }.id

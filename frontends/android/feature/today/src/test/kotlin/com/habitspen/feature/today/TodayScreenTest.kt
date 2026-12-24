@@ -160,11 +160,31 @@ public class TodayScreenTest {
     @Test
     public fun holdingATileAndDraggingItMovesIt() {
         show(parts.copy(mode = TodayMode.EDITING))
-        val from = compose.onNodeWithContentDescription("Alpha, hold and drag to reorder")
-        val a = from.getUnclippedBoundsInRoot()
-        val b = compose.onNodeWithContentDescription("Bravo, hold and drag to reorder").getUnclippedBoundsInRoot()
 
-        from.performTouchInput {
+        dragAlphaOverBravo()
+
+        assertEquals(listOf("Delta", "Bravo", "Alpha", "Echo", "Charlie"), arranged())
+    }
+
+    @Test
+    public fun aTileGoesBackWhenItsNewPlaceCouldNotBeSaved() {
+        val editing = parts.copy(mode = TodayMode.EDITING)
+        show(editing)
+        val before = handle("Alpha").getUnclippedBoundsInRoot()
+        dragAlphaOverBravo()
+        assertTrue("it stays where it was dropped", handle("Alpha").getUnclippedBoundsInRoot().left > before.left)
+
+        change(editing.copy(notice = Noticed(id = 1, notice = TodayNotice.Failed(storageFull = true))))
+
+        assertEquals(before, handle("Alpha").getUnclippedBoundsInRoot())
+    }
+
+    private fun handle(name: String) = compose.onNodeWithContentDescription("$name, hold and drag to reorder")
+
+    private fun dragAlphaOverBravo() {
+        val a = handle("Alpha").getUnclippedBoundsInRoot()
+        val b = handle("Bravo").getUnclippedBoundsInRoot()
+        handle("Alpha").performTouchInput {
             val step = Offset(x = (b.left - a.left).toPx() / STEPS, y = 0f)
             down(topLeft + Offset(x = 20f, y = 20f))
             advanceEventTime(HOLD_MS)
@@ -172,8 +192,6 @@ public class TodayScreenTest {
             up()
         }
         compose.waitForIdle()
-
-        assertEquals(listOf("Delta", "Bravo", "Alpha", "Echo", "Charlie"), arranged())
     }
 
     @Test

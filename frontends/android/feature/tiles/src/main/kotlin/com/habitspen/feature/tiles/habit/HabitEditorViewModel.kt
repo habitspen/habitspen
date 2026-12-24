@@ -53,6 +53,8 @@ internal class HabitEditorViewModel(
         val moreOpen: Boolean = false,
         val overlay: HabitOverlay = HabitOverlay.NONE,
         val busy: Boolean = false,
+        /** It has its outcome: while it slides away, no tap saves or closes a second time. */
+        val finished: Boolean = false,
         val result: WriteResult<Habit>? = null,
         val outcome: EditorOutcome? = null,
     )
@@ -72,6 +74,7 @@ internal class HabitEditorViewModel(
     }
 
     fun onEvent(event: HabitEditorEvent) {
+        if (session.value.finished && event != HabitEditorEvent.OutcomeHandled) return
         when (event) {
             is HabitEditorEvent.Edit -> edit(event.change)
             HabitEditorEvent.ToggleMore -> session.update { it.copy(moreOpen = !it.moreOpen) }
@@ -117,7 +120,7 @@ internal class HabitEditorViewModel(
     }
 
     private fun finish(outcome: EditorOutcome) {
-        session.update { it.copy(outcome = outcome, overlay = HabitOverlay.NONE) }
+        session.update { it.copy(outcome = outcome, overlay = HabitOverlay.NONE, finished = true) }
     }
 
     private fun save() {
@@ -191,7 +194,7 @@ internal class HabitEditorViewModel(
             routines = inDayOrder(snapshot.routines),
             habitName = habit?.name ?: original.name,
             archived = habit?.isArchived == true,
-            canSave = dirty && draft.isValid() && !session.busy,
+            canSave = dirty && draft.isValid() && !session.busy && !session.finished,
             dirty = dirty,
             moreOpen = session.moreOpen,
             overlay = session.overlay,

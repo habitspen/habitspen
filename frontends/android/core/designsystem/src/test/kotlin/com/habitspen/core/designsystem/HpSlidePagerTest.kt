@@ -13,6 +13,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -138,6 +139,59 @@ public class HpSlidePagerTest {
         composeRule.waitForIdle()
         assertEquals(listOf(0), settled)
         composeRule.onNodeWithTag("page-0").assertIsDisplayed()
+    }
+
+    /** While a slow phone is busy the last stretch comes only with the lifting of the finger. */
+    @Test
+    public fun wayThatComesWithTheLiftingFingerCounts() {
+        val settled = mutableListOf<Int>()
+        composeRule.setContent {
+            PagerHarness(current = 1, motion = HpMotion(MotionLevel.FULL), onSettled = { settled.add(it) })
+        }
+
+        composeRule.onNodeWithTag("pager").performTouchInput {
+            val start = Offset(x = 40.dp.toPx(), y = centerY)
+            down(start)
+            moveTo(start + Offset(x = 30.dp.toPx(), y = 0f), delayMillis = 10L)
+            updatePointerTo(pointerId = 0, position = start + Offset(x = 180.dp.toPx(), y = 0f))
+            advanceEventTime(80L)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(0), settled)
+    }
+
+    /** A slow phone hands a whole flick over in one piece, with the finger's way in its history. */
+    // Reason: moveWithHistory is the only way to send such a flick in a test.
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    public fun flickThatArrivesInOnePieceTurnsThePage() {
+        val settled = mutableListOf<Int>()
+        var current by mutableIntStateOf(1)
+        composeRule.setContent {
+            PagerHarness(
+                current = current,
+                motion = HpMotion(MotionLevel.FULL),
+                onSettled = {
+                    settled.add(it)
+                    current = it
+                },
+            )
+        }
+
+        composeRule.onNodeWithTag("pager").performTouchInput {
+            val start = Offset(x = 40.dp.toPx(), y = centerY)
+            down(start)
+            updatePointerTo(pointerId = 0, position = start + Offset(x = 180.dp.toPx(), y = 0f))
+            moveWithHistory(
+                relativeHistoricalTimes = listOf(-60L, -40L, -20L),
+                historicalCoordinates = listOf(45.dp, 90.dp, 135.dp).map { start + Offset(x = it.toPx(), y = 0f) },
+                delayMillis = 80L,
+            )
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(0), settled)
     }
 
     @Test

@@ -108,7 +108,7 @@ All in `:core:designsystem`, each reading only its parameters. Sizes, colours an
 | `HpSheet` | `showHpBottomSheet` | §5.1 |
 | `HpConfirmCard`, `HpDiscardCard` | `HpConfirmOverlay`, `HpDiscardOverlay` | keep the focus inside; Back closes only the card |
 | `HpToastHost` | `showHpToast` | §5.2 |
-| `HpSlidePager`, `HpSlideLabel` | `hp_slide_pager.dart` | one pager for the week strip, the calendar, the tabs' neighbours and Habits \| Routines; its spring, fling and edge values |
+| `HpSlidePager`, `HpSlideLabel` | `hp_slide_pager.dart` | one pager for the week strip, the calendar, the tabs' neighbours and Habits \| Routines; its spring, fling and edge values. `keptPages` keeps a few heavy pages built (Habits \| Routines). A swipe reads the whole way of the finger, also what Android hands over in one piece |
 
 **Texts in controls:** the design system has no words of its own except those of the controls themselves (*"15 minutes earlier"*, *"Keep editing"*), in its `strings.xml`.
 
@@ -166,11 +166,12 @@ A screen that has closed can't undo anything, so results of editors go to `:app`
 
 | What | How |
 |---|---|
+| Sides | everything stays clear of the camera and of the phone's own buttons when it is turned sideways (`hpSideInsets()`); backgrounds fill the screen |
 | Bar | 68 dp high, 12 dp from the edges, at most 440 dp wide, radius 26; pill 52 × 30; 14 px labels; each tab's icon has its own movement (620 or 880 ms). Nothing under the bar's whole zone can be touched through it |
 | Tap | 240 ms slide side by side; light tick; "Today, tab 1 of 5" |
 | Swipe | follows the finger 1:1, may cross several tabs in one go, tick at each. Let go: past 30% or faster than 300 dp/s goes on. The outer edges give at most 8%. `Fades`: nothing moves until the finger lets go |
 | Inner pagers | week strip, calendar, Routine cards and Habits \| Routines take the swipe first and hand it to the tabs at their edge |
-| Edit layout, Reorder, Group mode | switch tab swiping off |
+| Edit layout, Reorder, Group mode | switch tab swiping off while their own tab is in view. A tab tells the shell what ends its mode (`onMode`), and Back calls that (`HomeShell(openPart)`) |
 | Today tapped while open | back to today and to the top of the strip |
 | Back | first closes what is open on the tab, then goes to Today, then leaves the app |
 
@@ -180,7 +181,7 @@ A screen that has closed can't undo anything, so results of editors go to `:app`
 
 ### 7.1 What isn't built yet
 
-- **Journal and Stats tabs:** title, and one line: *"Comes in a later stage of the new app."* **Log in or sign up**, *"Write about today"*, a tap on a Tile's body and *"View history & stats"* show the same line as a toast. They live in `:app`'s package `notyet`, which Stages C and E empty; Stage F's release check refuses a build that still has it.
+- **Journal and Stats tabs:** title, and one line: *"Comes in a later stage of the new app."* **Log in or sign up**, *"Write about today"*, a tap on a Tile's icon and *"View history & stats"* show the same line as a toast. They live in `:app`'s package `notyet`, which Stages C and E empty; Stage F's release check refuses a build that still has it.
 - **Settings tab: a card "For testing"** (choice C21): theme, accent, Reduce motion, Celebrate perfect days, Vibrate on ticks, and *Load sample data*. The switches write the same `meta` values Stage C's real pages will.
 - **Permission to notify is not asked for** when a time is saved. Nothing rings yet; the question comes with Stage D.
 

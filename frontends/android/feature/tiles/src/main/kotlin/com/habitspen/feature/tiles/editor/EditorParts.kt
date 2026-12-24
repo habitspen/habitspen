@@ -94,6 +94,9 @@ internal fun SwitchCard(
     }
 }
 
+/** The colours of a [WideButton]. */
+internal class WideButtonLook(val fill: Color, val ink: Color, val border: Color, val borderWidth: Dp)
+
 /** A wide button with an icon, such as "Archive habit". */
 // Reason: label, icon, colours and action are one button.
 @Suppress("LongParameterList")
@@ -101,25 +104,24 @@ internal fun SwitchCard(
 internal fun WideButton(
     label: String,
     icon: HpIconName,
-    border: Color,
+    look: WideButtonLook,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = HpTheme.colors
     val shape = RoundedCornerShape(HpRadii.R24)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .hpPress(onClick = onClick, pressedScale = 0.97f)
-            .background(color = colors.card, shape = shape)
-            .border(width = 1.5.dp, color = border, shape = shape)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = HpSpace.L, vertical = HpSpace.M),
+            .background(color = look.fill, shape = shape)
+            .border(width = look.borderWidth, color = look.border, shape = shape)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = HpSpace.L, vertical = HpSpace.S),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HpSpace.S, Alignment.CenterHorizontally),
     ) {
-        HpIcon(icon = icon, size = 18.dp, tint = colors.ink)
-        BasicText(text = label, style = HpType.body(weight = FontWeight.Bold, color = colors.ink))
+        HpIcon(icon = icon, size = 18.dp, tint = look.ink)
+        BasicText(text = label, style = HpType.body(weight = FontWeight.Bold, color = look.ink))
     }
 }
 

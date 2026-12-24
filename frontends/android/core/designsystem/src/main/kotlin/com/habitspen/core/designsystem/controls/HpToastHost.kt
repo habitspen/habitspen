@@ -159,6 +159,7 @@ public fun HpToastHost(state: HpToastState, hasBottomBar: Boolean, modifier: Mod
         modifier = modifier
             .fillMaxSize()
             .navigationBarsPadding()
+            .hpSideInsets()
             .padding(start = SIDE_MARGIN, end = SIDE_MARGIN, bottom = bottomPadding),
         contentAlignment = Alignment.BottomCenter,
     ) {

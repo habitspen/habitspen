@@ -161,6 +161,10 @@ public class ShellTest {
     public fun tabBackHandlerRunsBeforeSwitchingToToday() {
         var overlayOpen by mutableStateOf(true)
         var closings = 0
+        val close = {
+            closings++
+            overlayOpen = false
+        }
         var triggerBack: (() -> Unit)? = null
         composeRule.setContent {
             val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -168,11 +172,7 @@ public class ShellTest {
             HpTheme(motion = HpMotion(MotionLevel.NONE)) {
                 HomeShell(
                     initialTab = HomeTab.TILES,
-                    hasOpenPart = { tab -> tab == HomeTab.TILES && overlayOpen },
-                    onCloseOpenPart = {
-                        closings++
-                        overlayOpen = false
-                    },
+                    openPart = { tab -> close.takeIf { tab == HomeTab.TILES && overlayOpen } },
                 ) { tab, _ ->
                     Box(modifier = Modifier.fillMaxSize()) { BasicText(text = "Tab ${tab.name}") }
                 }

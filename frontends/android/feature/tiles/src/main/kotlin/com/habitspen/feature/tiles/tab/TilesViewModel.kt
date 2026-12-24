@@ -47,14 +47,15 @@ internal class TilesViewModel(
     computeOn: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
+    private val minuteSeen = MutableStateFlow(clock.millis() / MINUTE_MS)
     private val session = MutableStateFlow(
         TilesSession(segment = TilesSegment.entries[saved[KEY_SEGMENT] ?: 0]),
     )
-    private val writes = TilesWrites(store = store, clock = clock, session = session, scope = viewModelScope)
+    private val writes = TilesWrites(store = store, session = session, scope = viewModelScope)
     private val keep = { segment: TilesSegment -> saved[KEY_SEGMENT] = segment.ordinal }
 
     val state: StateFlow<TilesUiState> =
-        combine(store.state.filterIsInstance<StoreState.Ready>(), session, minutes) { ready, now, _ ->
+        combine(store.state.filterIsInstance<StoreState.Ready>(), session, minutes, minuteSeen) { ready, now, _, _ ->
             val content = tilesContent(
                 snapshot = ready.snapshot,
                 today = LocalDate.now(clock),
@@ -66,9 +67,11 @@ internal class TilesViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_COLLECTING_MS), TilesUiState())
 
     fun onEvent(event: TilesEvent) {
-        if (event is TilesEvent.Show) keep(event.segment)
         val before = session.value
+        if (before.isTooLate(event)) return
+        if (event is TilesEvent.Show) keep(event.segment)
+        if (event == TilesEvent.CameIntoView) minuteSeen.value = clock.millis() / MINUTE_MS
         session.update { it.after(event) }
-        writes.run(event, before)
+        writes.run(event = event, before = before, today = LocalDate.now(clock))
     }
 }

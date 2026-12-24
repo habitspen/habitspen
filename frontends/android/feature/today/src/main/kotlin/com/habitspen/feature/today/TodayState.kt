@@ -156,6 +156,9 @@ internal data class TodayUiState(
 
 /** What can happen on Today. */
 internal sealed interface TodayEvent {
+    /** The tab came into view. The wait for the next minute stands still while the phone sleeps. */
+    data object CameIntoView : TodayEvent
+
     data class PickDay(val day: LocalDate) : TodayEvent
 
     data class ShowWeek(val monday: LocalDate) : TodayEvent

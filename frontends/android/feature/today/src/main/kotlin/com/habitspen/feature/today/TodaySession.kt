@@ -36,6 +36,7 @@ internal data class TodaySession(
 
         is TodayEvent.NoticeShown -> if (notice?.id == event.id) copy(notice = null) else this
 
+        TodayEvent.CameIntoView,
         is TodayEvent.Tick,
         is TodayEvent.SetValue,
         TodayEvent.UndoClear,

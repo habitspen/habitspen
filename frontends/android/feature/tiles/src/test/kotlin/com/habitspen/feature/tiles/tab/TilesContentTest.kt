@@ -3,6 +3,9 @@ package com.habitspen.feature.tiles.tab
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -77,6 +80,18 @@ public class TilesContentTest {
     }
 
     @Test
+    public fun theArchivedHeadingSaysWhetherItIsOpen() {
+        show()
+        named("Archived, 1").performScrollTo().assert(isIn("folded")).performClick()
+        assertEquals(listOf<TilesEvent>(TilesEvent.ToggleArchived), events)
+
+        state = browsing.copy(archivedOpen = true)
+        named("Archived, 1").assert(isIn("expanded"))
+    }
+
+    private fun isIn(state: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
+
+    @Test
     public fun aRowOpensItsEditorAndInGroupModeSelects() {
         show()
         rule.compose.onNode(androidx.compose.ui.test.hasContentDescription("Edit Water.", substring = true))
@@ -115,7 +130,7 @@ public class TilesContentTest {
             swipeDown(startY = centerY, endY = centerY + 90.dp.toPx(), durationMillis = 300)
         }
         rule.compose.waitForIdle()
-        assertEquals(listOf(TilesEvent.MoveRow(from = 0, to = 1)), events)
+        assertEquals(listOf(TilesEvent.DropRow(key = habitKey(id("Morning run")), to = 1)), events)
     }
 
     @Test

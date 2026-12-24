@@ -41,10 +41,12 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.domain.routine.autoRoutineIcon
 import com.habitspen.core.model.Habit
 import com.habitspen.core.model.IconKey
 import com.habitspen.core.model.trimWhiteSpace
+import com.habitspen.core.ui.ScaleDown
 import com.habitspen.core.ui.alertText
 import com.habitspen.core.ui.daysText
 import com.habitspen.core.ui.durationText
@@ -113,7 +115,7 @@ private fun PreviewName(draft: RoutineDraft) {
                     sizeSp = 21f,
                     weight = FontWeight.SemiBold,
                     color = if (name.isEmpty()) colors.muted else colors.ink,
-                ),
+                ).forName(name),
             )
             if (draft.hasTime && !badgeBelow) DaysBadge(draft)
         }
@@ -145,7 +147,7 @@ private fun PreviewTime(draft: RoutineDraft) {
         horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
     ) {
         HpIcon(icon = HpUiIcons.CLOCK, size = 18.dp, tint = colors.muted)
-        TimeRange(draft = draft, modifier = Modifier.weight(1f))
+        Box(modifier = Modifier.weight(1f)) { ScaleDown { TimeRange(draft) } }
         val trailing = duration ?: if (draft.hasTime) null else stringResource(R.string.tiles_no_fixed_time)
         if (trailing != null) {
             BasicText(
@@ -161,7 +163,7 @@ private fun PreviewTime(draft: RoutineDraft) {
  * (`formatRoutineTimeRange`). "Any" without a time.
  */
 @Composable
-private fun TimeRange(draft: RoutineDraft, modifier: Modifier = Modifier) {
+private fun TimeRange(draft: RoutineDraft) {
     val colors = HpTheme.colors
     val context = LocalContext.current
     val is24Hour = remember(context) { isPhone24HourFormat(context) }
@@ -190,9 +192,7 @@ private fun TimeRange(draft: RoutineDraft, modifier: Modifier = Modifier) {
     }
     BasicText(
         text = text,
-        modifier = modifier,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
         style = HpType.display(sizeSp = 24f, weight = FontWeight.SemiBold, color = colors.ink),
     )
 }

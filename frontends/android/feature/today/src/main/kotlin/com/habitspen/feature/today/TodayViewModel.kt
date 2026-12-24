@@ -40,11 +40,12 @@ internal class TodayViewModel(
     computeOn: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
+    private val minuteSeen = MutableStateFlow(clock.millis() / MINUTE_MS)
     private val session = MutableStateFlow(TodaySession())
     private val writes = TodayWrites(store = store, session = session, scope = viewModelScope)
 
     val state: StateFlow<TodayUiState> =
-        combine(store.state.filterIsInstance<StoreState.Ready>(), session, minutes) { ready, now, _ ->
+        combine(store.state.filterIsInstance<StoreState.Ready>(), session, minutes, minuteSeen) { ready, now, _, _ ->
             val moment = LocalDateTime.now(clock)
             val day = now.picked ?: moment.toLocalDate()
             now.over(
@@ -64,9 +65,10 @@ internal class TodayViewModel(
             )
 
     fun onEvent(event: TodayEvent) {
+        if (event == TodayEvent.CameIntoView) minuteSeen.value = clock.millis() / MINUTE_MS
         val today = LocalDate.now(clock)
         val before = session.value
         session.update { it.after(event, today) }
-        writes.run(event = event, day = before.picked ?: today, today = today, tiles = state.value.grid.tiles)
+        writes.run(event = event, day = before.picked ?: today, today = today)
     }
 }

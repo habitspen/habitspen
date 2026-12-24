@@ -8,6 +8,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -19,6 +20,7 @@ import com.habitspen.feature.tiles.tab.Noticed
 import com.habitspen.feature.tiles.tab.TilesActions
 import com.habitspen.feature.tiles.tab.TilesContent
 import com.habitspen.feature.tiles.tab.TilesEvent
+import com.habitspen.feature.tiles.tab.TilesMode
 import com.habitspen.feature.tiles.tab.TilesNotice
 import com.habitspen.feature.tiles.tab.TilesSheets
 import com.habitspen.feature.tiles.tab.TilesViewModel
@@ -81,6 +83,11 @@ public data class TilesLinks(
     val onOpenHistory: () -> Unit,
     /** Shows a toast. */
     val onMessage: (TilesMessage) -> Unit,
+    /**
+     * Group mode or Reorder started, with what ends it, or is over (null). Meanwhile the tab isn't
+     * swiped away and Back ends it.
+     */
+    val onMode: (leave: (() -> Unit)?) -> Unit,
 )
 
 /** Makes the tab's state holder; [TilesTab] and [TilesOverlay] under one owner share it. */
@@ -99,8 +106,16 @@ public fun TilesTab(
 ) {
     val model: TilesViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
+    LifecycleStartEffect(model) {
+        model.onEvent(TilesEvent.CameIntoView)
+        onStopOrDispose {}
+    }
     LaunchedEffect(isShown) {
         if (!isShown) model.onEvent(TilesEvent.LeaveModes)
+    }
+    val isBrowsing = state.mode == TilesMode.BROWSE
+    LaunchedEffect(isBrowsing) {
+        links.onMode(if (isBrowsing) null else ({ model.onEvent(TilesEvent.LeaveModes) }))
     }
     val notice: Noticed? = state.notice
     LaunchedEffect(notice?.id) {

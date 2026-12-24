@@ -106,6 +106,8 @@
     <string name="tiles_row_select">Select %1$s. %2$s</string>
     <string name="tiles_archived">Archived · %1$d</string>
     <string name="tiles_archived_label">Archived, %1$d</string>
+    <string name="tiles_archived_shown">expanded</string>
+    <string name="tiles_archived_hidden">folded</string>
     <string name="tiles_archived_open">%1$s, archived. Open its history</string>
     <string name="tiles_restore">Restore</string>
     <string name="tiles_restore_name">Restore %1$s</string>

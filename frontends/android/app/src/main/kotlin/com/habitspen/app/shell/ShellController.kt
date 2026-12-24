@@ -43,7 +43,7 @@ private const val LEFTOVER_SHIFT = 0.0001f
 internal class ShellSurroundings(
     val motion: State<HpMotion>,
     val haptics: State<HpHaptics>,
-    val swipeEnabled: State<Boolean>,
+    val maySwipe: (HomeTab) -> Boolean,
     val flingThresholdPx: Float,
     val clearFocus: () -> Unit,
 )
@@ -93,7 +93,7 @@ internal class ShellController(
         get() = arriving ?: active
 
     val isSwipeEnabled: Boolean
-        get() = around.swipeEnabled.value
+        get() = around.maySwipe(selected)
 
     val isAtRest: Boolean
         get() = incoming == null && !pillFollowsFinger

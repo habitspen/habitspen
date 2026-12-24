@@ -47,6 +47,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.feature.tiles.R
 
 private const val SHIFT_MS = 200
@@ -65,7 +66,7 @@ internal fun ReorderList(state: TilesUiState, onEvent: (TilesEvent) -> Unit, mod
             val start = rows.indexOf(visible[from])
             val end = rows.indexOf(visible[to])
             rows = movedRows(rows = rows, from = start, to = end)
-            onEvent(TilesEvent.MoveRow(from = start, to = end))
+            onEvent(TilesEvent.DropRow(key = visible[from].key, to = end))
         }
     }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HpSpace.S)) {
@@ -137,7 +138,7 @@ private fun HeadingRow(row: ReorderRow.Heading, modifier: Modifier, onEvent: (Ti
             modifier = Modifier.weight(1f).padding(start = 2.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = colors.muted),
+            style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = colors.muted).forName(name),
         )
         StepButtons(
             up = stringResource(R.string.tiles_move_group_up, name),
@@ -178,7 +179,7 @@ private fun ItemRow(row: ReorderRow.Item, count: Int, modifier: Modifier, onEven
             modifier = Modifier.weight(1f).padding(start = 10.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = HpType.body(sizeSp = 16f, weight = FontWeight.Bold, color = colors.ink),
+            style = HpType.body(sizeSp = 16f, weight = FontWeight.Bold, color = colors.ink).forName(look.name),
         )
         val position = row.position
         StepButtons(
@@ -186,7 +187,7 @@ private fun ItemRow(row: ReorderRow.Item, count: Int, modifier: Modifier, onEven
             down = stringResource(R.string.tiles_move_down, look.name),
             canUp = position > 0,
             canDown = position < count - 1,
-            onStep = { onEvent(TilesEvent.MoveRow(from = position, to = position + it)) },
+            onStep = { onEvent(TilesEvent.StepHabit(look.id, it)) },
         )
     }
 }

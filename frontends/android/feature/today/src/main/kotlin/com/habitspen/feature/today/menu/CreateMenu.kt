@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.hpFloatingMenu
 import com.habitspen.core.designsystem.controls.hpPress
+import com.habitspen.core.designsystem.controls.hpSideInsets
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpIconName
 import com.habitspen.core.designsystem.icons.HpUiIcons
@@ -119,7 +120,7 @@ internal fun CreateMenu(
             )
             .clearAndSetSemantics {},
     )
-    Box(modifier = Modifier.fillMaxSize().padding(end = 14.dp)) {
+    Box(modifier = Modifier.fillMaxSize().hpSideInsets().padding(end = 14.dp)) {
         MenuCard(
             clock = clock,
             onNewRoutine = onNewRoutine,

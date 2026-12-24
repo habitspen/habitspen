@@ -65,13 +65,23 @@ internal data class TilesSession(
 
         is TilesEvent.NoticeShown -> if (notice?.id == event.id) copy(notice = null) else this
 
+        TilesEvent.CameIntoView,
         is TilesEvent.Fold,
         is TilesEvent.Restore,
-        is TilesEvent.MoveRow,
+        is TilesEvent.DropRow,
+        is TilesEvent.StepHabit,
         is TilesEvent.StepGroup,
         is TilesEvent.Tick,
         TilesEvent.UndoClear,
         -> this
+    }
+
+    /** [event] answers a sheet that is already closed: a second tap while it slid away. */
+    fun isTooLate(event: TilesEvent): Boolean {
+        val moves = event is TilesEvent.MoveTo && sheet != SheetRequest.MoveTo
+        val creates = event is TilesEvent.CreateGroup && sheet != SheetRequest.NewGroup
+        val edits = event is TilesEvent.RenameGroup || event == TilesEvent.DeleteGroup
+        return moves || creates || (edits && sheet !is SheetRequest.EditGroup)
     }
 
     private fun browsing(): TilesSession = copy(mode = TilesMode.BROWSE, selected = emptySet())

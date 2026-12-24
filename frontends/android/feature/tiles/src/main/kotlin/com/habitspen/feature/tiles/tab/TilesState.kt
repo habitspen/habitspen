@@ -54,17 +54,21 @@ internal data class RoutineRowState(
 )
 
 /** One row of Reorder mode: a Group's heading or a habit. */
+internal fun habitKey(habit: HabitId): String = "habit-${habit.value}"
+
+internal fun groupKey(group: GroupId): String = "group-${group.value}"
+
 internal sealed interface ReorderRow {
     val key: String
 
     @Immutable
     data class Heading(val group: Group, val canUp: Boolean, val canDown: Boolean) : ReorderRow {
-        override val key: String get() = "group-${group.id.value}"
+        override val key: String get() = groupKey(group.id)
     }
 
     @Immutable
     data class Item(val look: HabitLook, val groupId: GroupId?, val position: Int) : ReorderRow {
-        override val key: String get() = "habit-${look.id.value}"
+        override val key: String get() = habitKey(look.id)
     }
 }
 
@@ -147,6 +151,9 @@ internal data class TilesUiState(
 }
 
 internal sealed interface TilesEvent {
+    /** The tab came into view. The wait for the next minute stands still while the phone sleeps. */
+    data object CameIntoView : TilesEvent
+
     data class Show(val segment: TilesSegment) : TilesEvent
 
     data object ToggleGrouping : TilesEvent
@@ -186,8 +193,10 @@ internal sealed interface TilesEvent {
 
     data object CloseSheet : TilesEvent
 
-    /** A row of Reorder mode was dropped, or stepped with its arrows. */
-    data class MoveRow(val from: Int, val to: Int) : TilesEvent
+    /** The row of Reorder mode named [key] was dropped as the row number [to]. */
+    data class DropRow(val key: String, val to: Int) : TilesEvent
+
+    data class StepHabit(val habit: HabitId, val by: Int) : TilesEvent
 
     data class StepGroup(val group: GroupId, val by: Int) : TilesEvent
 

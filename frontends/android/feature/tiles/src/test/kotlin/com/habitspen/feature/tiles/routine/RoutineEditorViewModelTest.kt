@@ -117,4 +117,22 @@ class RoutineEditorViewModelTest {
             assertTrue(snapshot().routines.isEmpty())
         }
     }
+
+    @Test
+    fun `a second tap on Add while the sheet slides out adds nothing`() = runTest {
+        editors(this) {
+            val model = RoutineEditorViewModel(store, null, SavedStateHandle())
+            collect(model.state)
+            model.onEvent(RoutineEditorEvent.Edit { copy(name = "Evening") })
+            model.onEvent(RoutineEditorEvent.Save)
+            settle()
+            model.onEvent(RoutineEditorEvent.OutcomeHandled)
+            settle()
+
+            assertFalse(model.state.value.canSave)
+            model.onEvent(RoutineEditorEvent.Save)
+            settle()
+            assertEquals(listOf("Evening"), snapshot().routines.map { it.name })
+        }
+    }
 }

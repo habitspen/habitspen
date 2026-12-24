@@ -44,6 +44,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.RoutineTime
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.model.minuteOfDay
@@ -142,7 +143,7 @@ private fun RoutineRow(row: RoutineRowState, onClick: () -> Unit) {
                 text = row.name,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                style = rowTitleStyle(color = colors.ink),
+                style = rowTitleStyle(color = colors.ink).forName(row.name),
             )
             val metaColor = if (row.doneToday) HabitColors.doneRowMuted(colors) else colors.muted
             BasicText(

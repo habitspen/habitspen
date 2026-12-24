@@ -100,13 +100,14 @@ class HabitEditorViewModelTest {
             assertEquals(EditorOutcome.HabitArchived(habit = id, name = "Read"), model.state.value.outcome)
             assertTrue(snapshot().habits.single().isArchived)
 
-            model.onEvent(HabitEditorEvent.OutcomeHandled)
-            model.onEvent(HabitEditorEvent.AskDelete)
+            val again = HabitEditorViewModel(store, clock, id, SavedStateHandle())
+            collect(again.state)
+            again.onEvent(HabitEditorEvent.AskDelete)
             settle()
-            assertEquals(HabitOverlay.DELETE, model.state.value.overlay)
-            model.onEvent(HabitEditorEvent.Delete)
+            assertEquals(HabitOverlay.DELETE, again.state.value.overlay)
+            again.onEvent(HabitEditorEvent.Delete)
             settle()
-            assertEquals(EditorOutcome.HabitDeleted("Read"), model.state.value.outcome)
+            assertEquals(EditorOutcome.HabitDeleted("Read"), again.state.value.outcome)
             assertTrue(snapshot().habits.isEmpty())
         }
     }
@@ -136,6 +137,24 @@ class HabitEditorViewModelTest {
             collect(model.state)
 
             assertEquals(EditorOutcome.Closed, model.state.value.outcome)
+        }
+    }
+
+    @Test
+    fun `a second tap on Add while the sheet slides out adds nothing`() = runTest {
+        editors(this) {
+            val model = HabitEditorViewModel(store, clock, null, SavedStateHandle())
+            collect(model.state)
+            model.onEvent(HabitEditorEvent.Edit { copy(name = "Stretch") })
+            model.onEvent(HabitEditorEvent.Save)
+            settle()
+            model.onEvent(HabitEditorEvent.OutcomeHandled)
+            settle()
+
+            assertFalse(model.state.value.canSave)
+            model.onEvent(HabitEditorEvent.Save)
+            settle()
+            assertEquals(listOf("Stretch"), snapshot().habits.map { it.name })
         }
     }
 }

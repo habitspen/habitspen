@@ -292,6 +292,7 @@ private fun SheetSurface(
             )
             .pointerInput(Unit) { detectTapGestures {} }
             .navigationBarsPadding()
+            .hpSideInsets()
             .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

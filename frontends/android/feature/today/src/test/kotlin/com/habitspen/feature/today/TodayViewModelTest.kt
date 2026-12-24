@@ -157,6 +157,18 @@ class TodayViewModelTest {
         assertEquals(expected = DAY.plusDays(2), actual = state.today)
     }
 
+    /** The wait for the next minute stands still while the phone sleeps. */
+    @Test
+    fun `woken up on another day it shows that day at once`() = today {
+        clock.setDateTime(date = DAY.plusDays(1), time = LocalTime.of(7, 0))
+        settle()
+
+        model.onEvent(TodayEvent.CameIntoView)
+        settle()
+
+        assertEquals(expected = DAY.plusDays(1), actual = state.day)
+    }
+
     @Test
     fun `another time zone may mean another day`() = today(LocalTime.of(23, 0)) {
         habit("Run")

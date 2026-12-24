@@ -5,9 +5,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -50,34 +50,62 @@ public suspend fun PointerInputScope.detectHpSlide(
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
-        var phase = SlidePhase.PENDING
-        var lastMoveMs = down.uptimeMillis
+        val finger = SlideFinger(down = down, slop = viewConfiguration.touchSlop, mayStart = mayStart)
         horizontalDrag(down.id) { change ->
-            tracker.addPosition(change.uptimeMillis, change.position)
-            lastMoveMs = change.uptimeMillis
-            when (phase) {
-                SlidePhase.PENDING -> {
-                    phase = phaseAfter(change.position - down.position, viewConfiguration.touchSlop, mayStart)
-                    if (phase == SlidePhase.SLIDING) {
-                        change.consume()
-                        onStart()
-                    }
-                }
-
-                SlidePhase.SLIDING -> {
-                    val dx = change.positionChange().x
-                    change.consume()
-                    onDrag(dx)
-                }
-
-                SlidePhase.YIELDED -> Unit
+            val wasSliding = finger.isSliding
+            val dx = finger.follow(change)
+            if (finger.isSliding) {
+                if (!wasSliding) onStart()
+                change.consume()
+                onDrag(dx)
             }
         }
-        if (phase == SlidePhase.SLIDING) {
-            val stoodStillMs = currentEvent.changes.maxOf { it.uptimeMillis } - lastMoveMs
-            onEnd(if (stoodStillMs > STOPPED_AFTER_MS) 0f else tracker.calculateVelocity().x)
+        if (finger.isSliding) {
+            // Where the finger left the screen counts too: a busy phone may tell the last stretch only then.
+            val lifted = currentEvent.changes.firstOrNull { it.id == down.id && it.position != it.previousPosition }
+            if (lifted != null) onDrag(finger.follow(lifted))
+            onEnd(finger.velocityAt(currentEvent.changes.maxOf { it.uptimeMillis }))
         }
+    }
+}
+
+/** One finger that went [down]: whether it slides the pages, how far and how fast. */
+private class SlideFinger(
+    private val down: PointerInputChange,
+    private val slop: Float,
+    private val mayStart: (goingNext: Boolean) -> Boolean,
+) {
+    private val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+    private var phase = SlidePhase.PENDING
+    private var lastX = down.position.x
+    private var lastMoveMs = down.uptimeMillis
+
+    val isSliding: Boolean get() = phase == SlidePhase.SLIDING
+
+    /**
+     * Follows [change] and returns how far it slides the pages. A slow phone hands over a whole flick
+     * as one change; the way the finger went is then in its history.
+     */
+    fun follow(change: PointerInputChange): Float {
+        var dx = 0f
+        for (past in change.historical) dx += moveTo(position = past.position, atMs = past.uptimeMillis)
+        return dx + moveTo(position = change.position, atMs = change.uptimeMillis)
+    }
+
+    private fun moveTo(position: Offset, atMs: Long): Float {
+        tracker.addPosition(atMs, position)
+        lastMoveMs = atMs
+        val dx = position.x - lastX
+        lastX = position.x
+        if (isSliding) return dx
+        if (phase == SlidePhase.PENDING) phase = phaseAfter(position - down.position, slop, mayStart)
+        return 0f
+    }
+
+    /** The finger's sideways speed when it let go at [upMs]; none if it had stood still. */
+    fun velocityAt(upMs: Long): Float {
+        val stoodStill = upMs - lastMoveMs > STOPPED_AFTER_MS
+        return if (stoodStill) 0f else tracker.calculateVelocity().x
     }
 }
 

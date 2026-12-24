@@ -48,6 +48,7 @@ import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.theme.HabitColors
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.HabitId
 import com.habitspen.feature.today.R
 import com.habitspen.feature.today.RoutineRow
@@ -177,7 +178,7 @@ private fun HabitRow(row: RoutineRow, isFuture: Boolean, onTick: (HabitId) -> Un
                     weight = FontWeight.Medium,
                     color = colors.ink,
                     lineHeightMultiple = HpType.INHERITED_LINE,
-                ),
+                ).forName(row.name),
             )
             HpTickFace(
                 done = row.done,

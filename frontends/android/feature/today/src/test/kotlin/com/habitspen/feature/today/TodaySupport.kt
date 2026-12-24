@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -129,11 +130,19 @@ internal class HabitLook(
     val size: TileSize = TileSize.COMPACT,
 )
 
-/** Runs [body] with a fresh guest at [time] on [DAY]. The test class sets the Main dispatcher. */
-internal fun today(time: LocalTime = LocalTime.NOON, body: suspend TodayBench.() -> Unit) {
+/**
+ * Runs [body] with a fresh guest at [time] on [DAY]. The test class sets the Main dispatcher. With
+ * [slowWrites] a write waits for `settle`, as it does on a slow phone.
+ */
+internal fun today(
+    time: LocalTime = LocalTime.NOON,
+    slowWrites: Boolean = false,
+    body: suspend TodayBench.() -> Unit,
+) {
     runTest {
         val clock = MutableClock(date = DAY, time = time)
-        TempHabitStore.create(clock = clock, dispatcher = UnconfinedTestDispatcher(testScheduler)).use { temp ->
+        val writer = if (slowWrites) StandardTestDispatcher(testScheduler) else UnconfinedTestDispatcher(testScheduler)
+        TempHabitStore.create(clock = clock, dispatcher = writer).use { temp ->
             temp.store.open()
             temp.store.state.first { it is StoreState.Ready }
             temp.store.startGuest()

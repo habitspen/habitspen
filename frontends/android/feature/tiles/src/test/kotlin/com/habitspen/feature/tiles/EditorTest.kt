@@ -14,6 +14,7 @@ import com.habitspen.core.testing.TempHabitStore
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -43,11 +44,16 @@ internal class Editors(val scope: TestScope, val store: HabitStore, val clock: M
 
 /**
  * Runs [body] with a guest's store on a temporary database, for the feature's ViewModels. The test
- * class sets the Main dispatcher and resets it after `runTest` has ended its collectors.
+ * class sets the Main dispatcher and resets it after `runTest` has ended its collectors. With
+ * [slowWrites] a write waits for `settle`, as it does on a slow phone.
  */
-internal suspend fun editors(scope: TestScope, body: suspend Editors.() -> Unit) {
+internal suspend fun editors(scope: TestScope, slowWrites: Boolean = false, body: suspend Editors.() -> Unit) {
     val clock = MutableClock(date = TODAY)
-    val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
+    val dispatcher = if (slowWrites) {
+        StandardTestDispatcher(scope.testScheduler)
+    } else {
+        UnconfinedTestDispatcher(scope.testScheduler)
+    }
     TempHabitStore.create(clock = clock, dispatcher = dispatcher).use { temp ->
         temp.store.open()
         temp.store.state.first { it is StoreState.Ready }

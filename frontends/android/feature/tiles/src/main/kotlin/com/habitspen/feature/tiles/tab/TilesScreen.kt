@@ -183,6 +183,7 @@ private fun Panes(state: TilesUiState, onEvent: (TilesEvent) -> Unit, actions: T
         controller = pager,
         yieldAtEdges = true,
         swipeEnabled = state.mode == TilesMode.BROWSE,
+        keptPages = TilesSegment.entries,
     ) { pane ->
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = HpSpace.TAB_PADDING)) {
             when (pane) {

@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -69,8 +70,11 @@ public data class TodayLinks(
     val onWrite: () -> Unit,
     /** Shows a toast. */
     val onMessage: (TodayMessage) -> Unit,
-    /** Edit layout started or ended; swiping between tabs waits meanwhile. */
-    val onEditing: (Boolean) -> Unit,
+    /**
+     * Edit layout started, with what ends it, or is over (null). Meanwhile the tab isn't swiped away
+     * and Back ends it.
+     */
+    val onMode: (leave: (() -> Unit)?) -> Unit,
 )
 
 /** Makes Today's state holder; [TodayTab] and [TodayOverlay] under one owner share it. */
@@ -90,12 +94,17 @@ public fun TodayTab(
     val model: TodayViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
     val latest by rememberUpdatedState(links)
+    LifecycleStartEffect(model) {
+        model.onEvent(TodayEvent.CameIntoView)
+        onStopOrDispose {}
+    }
     LaunchedEffect(returns) {
         if (returns > 0) model.onEvent(TodayEvent.BackToToday)
     }
     val isEditing = state.mode == TodayMode.EDITING
-    LaunchedEffect(isEditing) { latest.onEditing(isEditing) }
-    BackHandler(enabled = isEditing) { model.onEvent(TodayEvent.LeaveModes) }
+    LaunchedEffect(isEditing) {
+        latest.onMode(if (isEditing) ({ model.onEvent(TodayEvent.LeaveModes) }) else null)
+    }
     val notice = state.notice
     LaunchedEffect(notice?.id) {
         if (notice == null) return@LaunchedEffect

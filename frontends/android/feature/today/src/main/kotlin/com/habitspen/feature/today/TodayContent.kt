@@ -45,13 +45,7 @@ internal fun todayContent(snapshot: Snapshot, now: LocalDateTime, day: LocalDate
     val today = now.toLocalDate()
     val isFuture = day.isAfter(today)
     val view = snapshot.dayView(day)
-    val live = snapshot.groups.mapTo(HashSet()) { it.id }
-    val tiles = view.items.map { item ->
-        TodayTile(
-            tile = tileOf(snapshot = snapshot, item = item, day = day, today = today),
-            group = shownGroup(habit = item.habit, live = live),
-        )
-    }
+    val tiles = todayTiles(snapshot = snapshot, view = view, day = day, today = today)
     return TodayUiState(
         day = day,
         today = today,
@@ -82,6 +76,17 @@ internal fun todayContent(snapshot: Snapshot, now: LocalDateTime, day: LocalDate
 /** The only habit of [view] that isn't at 100%, or null when there are more, or none. */
 internal fun lastLeft(view: DayView): HabitId? =
     view.items.filter { !isComplete(it.value) }.let { if (it.size == 1) it.first().habit.id else null }
+
+/** The Tiles of [view], in the order they stand in. */
+internal fun todayTiles(snapshot: Snapshot, view: DayView, day: LocalDate, today: LocalDate): List<TodayTile> {
+    val live = snapshot.groups.mapTo(HashSet()) { it.id }
+    return view.items.map { item ->
+        TodayTile(
+            tile = tileOf(snapshot = snapshot, item = item, day = day, today = today),
+            group = shownGroup(habit = item.habit, live = live),
+        )
+    }
+}
 
 private fun tileOf(snapshot: Snapshot, item: DayItem, day: LocalDate, today: LocalDate): HabitTileState {
     val habit = item.habit.id

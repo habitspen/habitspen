@@ -36,6 +36,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.Routine
 import com.habitspen.core.ui.clockText
 import com.habitspen.feature.tiles.R
@@ -78,7 +79,7 @@ internal fun GroupChip(
             text = label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = ink),
+            style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = ink).forName(label),
         )
     }
 }

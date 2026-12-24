@@ -19,8 +19,8 @@ private const val FAR_SCREENS = 1.5f
 private const val NEAR_SCREENS = 1f
 
 /**
- * Keeps Tiles far from the screen as empty boxes of their own size, outside Edit layout and never
- * while something moves (S7): another day then builds only what can be seen. A hidden tab isn't placed
+ * Keeps Tiles far from the screen as empty boxes of their own size, outside Edit layout and
+ * while no part folds (S7): a tick or another day then builds only what can be seen. A hidden tab isn't placed
  * and so doesn't know where it is: it looks only while it is shown, from its first frame on.
  */
 @Composable
@@ -31,8 +31,13 @@ internal fun FarTiles(mover: GridMover, scene: GridScene, drag: EditDrag, isEdit
         if (isEditing) return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             withFrameNanos {}
+            val step = window / LOOKS_PER_SCREEN
+            val from = scroll.value / step
             snapshotFlow {
-                if (scene.isMoving) null else scene.places?.let { it to scroll.value / (window / LOOKS_PER_SCREEN) }
+                val now = scroll.value / step
+                // A movement isn't disturbed, unless the person scrolls away meanwhile.
+                val waits = scene.isMoving && (scene.needsAll || now == from)
+                if (waits) null else scene.places?.let { it to now }
             }.collect { look ->
                 val places = look?.first ?: return@collect
                 val top = drag.grid?.takeIf { it.isAttached }?.positionInWindow()?.y ?: return@collect

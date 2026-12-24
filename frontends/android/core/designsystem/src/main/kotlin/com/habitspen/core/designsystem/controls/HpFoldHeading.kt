@@ -23,6 +23,7 @@ import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 
 private const val FOLD_TURN_MS = 240
 private const val OPEN_DEGREES = 90f
@@ -67,7 +68,7 @@ public fun HpFoldHeading(
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = colors.muted)
+                style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = colors.muted).forName(title)
                     .copy(letterSpacing = LETTER_SPACING),
             )
             HpIcon(

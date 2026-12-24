@@ -40,6 +40,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.Habit
 import com.habitspen.feature.tiles.R
 
@@ -149,7 +150,7 @@ private fun HabitPickTile(habit: Habit, selected: Boolean, onClick: () -> Unit, 
                 sizeSp = 15f,
                 weight = FontWeight.Bold,
                 color = if (selected) colors.switchKnob else colors.ink,
-            ),
+            ).forName(habit.name),
         )
     }
 }

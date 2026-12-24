@@ -52,6 +52,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.minuteOfDay
 import com.habitspen.core.ui.startsInText
@@ -329,7 +330,8 @@ private fun Chip(chip: TimelineChip, onClick: () -> Unit) {
                 modifier = Modifier.weight(1f, fill = false),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = HpType.body(sizeSp = 14f, weight = FontWeight.SemiBold, color = colors.ink),
+                style = HpType.body(sizeSp = 14f, weight = FontWeight.SemiBold, color = colors.ink)
+                    .forName(chip.look.name),
             )
             if (chip.done) HpIcon(icon = HpUiIcons.CHECK, size = 14.dp, tint = color)
         }

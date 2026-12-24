@@ -46,6 +46,8 @@ internal class RoutineEditorViewModel(
         val moreOpen: Boolean = false,
         val overlay: RoutineOverlay = RoutineOverlay.NONE,
         val busy: Boolean = false,
+        /** It has its outcome: while it slides away, no tap saves or closes a second time. */
+        val finished: Boolean = false,
         val result: WriteResult<Routine>? = null,
         val outcome: EditorOutcome? = null,
     )
@@ -65,6 +67,7 @@ internal class RoutineEditorViewModel(
     }
 
     fun onEvent(event: RoutineEditorEvent) {
+        if (session.value.finished && event != RoutineEditorEvent.OutcomeHandled) return
         when (event) {
             is RoutineEditorEvent.Edit -> edit(event.change)
             RoutineEditorEvent.ToggleMore -> session.update { it.copy(moreOpen = !it.moreOpen) }
@@ -108,7 +111,7 @@ internal class RoutineEditorViewModel(
     }
 
     private fun finish(outcome: EditorOutcome) {
-        session.update { it.copy(outcome = outcome, overlay = RoutineOverlay.NONE) }
+        session.update { it.copy(outcome = outcome, overlay = RoutineOverlay.NONE, finished = true) }
     }
 
     private fun save() {
@@ -166,7 +169,7 @@ internal class RoutineEditorViewModel(
             draft = draft,
             habits = snapshot.habits.filterNot { it.isArchived },
             routineName = snapshot.routines.firstOrNull { it.id == routineId }?.name ?: original.name,
-            canSave = dirty && draft.isValid() && !session.busy,
+            canSave = dirty && draft.isValid() && !session.busy && !session.finished,
             dirty = dirty,
             moreOpen = session.moreOpen,
             overlay = session.overlay,

@@ -10,7 +10,18 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Current stage plan:** [stage-b.md](../../docs/plans/kotlin-android-rebuild/stage-b.md) (look, frame, slices) and [stage-b-screens.md](../../docs/plans/kotlin-android-rebuild/stage-b-screens.md) (each screen)
 - **Stage A's plan and the project's setup:** [stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md), [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
-- **Stage A verification and regression tests:** [stage-a-check.md](../../docs/plans/kotlin-android-rebuild/stage-a-check.md)
+- **What the checks of Stages A and B found:** [stage-a-check.md](../../docs/plans/kotlin-android-rebuild/stage-a-check.md), [stage-b-check.md](../../docs/plans/kotlin-android-rebuild/stage-b-check.md)
+
+## Habits That Keep Screens Right
+
+Each of these was wrong once and is now covered by a test:
+
+- **Writes of a tab run one after the other,** each on what is stored when its turn comes (`TodayWrites`, `TilesWrites`). Name a row by its key, never by its number.
+- **An editor or sheet that has its answer takes no more taps** while it slides away.
+- **A tab in a mode** (Edit layout, Reorder, Group mode) tells the shell what ends it through `onMode`; Back and swiping follow from that.
+- **Names people typed** get `.forName(name)` on their text style, or Arabic and Urdu lose letters where a line is cut.
+- **Anything at the screen's edge** gets `hpSideInsets()`, for phones turned sideways.
+- **Swipes go through `detectHpSlide`:** a slow phone delivers a quick flick in one piece, and it reads that too.
 
 ## Modules
 

@@ -28,7 +28,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 | Stage | What gets built | What you can try at the end | Status |
 |---|---|---|---|
 | **A** | the project itself, the scoring rules, the database | a plain test screen: add a habit, tick it, watch the score, close the app, open it again | **done** · [A1–A7](stage-a.md) · [check and repairs on both phones](stage-a-check.md) |
-| **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | in progress: [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md). Which chat is next: §3 |
+| **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | **done** · [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md) · [check and repairs on both phones](stage-b-check.md) |
 | **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | — |
 | **D** | reminders, sounds, App Lock | it rings on time; it locks | — |
 | **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | — |
@@ -57,8 +57,10 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
+Not before laptopB's Stage C, BUILD chat 1 is in `main` on GitHub: this chat builds on it.
+
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part CHECK + FIX.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.
 ```
 
 ### Next: laptopB
@@ -79,8 +81,8 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part PLAN.
 |---|---|---|---|
 | BUILD chat 1 | A | done (Gemini 4 Neon), [repaired](../../logs/work/2026-12/2026-12-23-kotlin-b1-repairs.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 1.` |
 | BUILD chat 2 | A | [done](../../logs/work/2026-12/2026-12-23-kotlin-stage-b-chat-2.md) (Claude Sonnet 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 2.` |
-| BUILD chat 3 | A | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 3.` |
-| CHECK + FIX | A | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part CHECK + FIX.` |
+| BUILD chat 3 | A | [done](../../logs/work/2026-12/2026-12-23-kotlin-stage-b-chat-3.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part BUILD, chat 3.` |
+| CHECK + FIX | A | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-b-check-fix.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage B, part CHECK + FIX.` |
 
 **Stage C: Journal, Stats, Habit page, Settings, backups**
 
@@ -215,6 +217,7 @@ For the model that reads this. They come on top of the repository's [AGENTS.md](
 | Stage A: its slices, and what each one must prove | [stage-a.md](stage-a.md) |
 | Stage B: the look, icons, controls, movement, speed rules, the frame, screenshot tests, slices | [stage-b.md](stage-b.md) |
 | Stage B: what Today, Tiles, the editors and Welcome do | [stage-b-screens.md](stage-b-screens.md) |
+| Stage B: what the check found and how it was repaired | [stage-b-check.md](stage-b-check.md) |
 | Versions, checks, phone script and CI of the Kotlin project | [stage-a-setup.md](stage-a-setup.md) |
 | Why something was decided | [adr/](adr/) |
 | What waits for later | [after-the-first-version.md](after-the-first-version.md) |

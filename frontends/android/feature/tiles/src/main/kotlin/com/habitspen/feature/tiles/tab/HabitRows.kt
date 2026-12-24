@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.Importance
 import com.habitspen.core.ui.clockText
 import com.habitspen.core.ui.daysText
@@ -101,7 +103,7 @@ internal fun HabitRow(row: HabitRowState, selected: Boolean?, onClick: () -> Uni
                 text = row.look.name,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                style = rowTitleStyle(color = colors.ink),
+                style = rowTitleStyle(color = colors.ink).forName(row.look.name),
             )
             BasicText(
                 text = meta,
@@ -192,12 +194,14 @@ internal fun ArchivedHabits(state: TilesUiState, onEvent: (TilesEvent) -> Unit, 
 private fun ArchivedHeading(count: Int, open: Boolean, onToggle: () -> Unit) {
     val colors = HpTheme.colors
     val description = stringResource(R.string.tiles_archived_label, count)
+    val spokenState = stringResource(if (open) R.string.tiles_archived_shown else R.string.tiles_archived_hidden)
     Row(
         modifier = Modifier
             .padding(top = 10.dp)
             .hpPress(onClick = onToggle, pressedScale = ROW_PRESSED_SCALE)
             .clearAndSetSemantics {
                 contentDescription = description
+                stateDescription = spokenState
                 onClick {
                     onToggle()
                     true
@@ -284,7 +288,12 @@ private fun ArchivedName(name: String, modifier: Modifier = Modifier) {
             text = name,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = HpType.body(sizeSp = 16f, weight = FontWeight.Bold, color = muted, lineHeightMultiple = line),
+            style = HpType.body(
+                sizeSp = 16f,
+                weight = FontWeight.Bold,
+                color = muted,
+                lineHeightMultiple = line,
+            ).forName(name),
         )
         BasicText(
             text = stringResource(R.string.tiles_history_kept),

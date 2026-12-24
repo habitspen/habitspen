@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.habitspen.app.R
+import com.habitspen.core.designsystem.controls.hpSideInsets
 import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
@@ -144,6 +145,7 @@ public fun HpBottomBar(
                     .fillMaxWidth()
                     .pointerInput(Unit) { detectTapGestures {} }
                     .navigationBarsPadding()
+                    .hpSideInsets()
                     .padding(horizontal = HpSpace.BOTTOM_BAR_INSET)
                     .padding(bottom = HpSpace.BOTTOM_BAR_INSET)
                     .wrapContentWidth()

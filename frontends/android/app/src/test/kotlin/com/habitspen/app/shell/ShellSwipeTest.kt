@@ -45,10 +45,14 @@ public class ShellSwipeTest {
     private val built = mutableListOf<HomeTab>()
     private val tilesProbe = CompositionProbe()
 
-    private fun showShell(start: HomeTab, level: MotionLevel = MotionLevel.FULL) {
+    private fun showShell(start: HomeTab, level: MotionLevel = MotionLevel.FULL, busy: HomeTab? = null) {
         composeRule.setContent {
             HpTheme(motion = HpMotion(level)) {
-                HomeShell(modifier = Modifier.testTag("shell"), initialTab = start) { tab, _ ->
+                HomeShell(
+                    modifier = Modifier.testTag("shell"),
+                    initialTab = start,
+                    openPart = { tab -> {}.takeIf { tab == busy } },
+                ) { tab, _ ->
                     if (tab == HomeTab.TILES) TrackComposition(tilesProbe)
                     DisposableEffect(Unit) {
                         built += tab
@@ -72,6 +76,27 @@ public class ShellSwipeTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Body TILES").assertIsDisplayed()
+    }
+
+    private fun swipeToTheNextTab() {
+        composeRule.onNodeWithTag("shell").performTouchInput {
+            down(Offset(x = width * 0.9f, y = height * 0.4f))
+            repeat(10) { moveBy(Offset(x = -width * 0.06f, y = 0f), delayMillis = 20L) }
+            up()
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    public fun reorderStopsSwipingOnItsOwnTabOnly() {
+        showShell(HomeTab.TILES, busy = HomeTab.TILES)
+        swipeToTheNextTab()
+        composeRule.onNodeWithText("Body TILES").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Journal, tab 3 of 5").performClick()
+        composeRule.waitForIdle()
+        swipeToTheNextTab()
+        composeRule.onNodeWithText("Body STATS").assertIsDisplayed()
     }
 
     @Test

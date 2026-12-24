@@ -27,15 +27,20 @@ private const val GHOST_SHRINK = 0.06f
 private const val SAME_PLACE = 0.5f
 
 /** Why the grid looks different from before. */
-internal enum class GridMove(val durationMs: Int, val entersFromBelow: Boolean) {
+internal enum class GridMove(
+    val durationMs: Int,
+    val entersFromBelow: Boolean,
+    /** Everything is moved by about the room of one Tile, so what is far from the screen stays far. */
+    val isShort: Boolean = false,
+) {
     /** Another day, or the first look: everything is simply there. */
     NONE(durationMs = 0, entersFromBelow = false),
 
     /** A habit was finished and goes down to Completed. */
-    TO_COMPLETED(durationMs = TO_COMPLETED_MS, entersFromBelow = false),
+    TO_COMPLETED(durationMs = TO_COMPLETED_MS, entersFromBelow = false, isShort = true),
 
     /** A finished habit was taken back. */
-    BACK(durationMs = BACK_MS, entersFromBelow = true),
+    BACK(durationMs = BACK_MS, entersFromBelow = true, isShort = true),
 
     /** A Group or the Completed section opened or closed. */
     FOLD(durationMs = FOLD_MS, entersFromBelow = false),
@@ -70,6 +75,9 @@ internal class GridScene(
     /** True until the movement is over; then what was leaving is gone. */
     var isMoving: Boolean by mutableStateOf(move != GridMove.NONE)
         private set
+
+    /** Far Tiles may come near while this goes on, so all of them have to be there. */
+    val needsAll: Boolean get() = isMoving && !move.isShort
 
     /** The places of this arrangement, once it has been measured. */
     var places: GridPlaces? by mutableStateOf(null)

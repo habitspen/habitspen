@@ -31,6 +31,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.trimWhiteSpace
 import com.habitspen.core.ui.daysText
@@ -78,7 +79,7 @@ internal fun HabitPreview(draft: HabitDraft, icon: HpIconName, modifier: Modifie
                     weight = FontWeight.Bold,
                     color = if (name.isEmpty()) colors.muted else colors.ink,
                     lineHeightMultiple = 1.2f,
-                ),
+                ).forName(name),
             )
             BasicText(
                 text = stringResource(

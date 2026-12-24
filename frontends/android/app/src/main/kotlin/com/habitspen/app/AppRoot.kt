@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,13 +60,9 @@ import com.habitspen.core.ui.refusalText
 import com.habitspen.core.ui.saveFailedText
 import com.habitspen.feature.auth.navigation.Welcome
 import com.habitspen.feature.tiles.navigation.EditorOutcome
-import com.habitspen.feature.tiles.navigation.HabitEditorKey
-import com.habitspen.feature.tiles.navigation.RoutineEditorKey
-import com.habitspen.feature.tiles.navigation.TilesLinks
 import com.habitspen.feature.tiles.navigation.TilesMessage
 import com.habitspen.feature.tiles.navigation.TilesOverlay
 import com.habitspen.feature.tiles.navigation.TilesTab
-import com.habitspen.feature.today.navigation.TodayLinks
 import com.habitspen.feature.today.navigation.TodayMessage
 import com.habitspen.feature.today.navigation.TodayOverlay
 import com.habitspen.feature.today.navigation.TodayTab
@@ -272,12 +269,15 @@ private fun HomeNavHost(state: AppUiState, onEvent: (AppEvent) -> Unit, features
 
 @Composable
 private fun HomeTabs(state: AppUiState, onEvent: (AppEvent) -> Unit, features: Features, open: (NavKey) -> Unit) {
-    var isEditingLayout by remember { mutableStateOf(false) }
+    // What ends Edit layout, Group mode or Reorder, per tab that has it on.
+    val openParts = remember { mutableStateMapOf<HomeTab, () -> Unit>() }
+    val onMode = { tab: HomeTab, leave: (() -> Unit)? ->
+        if (leave == null) openParts.remove(tab) else openParts[tab] = leave
+    }
     var returns by remember { mutableIntStateOf(0) }
-    val todayLinks = todayLinks(open = open, onEvent = onEvent, onEditing = { isEditingLayout = it })
+    val todayLinks = todayLinks(open = open, onEvent = onEvent, onMode = { onMode(HomeTab.TODAY, it) })
     HomeShell(
-        // Dragging Tiles about mustn't turn the page.
-        swipeEnabled = !isEditingLayout,
+        openPart = { openParts[it] },
         onReselectToday = { returns++ },
         overlay = {
             TilesOverlay(factory = features.tiles)
@@ -299,7 +299,7 @@ private fun HomeTabs(state: AppUiState, onEvent: (AppEvent) -> Unit, features: F
             tiles = {
                 TilesTab(
                     factory = features.tiles,
-                    links = tilesLinks(open = open, onEvent = onEvent),
+                    links = tilesLinks(open = open, onEvent = onEvent, onMode = { onMode(HomeTab.TILES, it) }),
                     isShown = isShown,
                     bottomInset = hpBottomBarClearance(),
                 )
@@ -342,28 +342,6 @@ private fun HomeTabContent(
         )
     }
 }
-
-/** Where Today leads. The Habit page and the Journal come in Stage C. */
-private fun todayLinks(open: (NavKey) -> Unit, onEvent: (AppEvent) -> Unit, onEditing: (Boolean) -> Unit): TodayLinks =
-    TodayLinks(
-        onNewHabit = { open(HabitEditorKey()) },
-        onNewRoutine = { open(RoutineEditorKey()) },
-        onEditRoutine = { open(RoutineEditorKey(it)) },
-        onOpenHabit = { onEvent(AppEvent.ShowNotYetToast) },
-        onWrite = { onEvent(AppEvent.ShowNotYetToast) },
-        onMessage = { onEvent(AppEvent.TodaySaid(it)) },
-        onEditing = onEditing,
-    )
-
-/** Where the Tiles tab leads. */
-private fun tilesLinks(open: (NavKey) -> Unit, onEvent: (AppEvent) -> Unit): TilesLinks = TilesLinks(
-    onNewHabit = { open(HabitEditorKey()) },
-    onNewRoutine = { open(RoutineEditorKey()) },
-    onEditHabit = { open(HabitEditorKey(it)) },
-    onEditRoutine = { open(RoutineEditorKey(it)) },
-    onOpenHistory = { onEvent(AppEvent.ShowNotYetToast) },
-    onMessage = { onEvent(AppEvent.TilesSaid(it)) },
-)
 
 @Composable
 private fun toastText(kind: AppToastKind): String = when (kind) {

@@ -131,4 +131,34 @@ class TilesViewModelTest {
             assertEquals(expected = StopStatus.StartsIn(9 * 60), actual = state.timeline[1].status)
         }
     }
+
+    /** The wait for the next minute stands still while the phone sleeps. */
+    @Test
+    fun `woken up later the timeline is right at once`() = runTest {
+        editors(this) {
+            habit("Run", routines = listOf(routine("Evening", LocalTime.of(21, 0))))
+            val model = tilesModel()
+            assertEquals(expected = StopStatus.StartsIn(9 * 60), actual = model.state.value.timeline.single().status)
+
+            clock.setDateTime(date = DAY, time = LocalTime.of(20, 0))
+            model.onEvent(TilesEvent.CameIntoView)
+            settle()
+
+            assertEquals(expected = StopStatus.StartsIn(60), actual = model.state.value.timeline.single().status)
+        }
+    }
+
+    @Test
+    fun `two quick taps on a chip tick it and take it back`() = runTest {
+        editors(this, slowWrites = true) {
+            val run = habit("Run", routines = listOf(routine("Morning", LocalTime.of(7, 0))))
+            val model = tilesModel()
+
+            model.onEvent(TilesEvent.Tick(run))
+            model.onEvent(TilesEvent.Tick(run))
+            settle()
+
+            assertNull(snapshot().logs[run]?.valueOn(DAY))
+        }
+    }
 }

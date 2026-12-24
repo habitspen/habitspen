@@ -42,6 +42,7 @@ import com.habitspen.core.designsystem.icons.resolveRoutineIconName
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.RoutineCardColors
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.RoutineTime
 import com.habitspen.core.model.minuteOfDay
 import com.habitspen.core.ui.ScaleDown
@@ -88,7 +89,7 @@ internal fun CardTitle(card: RoutineCard, ink: CardInk, onEdit: (() -> Unit)?) {
                         color = HpTheme.colors.ink,
                         letterSpacingSp = -0.3f,
                         lineHeightMultiple = 1.18f,
-                    ),
+                    ).forName(card.name),
                 )
                 if (!isStacked) {
                     StatusPill(

@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.habitspen.core.designsystem.controls.hpSideInsets
 import com.habitspen.core.designsystem.icons.HpBrandLockup
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpPageTitle
@@ -84,7 +85,8 @@ internal fun WelcomeScreen(
         modifier = modifier
             .fillMaxSize()
             .then(if (page == null) Modifier else Modifier.background(page))
-            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout)),
+            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+            .hpSideInsets(),
         contentAlignment = Alignment.TopCenter,
     ) {
         val isNarrow = maxWidth < NARROW

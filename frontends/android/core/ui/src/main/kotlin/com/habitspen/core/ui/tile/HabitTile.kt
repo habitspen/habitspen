@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,13 +48,18 @@ import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.theme.HabitColors
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.designsystem.theme.mixColors
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.ui.R
 import com.habitspen.core.ui.ScaleDown
+import kotlinx.coroutines.delay
 
 private const val FULL = 100
+
+/** A percentage that isn't saved by then goes back to the old one. */
+private const val SAVED_WITHIN_MS = 1_000L
 private const val COLOR_MS = 280
 private const val DONE_TINT = 0.14f
 private const val FULL_TINT = 0.09f
@@ -79,7 +85,10 @@ internal class TileParts(
     val color: Color,
     val percent: Int,
     val isDragging: Boolean,
-    val onDrag: (Int?) -> Unit,
+    /** The finger let go, and the store hasn't answered yet. */
+    val isSaving: Boolean,
+    val onDrag: (Int) -> Unit,
+    val onLetGo: (Int) -> Unit,
     val tick: TileTickLook,
 ) {
     private val done: Boolean = state.kind != HabitKind.PERCENT && state.complete
@@ -110,14 +119,26 @@ public fun HabitTile(
 ) {
     val colors = HpTheme.colors
     var dragged by remember(state.id) { mutableStateOf<Int?>(null) }
+    var letGo by remember(state.id, state.value) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(letGo) {
+        if (letGo == null) return@LaunchedEffect
+        delay(SAVED_WITHIN_MS)
+        letGo = null
+    }
     val parts = TileParts(
         state = state,
         mode = mode,
         actions = actions,
         color = HabitColors.forHabit(color = state.color, isDark = colors.isDark).color,
-        percent = dragged ?: state.value ?: 0,
+        percent = dragged ?: letGo ?: state.value ?: 0,
         isDragging = dragged != null,
+        isSaving = letGo != null,
         onDrag = { dragged = it },
+        onLetGo = {
+            letGo = it
+            dragged = null
+            actions.onSetValue(state.id, it)
+        },
         tick = tick,
     )
     val radius = if (state.wide) WIDE_RADIUS else COMPACT_RADIUS
@@ -314,14 +335,14 @@ private fun TileName(name: String, modifier: Modifier = Modifier) {
             weight = FontWeight.Medium,
             color = HpTheme.colors.ink,
             lineHeightMultiple = NAME_LINE,
-        ),
+        ).forName(name),
     )
 }
 
 @Composable
 private fun TileFlame(parts: TileParts, modifier: Modifier = Modifier) {
     // Any progress above 0% lights the flame at once, also while the finger is still on the bar.
-    val streak = if (parts.isDragging) parts.state.streakAt(parts.percent) else parts.state.streak
+    val streak = if (parts.isDragging || parts.isSaving) parts.state.streakAt(parts.percent) else parts.state.streak
     HpStreak(
         count = streak.count,
         lit = streak.lit,
@@ -368,10 +389,7 @@ private fun TilePercent(parts: TileParts) {
         value = parts.percent,
         color = parts.color,
         locked = parts.locked,
-        onDrag = { parts.onDrag(it) },
-        onCommit = {
-            parts.actions.onSetValue(state.id, it)
-            parts.onDrag(null)
-        },
+        onDrag = parts.onDrag,
+        onCommit = parts.onLetGo,
     )
 }

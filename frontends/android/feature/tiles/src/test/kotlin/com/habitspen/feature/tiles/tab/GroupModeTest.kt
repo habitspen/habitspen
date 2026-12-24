@@ -78,6 +78,26 @@ class GroupModeTest {
     }
 
     @Test
+    fun `a second tap on a Group sheet that is sliding away does nothing`() = runTest {
+        editors(this, slowWrites = true) {
+            val read = habit("Read")
+            val model = tilesModel()
+
+            send(model, TilesEvent.ToggleGrouping, TilesEvent.Select(read), TilesEvent.AskNewGroup)
+            model.onEvent(TilesEvent.CreateGroup("Health"))
+            model.onEvent(TilesEvent.CreateGroup("Health"))
+            settle()
+            assertEquals(expected = TilesNotice.Moved(1, "Health"), actual = model.state.value.notice?.notice)
+
+            send(model, TilesEvent.Select(read), TilesEvent.AskMove)
+            model.onEvent(TilesEvent.MoveTo(null))
+            model.onEvent(TilesEvent.MoveTo(snapshot().groups.single().id))
+            settle()
+            assertNull(snapshot().habits.single().groupId)
+        }
+    }
+
+    @Test
     fun `a heading folds its group on Tiles only, and moving into it opens it`() = runTest {
         editors(this) {
             val read = habit("Read")
@@ -94,11 +114,12 @@ class GroupModeTest {
             assertEquals(expected = setOf(health), actual = snapshot().meta.tilesFoldedGroups)
             assertTrue(snapshot().meta.todayFoldedGroups.isEmpty())
 
-            send(model, TilesEvent.ToggleGrouping, TilesEvent.Select(tmp), TilesEvent.MoveTo(health))
+            send(model, TilesEvent.ToggleGrouping, TilesEvent.Select(tmp))
+            send(model, TilesEvent.AskMove, TilesEvent.MoveTo(health))
             assertEquals(expected = TilesNotice.Moved(1, "Health"), actual = model.state.value.notice?.notice)
             assertTrue(snapshot().meta.tilesFoldedGroups.isEmpty())
 
-            send(model, TilesEvent.Select(read), TilesEvent.MoveTo(null))
+            send(model, TilesEvent.Select(read), TilesEvent.AskMove, TilesEvent.MoveTo(null))
             assertEquals(expected = TilesNotice.Moved(1, null), actual = model.state.value.notice?.notice)
         }
     }
@@ -110,7 +131,8 @@ class GroupModeTest {
             store.groups.add("Health")
             val model = tilesModel()
 
-            send(model, TilesEvent.ToggleGrouping, TilesEvent.Select(read), TilesEvent.CreateGroup("health"))
+            send(model, TilesEvent.ToggleGrouping, TilesEvent.Select(read), TilesEvent.AskNewGroup)
+            send(model, TilesEvent.CreateGroup("health"))
 
             assertIs<WriteProblem>(assertIs<TilesNotice.Refused>(model.state.value.notice?.notice).problem)
             assertEquals(expected = 1, actual = snapshot().groups.size)

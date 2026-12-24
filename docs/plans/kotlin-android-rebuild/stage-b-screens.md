@@ -71,7 +71,7 @@ Events: `PickDay`, `ShowWeek`, `BackToToday`, `Tick`, `SetPercent`, `SetAvoid`, 
 ### 2.3 Tiles (T-06 to T-11, T-14)
 
 - **Grid:** two columns, 18 dp from the edges, 12 dp apart. A wide Tile fills a row. Small Tiles are packed densely, as `packHabitGridRows` does: a small Tile waiting for a partner gets the next small one, even past a wide Tile. `packTiles` in `:core:ui` is a pure function with Flutter's cases as tests.
-- **Every Tile:** the habit's icon box (44 dp; 36 dp on small Tiles under 380 dp of screen; under 340 dp the name goes below it), name on at most two lines, the flame with the streak, and its control. Tapping a Tile's body would open the Habit page (Stage C).
+- **Every Tile:** the habit's icon box (44 dp; 36 dp on small Tiles under 380 dp of screen; under 340 dp the name goes below it), name on at most two lines, the flame with the streak, and its control. A tap on the **icon** opens the Habit page (Stage C); the rest of the Tile's body does nothing (corrected by the check, P3).
 
 | Type | Control | Rules |
 |---|---|---|
@@ -79,16 +79,7 @@ Events: `PickDay`, `ShowWeek`, `BackToToday`, `Tick`, `SetPercent`, `SetAvoid`, 
 | Percentage | bar 28 dp drawn, 48 dp to touch | the fill follows the finger exactly, the number moves in steps of 5, a light tick every 10%; let go: glides to the step in 180 ms. **0% clears the entry.** TalkBack: *"… progress"*, up and down by 5 |
 | Avoid | **Clean \| Slip** pill | tapping the active half clears it. Slip gives a stronger tick and soft stripes behind the Tile |
 
-- **Second line on wide Tiles:**
-
-| Type | Text |
-|---|---|
-| Check-off, Percentage | *"12-day streak · weekdays"*, or the description, or the days alone |
-| Avoid with a streak | *"12 days clean · best 30"* |
-| Avoid, something this week | *"3 of 5 clean this week"* |
-| Avoid, nothing yet | *"Ready for today"* on today, else the days |
-
-  The exact rule, per type and size, is `buildTodayHabitTiles`; port it with `today_view_test.dart`.
+- **No second line on wide Tiles.** `buildTodayHabitTiles` works one out, but today's app never draws it (corrected by the [check](stage-b-check.md), P1).
 - **Streak:** on today it counts what is ticked now (`liveHabitStreak`). The number rolls 120 ms after the tick. The flame lights in 700 ms and goes out in 450 ms. Unlit it is grey at reduced opacity.
 - **Order:** not-done Tiles first, without a heading: ungrouped ones, then each Group that has something left under its heading. Then **Completed** with its fold arrow, Tiles in Group order, no Group headings. Folds are kept on this phone; Today's and Tiles' folds are separate. Future days have no Completed section.
 - **A Tile that gets done** stays 350 ms where it is, so tick and flame can be seen, then glides to Completed (650 ms) while the others close up. Un-ticked it goes back in 550 ms. Un-ticked within the 350 ms it doesn't move at all.
@@ -136,13 +127,13 @@ Source: `habits_screen.dart`, `group_ui.dart`, `today_timeline.dart`.
 | `pane` | Habits or Routines |
 | `parts` | ungrouped habits, then every Group, empty ones too, with folds |
 | `archived`, `archivedOpen` | |
-| `routines`, `routinesLine` | rows; *"3 routines · next Midday reset at 1:00 PM"* |
+| `routines` | rows |
 | `mode` | browse, Group mode (selected habits), Reorder |
 | `ask` | none, *Move to* sheet, name sheet (new or a Group, with its problem) |
 | `timeline` | today's stops |
 | `message` | toast |
 
-- **Header (TL-01):** *"Tiles."*, below it *"12 active habits"* or the Routines line, and a **+** that says *"New habit"* or *"New routine"*. When a limit is reached, **+** shows the refusal instead of opening an editor.
+- **Header (TL-01):** *"Tiles."*, below it always *"12 active habits"*, on Routines too (corrected by the check, P2), and a **+** that says *"New habit"* or *"New routine"*. When a limit is reached, **+** shows the refusal instead of opening an editor.
 - **Switch:** **Habits | Routines**, 52 dp; its knob follows the finger while the panes are swiped. Past the outer edges the swipe goes on to Today or Journal. Off in Group mode and Reorder.
 - **Habit row (TL-02):** icon, name, *"Weekdays · Check-off · Morning, Evening · 8:00 AM"*, importance as one to three dots, arrow. A tap opens the editor.
 - **Group mode (TL-04):** **Group** button → *"Select habits to group"* and **Done**. A tap selects a row (round mark). *"Move 2 to a group"* floats above the bar once something is selected.

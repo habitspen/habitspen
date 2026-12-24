@@ -61,6 +61,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.clampTypedText
 import com.habitspen.core.model.codePointLength
 
@@ -195,13 +196,25 @@ private fun MoreOptionsCard(expanded: Boolean, summary: String, onToggle: () -> 
         horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            BasicText(text = title, style = HpType.body(weight = FontWeight.Bold, color = colors.ink))
+            BasicText(
+                text = title,
+                style = HpType.body(
+                    weight = FontWeight.Bold,
+                    color = colors.ink,
+                    lineHeightMultiple = HpType.INHERITED_LINE,
+                ),
+            )
             if (!expanded) {
                 BasicText(
                     text = summary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    style = HpType.body(sizeSp = 14f, weight = FontWeight.Medium, color = colors.muted),
+                    style = HpType.body(
+                        sizeSp = 14f,
+                        weight = FontWeight.Medium,
+                        color = colors.muted,
+                        lineHeightMultiple = HpType.INHERITED_LINE,
+                    ).forName(summary),
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }

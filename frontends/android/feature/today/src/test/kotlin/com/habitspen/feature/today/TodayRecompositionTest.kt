@@ -79,6 +79,18 @@ public class TodayRecompositionTest {
         assertEquals(listOf(HabitId("Habit 2")), composed.toList())
     }
 
+    /** The Tiles far away move by the room of one Tile, which nobody sees: they stay empty boxes. */
+    @Test
+    public fun aTickThatSendsATileToCompletedBuildsNoFarTiles() {
+        show()
+        composed.clear()
+
+        state = dayWith(done = 2)
+        rule.compose.waitForIdle()
+
+        assertTrue("${composed.toSet().size} Tiles", composed.toSet().size in 1..4)
+    }
+
     @Test
     public fun aStateBuiltAgainFromTheSameDataComposesNothing() {
         show()

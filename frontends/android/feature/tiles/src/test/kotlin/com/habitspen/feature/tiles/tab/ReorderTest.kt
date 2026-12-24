@@ -34,12 +34,10 @@ class ReorderTest {
         }
     }
 
-    private fun position(state: TilesUiState, name: String): Int = lines(state).indexOf(name)
-
     @Test
     fun `group headings step with their arrows, and a habit moved past one joins it`() = runTest {
         editors(this) {
-            habit("Loose")
+            val loose = habit("Loose")
             val apple = habit("Apple")
             val berry = habit("Berry")
             store.groups.add("Ants", setOf(apple))
@@ -55,12 +53,10 @@ class ReorderTest {
                 actual = lines(model.state.value),
             )
 
-            var from = position(model.state.value, "Apple")
-            send(model, TilesEvent.MoveRow(from, from - 1))
+            send(model, TilesEvent.StepHabit(apple, -1))
             assertEquals(expected = bees, actual = snapshot().habits.single { it.id == apple }.groupId)
 
-            from = position(model.state.value, "Loose")
-            send(model, TilesEvent.MoveRow(from, from + 1))
+            send(model, TilesEvent.StepHabit(loose, 1))
             assertEquals(
                 expected = listOf("#Bees", "Loose", "Berry", "Apple", "#Ants"),
                 actual = lines(model.state.value),
@@ -109,6 +105,38 @@ class ReorderTest {
             val moved = movedRows(rows, from = rows.indexOf(bees), to = 1)
             val names = moved.map { if (it is ReorderRow.Item) it.look.name else "#" }
             assertEquals(expected = listOf("Loose", "#", "Berry", "#", "Apple"), actual = names)
+        }
+    }
+
+    @Test
+    fun `two quick taps on an arrow move the same habit twice`() = runTest {
+        editors(this, slowWrites = true) {
+            val first = habit("A")
+            habit("B")
+            habit("C")
+            val model = tilesModel()
+
+            model.onEvent(TilesEvent.StepHabit(first, 1))
+            model.onEvent(TilesEvent.StepHabit(first, 1))
+            settle()
+
+            assertEquals(expected = listOf("B", "C", "A"), actual = lines(model.state.value))
+        }
+    }
+
+    @Test
+    fun `a dropped row is the one that was dragged, wherever an earlier move has put it`() = runTest {
+        editors(this, slowWrites = true) {
+            val first = habit("A")
+            val last = habit("B")
+            habit("C")
+            val model = tilesModel()
+
+            model.onEvent(TilesEvent.StepHabit(last, -1))
+            model.onEvent(TilesEvent.DropRow(key = habitKey(first), to = 2))
+            settle()
+
+            assertEquals(expected = listOf("B", "C", "A"), actual = lines(model.state.value))
         }
     }
 }

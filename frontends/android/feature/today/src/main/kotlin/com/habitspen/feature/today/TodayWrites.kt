@@ -14,6 +14,7 @@ import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.TileSize
 import com.habitspen.core.model.trimWhiteSpace
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,46 +31,59 @@ internal class TodayWrites(
     /** The note that went with the last tick taken back, for Undo. */
     private var cleared: Entry? = null
 
-    /** Writes what [event] asks for on [day]. */
-    fun run(event: TodayEvent, day: LocalDate, today: LocalDate, tiles: List<TodayTile>) {
-        val snapshot = (store.state.value as? StoreState.Ready)?.snapshot ?: return
-        scope.launch {
-            when (event) {
-                is TodayEvent.Tick -> log(Asked(event.habit, day, today, null, event.celebrate), snapshot)
+    /** The write asked for last. The next one waits for it. */
+    private var last: Job? = null
 
-                is TodayEvent.SetValue ->
-                    log(Asked(event.habit, day, today, event.value, event.celebrate), snapshot)
+    /** Writes what [event] asks for on [day], once the events before it are written: it counts from them. */
+    fun run(event: TodayEvent, day: LocalDate, today: LocalDate) {
+        val earlier = last
+        last = scope.launch {
+            earlier?.join()
+            val snapshot = (store.state.value as? StoreState.Ready)?.snapshot ?: return@launch
+            write(event = event, day = day, today = today, snapshot = snapshot)
+        }
+    }
 
-                TodayEvent.UndoClear -> undo()
+    private suspend fun write(event: TodayEvent, day: LocalDate, today: LocalDate, snapshot: Snapshot) {
+        when (event) {
+            is TodayEvent.Tick -> log(Asked(event.habit, day, today, null, event.celebrate), snapshot)
 
-                TodayEvent.FoldCompleted ->
-                    tell(store.settings.set(DeviceSetting.TodayCompletedFolded(!snapshot.meta.todayCompletedFolded)))
+            is TodayEvent.SetValue ->
+                log(Asked(event.habit, day, today, event.value, event.celebrate), snapshot)
 
-                is TodayEvent.FoldGroup -> tell(
-                    store.settings.set(
-                        DeviceSetting.GroupFolded(
-                            groupId = event.group,
-                            tab = FoldedGroupTab.TODAY,
-                            folded = event.group !in snapshot.meta.todayFoldedGroups,
-                        ),
+            TodayEvent.UndoClear -> undo()
+
+            TodayEvent.FoldCompleted ->
+                tell(store.settings.set(DeviceSetting.TodayCompletedFolded(!snapshot.meta.todayCompletedFolded)))
+
+            is TodayEvent.FoldGroup -> tell(
+                store.settings.set(
+                    DeviceSetting.GroupFolded(
+                        groupId = event.group,
+                        tab = FoldedGroupTab.TODAY,
+                        folded = event.group !in snapshot.meta.todayFoldedGroups,
                     ),
-                )
+                ),
+            )
 
-                is TodayEvent.Arrange -> arrange(snapshot, event.order)
+            is TodayEvent.Arrange -> arrange(snapshot, event.order)
 
-                is TodayEvent.Step -> steppedOrder(tiles, event.habit, event.by)?.let { arrange(snapshot, it) }
-
-                is TodayEvent.Resize -> resize(snapshot, event.habit)
-
-                is TodayEvent.PickDay,
-                is TodayEvent.ShowWeek,
-                TodayEvent.BackToToday,
-                TodayEvent.EnterEditLayout,
-                TodayEvent.OpenMenu,
-                TodayEvent.LeaveModes,
-                is TodayEvent.NoticeShown,
-                -> Unit
+            is TodayEvent.Step -> {
+                val tiles = todayTiles(snapshot = snapshot, view = snapshot.dayView(day), day = day, today = today)
+                steppedOrder(tiles, event.habit, event.by)?.let { arrange(snapshot, it) }
             }
+
+            is TodayEvent.Resize -> resize(snapshot, event.habit)
+
+            TodayEvent.CameIntoView,
+            is TodayEvent.PickDay,
+            is TodayEvent.ShowWeek,
+            TodayEvent.BackToToday,
+            TodayEvent.EnterEditLayout,
+            TodayEvent.OpenMenu,
+            TodayEvent.LeaveModes,
+            is TodayEvent.NoticeShown,
+            -> Unit
         }
     }
 

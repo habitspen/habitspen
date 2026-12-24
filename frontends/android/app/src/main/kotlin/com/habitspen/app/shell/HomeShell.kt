@@ -29,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import com.habitspen.core.designsystem.controls.detectHpSlide
+import com.habitspen.core.designsystem.controls.hpSideInsets
 import com.habitspen.core.designsystem.theme.HpBackdropFill
 import com.habitspen.core.designsystem.theme.HpTheme
 import kotlinx.coroutines.delay
@@ -47,28 +48,25 @@ private const val QUIET_BETWEEN_TABS_MS = 250L
  * - A tap slides the two tabs side by side in 240 ms, whatever lies between them; tapping Today
  *   while it is open invokes [onReselectToday].
  * - [overlay] is drawn over the tabs and the bar, for a tab's own sheets.
- * - System Back first closes what is open on the tab ([hasOpenPart], [onCloseOpenPart]), then goes
- *   to Today, then leaves the app. [hasOpenPart] is read while composing, so it must only answer.
+ * - A tab may have a part open that a swipe would disturb, such as Edit layout or Reorder: [openPart]
+ *   returns what closes it. Meanwhile that tab, and no other, can't be swiped away, and system Back
+ *   closes the part first; then Back goes to Today, then leaves the app.
  */
-// Reason: the shell's parameters are the frame's whole contract with the tabs; a holder would only rename them.
-@Suppress("LongParameterList")
 @Composable
 public fun HomeShell(
     modifier: Modifier = Modifier,
     initialTab: HomeTab = HomeTab.TODAY,
-    swipeEnabled: Boolean = true,
     onReselectToday: () -> Unit = {},
-    hasOpenPart: (HomeTab) -> Boolean = { false },
-    onCloseOpenPart: (HomeTab) -> Unit = {},
+    openPart: (HomeTab) -> (() -> Unit)? = { null },
     overlay: @Composable () -> Unit = {},
     tabContent: @Composable (tab: HomeTab, isShown: Boolean) -> Unit,
 ) {
-    val controller = rememberShellController(initialTab = initialTab, swipeEnabled = swipeEnabled)
+    val controller = rememberShellController(initialTab = initialTab, openPart = openPart)
     val selected = controller.selected
-    val partIsOpen = hasOpenPart(selected)
+    val closePart = openPart(selected)
 
-    BackHandler(enabled = partIsOpen || selected != HomeTab.TODAY) {
-        if (partIsOpen) onCloseOpenPart(selected) else controller.select(HomeTab.TODAY)
+    BackHandler(enabled = closePart != null || selected != HomeTab.TODAY) {
+        if (closePart != null) closePart() else controller.select(HomeTab.TODAY)
     }
     LaunchedEffect(controller) { controller.prepareOthersWhenQuiet() }
 
@@ -134,7 +132,8 @@ private fun ShellPage(tab: HomeTab, controller: ShellController, content: @Compo
                         page.placeWithLayer(x = 0, y = 0) { translationX = controller.offsetOf(tab) * size.width }
                     }
                 }
-            },
+            }
+            .hpSideInsets(),
     ) {
         CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) { content(isShown) }
     }
@@ -152,18 +151,18 @@ private suspend fun ShellController.prepareOthersWhenQuiet() {
 }
 
 @Composable
-private fun rememberShellController(initialTab: HomeTab, swipeEnabled: Boolean): ShellController {
+private fun rememberShellController(initialTab: HomeTab, openPart: (HomeTab) -> (() -> Unit)?): ShellController {
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val flingPx = with(LocalDensity.current) { SHELL_SWIPE_FLING_DP.dp.toPx() }
     val motion = rememberUpdatedState(HpTheme.motion)
     val haptics = rememberUpdatedState(HpTheme.haptics)
-    val swipe = rememberUpdatedState(swipeEnabled)
+    val openNow = rememberUpdatedState(openPart)
     val around = remember(focusManager, flingPx) {
         ShellSurroundings(
             motion = motion,
             haptics = haptics,
-            swipeEnabled = swipe,
+            maySwipe = { openNow.value(it) == null },
             flingThresholdPx = flingPx,
             clearFocus = { focusManager.clearFocus() },
         )

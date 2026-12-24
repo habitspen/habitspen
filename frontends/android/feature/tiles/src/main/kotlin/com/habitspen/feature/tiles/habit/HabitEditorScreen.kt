@@ -2,6 +2,8 @@ package com.habitspen.feature.tiles.habit
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.habitspen.core.designsystem.controls.HpColorSwatches
 import com.habitspen.core.designsystem.controls.HpConfirmCard
@@ -44,6 +47,7 @@ import com.habitspen.feature.tiles.editor.EditorError
 import com.habitspen.feature.tiles.editor.EditorSheet
 import com.habitspen.feature.tiles.editor.GroupNamePanel
 import com.habitspen.feature.tiles.editor.WideButton
+import com.habitspen.feature.tiles.editor.WideButtonLook
 import com.habitspen.feature.tiles.editor.bleed
 import com.habitspen.feature.tiles.editor.saveProblemText
 import com.habitspen.feature.tiles.navigation.EditorOutcome
@@ -161,18 +165,29 @@ private fun HabitEndActions(state: HabitEditorState, onEvent: (HabitEditorEvent)
         WideButton(
             label = stringResource(R.string.tiles_history),
             icon = HpUiIcons.STATS,
-            border = colors.hairBorder,
+            look = WideButtonLook(
+                fill = colors.surface,
+                ink = colors.onSurfaceStrong,
+                border = colors.hairBorder,
+                borderWidth = 1.dp,
+            ),
             onClick = onHistory,
         )
         if (!state.archived) {
             WideButton(
                 label = stringResource(R.string.tiles_archive_habit),
                 icon = HpUiIcons.ARCHIVE,
-                border = colors.line,
+                look = WideButtonLook(
+                    fill = colors.card,
+                    ink = colors.ink,
+                    border = colors.line,
+                    borderWidth = 1.5.dp,
+                ),
                 onClick = { onEvent(HabitEditorEvent.Archive) },
             )
             BasicText(
                 text = stringResource(R.string.tiles_archive_hint),
+                modifier = Modifier.fillMaxWidth().offset(y = -HpSpace.XS),
                 style = HpType.body(
                     sizeSp = 14f,
                     weight = FontWeight.Medium,

@@ -40,7 +40,7 @@ private const val SAVE_PRESSED_SCALE = 0.92f
 /**
  * Editor sheet header (`HpEditorHeader`): a quiet Cancel, the centred title, the [saveLabel] pill
  * and a hairline under them. Each side gets at most a little over a quarter of the width; large
- * text shrinks to fit there.
+ * text shrinks to fit there, and so does the title.
  */
 @Composable
 public fun HpEditorHeader(
@@ -61,6 +61,7 @@ public fun HpEditorHeader(
                     text = title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 18.sp),
                     style = HpType.display(sizeSp = 18f, weight = FontWeight.SemiBold, color = colors.ink)
                         .copy(textAlign = TextAlign.Center),
                     modifier = Modifier.weight(1f).padding(horizontal = HpSpace.XS),

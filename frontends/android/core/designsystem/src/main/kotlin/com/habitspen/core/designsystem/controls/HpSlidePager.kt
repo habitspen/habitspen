@@ -16,17 +16,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -47,6 +51,9 @@ public const val HP_SLIDE_TURN_SHARE: Float = 0.35f
 
 /** Maximum rubber-band overscroll share at the outer edges (12%). */
 public const val HP_SLIDE_EDGE_STRETCH: Float = 0.12f
+
+/** The kept pages are built this long after the first one. */
+private const val PREPARE_AFTER_MS = 400L
 
 /** How far a label drifts while it fades (`HpSlideLabel.drift`). */
 private val LABEL_DRIFT = 28.dp
@@ -97,6 +104,8 @@ public fun <T : Any> rememberHpSlideController(): HpSlideController<T> = remembe
  *   velocity, turning past 35% or faster than 300 dp/s; a flick back cancels the drag, and one long
  *   drag carries on over several pages.
  * - Reports [onSettled] only after coming to rest so heavy work never stutters the slide.
+ * - Throws a page away once it has left, unless it is one of `keptPages`: those stay built, and the
+ *   ones nobody has seen are built in a quiet moment. It is for a few heavy pages.
  * - Supports `yieldAtEdges` so outer pagers (main bottom tabs) can take over past the first/last
  *   page instead of rubber-banding.
  */
@@ -117,6 +126,7 @@ public fun <T : Any> HpSlidePager(
     swipeEnabled: Boolean = true,
     prevActionLabel: String? = null,
     nextActionLabel: String? = null,
+    keptPages: List<T> = emptyList(),
     pageContent: @Composable (T) -> Unit,
 ) {
     val holder = rememberSlidePagerHolder(
@@ -134,9 +144,18 @@ public fun <T : Any> HpSlidePager(
     )
     SideEffect { controller?.holder = holder }
     LaunchedEffect(holder, current) { holder.follow(current) }
+    var isPrepared by remember { mutableStateOf(false) }
+    if (keptPages.isNotEmpty() && !isPrepared) {
+        LaunchedEffect(holder) {
+            delay(PREPARE_AFTER_MS)
+            snapshotFlow { holder.incoming }.first { it == null }
+            isPrepared = true
+        }
+    }
 
     SlidePagerLayout(
         holder = holder,
+        kept = if (isPrepared) keptPages else emptyList(),
         gapPx = with(LocalDensity.current) { pageGap.toPx() },
         modifier = modifier
             .fillMaxWidth()
@@ -159,15 +178,16 @@ private fun <T : Any> rememberSlidePagerHolder(initial: T, inputs: SlidePagerInp
 @Composable
 private fun <T : Any> SlidePagerLayout(
     holder: SlidePagerHolder<T>,
+    kept: List<T>,
     gapPx: Float,
     modifier: Modifier,
     pageContent: @Composable (T) -> Unit,
 ) {
     Layout(
         content = {
-            for (page in listOfNotNull(holder.shown, holder.incoming).distinct()) {
+            for (page in (listOfNotNull(holder.shown, holder.incoming) + kept).distinct()) {
                 key(page) {
-                    Box(modifier = Modifier.fillMaxWidth()) { pageContent(page) }
+                    Box(modifier = Modifier.layoutId(page).fillMaxWidth()) { pageContent(page) }
                 }
             }
         },
@@ -177,8 +197,11 @@ private fun <T : Any> SlidePagerLayout(
         val stride = pageWidth + gapPx
         holder.stridePx = stride
         val childConstraints = constraints.copy(minWidth = pageWidth, maxWidth = pageWidth, minHeight = 0)
-        val shownPlaceable = measurables[0].measure(childConstraints)
-        val incomingPlaceable = measurables.getOrNull(1)?.measure(childConstraints)
+        // A kept page is measured too, so it is ready to slide in, but it isn't placed: nothing draws
+        // it and TalkBack doesn't find it.
+        val pages = measurables.associate { it.layoutId to it.measure(childConstraints) }
+        val shownPlaceable = pages[holder.shown] ?: pages.values.first()
+        val incomingPlaceable = pages[holder.incoming]
         val t = holder.position
         val progress = abs(t).coerceAtMost(1f)
         val layoutHeight = if (incomingPlaceable != null) {

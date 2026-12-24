@@ -91,7 +91,8 @@ internal fun TodayGrid(
             }
         }
     }
-    LaunchedEffect(state.grid.tiles) { if (drag.lifted == null) drag.forget() }
+    // The store has the new order, or says that it couldn't save it.
+    LaunchedEffect(state.grid.tiles, state.notice?.id) { if (drag.lifted == null) drag.forget() }
     FarTiles(mover = mover, scene = scene, drag = drag, isEditing = isEditing, scroll = scroll)
     val touch = rememberTouch(state = state, isEditing = isEditing, scene = scene, actions = actions)
     DragScroll(drag = drag, touch = touch, scroll = scroll)
@@ -114,7 +115,7 @@ internal fun TodayGrid(
                 Standing(
                     item = one.item,
                     mode = modeOf(isLeaving = one.isLeaving, isEditing = isEditing, isFuture = state.isFuture),
-                    isFar = !isEditing && !scene.isMoving && one.item.key in mover.far,
+                    isFar = !isEditing && !scene.needsAll && one.item.key in mover.far,
                     steps = (one.item as? TileItem)?.let { steps[it.tile.id] }.orEmpty(),
                     actions = actions,
                 )
