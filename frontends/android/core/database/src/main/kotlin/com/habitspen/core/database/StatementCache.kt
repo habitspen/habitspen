@@ -23,6 +23,16 @@ internal class StatementCache(private val connection: SQLiteConnection) {
         }
     }
 
+    // One answer from a statement made for this call and closed with it.
+    fun <T> oneShot(prepare: (SQLiteConnection) -> SQLiteStatement, block: (SQLiteStatement) -> T): T {
+        val statement = prepare(connection)
+        try {
+            return block(statement)
+        } finally {
+            statement.close()
+        }
+    }
+
     fun execOneShot(prepare: (SQLiteConnection) -> SQLiteStatement) {
         val statement = prepare(connection)
         try {

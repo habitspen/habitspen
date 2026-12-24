@@ -220,19 +220,18 @@ internal fun readEntryRow(cache: StatementCache, habitId: String, day: String): 
     cache.use(key = EntrySql.SELECT_ONE, prepare = { it.prepare(EntrySql.SELECT_ONE) }) { stmt ->
         stmt.bindText(PARAM_HABIT_ID, habitId)
         stmt.bindText(PARAM_DAY, day)
-        if (stmt.step()) {
-            EntryRow(
-                habitId = stmt.getText(COL_HABIT_ID),
-                day = stmt.getText(COL_DAY),
-                value = stmt.getInt(COL_VALUE),
-                note = stmt.getText(COL_NOTE),
-                updatedAt = stmt.getLong(COL_UPDATED_AT),
-                deleted = stmt.getInt(COL_DELETED) == 1,
-            )
-        } else {
-            null
-        }
+        if (stmt.step()) entryRowOf(stmt) else null
     }
+
+/** The row a statement stands on, its columns in [EntrySql.SELECT_ONE]'s order. */
+internal fun entryRowOf(stmt: SQLiteStatement): EntryRow = EntryRow(
+    habitId = stmt.getText(COL_HABIT_ID),
+    day = stmt.getText(COL_DAY),
+    value = stmt.getInt(COL_VALUE),
+    note = stmt.getText(COL_NOTE),
+    updatedAt = stmt.getLong(COL_UPDATED_AT),
+    deleted = stmt.getInt(COL_DELETED) == 1,
+)
 
 internal fun readLiveEntryValues(cache: StatementCache): LoadedRows<EntryValueRow> = cache.use(
     key = EntrySql.SELECT_LIVE_VALUES,
@@ -266,15 +265,27 @@ internal fun readNotedEntries(cache: StatementCache): Map<LocalDate, Set<HabitId
     key = EntrySql.SELECT_NOTED_ENTRIES,
     prepare = { it.prepare(EntrySql.SELECT_NOTED_ENTRIES) },
 ) { stmt ->
-    val grouped = HashMap<LocalDate, MutableSet<HabitId>>()
-    val ids = HashMap<String, HabitId>()
+    // One object a day and a habit, however many logs carry a note: a value class put into a set
+    // is otherwise wrapped anew every time.
+    val grouped = HashMap<String, HashSet<Any>>()
+    val ids = HashMap<String, Any>()
     while (stmt.step()) {
-        val day = parseWireDay(stmt.getText(COL_DAY)) ?: continue
         val rawId = stmt.getText(COL_HABIT_ID)
-        val id = ids.getOrPut(rawId) { HabitId(rawId) }
-        grouped.getOrPut(day) { HashSet() }.add(id)
+        grouped.getOrPut(stmt.getText(COL_DAY)) { HashSet() }.add(ids.getOrPut(rawId) { HabitId(rawId) })
     }
-    grouped
+    notedByDay(grouped)
+}
+
+// Every element of [grouped] is a HabitId, kept as the one object made for it.
+// Reason: the sets are only ever given HabitId values.
+@Suppress("UNCHECKED_CAST")
+private fun notedByDay(grouped: Map<String, Set<Any>>): Map<LocalDate, Set<HabitId>> {
+    val out = HashMap<LocalDate, Set<HabitId>>(grouped.size)
+    for ((day, habits) in grouped) {
+        val parsed = parseWireDay(day) ?: continue
+        out[parsed] = habits as Set<HabitId>
+    }
+    return out
 }
 
 private fun bindEntryUpsert(stmt: SQLiteStatement, row: EntryRow, dirty: Boolean, known: Boolean) {
@@ -293,9 +304,12 @@ private fun bindEntryUpsert(stmt: SQLiteStatement, row: EntryRow, dirty: Boolean
 private fun collectEntryValues(stmt: SQLiteStatement): LoadedRows<EntryValueRow> {
     val out = ArrayList<EntryValueRow>()
     val ids = HashMap<String, HabitId>()
+    // One object a day, not one a row: a full phone holds 365,000 rows over a few thousand days.
+    val days = HashMap<String, LocalDate>()
     var skipped = 0
     while (stmt.step()) {
-        val parsedDay = parseWireDay(stmt.getText(COL_DAY))
+        val dayText = stmt.getText(COL_DAY)
+        val parsedDay = days[dayText] ?: parseWireDay(dayText)?.also { days[dayText] = it }
         if (parsedDay != null) {
             val rawId = stmt.getText(COL_HABIT_ID)
             out.add(

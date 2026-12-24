@@ -11,42 +11,21 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberNavBackStack
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.ui.NavDisplay
 import com.habitspen.app.cannotopen.CannotOpenScreen
 import com.habitspen.app.launch.HpLaunchIntro
-import com.habitspen.app.navigation.HomeKey
-import com.habitspen.app.navigation.SheetSceneStrategy
-import com.habitspen.app.navigation.appNavSavedStateConfig
-import com.habitspen.app.notyet.NotYetTabScreen
-import com.habitspen.app.notyet.SettingsTestCardScreen
-import com.habitspen.app.shell.HomeShell
-import com.habitspen.app.shell.HomeTab
-import com.habitspen.app.shell.hpBottomBarClearance
 import com.habitspen.app.theme.ThemeCrossDissolve
+import com.habitspen.core.designsystem.controls.HpToastDuration
 import com.habitspen.core.designsystem.controls.HpToastHost
 import com.habitspen.core.designsystem.controls.HpToastState
 import com.habitspen.core.designsystem.controls.rememberHpToastState
@@ -61,11 +40,7 @@ import com.habitspen.core.ui.saveFailedText
 import com.habitspen.feature.auth.navigation.Welcome
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 import com.habitspen.feature.tiles.navigation.TilesMessage
-import com.habitspen.feature.tiles.navigation.TilesOverlay
-import com.habitspen.feature.tiles.navigation.TilesTab
 import com.habitspen.feature.today.navigation.TodayMessage
-import com.habitspen.feature.today.navigation.TodayOverlay
-import com.habitspen.feature.today.navigation.TodayTab
 import kotlin.math.roundToInt
 
 private const val REVEAL_START_SCALE = 0.985f
@@ -77,23 +52,6 @@ private const val WELCOME_OUT_MS = 260
 private const val HOME_FROM_SCALE = 0.975f
 private const val HOME_RISE = 0.035f
 private const val WELCOME_TO_SCALE = 0.96f
-
-/** Adds the features' entries to the back stack. */
-internal fun interface FeatureEntries {
-    fun addTo(scope: EntryProviderScope<NavKey>, onDone: (EditorOutcome) -> Unit, onHistory: () -> Unit)
-}
-
-/**
- * What the features offer the app. It is made outside composition, where the store may be handed on
- * (HP10): [welcome], [today] and [tiles] make the state holders of those screens, and [entries] adds
- * the editors.
- */
-internal class Features(
-    val welcome: ViewModelProvider.Factory,
-    val today: ViewModelProvider.Factory,
-    val tiles: ViewModelProvider.Factory,
-    val entries: FeatureEntries,
-)
 
 /**
  * Root composable hosted by [MainActivity]: applies [HpTheme], [ThemeCrossDissolve], Navigation 3
@@ -115,6 +73,8 @@ internal fun AppRoot(
 
     var showIntro by remember { mutableStateOf(playColdIntro) }
     var revealProgress by remember { mutableFloatStateOf(if (playColdIntro) 0f else 1f) }
+    // False while a page covers Home, so that a toast sits where there is no bar.
+    var barShown by remember { mutableStateOf(true) }
 
     HpTheme(
         theme = state.theme,
@@ -138,6 +98,7 @@ internal fun AppRoot(
                             onEvent = onEvent,
                             features = features,
                             revealProvider = { revealProgress },
+                            onBarShown = { barShown = it },
                         )
                     }
                 }
@@ -156,7 +117,7 @@ internal fun AppRoot(
 
             HpToastHost(
                 state = toastState,
-                hasBottomBar = state.screenMode is AppScreenMode.Home,
+                hasBottomBar = state.screenMode is AppScreenMode.Home && barShown,
             )
         }
     }
@@ -173,6 +134,7 @@ private fun ToastRequests(request: AppToastRequest?, toastState: HpToastState, o
         toastState.show(
             text = text.orEmpty(),
             actionLabel = if (action != null) undo else null,
+            duration = durationOf(asked.kind, hasAction = action != null),
             onAction = action,
         )
         onEvent(AppEvent.ConsumeToast(asked.id))
@@ -181,10 +143,17 @@ private fun ToastRequests(request: AppToastRequest?, toastState: HpToastState, o
 
 /** What **Undo** on this toast does, or null where it offers none. */
 private fun undoFor(kind: AppToastKind, onEvent: (AppEvent) -> Unit): (() -> Unit)? {
+    if (kind is AppToastKind.Words) return kind.words.undo
     val archived = ((kind as? AppToastKind.Editor)?.outcome as? EditorOutcome.HabitArchived)?.habit
     if (archived != null) return { onEvent(AppEvent.UndoArchive(archived)) }
     val today = (kind as? AppToastKind.Today)?.message as? TodayMessage.Cleared
     return today?.undo ?: ((kind as? AppToastKind.Tiles)?.message as? TilesMessage.Cleared)?.undo
+}
+
+/** How long a toast stays. The screens of Stage C say which of theirs stay long. */
+private fun durationOf(kind: AppToastKind, hasAction: Boolean): HpToastDuration {
+    val isLong = if (kind is AppToastKind.Words) kind.words.isLong else hasAction
+    return if (isLong) HpToastDuration.WITH_ACTION else HpToastDuration.DEFAULT
 }
 
 /** Home rises over Welcome as it fades; every other change of the screen is at once. */
@@ -207,6 +176,7 @@ private fun AppModeBody(
     onEvent: (AppEvent) -> Unit,
     features: Features,
     revealProvider: () -> Float,
+    onBarShown: (Boolean) -> Unit,
 ) {
     val motion = HpTheme.motion
     AnimatedContent(
@@ -235,111 +205,13 @@ private fun AppModeBody(
                 onLogIn = { onEvent(AppEvent.ShowNotYetToast) },
             )
 
-            AppScreenMode.Home -> HomeNavHost(state = state, onEvent = onEvent, features = features)
+            AppScreenMode.Home -> HomeNavHost(
+                state = state,
+                onEvent = onEvent,
+                features = features,
+                onBarShown = onBarShown,
+            )
         }
-    }
-}
-
-@Composable
-private fun HomeNavHost(state: AppUiState, onEvent: (AppEvent) -> Unit, features: Features) {
-    val backStack = rememberNavBackStack(configuration = appNavSavedStateConfig, HomeKey)
-    val sheetStrategy = remember { SheetSceneStrategy<NavKey>() }
-    // Only one editor at a time, also after a double tap.
-    val open = { key: NavKey -> if (backStack.lastOrNull() == HomeKey) backStack.add(key) }
-    val done = { outcome: EditorOutcome ->
-        if (backStack.size > 1) backStack.removeLastOrNull()
-        onEvent(AppEvent.EditorDone(outcome))
-    }
-    NavDisplay(
-        backStack = backStack,
-        onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-        sceneStrategies = listOf(sheetStrategy),
-        entryDecorators = listOf(
-            rememberSaveableStateHolderNavEntryDecorator(),
-            rememberViewModelStoreNavEntryDecorator(),
-        ),
-        entryProvider = entryProvider {
-            entry<HomeKey> {
-                HomeTabs(state = state, onEvent = onEvent, features = features, open = { key -> open(key) })
-            }
-            features.entries.addTo(this, onDone = done, onHistory = { onEvent(AppEvent.ShowNotYetToast) })
-        },
-    )
-}
-
-@Composable
-private fun HomeTabs(state: AppUiState, onEvent: (AppEvent) -> Unit, features: Features, open: (NavKey) -> Unit) {
-    // What ends Edit layout, Group mode or Reorder, per tab that has it on.
-    val openParts = remember { mutableStateMapOf<HomeTab, () -> Unit>() }
-    val onMode = { tab: HomeTab, leave: (() -> Unit)? ->
-        if (leave == null) openParts.remove(tab) else openParts[tab] = leave
-    }
-    var returns by remember { mutableIntStateOf(0) }
-    val todayLinks = todayLinks(open = open, onEvent = onEvent, onMode = { onMode(HomeTab.TODAY, it) })
-    HomeShell(
-        openPart = { openParts[it] },
-        onReselectToday = { returns++ },
-        overlay = {
-            TilesOverlay(factory = features.tiles)
-            TodayOverlay(factory = features.today, links = todayLinks, navigationInset = navigationInset())
-        },
-    ) { tab, isShown ->
-        HomeTabContent(
-            tab = tab,
-            state = state,
-            onEvent = onEvent,
-            today = {
-                TodayTab(
-                    factory = features.today,
-                    links = todayLinks,
-                    returns = returns,
-                    navigationInset = navigationInset(),
-                )
-            },
-            tiles = {
-                TilesTab(
-                    factory = features.tiles,
-                    links = tilesLinks(open = open, onEvent = onEvent, onMode = { onMode(HomeTab.TILES, it) }),
-                    isShown = isShown,
-                    bottomInset = hpBottomBarClearance(),
-                )
-            },
-        )
-    }
-}
-
-/** The height of the system's own bar below the app. */
-@Composable
-private fun navigationInset(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-@Composable
-private fun HomeTabContent(
-    tab: HomeTab,
-    state: AppUiState,
-    onEvent: (AppEvent) -> Unit,
-    today: @Composable () -> Unit,
-    tiles: @Composable () -> Unit,
-) {
-    when (tab) {
-        HomeTab.TODAY -> today()
-
-        HomeTab.TILES -> tiles()
-
-        HomeTab.JOURNAL -> NotYetTabScreen(
-            title = stringResource(R.string.app_tab_journal),
-            bottomInset = hpBottomBarClearance(),
-        )
-
-        HomeTab.STATS -> NotYetTabScreen(
-            title = stringResource(R.string.app_tab_stats),
-            bottomInset = hpBottomBarClearance(),
-        )
-
-        HomeTab.SETTINGS -> SettingsTestCardScreen(
-            state = state,
-            onEvent = onEvent,
-            bottomInset = hpBottomBarClearance(),
-        )
     }
 }
 
@@ -352,6 +224,7 @@ private fun toastText(kind: AppToastKind): String = when (kind) {
     is AppToastKind.Editor -> editorToastText(kind.outcome)
     is AppToastKind.Refused -> refusalText(kind.problem)
     is AppToastKind.Failed -> saveFailedText(kind.storageFull)
+    is AppToastKind.Words -> kind.words.text
 }
 
 @Composable

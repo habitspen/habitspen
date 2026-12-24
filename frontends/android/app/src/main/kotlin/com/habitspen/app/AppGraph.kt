@@ -1,5 +1,6 @@
 package com.habitspen.app
 
+import com.habitspen.core.data.BackupFiles
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.database.HabitsDb
 import com.habitspen.core.model.SystemZoneClock
@@ -23,6 +24,7 @@ class AppGraph(
     dbFile: File,
     freeBytes: () -> Long,
     memoryClassMb: Int,
+    importDir: File,
     val clock: Clock = SystemZoneClock,
     val io: CoroutineDispatcher = Dispatchers.IO,
     val default: CoroutineDispatcher = Dispatchers.Default,
@@ -40,5 +42,6 @@ class AppGraph(
         clock = clock,
         writer = writer,
         figureBudgetBytes = figureBudgetBytes,
+        backupFiles = BackupFiles(folder = importDir, freeBytes = freeBytes, io = io),
     )
 }

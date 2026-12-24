@@ -1,7 +1,9 @@
 package com.habitspen.core.testing
 
+import com.habitspen.core.data.BackupFiles
 import com.habitspen.core.data.HabitStore
 import kotlinx.coroutines.CoroutineDispatcher
+import java.io.File
 import java.time.Clock
 
 private const val DEFAULT_TEST_BUDGET_BYTES = 4L * 1024L * 1024L
@@ -35,6 +37,11 @@ public class TempHabitStore private constructor(
                 clock = clock,
                 writer = dispatcher,
                 figureBudgetBytes = budgetBytes,
+                backupFiles = BackupFiles(
+                    folder = File(tempDb.directory, "import"),
+                    freeBytes = { Long.MAX_VALUE },
+                    io = dispatcher,
+                ),
             )
             return TempHabitStore(tempDb = tempDb, store = store)
         }

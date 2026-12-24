@@ -47,9 +47,9 @@ public class HabitStore internal constructor(
     private val clock: Clock,
     writer: CoroutineDispatcher,
     figureBudgetBytes: Long,
-    figuresHooks: FiguresHooks,
+    backupFiles: BackupFiles,
     private val idGenerator: () -> String,
-    private val stepHooks: StoreStepHooks,
+    private val hooks: StoreHooks,
 ) {
     /** Creates the process-wide [HabitStore] over [db]. */
     public constructor(
@@ -57,14 +57,15 @@ public class HabitStore internal constructor(
         clock: Clock,
         writer: CoroutineDispatcher,
         figureBudgetBytes: Long,
+        backupFiles: BackupFiles,
     ) : this(
         db = db,
         clock = clock,
         writer = writer,
         figureBudgetBytes = figureBudgetBytes,
-        figuresHooks = FiguresHooks(),
+        backupFiles = backupFiles,
         idGenerator = { UUID.randomUUID().toString() },
-        stepHooks = StoreStepHooks(),
+        hooks = StoreHooks(),
     )
 
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + writer)
@@ -74,9 +75,9 @@ public class HabitStore internal constructor(
     @Volatile
     private var currentSnapshot: Snapshot? = null
 
-    internal val figures: Figures = Figures(budgetBytes = figureBudgetBytes, hooks = figuresHooks)
+    internal val figures: Figures = Figures(budgetBytes = figureBudgetBytes, hooks = hooks.figures)
 
-    private val gate: WriteGate = WriteGate(db = db, writer = writer) { changeSet ->
+    internal val gate: WriteGate = WriteGate(db = db, writer = writer) { changeSet ->
         preparePublication(changeSet)
     }
 
@@ -94,6 +95,22 @@ public class HabitStore internal constructor(
 
     /** Adding, renaming, deleting, ordering and filling Groups (`stage-b.md §9.1`). */
     public val groups: GroupWrites = GroupWrites(gate = gate, clock = clock, newId = idGenerator)
+
+    /** Journals, their entries and the person's own prompts (`stage-c.md §3.2`). */
+    public val journal: JournalWrites = JournalWrites(gate = gate, clock = clock, newId = idGenerator)
+
+    /** What screens read on demand: entry texts, notes and the mood figures (`stage-c.md §3.2`). */
+    public val reads: StoreReads = StoreReads(db = db, snapshot = { currentSnapshot })
+
+    /** Backup files, CSV files and imports (`stage-c.md §3.3`). */
+    public val backups: Backups = Backups(
+        db = db,
+        gate = gate,
+        clock = clock,
+        files = backupFiles,
+        idGenerator = idGenerator,
+        hooks = hooks.backup,
+    )
 
     internal val epoch: Long
         get() = gate.epoch
@@ -126,7 +143,7 @@ public class HabitStore internal constructor(
             return@changeMode WriteResult.Saved(Unit)
         }
         if (!hasValidRecoveryState()) return@changeMode WriteResult.Failed(OpenProblem.Corrupt)
-        performStartGuest(clock = clock, idGenerator = idGenerator, stepHooks = stepHooks)
+        performStartGuest(clock = clock, idGenerator = idGenerator, stepHooks = hooks.steps)
         markReload()
         WriteResult.Saved(Unit)
     }
@@ -200,7 +217,8 @@ public class HabitStore internal constructor(
      */
     public suspend fun wipe(reason: WipeReason): WriteResult<Unit> = changeMode {
         verifyWipeAllowed(reason)
-        performWipe(reason, stepHooks)
+        performWipe(reason, hooks.steps)
+        backups.cleanUp()
         markReload()
         WriteResult.Saved(Unit)
     }
@@ -257,6 +275,7 @@ public class HabitStore internal constructor(
                 return@tryExclusive
             }
             finishPendingWipeOrVacuum()
+            backups.cleanUp()
             ensureGuestDefaults(clock = clock, idGenerator = idGenerator)
             markReload()
         }

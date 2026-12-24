@@ -49,33 +49,6 @@ import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.ThemeId
 
 /**
- * Placeholder tab for screens arriving in a later stage (`stage-b.md §7.1`).
- * Emptied in Stages B5, C, and E; Stage F refuses builds that still keep `notyet`.
- */
-@Composable
-internal fun NotYetTabScreen(title: String, bottomInset: Dp, modifier: Modifier = Modifier) {
-    val colors = HpTheme.colors
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(
-                start = HpSpace.TAB_PADDING,
-                end = HpSpace.TAB_PADDING,
-                top = HpSpace.TAB_TOP_PADDING,
-                bottom = bottomInset,
-            ),
-        verticalArrangement = Arrangement.spacedBy(HpSpace.L),
-    ) {
-        HpTabHeader(title = { HpPageTitle(title = title) })
-        BasicText(
-            text = stringResource(R.string.app_not_yet_body),
-            style = HpType.body().copy(color = colors.muted),
-        )
-    }
-}
-
-/**
  * Settings placeholder hosting the temporary "For testing" card (choice C21, `stage-b.md §7.1`).
  * Writes the real `meta` keys Stage C's full Settings pages will use.
  */

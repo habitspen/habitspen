@@ -6,6 +6,14 @@ import com.habitspen.core.designsystem.icons.HpHabitIcons
 import com.habitspen.core.designsystem.icons.HpIconName
 import com.habitspen.core.designsystem.icons.HpUiIcons
 
+/** A tab the app asks the shell to show. [number] grows with each asking. */
+public data class TabRequest(
+    /** The tab. */
+    val tab: HomeTab,
+    /** Which asking this is. */
+    val number: Int,
+)
+
 /**
  * The five top-level tabs of Habits Pen in bar order (`stage-b.md §7`).
  */

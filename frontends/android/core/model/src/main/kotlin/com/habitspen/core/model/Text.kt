@@ -45,6 +45,24 @@ public fun String.trimWhiteSpace(): String {
     return if (start == 0 && end == length) this else substring(startIndex = start, endIndex = end)
 }
 
+/** Removes Dart whitespace from the start only, as Dart's `trimLeft()` does (ADR 0006). */
+public fun String.trimStartWhiteSpace(): String {
+    var start = 0
+    while (start < length && isDartWhiteSpace(this[start])) {
+        start++
+    }
+    return if (start == 0) this else substring(startIndex = start)
+}
+
+/** Removes Dart whitespace from the end only, as Dart's `trimRight()` does (ADR 0006). */
+public fun String.trimEndWhiteSpace(): String {
+    var end = length
+    while (end > 0 && isDartWhiteSpace(this[end - 1])) {
+        end--
+    }
+    return if (end == length) this else substring(startIndex = 0, endIndex = end)
+}
+
 /**
  * Lowercases each Unicode code point via [Character.toLowerCase] to match Dart's `toLowerCase()`
  * (`İstanbul` → `istanbul`, `ΟΔΟΣ` → `οδοσ`) (ADR 0006, 03 §5).

@@ -159,6 +159,22 @@ public object HabitColors {
         return if (isDark) colorMix(foreground = base, percent = 55f, background = HpColors.PureWhite) else base
     }
 
+    /**
+     * A mood's name on its own wash: darker than the bar in light themes, so that it can be read
+     * (`hpMoodStyles` in `journal_mood.dart`).
+     */
+    public fun moodChipTextColor(mood: Mood, isDark: Boolean): Color = if (isDark) {
+        moodTextColor(mood, isDark = true)
+    } else {
+        when (mood) {
+            Mood.GREAT -> Color(0xFF166534)
+            Mood.GOOD -> Color(0xFF155E75)
+            Mood.OKAY -> Color(0xFF854D0E)
+            Mood.LOW -> Color(0xFF5B21B6)
+            Mood.ROUGH -> Color(0xFF991B1B)
+        }
+    }
+
     /** sRGB colour mix matching CSS `color-mix(in srgb, fg percent%, bg)` (`hpColorMix`). */
     public fun colorMix(foreground: Color, percent: Float, background: Color): Color = mixColors(
         start = background,

@@ -65,10 +65,10 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, cha
 
 ### Next: laptopB
 
-First, once: finish getting it ready ([two-laptops.md §8](two-laptops.md#8-setting-up-laptopb), Part 2, and Flutter 3.47.9 from the table below it). Then:
+Once Stage C, BUILD chat 1 is in `main`. It plans only, so it needs no phone. Still open from setting laptopB up: Flutter 3.47.9 ([two-laptops.md §8](two-laptops.md#8-setting-up-laptopb); it has 3.50.4).
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 1.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part PLAN.
 ```
 
 ### Every text to paste
@@ -89,7 +89,7 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, cha
 | Chat | Laptop | Model, effort | Paste this |
 |---|---|---|---|
 | PLAN | **B** | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-plan.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part PLAN.` |
-| BUILD chat 1 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 1.` |
+| BUILD chat 1 | **B** | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-1.md) (Claude Sonnet 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 1.` |
 | BUILD chat 2 | A | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.` |
 | BUILD chat 3 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 3.` |
 | CHECK + FIX | A | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part CHECK + FIX.` |

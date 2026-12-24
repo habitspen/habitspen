@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Stats</string>
+    <string name="stats_not_yet">Comes in a later stage of the new app.</string>
+    <string name="stats_back_today">Today</string>
+    <string name="stats_back_tiles">Tiles</string>
+    <string name="stats_back_stats">Stats</string>
+    <string name="stats_back_journal">Journal</string>
+    <string name="stats_back_to_today">Back to today</string>
+    <string name="stats_back_to_tiles">Back to tiles</string>
+    <string name="stats_back_to_stats">Back to stats</string>
+    <string name="stats_back_to_journal">Back to journal</string>
+</resources>

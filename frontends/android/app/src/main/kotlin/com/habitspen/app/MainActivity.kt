@@ -12,12 +12,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.habitspen.app.navigation.SheetSceneStrategy
 import com.habitspen.app.notyet.SampleLoader
-import com.habitspen.feature.auth.navigation.welcomeViewModelFactory
-import com.habitspen.feature.tiles.navigation.tilesEntries
-import com.habitspen.feature.tiles.navigation.tilesViewModelFactory
-import com.habitspen.feature.today.navigation.todayViewModelFactory
 import java.io.File
 
 /** Where `adb push` leaves the sample backup (stage-b.md §7.2). */
@@ -56,19 +51,7 @@ class MainActivity : ComponentActivity() {
             splashView.remove()
         }
 
-        val features = Features(
-            welcome = welcomeViewModelFactory(graph.store, graph.clock),
-            today = todayViewModelFactory(graph.store, graph.clock),
-            tiles = tilesViewModelFactory(graph.store, graph.clock),
-        ) { scope, onDone, onHistory ->
-            scope.tilesEntries(
-                store = graph.store,
-                clock = graph.clock,
-                sheet = SheetSceneStrategy.sheetMetadata(),
-                onDone = onDone,
-                onHistory = { onHistory() },
-            )
-        }
+        val features = featuresOf(graph.store, graph.clock)
 
         setContent {
             val appState by appStateFlow.collectAsStateWithLifecycle()

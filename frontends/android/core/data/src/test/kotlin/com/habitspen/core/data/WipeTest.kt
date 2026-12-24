@@ -59,7 +59,13 @@ public class WipeTest {
                 }
                 seed.close()
                 temp.db.close()
-                val store = HabitStore(temp.db, testClock(), dispatcher, DEFAULT_TEST_BUDGET_BYTES)
+                val store = HabitStore(
+                    db = temp.db,
+                    clock = testClock(),
+                    writer = dispatcher,
+                    figureBudgetBytes = DEFAULT_TEST_BUDGET_BYTES,
+                    backupFiles = testBackupFiles(dispatcher),
+                )
                 try {
                     store.open()
                     val state = store.state.first { it !is StoreState.Opening }

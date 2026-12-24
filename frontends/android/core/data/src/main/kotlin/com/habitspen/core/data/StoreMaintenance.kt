@@ -10,6 +10,13 @@ import java.time.Clock
 
 private const val MAIN_JOURNAL_NAME = "Journal"
 
+// What a test can step into, in one holder.
+internal class StoreHooks(
+    val figures: FiguresHooks = FiguresHooks(),
+    val steps: StoreStepHooks = StoreStepHooks(),
+    val backup: BackupHooks = BackupHooks(),
+)
+
 internal class StoreStepHooks(
     val beforeWipePending: () -> Unit = {},
     val afterWipePending: () -> Unit = {},

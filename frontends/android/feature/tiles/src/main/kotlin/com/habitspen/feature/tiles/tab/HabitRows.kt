@@ -178,14 +178,18 @@ private fun ImportanceDots(importance: Importance) {
 
 /** The "Archived · N" fold and, open, the archived habits with **Restore**. */
 @Composable
-internal fun ArchivedHabits(state: TilesUiState, onEvent: (TilesEvent) -> Unit, onOpen: () -> Unit) {
+internal fun ArchivedHabits(state: TilesUiState, onEvent: (TilesEvent) -> Unit, onOpen: (String) -> Unit) {
     if (state.archived.isEmpty()) return
     val open = state.archivedOpen || state.activeCount == 0
     ArchivedHeading(count = state.archived.size, open = open, onToggle = { onEvent(TilesEvent.ToggleArchived) })
     if (!open) return
     Column(verticalArrangement = Arrangement.spacedBy(HpSpace.M)) {
         for (habit in state.archived) {
-            ArchivedRow(look = habit, onOpen = onOpen, onRestore = { onEvent(TilesEvent.Restore(habit.id)) })
+            ArchivedRow(
+                look = habit,
+                onOpen = { onOpen(habit.id.value) },
+                onRestore = { onEvent(TilesEvent.Restore(habit.id)) },
+            )
         }
     }
 }

@@ -1,12 +1,15 @@
 package com.habitspen.app
 
 import androidx.navigation3.runtime.NavKey
+import com.habitspen.feature.journal.navigation.JournalWriterKey
+import com.habitspen.feature.stats.navigation.BackTo
+import com.habitspen.feature.stats.navigation.HabitPageKey
 import com.habitspen.feature.tiles.navigation.HabitEditorKey
 import com.habitspen.feature.tiles.navigation.RoutineEditorKey
 import com.habitspen.feature.tiles.navigation.TilesLinks
 import com.habitspen.feature.today.navigation.TodayLinks
 
-/** Where Today leads. The Habit page and the Journal come in Stage C. */
+/** Where Today leads. */
 internal fun todayLinks(
     open: (NavKey) -> Unit,
     onEvent: (AppEvent) -> Unit,
@@ -15,8 +18,8 @@ internal fun todayLinks(
     onNewHabit = { open(HabitEditorKey()) },
     onNewRoutine = { open(RoutineEditorKey()) },
     onEditRoutine = { open(RoutineEditorKey(it)) },
-    onOpenHabit = { onEvent(AppEvent.ShowNotYetToast) },
-    onWrite = { onEvent(AppEvent.ShowNotYetToast) },
+    onOpenHabit = { open(HabitPageKey(it, BackTo.TODAY)) },
+    onWrite = { open(JournalWriterKey()) },
     onMessage = { onEvent(AppEvent.TodaySaid(it)) },
     onMode = onMode,
 )
@@ -31,7 +34,7 @@ internal fun tilesLinks(
     onNewRoutine = { open(RoutineEditorKey()) },
     onEditHabit = { open(HabitEditorKey(it)) },
     onEditRoutine = { open(RoutineEditorKey(it)) },
-    onOpenHistory = { onEvent(AppEvent.ShowNotYetToast) },
+    onOpenHistory = { open(HabitPageKey(it, BackTo.TILES)) },
     onMessage = { onEvent(AppEvent.TilesSaid(it)) },
     onMode = onMode,
 )

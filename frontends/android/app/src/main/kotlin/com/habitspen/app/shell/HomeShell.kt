@@ -9,12 +9,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,7 @@ private const val QUIET_BETWEEN_TABS_MS = 250L
  * - A tap slides the two tabs side by side in 240 ms, whatever lies between them; tapping Today
  *   while it is open invokes [onReselectToday].
  * - [overlay] is drawn over the tabs and the bar, for a tab's own sheets.
+ * - Each new [request] shows its tab at once.
  * - A tab may have a part open that a swipe would disturb, such as Edit layout or Reorder: [openPart]
  *   returns what closes it. Meanwhile that tab, and no other, can't be swiped away, and system Back
  *   closes the part first; then Back goes to Today, then leaves the app.
@@ -58,6 +61,7 @@ public fun HomeShell(
     initialTab: HomeTab = HomeTab.TODAY,
     onReselectToday: () -> Unit = {},
     openPart: (HomeTab) -> (() -> Unit)? = { null },
+    request: TabRequest? = null,
     overlay: @Composable () -> Unit = {},
     tabContent: @Composable (tab: HomeTab, isShown: Boolean) -> Unit,
 ) {
@@ -69,6 +73,13 @@ public fun HomeShell(
         if (closePart != null) closePart() else controller.select(HomeTab.TODAY)
     }
     LaunchedEffect(controller) { controller.prepareOthersWhenQuiet() }
+    // Kept, so that coming back from a page does not go to an asked-for tab a second time.
+    var shownRequest by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(request?.number) {
+        if (request == null || request.number <= shownRequest) return@LaunchedEffect
+        shownRequest = request.number
+        controller.jumpTo(request.tab)
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         ShellPages(controller = controller, tabContent = tabContent)

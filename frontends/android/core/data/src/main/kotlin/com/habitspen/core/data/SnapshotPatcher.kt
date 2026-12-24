@@ -35,7 +35,8 @@ internal fun SnapshotReads.prepareNextSnapshot(
 
 private fun SnapshotReads.loadFullSnapshot(previous: Snapshot?, figures: Figures, clock: Clock): PreparedSnapshot {
     val loadedHabits = habits()
-    val loadedValues = entryValues()
+    // In a function of its own, so the rows are let go before anything else is read.
+    val loadedLogs = loadLogs()
     val snapshot = Snapshot(
         data = SnapshotData(
             revision = (previous?.revision ?: 0L) + 1L,
@@ -46,15 +47,22 @@ private fun SnapshotReads.loadFullSnapshot(previous: Snapshot?, figures: Figures
             groups = groups(),
             journals = journals(),
             prompts = prompts(),
-            logs = buildLogsMap(loadedValues.items),
+            logs = loadedLogs.byHabit,
             meta = parseStoreMeta(allMeta()),
-            diagnostics = StoreDiagnostics(skippedRows = loadedHabits.skippedRows + loadedValues.skippedRows),
+            diagnostics = StoreDiagnostics(skippedRows = loadedHabits.skippedRows + loadedLogs.skippedRows),
             notedDays = notedEntries(),
         ),
         figures = figures,
         clock = clock,
     )
     return PreparedSnapshot(snapshot = snapshot, dropAllFigures = true, patchedHabitStats = emptyMap())
+}
+
+private class LoadedLogs(val byHabit: Map<HabitId, HabitLog>, val skippedRows: Int)
+
+private fun SnapshotReads.loadLogs(): LoadedLogs {
+    val loaded = entryValues()
+    return LoadedLogs(byHabit = buildLogsMap(loaded.items), skippedRows = loaded.skippedRows)
 }
 
 private fun SnapshotReads.patchSnapshot(

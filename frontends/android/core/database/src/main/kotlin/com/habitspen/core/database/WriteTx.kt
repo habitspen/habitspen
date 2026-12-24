@@ -15,7 +15,7 @@ import java.time.LocalDate
 /**
  * Typed snapshot and point reads against an open `habits.db` connection (04 §4, 04c §4.1).
  */
-public class SnapshotReads internal constructor(private val cache: StatementCache) {
+public class SnapshotReads internal constructor(internal val cache: StatementCache) {
     /** Reads all live routines in display order (`position, name, id`). */
     public fun routines(): List<Routine> = readLiveRoutines(cache)
 
@@ -30,6 +30,9 @@ public class SnapshotReads internal constructor(private val cache: StatementCach
 
     /** Reads all live journals in display order (`is_main DESC, position, name, id`). */
     public fun journals(): List<Journal> = readLiveJournals(cache)
+
+    /** The journal's on-demand reads: entries are read one at a time and never all held. */
+    public val journal: JournalReads get() = JournalReads(cache)
 
     /** Reads all live custom prompts in display order (`position, text, id`). */
     public fun prompts(): List<JournalPrompt> = readLivePrompts(cache)
@@ -128,6 +131,14 @@ public class WriteTx internal constructor(
         }
         changes.markReload()
     }
+
+    // One statement of the restore. Not cached: it names the attached stage, which goes again.
+    internal fun execute(statement: Prepared) {
+        onStatement()
+        cache.execOneShot(statement.make)
+    }
+
+    internal fun isTrue(statement: Prepared): Boolean = cache.oneShot(statement.make) { it.step() && it.getInt(0) == 1 }
 
     /** Marks this transaction as requiring a full snapshot reload. */
     public fun markReload() {

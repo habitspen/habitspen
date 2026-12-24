@@ -1,5 +1,6 @@
 package com.habitspen.core.database
 
+import androidx.sqlite.SQLiteStatement
 import com.habitspen.core.model.DayNote
 import com.habitspen.core.model.parseWireDay
 import java.time.LocalDate
@@ -125,14 +126,13 @@ public class DayNoteWriter internal constructor(
 internal fun readDayNoteRow(cache: StatementCache, day: String): DayNoteRow? =
     cache.use(key = DayNoteSql.SELECT_ONE, prepare = { it.prepare(DayNoteSql.SELECT_ONE) }) { stmt ->
         stmt.bindText(PARAM_DAY, day)
-        if (stmt.step()) {
-            DayNoteRow(
-                day = stmt.getText(COL_DAY),
-                note = stmt.getText(COL_NOTE),
-                updatedAt = stmt.getLong(COL_UPDATED_AT),
-                deleted = stmt.getInt(COL_DELETED) == 1,
-            )
-        } else {
-            null
-        }
+        if (stmt.step()) dayNoteRowOf(stmt) else null
     }
+
+/** The row a statement stands on, its columns in [DayNoteSql.SELECT_ONE]'s order. */
+internal fun dayNoteRowOf(stmt: SQLiteStatement): DayNoteRow = DayNoteRow(
+    day = stmt.getText(COL_DAY),
+    note = stmt.getText(COL_NOTE),
+    updatedAt = stmt.getLong(COL_UPDATED_AT),
+    deleted = stmt.getInt(COL_DELETED) == 1,
+)

@@ -135,6 +135,12 @@ internal class ShellController(
         }
     }
 
+    /** Shows [target] without moving to it, as when a page over the tabs closes onto it. */
+    fun jumpTo(target: HomeTab) {
+        around.clearFocus()
+        land(target)
+    }
+
     fun startDrag() {
         around.clearFocus()
         slideJob?.cancel()

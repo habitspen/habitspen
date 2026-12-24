@@ -5,6 +5,7 @@ import com.habitspen.core.database.MetaKey
 import com.habitspen.core.database.WriteGate
 import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.GroupId
+import com.habitspen.core.model.JournalId
 import com.habitspen.core.model.ThemeId
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -62,6 +63,12 @@ public sealed interface DeviceSetting {
         val folded: Boolean,
     ) : DeviceSetting
 
+    /** The journal last looked at (`meta.last_journal_id`); null is **All**. */
+    public data class LastJournal(
+        /** The journal, or null to forget it. */
+        val journal: JournalId?,
+    ) : DeviceSetting
+
     /** Whether a single Group heading is folded on [tab]. */
     public data class GroupFolded(
         /** Group whose folded state changes. */
@@ -117,6 +124,8 @@ public class DeviceSettings internal constructor(private val gate: WriteGate) {
                 key = MetaKey.TODAY_COMPLETED_FOLDED,
                 value = if (setting.folded) META_ON else null,
             )
+
+            is DeviceSetting.LastJournal -> meta.set(key = MetaKey.LAST_JOURNAL_ID, value = setting.journal?.value)
 
             is DeviceSetting.GroupFolded -> updateFoldedGroups(setting)
         }

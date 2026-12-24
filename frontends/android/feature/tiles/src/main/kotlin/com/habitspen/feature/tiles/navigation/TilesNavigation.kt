@@ -22,6 +22,8 @@ public sealed interface TilesKey : NavKey
 public data class HabitEditorKey(
     /** Habit to edit, or null for a new one. */
     val habitId: String? = null,
+    /** False when the editor was opened from the habit's page, which already shows its history. */
+    val showsHistory: Boolean = true,
 ) : TilesKey
 
 /** The Routine editor: a new Routine, or the one with [routineId]. */
@@ -89,7 +91,8 @@ public fun EntryProviderScope<NavKey>.tilesEntries(
     entry<HabitEditorKey>(metadata = sheet) { key ->
         val id = key.habitId?.let(::HabitId)
         val model = viewModel { HabitEditorViewModel(store, clock, id, createSavedStateHandle()) }
-        HabitEditorScreen(viewModel = model, onDone = onDone, onHistory = { id?.let(onHistory) })
+        val history: (() -> Unit)? = if (id != null && key.showsHistory) ({ onHistory(id) }) else null
+        HabitEditorScreen(viewModel = model, onDone = onDone, onHistory = history)
     }
     entry<RoutineEditorKey>(metadata = sheet) { key ->
         val id = key.routineId?.let(::RoutineId)

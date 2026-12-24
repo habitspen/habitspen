@@ -55,7 +55,7 @@ internal data class TilesActions(
     val onNewRoutine: () -> Unit,
     val onEditHabit: (String) -> Unit,
     val onEditRoutine: (String) -> Unit,
-    val onOpenHistory: () -> Unit,
+    val onOpenHistory: (String) -> Unit,
     val onRefused: (WriteProblem) -> Unit,
 )
 

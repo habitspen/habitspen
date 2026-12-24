@@ -24,7 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * The 12 Habits Pen easing curves mirroring `HpCurves` in `frontends/mobile/lib/ui/hp_theme.dart`.
+ * The Habits Pen easing curves mirroring `HpCurves` in `frontends/mobile/lib/ui/hp_theme.dart`.
  * Control points above 1.0 (`Spring*`) genuinely overshoot.
  */
 public object HpEasing {
@@ -69,6 +69,9 @@ public object HpEasing {
 
     /** Flutter's own `Curves.easeInOutCubic`: launch card fading away. */
     public val EaseInOutCubic: CubicBezierEasing = CubicBezierEasing(a = 0.645f, b = 0.045f, c = 0.355f, d = 1.0f)
+
+    /** Flutter's own `Curves.easeOut`: a page fading in or out over another. */
+    public val FlutterEaseOut: CubicBezierEasing = CubicBezierEasing(a = 0.0f, b = 0.0f, c = 0.58f, d = 1.0f)
 }
 
 /**

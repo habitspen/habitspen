@@ -71,6 +71,9 @@ public sealed interface LimitRefusal : WriteProblem {
     /** Already at [MAX_JOURNAL_ENTRIES] live journal entries in total. */
     public data object JournalEntries : LimitRefusal
 
+    /** A file would take the logged habit-days past [MAX_LOGGED_HABIT_DAYS]. */
+    public data object LoggedDays : LimitRefusal
+
     /** Already at [MAX_PROMPTS] live custom journal prompts. */
     public data object Prompts : LimitRefusal
 }

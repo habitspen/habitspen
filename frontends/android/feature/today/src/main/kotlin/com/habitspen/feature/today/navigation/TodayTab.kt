@@ -4,8 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.ViewModelProvider
@@ -26,6 +29,7 @@ import com.habitspen.feature.today.TodayScreen
 import com.habitspen.feature.today.TodayViewModel
 import com.habitspen.feature.today.menu.CreateMenu
 import java.time.Clock
+import java.time.LocalDate
 
 /** Something Today wants said in a toast; the app owns the toast. */
 public sealed interface TodayMessage {
@@ -77,12 +81,23 @@ public data class TodayLinks(
     val onMode: (leave: (() -> Unit)?) -> Unit,
 )
 
+/** A day the app asks Today to show. [number] grows with each asking, so the same day can be asked again. */
+public data class DayRequest(
+    /** The day. */
+    val day: LocalDate,
+    /** Which asking this is. */
+    val number: Int,
+)
+
 /** Makes Today's state holder; [TodayTab] and [TodayOverlay] under one owner share it. */
 public fun todayViewModelFactory(store: HabitStore, clock: Clock): ViewModelProvider.Factory = viewModelFactory {
     initializer { TodayViewModel(store = store, clock = clock) }
 }
 
-/** The Today tab. Each new number in [returns] brings it back to today (a second tap on the tab). */
+/**
+ * The Today tab. Each new number in [returns] brings it back to today (a second tap on the tab), and
+ * each new [openDay] shows that day.
+ */
 @Composable
 public fun TodayTab(
     factory: ViewModelProvider.Factory,
@@ -90,6 +105,7 @@ public fun TodayTab(
     returns: Int,
     navigationInset: Dp,
     modifier: Modifier = Modifier,
+    openDay: DayRequest? = null,
 ) {
     val model: TodayViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
@@ -100,6 +116,13 @@ public fun TodayTab(
     }
     LaunchedEffect(returns) {
         if (returns > 0) model.onEvent(TodayEvent.BackToToday)
+    }
+    // Kept, so that coming back from a page does not show an asked-for day a second time.
+    var shownDay by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(openDay?.number) {
+        if (openDay == null || openDay.number <= shownDay) return@LaunchedEffect
+        shownDay = openDay.number
+        model.onEvent(TodayEvent.PickDay(openDay.day))
     }
     val isEditing = state.mode == TodayMode.EDITING
     LaunchedEffect(isEditing) {

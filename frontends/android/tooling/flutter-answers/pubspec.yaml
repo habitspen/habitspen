@@ -1,0 +1,19 @@
+# Asks today's app for its own answers, which the Kotlin tests then have to give as well
+# (docs/plans/kotlin-android-rebuild/stage-c.md §5). It only reads ../../../mobile.
+#
+#   flutter pub get
+#   flutter test save_answers.dart save_backup_answers.dart save_import_answers.dart
+#
+# The answers land in ../../core/testing/src/main/resources/flutter-answers/.
+name: habitspen_flutter_answers
+publish_to: none
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  habits:
+    path: ../../../mobile
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

@@ -11,6 +11,7 @@ import com.habitspen.core.testing.TempHabitsDb
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import org.junit.jupiter.api.Assertions.assertEquals
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -21,6 +22,13 @@ internal const val DEFAULT_TEST_BUDGET_BYTES: Long = 16L * 1024L * 1024L
 internal fun testClock(day: LocalDate = LocalDate.of(2026, 6, 30)): MutableClock =
     MutableClock(date = day, zone = ZoneOffset.UTC)
 
+// A folder of its own for every store; nothing is made until a file is staged.
+internal fun testBackupFiles(
+    io: CoroutineDispatcher,
+    folder: File = File(System.getProperty("java.io.tmpdir"), "habitspen-import-${java.util.UUID.randomUUID()}"),
+    freeBytes: () -> Long = { Long.MAX_VALUE },
+): BackupFiles = BackupFiles(folder = folder, freeBytes = freeBytes, io = io)
+
 internal suspend fun openStore(
     db: HabitsDb,
     writer: CoroutineDispatcher,
@@ -28,15 +36,18 @@ internal suspend fun openStore(
     budgetBytes: Long = DEFAULT_TEST_BUDGET_BYTES,
     figuresHooks: FiguresHooks = FiguresHooks(),
     stepHooks: StoreStepHooks = StoreStepHooks(),
+    backupFiles: BackupFiles = testBackupFiles(writer),
+    backupHooks: BackupHooks = BackupHooks(),
+    idGenerator: () -> String = { java.util.UUID.randomUUID().toString() },
 ): HabitStore {
     val store = HabitStore(
         db = db,
         clock = clock,
         writer = writer,
         figureBudgetBytes = budgetBytes,
-        figuresHooks = figuresHooks,
-        idGenerator = { java.util.UUID.randomUUID().toString() },
-        stepHooks = stepHooks,
+        backupFiles = backupFiles,
+        idGenerator = idGenerator,
+        hooks = StoreHooks(figures = figuresHooks, steps = stepHooks, backup = backupHooks),
     )
     store.open()
     val state = store.state.first { it !is StoreState.Opening }
@@ -113,3 +124,7 @@ internal suspend fun assertSameAsReopened(
         db.close()
     }
 }
+
+/** What a write turn on the test's database gave back. */
+internal fun <T> com.habitspen.core.database.GateResult<T>.okValue(): T =
+    assertIs<com.habitspen.core.database.GateResult.Ok<T>>(this).value

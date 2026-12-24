@@ -37,6 +37,8 @@ class HabitsApplication : Application() {
             dbFile = dbFile,
             freeBytes = { availableStorageBytes(dbFile) },
             memoryClassMb = memoryClassMb,
+            // `cacheDir/import/`, named without asking Android for the folder on the main thread.
+            importDir = File(applicationInfo.dataDir, IMPORT_DIR),
         )
     }
 
@@ -121,6 +123,7 @@ class HabitsApplication : Application() {
         const val SAMSUNG_IDS_CONTROLLER = "android.app.IdsController"
         const val SAMSUNG_OEM_PREFIX = "com.samsung."
         const val DB_DIR_NAME = "databases"
+        const val IMPORT_DIR = "cache/import"
         const val DB_FILE_NAME = "habits.db"
         const val DEFAULT_MEMORY_CLASS_MB = 64
     }

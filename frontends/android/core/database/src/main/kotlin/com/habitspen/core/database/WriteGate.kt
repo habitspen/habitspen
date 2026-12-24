@@ -6,6 +6,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Outcome of a [WriteGate] operation that converts SQLite failures into [OpenProblem] at the
@@ -221,6 +222,15 @@ public class ExclusiveTurn internal constructor(
         }
         changeSet = changeSet.plus(builder.build())
         result
+    }
+
+    // Attaching and letting go of the stage happen on the writer, outside any transaction.
+    internal suspend fun attach(file: File) {
+        withContext(writer + NonCancellable) { db.attachOnWriter(file) }
+    }
+
+    internal suspend fun detach() {
+        withContext(writer + NonCancellable) { db.detachOnWriter() }
     }
 
     /** Executes a read block on the writer connection without modifying data. */

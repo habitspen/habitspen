@@ -1,0 +1,75 @@
+package com.habitspen.app
+
+import androidx.lifecycle.ViewModelProvider
+import androidx.navigation3.runtime.EntryProviderScope
+import androidx.navigation3.runtime.NavKey
+import com.habitspen.app.navigation.SheetSceneStrategy
+import com.habitspen.core.data.HabitStore
+import com.habitspen.core.model.HabitId
+import com.habitspen.core.ui.ToastWords
+import com.habitspen.feature.auth.navigation.welcomeViewModelFactory
+import com.habitspen.feature.journal.navigation.journalEntries
+import com.habitspen.feature.journal.navigation.journalViewModelFactory
+import com.habitspen.feature.stats.navigation.HabitPageLinks
+import com.habitspen.feature.stats.navigation.habitPageEntries
+import com.habitspen.feature.stats.navigation.statsViewModelFactory
+import com.habitspen.feature.tiles.navigation.EditorOutcome
+import com.habitspen.feature.tiles.navigation.tilesEntries
+import com.habitspen.feature.tiles.navigation.tilesViewModelFactory
+import com.habitspen.feature.today.navigation.todayViewModelFactory
+import java.time.Clock
+
+/** What the features' entries on the back stack call back into. */
+internal class EntryLinks(
+    val onEditorDone: (EditorOutcome) -> Unit,
+    val onHistory: (HabitId) -> Unit,
+    val habitPage: HabitPageLinks,
+    val onToast: (ToastWords) -> Unit,
+    /** Closes the page or sheet on top. */
+    val onClose: () -> Unit,
+)
+
+/** Adds the features' entries to the back stack. */
+internal fun interface FeatureEntries {
+    fun addTo(scope: EntryProviderScope<NavKey>, links: EntryLinks)
+}
+
+/**
+ * What the features offer the app. It is made outside composition, where the store may be handed on
+ * (HP10): [welcome], [today], [tiles], [journal] and [stats] make the state holders of those
+ * screens, and [entries] adds the editors, the writer and the Habit page.
+ */
+internal class Features(
+    val welcome: ViewModelProvider.Factory,
+    val today: ViewModelProvider.Factory,
+    val tiles: ViewModelProvider.Factory,
+    val journal: ViewModelProvider.Factory,
+    val stats: ViewModelProvider.Factory,
+    val entries: FeatureEntries,
+)
+
+/** The features over [store], for the app and for its tests. */
+internal fun featuresOf(store: HabitStore, clock: Clock): Features = Features(
+    welcome = welcomeViewModelFactory(store, clock),
+    today = todayViewModelFactory(store, clock),
+    tiles = tilesViewModelFactory(store, clock),
+    journal = journalViewModelFactory(store, clock),
+    stats = statsViewModelFactory(store, clock),
+) { scope, links ->
+    val sheet = SheetSceneStrategy.sheetMetadata()
+    scope.tilesEntries(
+        store = store,
+        clock = clock,
+        sheet = sheet,
+        onDone = links.onEditorDone,
+        onHistory = links.onHistory,
+    )
+    scope.journalEntries(
+        store = store,
+        clock = clock,
+        sheet = sheet,
+        onToast = links.onToast,
+        onDone = links.onClose,
+    )
+    scope.habitPageEntries(store = store, clock = clock, links = links.habitPage, onBack = links.onClose)
+}

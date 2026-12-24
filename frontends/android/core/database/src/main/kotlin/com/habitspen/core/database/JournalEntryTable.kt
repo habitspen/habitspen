@@ -85,6 +85,15 @@ public object JournalEntrySql {
     public const val SELECT_LIVE_IDS_BY_ROUTINE: String =
         "SELECT id FROM journal_entries WHERE category_id = ? AND deleted = 0"
 
+    /**
+     * Flutter's `deleteJournalEntries`: blanks every entry of a deleted journal without marking it
+     * unsent, because the server removes them together with the journal.
+     */
+    public const val DELETE_OF_JOURNAL: String =
+        "UPDATE journal_entries SET deleted = 1, title = '', body = '', mood = NULL, tags = '[]', habit_id = NULL, " +
+            "category_id = NULL, prompt_text = '', source_label = '', journal_id = NULL, dirty = 0 " +
+            "WHERE journal_id = ?"
+
     /** Removes every row from `journal_entries` during a wipe. */
     public const val DELETE_ALL: String = "DELETE FROM journal_entries"
 }
@@ -221,6 +230,22 @@ public class JournalEntryWriter internal constructor(
     public fun put(entry: JournalEntry, dirty: Boolean, known: Boolean = false): Boolean =
         put(row = entry.toRow(), dirty = dirty, known = known)
 
+    /** Reads the stored row of [id], a deletion marker included. */
+    public fun find(id: JournalEntryId): JournalEntryRow? = readJournalEntryRow(cache, id)
+
+    /** Deletes every entry of [journalId] at once (`stage-c.md §3.2`). */
+    public fun deleteAllOf(journalId: JournalId) {
+        onStatement()
+        val sql = JournalEntrySql.DELETE_OF_JOURNAL
+        cache.use(key = sql, prepare = { it.prepare(JournalEntrySql.DELETE_OF_JOURNAL) }) { stmt ->
+            stmt.bindText(1, journalId.value)
+            stmt.step()
+        }
+        if (cache.changes() > 0) {
+            changes.markJournalEntriesChanged()
+        }
+    }
+
     /** Reads the live journal entry rows linked to [habitId]. */
     public fun linkedTo(habitId: HabitId): List<JournalEntryRow> {
         val sql = JournalEntrySql.SELECT_LIVE_IDS_BY_HABIT
@@ -251,27 +276,26 @@ public class JournalEntryWriter internal constructor(
 internal fun readJournalEntryRow(cache: StatementCache, id: JournalEntryId): JournalEntryRow? =
     cache.use(key = JournalEntrySql.SELECT_ONE, prepare = { it.prepare(JournalEntrySql.SELECT_ONE) }) { stmt ->
         stmt.bindText(PARAM_ID, id.value)
-        if (stmt.step()) {
-            JournalEntryRow(
-                id = stmt.getText(COL_ID),
-                journalId = stmt.getNullableText(COL_JOURNAL_ID),
-                day = stmt.getText(COL_DAY),
-                entryAt = stmt.getLong(COL_ENTRY_AT),
-                title = stmt.getText(COL_TITLE),
-                body = stmt.getText(COL_BODY),
-                mood = stmt.getNullableText(COL_MOOD),
-                tags = stmt.getText(COL_TAGS),
-                habitId = stmt.getNullableText(COL_HABIT_ID),
-                categoryId = stmt.getNullableText(COL_CATEGORY_ID),
-                promptText = stmt.getText(COL_PROMPT_TEXT),
-                sourceLabel = stmt.getText(COL_SOURCE_LABEL),
-                updatedAt = stmt.getLong(COL_UPDATED_AT),
-                deleted = stmt.getInt(COL_DELETED) == 1,
-            )
-        } else {
-            null
-        }
+        if (stmt.step()) journalEntryRowOf(stmt) else null
     }
+
+/** The row a statement stands on, its columns in [JournalEntrySql.SELECT_ONE]'s order. */
+internal fun journalEntryRowOf(stmt: SQLiteStatement): JournalEntryRow = JournalEntryRow(
+    id = stmt.getText(COL_ID),
+    journalId = stmt.getNullableText(COL_JOURNAL_ID),
+    day = stmt.getText(COL_DAY),
+    entryAt = stmt.getLong(COL_ENTRY_AT),
+    title = stmt.getText(COL_TITLE),
+    body = stmt.getText(COL_BODY),
+    mood = stmt.getNullableText(COL_MOOD),
+    tags = stmt.getText(COL_TAGS),
+    habitId = stmt.getNullableText(COL_HABIT_ID),
+    categoryId = stmt.getNullableText(COL_CATEGORY_ID),
+    promptText = stmt.getText(COL_PROMPT_TEXT),
+    sourceLabel = stmt.getText(COL_SOURCE_LABEL),
+    updatedAt = stmt.getLong(COL_UPDATED_AT),
+    deleted = stmt.getInt(COL_DELETED) == 1,
+)
 
 private fun bindJournalEntryUpsert(stmt: SQLiteStatement, row: JournalEntryRow, dirty: Boolean, known: Boolean) {
     val effective = if (row.deleted) {

@@ -131,11 +131,10 @@ public class StoreLimitsTest {
                 val habitCount = 365
                 val daysPerHabit = MAX_LOGGED_HABIT_DAYS / habitCount
                 val startDay = today.minusDays(daysPerHabit.toLong() + 1L)
-                store.applyTurn {
-                    for (h in 0 until habitCount) {
+                // A turn for each habit: one transaction would keep a key for all 365,000 rows.
+                for (h in 0 until habitCount) {
+                    store.applyTurn {
                         habits.put(seedHabit("bulk-$h", startDay, position = h), dirty = false)
-                    }
-                    for (h in 0 until habitCount) {
                         val hid = HabitId("bulk-$h")
                         for (d in 0 until daysPerHabit) {
                             entries.put(

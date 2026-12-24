@@ -15,6 +15,8 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import com.habitspen.core.designsystem.controls.HpSheet
 import com.habitspen.core.ui.LocalSheetGuard
 import com.habitspen.core.ui.SheetGuard
+import com.habitspen.feature.journal.navigation.JournalWriterKey
+import com.habitspen.feature.stats.navigation.HabitPageKey
 import com.habitspen.feature.tiles.navigation.HabitEditorKey
 import com.habitspen.feature.tiles.navigation.RoutineEditorKey
 import kotlinx.coroutines.CompletableDeferred
@@ -38,6 +40,8 @@ public val appNavSerializersModule: SerializersModule = SerializersModule {
         subclass(HomeKey::class, serializer<HomeKey>())
         subclass(HabitEditorKey::class, serializer<HabitEditorKey>())
         subclass(RoutineEditorKey::class, serializer<RoutineEditorKey>())
+        subclass(HabitPageKey::class, serializer<HabitPageKey>())
+        subclass(JournalWriterKey::class, serializer<JournalWriterKey>())
     }
 }
 

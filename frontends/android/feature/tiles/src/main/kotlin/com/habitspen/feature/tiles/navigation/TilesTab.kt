@@ -79,8 +79,8 @@ public data class TilesLinks(
     val onEditHabit: (String) -> Unit,
     /** Opens a Routine's editor. */
     val onEditRoutine: (String) -> Unit,
-    /** Opens an archived habit's history. */
-    val onOpenHistory: () -> Unit,
+    /** Opens an archived habit's page. */
+    val onOpenHistory: (String) -> Unit,
     /** Shows a toast. */
     val onMessage: (TilesMessage) -> Unit,
     /**
@@ -142,7 +142,7 @@ private fun rememberActions(links: TilesLinks): TilesActions {
             onNewRoutine = { latest.onNewRoutine() },
             onEditHabit = { latest.onEditHabit(it) },
             onEditRoutine = { latest.onEditRoutine(it) },
-            onOpenHistory = { latest.onOpenHistory() },
+            onOpenHistory = { latest.onOpenHistory(it) },
             onRefused = { latest.onMessage(TilesMessage.Refused(it)) },
         )
     }

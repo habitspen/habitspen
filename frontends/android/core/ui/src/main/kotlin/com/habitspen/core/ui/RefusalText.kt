@@ -57,6 +57,8 @@ private fun limitText(refusal: LimitRefusal): String = stringResource(
         LimitRefusal.JournalEntries -> R.string.ui_limit_entries
 
         LimitRefusal.Prompts -> R.string.ui_limit_prompts
+
+        LimitRefusal.LoggedDays -> R.string.ui_limit_logged_days
     },
 )
 

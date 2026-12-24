@@ -56,7 +56,7 @@ import com.habitspen.feature.tiles.navigation.EditorOutcome
 internal fun HabitEditorScreen(
     viewModel: HabitEditorViewModel,
     onDone: (EditorOutcome) -> Unit,
-    onHistory: () -> Unit,
+    onHistory: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -75,7 +75,7 @@ internal fun HabitEditorScreen(
 internal fun HabitEditorContent(
     state: HabitEditorState,
     onEvent: (HabitEditorEvent) -> Unit,
-    onHistory: () -> Unit,
+    onHistory: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     GuardSheet(
@@ -158,21 +158,23 @@ private fun HabitForm(state: HabitEditorState, onEvent: (HabitEditorEvent) -> Un
 }
 
 @Composable
-private fun HabitEndActions(state: HabitEditorState, onEvent: (HabitEditorEvent) -> Unit, onHistory: () -> Unit) {
+private fun HabitEndActions(state: HabitEditorState, onEvent: (HabitEditorEvent) -> Unit, onHistory: (() -> Unit)?) {
     val colors = HpTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(HpSpace.M)) {
         EditorDivider()
-        WideButton(
-            label = stringResource(R.string.tiles_history),
-            icon = HpUiIcons.STATS,
-            look = WideButtonLook(
-                fill = colors.surface,
-                ink = colors.onSurfaceStrong,
-                border = colors.hairBorder,
-                borderWidth = 1.dp,
-            ),
-            onClick = onHistory,
-        )
+        if (onHistory != null) {
+            WideButton(
+                label = stringResource(R.string.tiles_history),
+                icon = HpUiIcons.STATS,
+                look = WideButtonLook(
+                    fill = colors.surface,
+                    ink = colors.onSurfaceStrong,
+                    border = colors.hairBorder,
+                    borderWidth = 1.dp,
+                ),
+                onClick = onHistory,
+            )
+        }
         if (!state.archived) {
             WideButton(
                 label = stringResource(R.string.tiles_archive_habit),

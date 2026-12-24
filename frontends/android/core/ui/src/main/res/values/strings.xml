@@ -12,6 +12,7 @@
     <string name="ui_limit_entries_on_day">You can have up to 128 journal entries per day.</string>
     <string name="ui_limit_entries">You can have up to 50,000 journal entries. Delete an entry to add a new one.</string>
     <string name="ui_limit_prompts">You can have up to 100 custom prompts. Delete a prompt to add a new one.</string>
+    <string name="ui_limit_logged_days">You can log up to 365,000 habit-days in total.</string>
 
     <string name="ui_journal_name_empty">Journal name cannot be empty.</string>
     <plurals name="ui_journal_name_too_long">
@@ -118,4 +119,11 @@
     <string name="ui_day_perfect">%1$s, perfect day</string>
     <string name="ui_day_today">%1$s, today</string>
     <string name="ui_day_future_preview">%1$s, future preview</string>
+
+    <string name="ui_mood_great">Great</string>
+    <string name="ui_mood_good">Good</string>
+    <string name="ui_mood_okay">Okay</string>
+    <string name="ui_mood_low">Low</string>
+    <string name="ui_mood_rough">Rough</string>
+    <string name="ui_filter_by_tag">Filter by tag %1$s</string>
 </resources>

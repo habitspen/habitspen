@@ -102,7 +102,9 @@ public data class LoadedRows<T>(
     val skippedRows: Int = 0,
 )
 
-internal class ChangeSetBuilder {
+// [keepsKeys] is false for the stage: nothing observes it, and a key for every row of a file
+// would be kept until the last one.
+internal class ChangeSetBuilder(private val keepsKeys: Boolean = true) {
     private val valueChanges = LinkedHashSet<EntryKey>()
     private val noteOnlyChanges = LinkedHashSet<EntryKey>()
     private val metaChanges = LinkedHashSet<MetaKey>()
@@ -117,12 +119,13 @@ internal class ChangeSetBuilder {
     private var reload = false
 
     fun recordValueChange(key: EntryKey) {
+        if (!keepsKeys) return
         valueChanges.add(key)
         noteOnlyChanges.remove(key)
     }
 
     fun recordNoteOnlyChange(key: EntryKey) {
-        if (key !in valueChanges) {
+        if (keepsKeys && key !in valueChanges) {
             noteOnlyChanges.add(key)
         }
     }

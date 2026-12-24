@@ -262,7 +262,7 @@ internal fun readLiveHabits(cache: StatementCache): LoadedRows<Habit> =
         val out = ArrayList<Habit>()
         var skipped = 0
         while (stmt.step()) {
-            val habit = readHabitRow(stmt).toHabit()
+            val habit = habitRowOf(stmt).toHabit()
             if (habit != null) {
                 out.add(habit)
             } else {
@@ -275,10 +275,11 @@ internal fun readLiveHabits(cache: StatementCache): LoadedRows<Habit> =
 internal fun readHabitRowById(cache: StatementCache, id: HabitId): HabitRow? =
     cache.use(key = HabitSql.SELECT_BY_ID, prepare = { it.prepare(HabitSql.SELECT_BY_ID) }) { stmt ->
         stmt.bindText(1, id.value)
-        if (stmt.step()) readHabitRow(stmt) else null
+        if (stmt.step()) habitRowOf(stmt) else null
     }
 
-private fun readHabitRow(stmt: SQLiteStatement): HabitRow = HabitRow(
+/** The row a statement stands on, its columns in [HabitSql.SELECT_LIVE]'s order. */
+internal fun habitRowOf(stmt: SQLiteStatement): HabitRow = HabitRow(
     id = stmt.getText(COL_ID),
     categoryId = stmt.getNullableText(COL_CATEGORY_ID),
     categoryIds = stmt.getText(COL_CATEGORY_IDS),

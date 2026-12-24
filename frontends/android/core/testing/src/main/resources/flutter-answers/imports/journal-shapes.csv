@@ -1,0 +1,10 @@
+﻿date,journal,title,body,mood,tags
+2026-12-01,,A,"  body one  ",GREAT,"#Run, walk  swim"
+2026-12-02,JOURNAL,,body two,fine,"run,run, #RUN"
+2026-12-03,Work, B ,body three, low ,"a b;c,-x,ok_1"
+2026-12-04,Work,,body four,,
+2026-12-05,work,,"body ""five""
+second line",rough,
+2026-12-06,Home,,,good,
+no day,Home,,body,good,
+2026-12-07,nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn,tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt,body,okay,t0 t1 t2 t3 t4 t5 t6 t7

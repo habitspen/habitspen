@@ -254,6 +254,7 @@ public class RepositoryParityTest {
                 clock = testClock(day),
                 writer = dispatcher,
                 figureBudgetBytes = DEFAULT_TEST_BUDGET_BYTES,
+                backupFiles = testBackupFiles(dispatcher),
             )
             try {
                 store.open()

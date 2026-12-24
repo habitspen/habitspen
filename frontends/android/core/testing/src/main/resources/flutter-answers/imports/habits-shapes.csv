@@ -1,0 +1,12 @@
+ date , habit ,routine,kind,value,note
+2026-12-03,Read,Morning,CHECK,100,"first, with ""quotes"""
+2026-12-03,Read,Morning,check,0,a later row for the same day
+2026-12-01,Read,Evening,percent,100,"two
+lines"
+
+,,,,,
+2026-12-02,  Water  ,  Morning  ,unknown,100
+2026-12-02,Swim,,avoid,slip,
+yesterday,Read,,check,100,
+2026-12-04,,,check,100,
+2026-12-05

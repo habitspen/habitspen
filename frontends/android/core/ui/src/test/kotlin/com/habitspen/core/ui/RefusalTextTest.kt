@@ -12,6 +12,7 @@ import com.habitspen.core.domain.limits.MAX_JOURNALS
 import com.habitspen.core.domain.limits.MAX_JOURNALS_STORED
 import com.habitspen.core.domain.limits.MAX_JOURNAL_ENTRIES
 import com.habitspen.core.domain.limits.MAX_JOURNAL_ENTRIES_PER_DAY
+import com.habitspen.core.domain.limits.MAX_LOGGED_HABIT_DAYS
 import com.habitspen.core.domain.limits.MAX_PROMPTS
 import com.habitspen.core.domain.limits.MAX_ROUTINES
 import com.habitspen.core.domain.limits.WriteProblem
@@ -45,6 +46,7 @@ public class RefusalTextTest {
         LimitRefusal.JournalEntriesOnDay to MAX_JOURNAL_ENTRIES_PER_DAY,
         LimitRefusal.JournalEntries to MAX_JOURNAL_ENTRIES,
         LimitRefusal.Prompts to MAX_PROMPTS,
+        LimitRefusal.LoggedDays to MAX_LOGGED_HABIT_DAYS,
     )
 
     @Test

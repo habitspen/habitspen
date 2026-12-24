@@ -19,12 +19,12 @@ public class DomainPackagesTest {
     private val domainRoot: Path = Path.of("src/main/kotlin/com/habitspen/core/domain")
 
     @Test
-    public fun `domain module contains only the four planned packages`() {
+    public fun `domain module contains only the five planned packages`() {
         assertTrue(Files.isDirectory(domainRoot), "Expected domain root at ${domainRoot.toAbsolutePath()}")
         val packages = Files.list(domainRoot).use { stream ->
             stream.filter { it.isDirectory() }.map { it.name }.sorted().toList()
         }
-        assertEquals(listOf("groups", "limits", "routine", "scoring"), packages)
+        assertEquals(listOf("groups", "journal", "limits", "routine", "scoring"), packages)
     }
 
     @Test

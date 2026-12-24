@@ -20,7 +20,16 @@ public class EveryStatementPreparesTest {
             temp.db.close()
             val conn = BundledSQLiteDriver().open(temp.file.path, SQLITE_OPEN_READWRITE)
             try {
-                for (sql in tableStatements() + connectionStatements()) {
+                for (sql in tableStatements() + connectionStatements() + stageStatements()) {
+                    conn.prepare(sql).use { }
+                }
+                // The copy statements need a stage beside the database: its own file will do.
+                conn.prepare(RestoreSql.ATTACH).use { attach ->
+                    attach.bindText(1, temp.file.path)
+                    attach.step()
+                }
+                val copies = RestoreSql.COPY_ALL.map { it.key } + RestoreSql.SAME_COUNTS
+                for (sql in copies + mergeStatements() + RestoreSql.DETACH) {
                     conn.prepare(sql).use { }
                 }
             } finally {
@@ -28,6 +37,18 @@ public class EveryStatementPreparesTest {
             }
         }
     }
+
+    private fun mergeStatements(): List<String> = MergeSql.ADD_ALL.map { it.key } + listOf(
+        MergeSql.COUNT_ACTIVE_HABITS,
+        MergeSql.COUNT_HABITS,
+        MergeSql.COUNT_ROUTINES,
+        MergeSql.COUNT_JOURNALS,
+        MergeSql.COUNT_STORED_JOURNALS,
+        MergeSql.COUNT_JOURNAL_ENTRIES,
+        MergeSql.COUNT_PROMPTS,
+        MergeSql.COUNT_STORED_ENTRIES,
+        MergeSql.BUSIEST_MERGED_DAY,
+    )
 
     private fun tableStatements(): List<String> = listOf(
         RoutineSql.UPSERT,
@@ -55,7 +76,15 @@ public class EveryStatementPreparesTest {
         JournalSql.DELETE_ALL,
         JournalEntrySql.UPSERT,
         JournalEntrySql.SELECT_ONE,
+        JournalEntrySql.DELETE_OF_JOURNAL,
         JournalEntrySql.DELETE_ALL,
+        JournalReadSql.SELECT_LIVE_NEWEST_FIRST,
+        JournalReadSql.SELECT_LIVE_BY_HABIT,
+        JournalReadSql.COUNT_LIVE,
+        JournalReadSql.COUNT_LIVE_ON_DAY,
+        JournalReadSql.SELECT_MOODS_BETWEEN,
+        JournalReadSql.COUNT_STORED_JOURNALS,
+        JournalReadSql.SELECT_NOTES_OF_HABIT,
         JournalPromptSql.UPSERT,
         JournalPromptSql.SELECT_LIVE,
         JournalPromptSql.DELETE_ALL,
@@ -65,6 +94,33 @@ public class EveryStatementPreparesTest {
         MetaSql.DELETE_KEY,
         MetaSql.DELETE_ALL,
     )
+
+    private fun stageStatements(): List<String> = listOf(
+        StageSql.NO_JOURNAL,
+        StageSql.NO_SYNC,
+        StageSql.HOLDS_ROUTINE,
+        StageSql.HOLDS_GROUP,
+        StageSql.HOLDS_HABIT,
+        StageSql.HOLDS_ENTRY,
+        StageSql.HOLDS_DAY_NOTE,
+        StageSql.HOLDS_JOURNAL,
+        StageSql.HOLDS_JOURNAL_ENTRY,
+        StageSql.HOLDS_PROMPT,
+        StageSql.UNGROUP_UNKNOWN,
+        StageSql.COUNT_HABITS,
+        StageSql.COUNT_ACTIVE_HABITS,
+        StageSql.COUNT_ROUTINES,
+        StageSql.COUNT_GROUPS,
+        StageSql.COUNT_ENTRIES,
+        StageSql.COUNT_DAY_NOTES,
+        StageSql.COUNT_JOURNALS,
+        StageSql.COUNT_JOURNAL_ENTRIES,
+        StageSql.COUNT_PROMPTS,
+        StageSql.COUNT_OTHER_JOURNALS,
+        StageSql.BUSIEST_DAY,
+        BackupSql.SELECT_ENTRIES,
+        BackupSql.SELECT_DAY_NOTES,
+    ) + StageSql.BROKEN_LINKS.map { it.key }
 
     private fun connectionStatements(): List<String> = listOf(
         ConnectionSql.PRAGMA_BUSY_TIMEOUT,

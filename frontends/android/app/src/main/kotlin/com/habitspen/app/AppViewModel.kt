@@ -14,6 +14,7 @@ import com.habitspen.core.domain.limits.WriteProblem
 import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.ThemeId
+import com.habitspen.core.ui.ToastWords
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 import com.habitspen.feature.tiles.navigation.TilesMessage
 import com.habitspen.feature.today.navigation.TodayMessage
@@ -71,6 +72,12 @@ public sealed interface AppToastKind {
     public data class Today(
         /** What. */
         val message: TodayMessage,
+    ) : AppToastKind
+
+    /** Words a screen wrote itself, with its own Undo if it has one. */
+    public data class Words(
+        /** What. */
+        val words: ToastWords,
     ) : AppToastKind
 
     /** Something the Tiles tab did or couldn't do. */
@@ -164,6 +171,12 @@ public sealed interface AppEvent {
     /** **Load sample data** on the testing card. */
     public data object LoadSample : AppEvent
 
+    /** A screen has something to say, in its own words. */
+    public data class Say(
+        /** What. */
+        val words: ToastWords,
+    ) : AppEvent
+
     /** Today has something to say. */
     public data class TodaySaid(
         /** What. */
@@ -229,6 +242,8 @@ internal class AppViewModel(private val store: HabitStore, private val sample: S
             AppEvent.ShowNotYetToast -> queueToast(AppToastKind.NotYet)
 
             AppEvent.LoadSample -> loadSample()
+
+            is AppEvent.Say -> queueToast(AppToastKind.Words(event.words))
 
             is AppEvent.TodaySaid -> queueToast(AppToastKind.Today(event.message))
 

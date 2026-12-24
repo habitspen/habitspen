@@ -269,6 +269,7 @@ Copied from Flutter verbatim into `:core:ui`'s `strings.xml` (`ui_limit_*`); eve
 | `JournalsStored` | *You can have up to 100 journals. Delete a journal to add a new one.* |
 | `JournalEntriesOnDay` · `JournalEntries` | *You can have up to 128 journal entries per day.* · *You can have up to 50,000 journal entries. Delete an entry to add a new one.* |
 | `Prompts` | *You can have up to 100 custom prompts. Delete a prompt to add a new one.* |
+| `LoggedDays` | *You can log up to 365,000 habit-days in total.* (the server's sentence; a file taken in on a guest phone is the only way there) |
 | `Empty` | *Journal name cannot be empty.* · *Journal entry body cannot be empty.* · *Prompt text cannot be empty.* |
 | `TooLong` | *Journal name cannot exceed 40 characters.* · *Journal entry title cannot exceed 120 characters.* · *Journal entry body cannot exceed 50,000 characters.* · *Prompt text cannot exceed 300 characters.* |
 
