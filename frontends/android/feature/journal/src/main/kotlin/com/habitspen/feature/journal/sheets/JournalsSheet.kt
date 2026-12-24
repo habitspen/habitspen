@@ -92,7 +92,6 @@ internal fun JournalsSheetContent(
 private fun NewJournalButton(onClick: () -> Unit) {
     HpRaisedButton(onClick = onClick) {
         HpIcon(icon = HpUiIcons.PLUS, size = 16.dp)
-        Spacer(Modifier.width(6.dp))
         BasicText(
             text = stringResource(R.string.journal_new_journal),
             style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = HpTheme.colors.ink),

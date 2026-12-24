@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.HpCircleButton
+import com.habitspen.core.designsystem.controls.HpTallSheet
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.icons.HpHabitIcons
 import com.habitspen.core.designsystem.icons.HpIcon
@@ -67,30 +67,32 @@ internal data class EntryActions(
 /** One entry, whole (J-04, `stage-c-journal.md §6`). */
 @Composable
 internal fun EntryContent(entry: EntryView, actions: EntryActions, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxWidth().fillMaxHeight(TALL_SHEET)) {
-        EntryHeader(actions)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 28.dp),
-        ) {
-            if (entry.title.isNotEmpty()) EntryTitle(entry.title)
-            DatePill(entry = entry, onClick = actions.onPickDay)
-            MoodAndJournal(entry)
-            if (entry.prompt.isNotEmpty()) PromptQuote(entry.prompt)
-            JournalBodyText(
-                markdown = entry.body,
-                style = HpType.body(
-                    sizeSp = 17.5f,
-                    weight = FontWeight.Medium,
-                    color = HpTheme.colors.ink,
-                    lineHeightMultiple = 1.55f,
-                ).forName(entry.body),
-                onTag = actions.onTag,
-            )
-            LinksAndTags(entry = entry, actions = actions)
-            if (entry.source.isNotEmpty()) Source(entry.source)
+    HpTallSheet(share = TALL_SHEET, modifier = modifier) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            EntryHeader(actions)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 28.dp),
+            ) {
+                if (entry.title.isNotEmpty()) EntryTitle(entry.title)
+                DatePill(entry = entry, onClick = actions.onPickDay)
+                MoodAndJournal(entry)
+                if (entry.prompt.isNotEmpty()) PromptQuote(entry.prompt)
+                JournalBodyText(
+                    markdown = entry.body,
+                    style = HpType.body(
+                        sizeSp = 17.5f,
+                        weight = FontWeight.Medium,
+                        color = HpTheme.colors.ink,
+                        lineHeightMultiple = 1.55f,
+                    ).forName(entry.body),
+                    onTag = actions.onTag,
+                )
+                LinksAndTags(entry = entry, actions = actions)
+                if (entry.source.isNotEmpty()) Source(entry.source)
+            }
         }
     }
 }

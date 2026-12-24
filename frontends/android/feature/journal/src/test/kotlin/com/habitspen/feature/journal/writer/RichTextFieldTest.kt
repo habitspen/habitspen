@@ -54,6 +54,16 @@ class RichTextFieldTest {
     }
 
     @Test
+    fun `the Enter key's line replaces a selection and switches the marks off`() {
+        val replaced = field("one two").at(start = 3, end = 4).withNewLine()
+        val after = field().toggled(TextMark.BOLD).type("one").withNewLine().type("two")
+
+        assertEquals(expected = "one\ntwo", actual = replaced.stored())
+        assertEquals(expected = TextRange(4), actual = replaced.selection)
+        assertEquals(expected = "**one**\ntwo", actual = after.stored())
+    }
+
+    @Test
     fun `a new line switches the marks off`() {
         val typed = field().toggled(TextMark.ITALIC).type("one\ntwo")
 

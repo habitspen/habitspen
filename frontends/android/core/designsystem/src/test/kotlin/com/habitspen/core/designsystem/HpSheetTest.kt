@@ -1,15 +1,25 @@
 package com.habitspen.core.designsystem
 
+import android.view.View
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,7 +28,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.habitspen.core.designsystem.controls.HpSheet
+import com.habitspen.core.designsystem.controls.HpTallSheet
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.motion.MotionLevel
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -157,5 +171,72 @@ public class HpSheetTest {
         composeRule.waitForIdle()
         assertEquals(1, dismissed)
         composeRule.onNodeWithTag("sheet-body").assertDoesNotExist()
+    }
+
+    @Test
+    public fun openingTakesTheCursorFromTheScreenBehindButAFieldInTheSheetCanAskForIt() {
+        var visible by mutableStateOf(false)
+        var asks by mutableStateOf(false)
+        val behind = FocusRequester()
+        composeRule.setContent {
+            HpTheme(motion = HpMotion(MotionLevel.NONE)) {
+                BasicTextField(
+                    state = rememberTextFieldState(),
+                    modifier = Modifier.testTag("behind").focusRequester(behind),
+                )
+                HpSheet(visible = visible, onDismiss = {}) {
+                    val inside = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { if (asks) inside.requestFocus() }
+                    BasicTextField(
+                        state = rememberTextFieldState(),
+                        modifier = Modifier.testTag("inside").focusRequester(inside),
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { behind.requestFocus() }
+        composeRule.onNodeWithTag("behind").assertIsFocused()
+
+        visible = true
+        composeRule.onNodeWithTag("behind").assertIsNotFocused()
+
+        visible = false
+        composeRule.waitForIdle()
+        asks = true
+        visible = true
+        composeRule.onNodeWithTag("inside").assertIsFocused()
+    }
+
+    /** A phone's status bar is 40 dp here; the grab bar above the content is 15 dp. */
+    @Test
+    public fun aLongSheetStopsUnderTheStatusBarAndATallOneKeepsItsShareOfTheScreen() {
+        var view: View? = null
+        var tall by mutableStateOf(false)
+        composeRule.setContent {
+            view = LocalView.current
+            HpTheme(motion = HpMotion(MotionLevel.NONE)) {
+                HpSheet(visible = true, onDismiss = {}) {
+                    if (tall) {
+                        HpTallSheet(share = 0.5f, modifier = Modifier.testTag("sheet-body")) {}
+                    } else {
+                        Box(modifier = Modifier.testTag("sheet-body").fillMaxWidth().height(2000.dp))
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            val bar = Insets.of(0, 80, 0, 0)
+            val insets = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), bar).build()
+            ViewCompat.dispatchApplyWindowInsets(checkNotNull(view), insets)
+        }
+        composeRule.waitForIdle()
+        val long = composeRule.onNodeWithTag("sheet-body").getUnclippedBoundsInRoot()
+        assertEquals(55f, long.top.value, 0.6f)
+
+        tall = true
+        composeRule.waitForIdle()
+        val half = composeRule.onNodeWithTag("sheet-body").getUnclippedBoundsInRoot()
+        // Half of the 585 dp below the grab bar and the 40 dp bar: of the screen, not of what is left.
+        assertEquals(312.5f, (half.bottom - half.top).value, 0.6f)
     }
 }

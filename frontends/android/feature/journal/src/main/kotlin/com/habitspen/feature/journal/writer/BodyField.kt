@@ -10,12 +10,21 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -36,6 +45,7 @@ import com.habitspen.core.domain.journal.RichText
 import com.habitspen.core.domain.journal.TextMark
 import com.habitspen.core.model.INLINE_TAG
 import com.habitspen.feature.journal.R
+import kotlinx.coroutines.launch
 
 private const val MIN_LINES = 6
 
@@ -53,6 +63,8 @@ internal class BodyHolder(first: RichField) {
     fun toggle(mark: TextMark) = take(field.toggled(mark))
 
     fun hash() = take(field.withHash())
+
+    fun newLine() = take(field.withNewLine())
 
     private fun take(next: RichField) {
         val before = field
@@ -74,8 +86,10 @@ internal fun BodyField(
     field: RichField,
     focus: FocusRequester,
     onValue: (TextFieldValue) -> Unit,
+    onNewLine: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val onEnter = rememberEnterAfterCorrection(onNewLine)
     val colors = HpTheme.colors
     val style = HpType.body(sizeSp = 19f, weight = FontWeight.Normal, color = colors.ink, lineHeightMultiple = 1.5f)
     val accent = colors.accentText
@@ -84,7 +98,7 @@ internal fun BodyField(
     BasicTextField(
         value = field.value,
         onValueChange = onValue,
-        modifier = modifier.fillMaxWidth().padding(top = 6.dp).focusRequester(focus),
+        modifier = modifier.fillMaxWidth().padding(top = 6.dp).focusRequester(focus).onPreviewKeyEvent(onEnter),
         textStyle = style.forName(field.rich.text),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         minLines = MIN_LINES,
@@ -97,6 +111,27 @@ internal fun BodyField(
             inner()
         },
     )
+}
+
+/**
+ * Takes the Enter key and makes the new line one frame later. A keyboard that corrects the word as
+ * Enter is pressed (Samsung's does) sends the correction beside the key: with the line made at once,
+ * the word stayed as it was typed and the correction arrived below it, a second time.
+ */
+@Composable
+private fun rememberEnterAfterCorrection(onNewLine: () -> Unit): (KeyEvent) -> Boolean {
+    val scope = rememberCoroutineScope()
+    val newLine by rememberUpdatedState(onNewLine)
+    return { event ->
+        val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
+        if (isEnter && event.type == KeyEventType.KeyDown) {
+            scope.launch {
+                withFrameNanos { }
+                newLine()
+            }
+        }
+        isEnter
+    }
 }
 
 /** Adds the styles and the tag colour, never a character, so the cursor needs no translation. */

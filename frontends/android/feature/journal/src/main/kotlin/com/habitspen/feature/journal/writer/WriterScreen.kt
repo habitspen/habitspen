@@ -1,6 +1,5 @@
 package com.habitspen.feature.journal.writer
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.habitspen.core.designsystem.controls.HpDiscardCard
 import com.habitspen.core.designsystem.controls.HpSheet
+import com.habitspen.core.designsystem.controls.HpTallSheet
 import com.habitspen.core.domain.journal.richTextOf
 import com.habitspen.core.domain.journal.toMarkdown
 import com.habitspen.core.ui.GuardSheet
@@ -56,7 +56,7 @@ internal fun WriterContent(state: WriterUiState, onEvent: (WriterEvent) -> Unit,
         canClose = !state.isDirty && state.panel == WriterPanel.NONE && !state.asksToDiscard,
         onCloseBlocked = { onEvent(WriterEvent.Back) },
     )
-    Box(modifier = modifier.fillMaxWidth().fillMaxHeight(TALL_SHEET)) {
+    HpTallSheet(share = TALL_SHEET, modifier = modifier) {
         if (state.isReady) Writing(state = state, onEvent = onEvent)
     }
     if (state.asksToDiscard) {
@@ -88,7 +88,7 @@ private fun Writing(state: WriterUiState, onEvent: (WriterEvent) -> Unit) {
             if (state.prompt.isNotEmpty()) {
                 ChosenPrompt(prompt = state.prompt, onRemove = { onEvent(WriterEvent.RemovePrompt) })
             }
-            BodyField(field = body.field, focus = focus, onValue = body::change)
+            BodyField(field = body.field, focus = focus, onValue = body::change, onNewLine = body::newLine)
             Attached(state = state, onEvent = onEvent)
         }
         PanelReveal(

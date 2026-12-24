@@ -1,11 +1,15 @@
 package com.habitspen.feature.journal.writer
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.habitspen.core.designsystem.motion.HpHaptics
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.motion.MotionLevel
@@ -69,6 +73,23 @@ public class WriterContentTest {
 
         assertEquals(WriterEvent.Title("Today"), events.first())
         assertEquals(WriterEvent.Body("**bold** plain"), events.last())
+    }
+
+    // Reason: the key press of the Enter test.
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    public fun aCorrectionSentBesideTheEnterKeyStaysAboveTheNewLine() {
+        show(newEntry)
+        type(1, "ok")
+        compose.mainClock.autoAdvance = false
+
+        compose.onAllNodes(hasSetTextAction())[1].performKeyInput { keyDown(Key.Enter) }
+        compose.onAllNodes(hasSetTextAction())[1].performTextReplacement("OK")
+        compose.onAllNodes(hasSetTextAction())[1].performKeyInput { keyUp(Key.Enter) }
+        repeat(times = 3) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+
+        assertEquals(WriterEvent.Body("OK\n"), events.last())
     }
 
     @Test

@@ -57,7 +57,7 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
-Once Stage C's BUILD chats [2](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-2.md) and 3 are both in `main`. Bring the A01 over and unlock both phones: chat 2 could not try the Journal by hand, because the A15 was locked.
+Once Stage C's BUILD chats [2](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-2.md) and 3 are both in `main`. Bring the A01 over and unlock both phones. The Journal has been tried by hand on the A15, not yet on the A01.
 
 ```text
 Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part CHECK + FIX.

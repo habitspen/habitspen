@@ -64,6 +64,12 @@ internal data class RichField(
         copy(rich = rich.toggled(mark = mark, start = selection.start, end = selection.end))
     }
 
+    /** A new line where the cursor or the selection is, as if it had been typed. */
+    fun withNewLine(): RichField {
+        val text = rich.text.replaceRange(startIndex = selection.min, endIndex = selection.max, replacement = "\n")
+        return edited(TextFieldValue(text, TextRange(selection.min + 1)))
+    }
+
     /** `#` at the cursor, with a space before it unless there is white space or nothing there. */
     fun withHash(): RichField {
         val start = selection.min
