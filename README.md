@@ -19,7 +19,7 @@
 |---|---|---|
 | `backend/` | API, sync & MCP server | Python 3.14, FastAPI, SQLAlchemy, PostgreSQL 18, Alembic, `uv` |
 | `frontends/browser/` | Web app & marketing site | Next.js 16, React 19, Tailwind 4, TanStack Query, `pnpm` |
-| `frontends/mobile/` | Offline-first Android app | Flutter 3.47.9, SQLite, local notifications |
+| `frontends/mobile/` | Offline-first Android app | Flutter 3.50.4, SQLite, local notifications |
 | `deploy/` | Production blue/green Compose & nginx | Docker Compose, nginx, Bash |
 | `shared/` | Cross-platform test fixtures | JSON, CSV |
 

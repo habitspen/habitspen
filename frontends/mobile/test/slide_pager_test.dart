@@ -2,7 +2,7 @@
 // (owner, 16 Dec 2026): pages sit side by side and never on top of each
 // other, the height glides, and the parent only hears about a page once the
 // slide has come to rest.
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'; // ignore: deprecated_member_use
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habits/ui/hp_slide_pager.dart';
 

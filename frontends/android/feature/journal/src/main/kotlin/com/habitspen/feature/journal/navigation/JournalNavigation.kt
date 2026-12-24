@@ -1,29 +1,32 @@
 package com.habitspen.feature.journal.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.habitspen.core.data.HabitStore
-import com.habitspen.core.designsystem.theme.HpPageTitle
-import com.habitspen.core.designsystem.theme.HpSpace
-import com.habitspen.core.designsystem.theme.HpTabHeader
-import com.habitspen.core.designsystem.theme.HpTheme
-import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.ui.TALL_SHEET_METADATA
 import com.habitspen.core.ui.ToastWords
-import com.habitspen.feature.journal.R
+import com.habitspen.feature.journal.sheets.JournalSheets
+import com.habitspen.feature.journal.sheets.SheetLinks
+import com.habitspen.feature.journal.tab.JournalActions
+import com.habitspen.feature.journal.tab.JournalContent
+import com.habitspen.feature.journal.tab.JournalEvent
+import com.habitspen.feature.journal.tab.JournalViewModel
+import com.habitspen.feature.journal.tab.noticeWords
+import com.habitspen.feature.journal.writer.WriterScreen
+import com.habitspen.feature.journal.writer.WriterViewModel
 import kotlinx.serialization.Serializable
 import java.time.Clock
 
@@ -40,7 +43,7 @@ public data class JournalWriterKey(
     val entryId: String? = null,
     /** Day of a new entry (`YYYY-MM-DD`), or null for today. */
     val day: String? = null,
-    /** Journal of a new entry, or null for the one in view. */
+    /** Journal of a new entry, or null for the main one. */
     val journalId: String? = null,
     /** Habit a new entry is linked to, or null. */
     val habitId: String? = null,
@@ -56,17 +59,12 @@ public data class JournalLinks(
     val onToast: (ToastWords) -> Unit,
 )
 
-/**
- * Makes the Journal's state holders. The Journal itself comes with the next parts of Stage C, which
- * need [store] and [clock].
- */
-// Reason: the app builds against this signature now; the screens that use both arrive later.
-@Suppress("UNUSED_PARAMETER", "UnusedParameter")
-public fun journalViewModelFactory(store: HabitStore, clock: Clock): ViewModelProvider.Factory = viewModelFactory { }
+/** Makes the tab's state holder; [JournalTab] and [JournalOverlay] under one owner share it. */
+public fun journalViewModelFactory(store: HabitStore, clock: Clock): ViewModelProvider.Factory = viewModelFactory {
+    initializer { JournalViewModel(store = store, clock = clock, saved = createSavedStateHandle()) }
+}
 
-/** The Journal tab. */
-// Reason: the signature the app calls; the screen that uses these arrives with the next part.
-@Suppress("UNUSED_PARAMETER", "UnusedParameter")
+/** The Journal tab. An empty search closes when it stops being [isShown]. */
 @Composable
 public fun JournalTab(
     factory: ViewModelProvider.Factory,
@@ -75,32 +73,53 @@ public fun JournalTab(
     bottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(start = HpSpace.TAB_PADDING, end = HpSpace.TAB_PADDING, top = HpSpace.TAB_TOP_PADDING)
-            .padding(bottom = bottomInset),
-        verticalArrangement = Arrangement.spacedBy(HpSpace.L),
-    ) {
-        HpTabHeader(title = { HpPageTitle(title = stringResource(R.string.journal_title)) })
-        NotYet()
+    val model: JournalViewModel = viewModel(factory = factory)
+    val state by model.state.collectAsStateWithLifecycle()
+    LaunchedEffect(isShown) {
+        if (!isShown) model.onEvent(JournalEvent.LeftTab)
+    }
+    JournalContent(
+        state = state,
+        onEvent = model::onEvent,
+        actions = rememberActions(links),
+        bottomInset = bottomInset,
+        modifier = modifier,
+    )
+}
+
+/** One set of actions for the tab's life: a new one each time would compose every row again (S3). */
+@Composable
+private fun rememberActions(links: JournalLinks): JournalActions {
+    val latest by rememberUpdatedState(links)
+    return remember {
+        JournalActions(onWrite = { latest.onWrite(JournalWriterKey(journalId = it?.value)) })
     }
 }
 
-/** The Journal's sheets and dialogs. The app draws this over the tab bar. */
-// Reason: the signature the app calls; the sheets arrive with the next part.
-@Suppress("UNUSED_PARAMETER", "UnusedParameter")
+/** The Journal's sheets and dialogs, and its messages. The app draws this over the tab bar. */
 @Composable
 public fun JournalOverlay(factory: ViewModelProvider.Factory, links: JournalLinks) {
-    // Nothing to draw yet.
+    val model: JournalViewModel = viewModel(factory = factory)
+    val state by model.state.collectAsStateWithLifecycle()
+    val noticed = state.notice
+    if (noticed != null) {
+        val words = noticeWords(noticed.notice) { model.onEvent(JournalEvent.UndoDelete(it)) }
+        LaunchedEffect(noticed.id) {
+            links.onToast(words)
+            model.onEvent(JournalEvent.NoticeShown(noticed.id))
+        }
+    }
+    JournalSheets(
+        state = state,
+        onEvent = model::onEvent,
+        links = SheetLinks(
+            onEdit = { links.onWrite(JournalWriterKey(entryId = it.value)) },
+            onOpenHabit = { links.onOpenHabit(it.value) },
+        ),
+    )
 }
 
-/**
- * The feature's entries: the writer. [sheet] marks it as a sheet and [onDone] closes it.
- */
-// Reason: the signature the app calls; the writer that uses these arrives with the next part.
-@Suppress("UNUSED_PARAMETER", "UnusedParameter")
+/** The feature's entries: the writer. [sheet] marks it as a sheet and [onDone] closes it. */
 public fun EntryProviderScope<NavKey>.journalEntries(
     store: HabitStore,
     clock: Clock,
@@ -108,16 +127,9 @@ public fun EntryProviderScope<NavKey>.journalEntries(
     onToast: (ToastWords) -> Unit,
     onDone: () -> Unit,
 ) {
-    entry<JournalWriterKey>(metadata = sheet) {
-        NotYet(Modifier.fillMaxWidth().navigationBarsPadding().padding(HpSpace.XL))
+    // The writer draws its own header at the very top of its sheet.
+    entry<JournalWriterKey>(metadata = sheet + (TALL_SHEET_METADATA to true)) { key ->
+        val model = viewModel { WriterViewModel(store, clock, key, createSavedStateHandle()) }
+        WriterScreen(model = model, onToast = onToast, onDone = onDone)
     }
-}
-
-@Composable
-private fun NotYet(modifier: Modifier = Modifier) {
-    BasicText(
-        text = stringResource(R.string.journal_not_yet),
-        modifier = modifier,
-        style = HpType.body().copy(color = HpTheme.colors.muted),
-    )
 }

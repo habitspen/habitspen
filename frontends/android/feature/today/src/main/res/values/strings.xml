@@ -48,6 +48,11 @@
     <string name="today_no_habits">No habits yet — add your first habit</string>
     <string name="today_create_habit">Create habit</string>
     <string name="today_write">Write about today</string>
+    <string name="today_write_count">Write about today · %1$d</string>
+    <plurals name="today_write_spoken">
+        <item quantity="one">Write about today, %1$d entry</item>
+        <item quantity="other">Write about today, %1$d entries</item>
+    </plurals>
 
     <string name="today_drag_cd">%1$s, hold and drag to reorder</string>
     <string name="today_move_earlier">Move %1$s earlier</string>

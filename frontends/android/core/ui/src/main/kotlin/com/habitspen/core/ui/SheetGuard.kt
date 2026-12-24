@@ -26,6 +26,12 @@ public class SheetGuard {
         internal set
 }
 
+/**
+ * Set to true in the Navigation 3 metadata of a sheet that draws its own header at the very top: the
+ * app then leaves the grab bar away.
+ */
+public const val TALL_SHEET_METADATA: String = "habitspen.sheet.tall"
+
 /** The guard of the sheet around a screen, or null outside a sheet. */
 public val LocalSheetGuard: ProvidableCompositionLocal<SheetGuard?> =
     staticCompositionLocalOf { null }

@@ -4,7 +4,7 @@
 // phone, and an Edit layout that never mixes not-done and done tiles.
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'; // ignore: deprecated_member_use
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habits/app_controller.dart';

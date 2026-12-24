@@ -1,10 +1,8 @@
 package com.habitspen.feature.tiles.editor
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -17,6 +15,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import com.habitspen.core.designsystem.controls.HpEditorHeader
+import com.habitspen.core.designsystem.controls.HpTallSheet
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
@@ -42,7 +41,7 @@ internal fun EditorSheet(
     overlay: @Composable () -> Unit = {},
     form: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(modifier = modifier.fillMaxWidth().fillMaxHeight(TALL_SHEET)) {
+    HpTallSheet(share = TALL_SHEET, modifier = modifier) {
         Column(modifier = Modifier.fillMaxWidth()) {
             HpEditorHeader(
                 title = title,

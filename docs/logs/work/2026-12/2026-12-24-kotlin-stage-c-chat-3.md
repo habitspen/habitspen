@@ -2,7 +2,7 @@
 
 ## 1. Branch, date and status
 
-`feat/kotlin-c3-settings-stats-habit-page` · laptopB · 24 Dec 2026 · C6, C7 and C8 built. Some hand checks on the phone are still open (§4). Model: Claude Sonnet 5.6.
+`feat/kotlin-c3-settings-stats-habit-page` · laptopB · 24 Dec 2026 · C6, C7 and C8 built, and joined with BUILD chat 2 (the Journal) and Flutter 3.50.4 from the other laptop (§4, *The join*). Some hand checks on the phone are still open (§4). Model: Claude Sonnet 5.6.
 
 ## 2. Owner decisions
 
@@ -56,6 +56,16 @@ With a year of sample use (14 habits, 3,906 logged days, 300 entries) in both ap
 - Hook-in lines in your `:app`: the Settings tab and its pages, the Habit page's doors. `notyet/NotYetScreens.kt`, `notyet/SampleLoader.kt`, its test and the test card's picture are deleted.
 - `config/compose/stability.conf` has new lines for the import's refusals.
 - The writing sheet that *Write entry* and a journal row on the Habit page open is `JournalWriterKey`, still the *not yet* sheet in `:feature:journal`.
+
+### The join
+
+*Write entry* and a journal row on the Habit page now open the real writer, not the *comes in a later stage* sheet described above.
+
+- Two conflicts (`frontends/android/AGENTS.md`, `config/test-counts.properties`): both sides' rows and counts kept.
+- One app test still waited for the old placeholder sheet; it now looks for the writer's *Cancel*.
+- The plan's *laptopB* block no longer lists Flutter 3.47.9 as open.
+- `./gradlew check :app:assemblePreview`: `BUILD SUCCESSFUL`.
+- *Not run:* the joined build on a phone.
 
 ## 5. Owner actions
 

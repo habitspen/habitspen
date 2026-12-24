@@ -1,6 +1,6 @@
 # Habits Pen: Android App
 
-The offline-first Flutter Android client (`2.0.0+`, Flutter 3.47.9). Full setup and product behaviour live in the [project README](../../README.md) and [docs/README.md](../../docs/README.md); Google Play signing and release steps live in [docs/product/play-store-release.md](../../docs/product/play-store-release.md).
+The offline-first Flutter Android client (`2.0.0+`, Flutter 3.50.4). Full setup and product behaviour live in the [project README](../../README.md) and [docs/README.md](../../docs/README.md); Google Play signing and release steps live in [docs/product/play-store-release.md](../../docs/product/play-store-release.md).
 
 ## Commands
 

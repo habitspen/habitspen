@@ -1,7 +1,7 @@
 /// WCAG AA mood pill & chart colours for Journal and Stats.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'; // ignore: deprecated_member_use
 
 import '../core/models.dart';
 import 'hp_theme.dart';

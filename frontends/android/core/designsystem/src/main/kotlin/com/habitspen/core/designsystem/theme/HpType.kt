@@ -217,7 +217,7 @@ public fun HpPageTitle(
             letterSpacingSp = letterSpacingSp,
             lineHeightMultiple = 1.04f,
             textAlign = textAlign,
-        ),
+        ).forName(title),
         maxLines = maxLines,
         overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
     )

@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +44,7 @@ import com.habitspen.feature.today.menu.CreateButton
 import com.habitspen.feature.today.menu.DoneButton
 import com.habitspen.feature.today.routines.CarouselActions
 import com.habitspen.feature.today.routines.RoutineCarousel
+import java.time.LocalDate
 
 private val SIDE = 18.dp
 private val PILL_PADDING = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
@@ -54,7 +56,7 @@ internal class TodayNavigation(
     val onOpenHabit: (HabitId) -> Unit,
     val onNewHabit: () -> Unit,
     val onEditRoutine: (RoutineId) -> Unit,
-    val onWrite: () -> Unit,
+    val onWrite: (LocalDate) -> Unit,
 )
 
 /** The Today tab. [navigationInset] is the system bar's height. */
@@ -84,7 +86,7 @@ internal fun TodayScreen(
             if (!state.isFuture && state.empty == null && state.grid.tiles.isNotEmpty()) {
                 DayReveal(day = state.day, look = Unit, modifier = Modifier.padding(top = 36.dp)) {
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        WritePill(onClick = navigation.onWrite)
+                        WritePill(entries = state.entries, onClick = { navigation.onWrite(state.day) })
                     }
                 }
             }
@@ -127,6 +129,7 @@ private fun Habits(
     scroll: ScrollState,
 ) {
     val isEditing = state.mode == TodayMode.EDITING
+    val write = Write(entries = state.entries) { navigation.onWrite(state.day) }
     val actions = rememberGridActions(state = state, onEvent = onEvent, navigation = navigation)
     DayReveal(day = state.day, look = state.grid to state.empty, modifier = Modifier.padding(top = HpSpace.XL)) {
         Column(modifier = Modifier.padding(horizontal = SIDE)) {
@@ -146,8 +149,8 @@ private fun Habits(
             } else {
                 NoTiles(
                     empty = empty,
-                    showsWrite = !state.isFuture,
-                    navigation = navigation,
+                    write = write.takeIf { !state.isFuture },
+                    onNewHabit = navigation.onNewHabit,
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
@@ -215,7 +218,7 @@ private fun HabitsHeading(showsEdit: Boolean, onEdit: () -> Unit) {
 }
 
 @Composable
-private fun NoTiles(empty: TodayEmpty, showsWrite: Boolean, navigation: TodayNavigation, modifier: Modifier) {
+private fun NoTiles(empty: TodayEmpty, write: Write?, onNewHabit: () -> Unit, modifier: Modifier) {
     Column(
         modifier = modifier.fillMaxWidth().padding(vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -243,22 +246,32 @@ private fun NoTiles(empty: TodayEmpty, showsWrite: Boolean, navigation: TodayNav
         ) {
             HpPillButton(
                 label = stringResource(R.string.today_create_habit),
-                onClick = navigation.onNewHabit,
+                onClick = onNewHabit,
                 leadingIcon = HpUiIcons.PLUS,
                 reversed = true,
                 haptic = null,
                 minHeight = 40.dp,
                 contentPadding = CREATE_PADDING,
             )
-            if (showsWrite) WritePill(onClick = navigation.onWrite)
+            if (write != null) WritePill(entries = write.entries, onClick = write.open)
         }
     }
 }
 
+/** **Write about today** as a day without Tiles shows it. */
+private class Write(val entries: Int, val open: () -> Unit)
+
+/** What a screen reader says of the pill while the day has [entries]. */
 @Composable
-private fun WritePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun spokenEntries(entries: Int): String =
+    pluralStringResource(id = R.plurals.today_write_spoken, count = entries, entries)
+
+@Composable
+private fun WritePill(entries: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val write = stringResource(R.string.today_write)
     HpPillButton(
-        label = stringResource(R.string.today_write),
+        label = if (entries == 0) write else stringResource(R.string.today_write_count, entries),
+        spoken = if (entries == 0) null else spokenEntries(entries),
         onClick = onClick,
         modifier = modifier,
         primary = false,

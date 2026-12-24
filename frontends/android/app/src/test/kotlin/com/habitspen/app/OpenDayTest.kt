@@ -35,7 +35,9 @@ private val TODAY: LocalDate = LocalDate.of(2026, 12, 23)
 private const val WAIT_MS = 5_000L
 private const val OPEN_HABIT = "Open Read"
 private const val BACK = "Back to today"
-private const val NOT_YET = "Comes in a later stage of the new app."
+
+/** The writer's way out; Today has no such word. */
+private const val WRITER_CANCEL = "Cancel"
 
 /** The button at the top of a habit's page, which Today has none of. */
 private const val HABIT_PAGE = "Edit"
@@ -149,7 +151,7 @@ public class OpenDayTest {
 
         compose.onNodeWithText("Write about today").performClick()
 
-        waitForWords(NOT_YET)
+        waitForWords(WRITER_CANCEL)
         assertEquals(true, barShown)
     }
 

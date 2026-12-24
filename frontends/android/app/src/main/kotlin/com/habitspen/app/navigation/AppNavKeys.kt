@@ -15,6 +15,7 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import com.habitspen.core.designsystem.controls.HpSheet
 import com.habitspen.core.ui.LocalSheetGuard
 import com.habitspen.core.ui.SheetGuard
+import com.habitspen.core.ui.TALL_SHEET_METADATA
 import com.habitspen.feature.journal.navigation.JournalWriterKey
 import com.habitspen.feature.settings.navigation.LicenceKey
 import com.habitspen.feature.settings.navigation.LicencesKey
@@ -116,6 +117,7 @@ private data class SheetOverlayScene<T : Any>(
             canClose = state.guard.canClose,
             onCloseBlocked = { state.guard.onCloseBlocked() },
             onClosed = { state.closed.complete(Unit) },
+            showHandle = entry.metadata[TALL_SHEET_METADATA] != true,
         ) {
             CompositionLocalProvider(LocalSheetGuard provides state.guard) {
                 entry.Content()

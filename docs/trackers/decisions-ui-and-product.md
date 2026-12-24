@@ -71,3 +71,4 @@ The owner: *"ensure that pushing the code does some basic checks but does not br
 | ID | Question | Chosen | Status |
 |---|---|---|---|
 | **K19** | Text that is both bold and italic comes back with stray asterisks, and italic directly followed by bold loses the bold (today's app and the website; the Kotlin app copies it). Fix it, or leave it? | **Fix it in all three, as separate work** | Built 24 Dec 2026 ([log](../logs/work/2026-12/2026-12-24-journal-bold-italic.md)); in force once merged and pushed |
+| **K20** | Which Flutter version do the two laptops and GitHub use? | **3.50.4 everywhere** (*"upgrade the flutter to version 3.50.4 so that it matches with laptopB"*), with the project and the pipeline proven to work with it | Built 24 Dec 2026 ([log](../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-2.md)); in force once merged and pushed |

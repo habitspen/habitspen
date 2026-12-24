@@ -24,7 +24,7 @@ jobs:
           java-version: "17"
       - uses: subosito/flutter-action@26196cc0e3cc7c8256a92f648e936877cd5e0037 # v2.20.0
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           channel: stable
           cache: true
       - run: flutter pub get

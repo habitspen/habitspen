@@ -44,7 +44,7 @@ Each of these was wrong once and is now covered by a test:
 | `:feature:tiles` | Android library | The Tiles tab (habits, Groups, Reorder, Archived, Routines, Today's timeline), both editors, their keys, `TilesTab` and `tilesEntries` |
 | `:feature:today` | Android library | The Today tab: header, week strip and month calendar, Routine cards, the grid of Tiles with Groups and Completed, Edit layout, the + menu, the celebration; `TodayTab` |
 | `:feature:auth` | Android library | Welcome with its playing preview (logging in and signing up come in Stage E) |
-| `:feature:journal` | Android library | The Journal tab's keys and entry points; its screens come in Stage C's BUILD chat 2 |
+| `:feature:journal` | Android library | The Journal tab (list, search, filters, scroll button, Journals sheet, journal editor), an entry's sheet with its day picker, and the writer: rich text field, toolbar, panels, prompts; `JournalTab`, `JournalOverlay`, `journalEntries` |
 | `:feature:stats` | Android library | The Stats tab (tiles, month calendar, trend chart, completion and mood cards) and the Habit page (`habitPageEntries`) |
 | `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data** |
 | `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, and `TempHabitStore` |

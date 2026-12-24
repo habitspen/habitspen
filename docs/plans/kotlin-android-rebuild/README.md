@@ -57,16 +57,15 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
-Everything it needs is in `main`. Start once the [pipeline repair](../../logs/work/2026-12/2026-12-24-pipeline-sample-files.md) of 24 Dec 2026 is pushed and *Kotlin app checks* is green on GitHub.
+Once Stage C's BUILD chats [2](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-2.md) and 3 are both in `main`. Bring the A01 over and unlock both phones. The Journal has been tried by hand on the A15, not yet on the A01.
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part CHECK + FIX.
 ```
 
 ### Next: laptopB
 
-Once Stage C's BUILD chat 3 is in `main`. Connect the A01 and unlock it. It can run at the same time as laptopA's chat above. Still open from setting laptopB up: Flutter 3.47.9 ([two-laptops.md §8](two-laptops.md#8-setting-up-laptopb); it has 3.50.4).
-
+Once Stage C's BUILD chat 3 is in `main`. Connect the A01 and unlock it. It can run at the same time as laptopA's chat above.
 ```text
 Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 1.
 ```

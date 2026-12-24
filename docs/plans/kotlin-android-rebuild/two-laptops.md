@@ -290,7 +290,7 @@ The agent looks at what is missing, gives the owner each command it can't run it
 
 | Before | Also needed |
 |---|---|
-| Stage C, BUILD chat 1 | Flutter 3.47.9, for the small script that saves Flutter's own answers ([04 §10](04-persistence-and-upgrade.md#10-tests-and-checks)) |
+| Stage C, BUILD chat 1 | Flutter 3.50.4 (the version CI uses), for the small script that saves Flutter's own answers ([04 §10](04-persistence-and-upgrade.md#10-tests-and-checks)) |
 | Stage E, BUILD chat 1 | Docker running, `uv` (`winget install -e --id astral-sh.uv --version 0.13.9`), and `test-accounts.local.md` copied from laptopA on the USB stick. It is never committed |
 | work on the website, not part of this plan | `nvm install 24`, `nvm use 24`. Kotlin work doesn't use Node, so 26 does no harm |
 

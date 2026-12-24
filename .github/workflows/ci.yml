@@ -20,7 +20,7 @@ permissions:
 env:
   PYTHON_VERSION: "3.14"
   NODE_VERSION: "24"
-  FLUTTER_VERSION: "3.47.9"
+  FLUTTER_VERSION: "3.50.4"
   UV_VERSION: "0.13.9"
   UV_PYTHON_DOWNLOADS: never
   # Keep each Node process within a predictable memory cap.

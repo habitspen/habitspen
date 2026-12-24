@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +48,7 @@ private const val ROWS = 6
 private const val CIRCLE_MS = 220
 private const val DAY_PRESSED = 0.88f
 private const val DAY_PRESS_MS = 120
+private const val DEAD_ALPHA = 0.38f
 private val DAY_HEIGHT = 48.dp
 private val CIRCLE = 36.dp
 private val NUDGE = 3.dp
@@ -66,6 +68,8 @@ public data class CalendarDays(
     val selected: LocalDate,
     /** The first month that can be shown. */
     val earliest: YearMonth,
+    /** The last day that can be picked, or null for any: later days are muted and dead. */
+    val latest: LocalDate? = null,
 )
 
 /** The days of [month] from the Monday before it, null where another month begins or ends. */
@@ -98,7 +102,8 @@ public fun MonthCalendar(
 ) {
     val slide = rememberHpSlideController<YearMonth>()
     val previous = { from: YearMonth -> from.minusMonths(1).takeIf { it >= days.earliest } }
-    val next = { from: YearMonth -> from.plusMonths(1).takeIf { it <= LAST_MONTH } }
+    val lastMonth = days.latest?.let(YearMonth::from) ?: LAST_MONTH
+    val next = { from: YearMonth -> from.plusMonths(1).takeIf { it <= lastMonth } }
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             HpCircleButton(
@@ -187,7 +192,9 @@ private fun MonthDay(day: LocalDate, days: CalendarDays, onPick: (LocalDate) -> 
     val isSelected = day == days.selected
     val isToday = day == days.today
     val isFuture = day.isAfter(days.today)
-    val spoken = monthDaySpoken(day = day, today = days.today)
+    val isDead = days.latest != null && day.isAfter(days.latest)
+    // A day that can't be picked is no preview of anything: it has its name only.
+    val spoken = monthDaySpoken(day = day, today = days.today, isDead = isDead)
     val fill = if (colors.isDark) colors.reverse else colors.hover
     val circle = animateColorAsState(
         targetValue = if (isSelected) fill else fill.copy(alpha = 0f),
@@ -204,6 +211,7 @@ private fun MonthDay(day: LocalDate, days: CalendarDays, onPick: (LocalDate) -> 
             .height(DAY_HEIGHT)
             .hpPress(
                 onClick = { onPick(day) },
+                enabled = !isDead,
                 pressedScale = DAY_PRESSED,
                 durationMs = DAY_PRESS_MS,
                 haptic = null,
@@ -212,6 +220,7 @@ private fun MonthDay(day: LocalDate, days: CalendarDays, onPick: (LocalDate) -> 
             .clearAndSetSemantics {
                 contentDescription = spoken
                 selected = isSelected
+                if (isDead) disabled()
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -219,17 +228,24 @@ private fun MonthDay(day: LocalDate, days: CalendarDays, onPick: (LocalDate) -> 
             modifier = Modifier.size(CIRCLE).drawBehind { drawCircle(color = circle.value) }.then(ring),
             contentAlignment = Alignment.Center,
         ) {
-            DayNumber(day = day, isSelected = isSelected, isToday = isToday, isFuture = isFuture)
+            DayNumber(day = day, isSelected = isSelected, isToday = isToday, isFuture = isFuture, isDead = isDead)
         }
     }
 }
 
+// Reason: a day and the four ways it can stand are what its number looks like.
+@Suppress("LongParameterList")
 @Composable
-private fun DayNumber(day: LocalDate, isSelected: Boolean, isToday: Boolean, isFuture: Boolean) {
+private fun DayNumber(day: LocalDate, isSelected: Boolean, isToday: Boolean, isFuture: Boolean, isDead: Boolean) {
     val colors = HpTheme.colors
     val color = when {
+        // Faint: a day that can't be picked must not look like one that can.
+        isDead -> colors.muted.copy(alpha = DEAD_ALPHA)
+
         isSelected && colors.isDark -> colors.reverseInk
+
         isFuture && !isSelected -> colors.muted
+
         else -> colors.ink
     }
     ScaleDown(modifier = Modifier.padding(horizontal = 3.dp)) {
@@ -248,9 +264,10 @@ private fun DayNumber(day: LocalDate, isSelected: Boolean, isToday: Boolean, isF
 
 /** "December 23, today", "January 2, 2027, future preview". */
 @Composable
-private fun monthDaySpoken(day: LocalDate, today: LocalDate): String {
+private fun monthDaySpoken(day: LocalDate, today: LocalDate, isDead: Boolean): String {
     val name = monthDayLong(day = day, withYear = day.year != today.year)
     return when {
+        isDead -> name
         day == today -> stringResource(R.string.ui_day_today, name)
         day.isAfter(today) -> stringResource(R.string.ui_day_future_preview, name)
         else -> name

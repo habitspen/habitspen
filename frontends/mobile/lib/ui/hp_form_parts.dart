@@ -5,7 +5,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'; // ignore: deprecated_member_use
 
 import '../data/device_feedback.dart';
 import 'hp_controls.dart';

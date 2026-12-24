@@ -5,7 +5,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'; // ignore: deprecated_member_use
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -460,7 +460,10 @@ void main() {
               ),
             ),
           );
-        await loader.load();
+        // The new font asks for a redraw, which arrives in real time: let it, and
+        // draw it, before the screen under test is there (Flutter 3.50).
+        await tester.runAsync(loader.load);
+        await tester.pump();
 
         final app = _makeApp();
         final repo = app.repository;

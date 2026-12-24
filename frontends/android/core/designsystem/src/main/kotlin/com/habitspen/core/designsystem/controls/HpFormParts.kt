@@ -320,12 +320,12 @@ private fun Modifier.nameBox(focused: Boolean, card: Color, accent: Color): Modi
 }
 
 /**
- * The field's own text, kept in step with a [value] that its owner holds elsewhere. What was typed
- * and handed on, but has not come back as [value] yet, is remembered: a late answer to an earlier
- * keystroke must not overwrite what was typed since.
+ * The state of a text field whose [value] is kept by a ViewModel: what comes back late as an echo of
+ * what was typed leaves the field and its caret alone. What was typed and handed on, but has not
+ * come back yet, is remembered: a late answer must not overwrite what was typed since.
  */
 @Composable
-private fun rememberEchoedTextState(value: String, onValueChange: (String) -> Unit): TextFieldState {
+public fun rememberEchoedTextState(value: String, onValueChange: (String) -> Unit): TextFieldState {
     val state = rememberTextFieldState(initialText = value)
     val latestValue by rememberUpdatedState(value)
     val latestOnChange by rememberUpdatedState(onValueChange)

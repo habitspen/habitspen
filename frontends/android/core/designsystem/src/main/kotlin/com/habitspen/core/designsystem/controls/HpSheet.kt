@@ -12,14 +12,18 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,8 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +53,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.hpTopHighlight
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private const val SHEET_IN_MS = 340
 private const val SHEET_OUT_MS = 260
@@ -68,6 +75,9 @@ private val SheetOutEasing = Easing { fraction -> 1f - HpEasing.EaseOutCubic.tra
  * - It always slides in, also when it is [visible] from its first frame; [onClosed] runs once it has
  *   slid out after [visible] turned false.
  * - `imePadding()` pushes only the sheet's content above the keyboard, never the screen behind.
+ * - Opening takes the cursor from the screen behind, so its keyboard never stays over the sheet. A
+ *   field in the sheet can still ask for it.
+ * - A sheet with its own header at the very top turns [showHandle] off.
  */
 // Reason: the sheet's guard, its two callbacks and its content are one public contract.
 @Suppress("LongParameterList")
@@ -79,6 +89,7 @@ public fun HpSheet(
     canClose: Boolean = true,
     onCloseBlocked: () -> Unit = {},
     onClosed: () -> Unit = {},
+    showHandle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val motion = HpTheme.motion
@@ -103,9 +114,7 @@ public fun HpSheet(
     val maxBlockedPx = with(density) { BLOCKED_MAX_PULL_DP.dp.toPx() }
     val flingPx = with(density) { DISMISS_FLING_DP_PER_SEC.dp.toPx() }
     val reboundSpec = motion.slide<Float>(durationMs = SHEET_REBOUND_MS)
-    val rebound: () -> Unit = {
-        scope.launch { dragOffsetPx.animateTo(targetValue = 0f, animationSpec = reboundSpec) }
-    }
+    val rebound: () -> Unit = { scope.launch { dragOffsetPx.animateTo(targetValue = 0f, animationSpec = reboundSpec) } }
     val attemptClose: () -> Unit = {
         if (canClose) {
             onDismiss()
@@ -139,6 +148,7 @@ public fun HpSheet(
             rawDragPx = 0f
             handleSheetRelease(canClose, farEnough, onDismiss, rebound, onCloseBlocked)
         },
+        showHandle = showHandle,
         content = content,
     )
 }
@@ -154,8 +164,11 @@ private fun SheetVisibilityEffect(
 ) {
     val motion = HpTheme.motion
     val latestOnClosed by rememberUpdatedState(onClosed)
+    val focus = LocalFocusManager.current
+    // Composed before the sheet's content, so this runs before a field in the sheet asks for the cursor.
     LaunchedEffect(visible) {
         if (visible) {
+            focus.clearFocus()
             onMountedChange(true)
             dragOffsetPx.snapTo(0f)
             enterFraction.animateTo(
@@ -229,6 +242,7 @@ private fun SheetOverlayBox(
     onHeightMeasured: (Int) -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragStopped: (Float) -> Unit,
+    showHandle: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = HpTheme.colors
@@ -252,7 +266,9 @@ private fun SheetOverlayBox(
             onHeightMeasured = onHeightMeasured,
             onDragDelta = onDragDelta,
             onDragStopped = onDragStopped,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            // Never under the status bar, however much there is to show.
+            modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding(),
+            showHandle = showHandle,
             content = content,
         )
     }
@@ -267,6 +283,7 @@ private fun SheetSurface(
     onHeightMeasured: (Int) -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragStopped: (Float) -> Unit,
+    showHandle: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -296,12 +313,32 @@ private fun SheetSurface(
             .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 10.dp)
-                .size(width = 40.dp, height = 5.dp)
-                .background(color = colors.lineStrong, shape = RoundedCornerShape(HpRadii.FULL)),
-        )
+        if (showHandle) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .size(width = 40.dp, height = 5.dp)
+                    .background(color = colors.lineStrong, shape = RoundedCornerShape(HpRadii.FULL)),
+            )
+        }
         content()
     }
+}
+
+/**
+ * The body of a sheet that takes [share] of the screen below it, as today's app counts it: of the
+ * whole screen, not of what is left under the status bar. The sheet's own limit still holds.
+ */
+@Composable
+public fun HpTallSheet(share: Float, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val statusBar = WindowInsets.statusBars
+    Box(
+        modifier = modifier.fillMaxWidth().layout { measurable, constraints ->
+            val wanted = ((constraints.maxHeight + statusBar.getTop(this)) * share).roundToInt()
+            val height = minOf(a = wanted, b = constraints.maxHeight)
+            val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+            layout(width = placeable.width, height = placeable.height) { placeable.place(x = 0, y = 0) }
+        },
+        content = content,
+    )
 }
