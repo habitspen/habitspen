@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -7,11 +8,96 @@ import {
   applyBullet,
   applyItalic,
   extractInlineTags,
+  type InlineToken,
   insertHashTag,
   mergeEntryTags,
   parseInline,
   parseMarkdown,
 } from "./markdown";
+
+/**
+ * What is shown, with the marks of each stretch as `b`, `i` and `u`; neighbours
+ * with the same marks are one stretch.
+ */
+function spansOf(pieces: readonly [string, string][]): [string, string][] {
+  const out: [string, string][] = [];
+  for (const [text, marks] of pieces) {
+    const last = out[out.length - 1];
+    if (last && last[1] === marks) last[0] += text;
+    else out.push([text, marks]);
+  }
+  return out;
+}
+
+const LETTERS = { bold: "b", italic: "i", underline: "u" } as const;
+
+function pieces(
+  tokens: readonly InlineToken[],
+  marks: ReadonlySet<string> = new Set(),
+): [string, string][] {
+  const shown = ["b", "i", "u"].filter((m) => marks.has(m)).join("");
+  return tokens.flatMap((token): [string, string][] => {
+    if (token.type === "text") return [[token.text, shown]];
+    if (token.type === "tag") return [[token.raw, shown]];
+    return pieces(token.children, new Set([...marks, LETTERS[token.type]]));
+  });
+}
+
+/**
+ * What the phone apps store for words typed one after the other, each with its
+ * marks (bold 1, italic 2, underline 4). The website has no rich writer of its
+ * own, so this repeats theirs.
+ */
+function stored(runs: readonly [string, number][]): string {
+  const merged: [string, number][] = [];
+  for (const [text, mask] of runs) {
+    const last = merged[merged.length - 1];
+    if (last && last[1] === mask) last[0] += text;
+    else merged.push([text, mask]);
+  }
+  return merged
+    .map(([text, mask]) => {
+      const open = [
+        mask & 1 ? "**" : "",
+        mask & 2 ? "*" : "",
+        mask & 4 ? "__" : "",
+      ];
+      return open.join("") + text + [...open].reverse().join("");
+    })
+    .join("");
+}
+
+const shared = JSON.parse(
+  readFileSync(
+    new URL("../../../../shared/journal-format-cases.json", import.meta.url),
+    "utf8",
+  ),
+) as { cases: { text: string; spans: [string, string][] }[] };
+
+describe("bold, italic and underline together", () => {
+  it.each(shared.cases)("reads $text as the phone apps do", (c) => {
+    expect(spansOf(pieces(parseInline(c.text)))).toEqual(c.spans);
+  });
+
+  it("reads back every mix a phone can store side by side", () => {
+    const words = ["one", ".", "é", "two"];
+    // Eight kinds of writing in each of four places: 8 to the fourth.
+    for (let n = 0; n < 4096; n += 1) {
+      const runs = words.map((word, i): [string, number] => [
+        word,
+        (n >> (3 * i)) & 7,
+      ]);
+      const text = stored(runs);
+      const expected = runs.map(([word, mask]): [string, string] => [
+        word,
+        (mask & 1 ? "b" : "") + (mask & 2 ? "i" : "") + (mask & 4 ? "u" : ""),
+      ]);
+      expect(spansOf(pieces(parseInline(text))), text).toEqual(
+        spansOf(expected),
+      );
+    }
+  });
+});
 
 describe("markdown parser", () => {
   it("parses bold, italic, nested, and adjacent formatting", () => {

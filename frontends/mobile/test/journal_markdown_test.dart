@@ -1,9 +1,107 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habits/core/models.dart';
 import 'package:habits/ui/journal_markdown.dart';
 
+/// What is shown, with the marks of each stretch as `b`, `i` and `u`;
+/// neighbours with the same marks are one stretch.
+List<List<String>> _spansOf(Iterable<(String, String)> pieces) {
+  final out = <List<String>>[];
+  for (final (text, marks) in pieces) {
+    if (out.isNotEmpty && out.last[1] == marks) {
+      out.last[0] += text;
+    } else {
+      out.add([text, marks]);
+    }
+  }
+  return out;
+}
+
+Iterable<(String, String)> _pieces(
+  List<JournalMdInline> nodes, [
+  Set<String> marks = const {},
+]) sync* {
+  final shown = ['b', 'i', 'u'].where(marks.contains).join();
+  for (final node in nodes) {
+    switch (node) {
+      case JournalMdText(:final text):
+        yield (text, shown);
+      case JournalMdTag(:final raw):
+        yield (raw, shown);
+      case JournalMdBold(:final children):
+        yield* _pieces(children, {...marks, 'b'});
+      case JournalMdItalic(:final children):
+        yield* _pieces(children, {...marks, 'i'});
+      case JournalMdUnderline(:final children):
+        yield* _pieces(children, {...marks, 'u'});
+    }
+  }
+}
+
+String _letters(int mask) =>
+    '${mask & hpStyleBold != 0 ? 'b' : ''}'
+    '${mask & hpStyleItalic != 0 ? 'i' : ''}'
+    '${mask & hpStyleUnderline != 0 ? 'u' : ''}';
+
+/// What the writer stores for [runs] typed one after the other.
+String _stored(List<(String, int)> runs) {
+  final writer = JournalRichEditingController.fromMarkdown('');
+  writer.value = TextEditingValue(text: runs.map((r) => r.$1).join());
+  var start = 0;
+  for (final (text, mask) in runs) {
+    for (final bit in [hpStyleBold, hpStyleItalic, hpStyleUnderline]) {
+      if (mask & bit == 0) continue;
+      writer.selection = TextSelection(
+        baseOffset: start,
+        extentOffset: start + text.length,
+      );
+      writer.toggleStyle(bit);
+    }
+    start += text.length;
+  }
+  final markdown = writer.toMarkdown();
+  writer.dispose();
+  return markdown;
+}
+
 void main() {
+  test('reads the shared examples as the website and the Kotlin app do', () {
+    final file = jsonDecode(
+      File('../../shared/journal-format-cases.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    for (final c in (file['cases'] as List).cast<Map<String, dynamic>>()) {
+      final text = c['text'] as String;
+      expect(
+        _spansOf(_pieces(parseJournalInline(text))),
+        c['spans'],
+        reason: text,
+      );
+    }
+  });
+
+  test('every mix of bold, italic and underline side by side comes back', () {
+    const words = ['one', '.', 'é', 'two'];
+    // Eight kinds of writing in each of four places: 8 to the fourth.
+    for (var n = 0; n < 4096; n++) {
+      final runs = [
+        for (var i = 0; i < words.length; i++) (words[i], (n >> (3 * i)) & 7),
+      ];
+      final stored = _stored(runs);
+      expect(
+        _spansOf(_pieces(parseJournalInline(stored))),
+        _spansOf(runs.map((r) => (r.$1, _letters(r.$2)))),
+        reason: stored,
+      );
+      final reopened = JournalRichEditingController.fromMarkdown(stored);
+      expect(reopened.text, words.join(), reason: stored);
+      expect(reopened.toMarkdown(), stored);
+      reopened.dispose();
+    }
+  });
+
   test('parses bold, italic, bullet lists, and inline #tags', () {
     final blocks = parseJournalMarkdown(
       'Hello **world** and *friend* #Focus\n- First **item** #morning_run\n* Second *item*',

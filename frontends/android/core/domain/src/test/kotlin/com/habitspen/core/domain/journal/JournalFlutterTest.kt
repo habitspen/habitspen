@@ -90,7 +90,7 @@ public class JournalFlutterTest {
     private fun JsonObject.number(key: String): Int = getValue(key).jsonPrimitive.int
 
     private companion object {
-        const val CASES = 808
+        const val CASES = 813
         const val SESSIONS = 100
     }
 }

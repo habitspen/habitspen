@@ -1,5 +1,10 @@
 package com.habitspen.core.domain.journal
 
+import com.habitspen.core.testing.SharedFiles
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import kotlin.test.Test
 import kotlin.test.assertIs
@@ -8,6 +13,37 @@ import kotlin.test.assertIs
 public class JournalTextTest {
 
     private fun plain(text: String) = JournalSpan(text, bold = false, italic = false, underline = false, tag = null)
+
+    @Test
+    public fun `the shared examples are read as the website and today's app read them`() {
+        val file = Json.parseToJsonElement(SharedFiles.readSharedText("journal-format-cases.json")).jsonObject
+        val cases = file.getValue("cases").jsonArray.map { it.jsonObject }
+        assertEquals(SHARED_CASES, cases.size)
+        for (case in cases) {
+            val text = case.getValue("text").jsonPrimitive.content
+            val expected = case.getValue("spans").jsonArray.map { span ->
+                span.jsonArray.map { it.jsonPrimitive.content }
+            }
+            assertEquals(expected, shown(text), text)
+        }
+    }
+
+    /** What is shown and its marks as `b`, `i` and `u`; neighbours with the same marks are one stretch. */
+    private fun shown(text: String): List<List<String>> {
+        val out = ArrayList<List<String>>()
+        val spans = assertIs<JournalBlock.Paragraph>(parseJournalText(text).single()).spans
+        for (span in spans) {
+            val marks = (if (span.bold) "b" else "") + (if (span.italic) "i" else "") +
+                (if (span.underline) "u" else "")
+            val last = out.lastOrNull()
+            if (last != null && last[1] == marks) {
+                out[out.lastIndex] = listOf(last[0] + span.text, marks)
+            } else {
+                out.add(listOf(span.text, marks))
+            }
+        }
+        return out
+    }
 
     @Test
     public fun `bold, italic, bullets and tags`() {
@@ -45,11 +81,9 @@ public class JournalTextTest {
         )
         val both = spans.first { it.text == "bold-under" }
         assertEquals(true to true, both.bold to both.underline)
-        // Three asterisks on both sides are read as bold with one asterisk left over on each side,
-        // as today's app reads them (a fault of its own, told to the owner).
         val all = spans.first { it.text == "all" }
         assertEquals(
-            Triple(first = true, second = false, third = true),
+            Triple(first = true, second = true, third = true),
             Triple(first = all.bold, second = all.italic, third = all.underline),
         )
         assertEquals("tag", spans.last().tag)
@@ -105,5 +139,9 @@ public class JournalTextTest {
         assertEquals(listOf("a ", "b", " c"), spans.map { it.text })
         assertEquals(listOf(true, true, true), spans.map { it.italic })
         assertEquals(listOf(false, true, false), spans.map { it.bold })
+    }
+
+    private companion object {
+        const val SHARED_CASES = 29
     }
 }

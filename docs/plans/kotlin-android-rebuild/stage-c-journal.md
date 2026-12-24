@@ -32,10 +32,13 @@ An entry is stored as plain text with a few marks. **These and nothing else:** n
 
 ### 2.1 Reading (`parseJournalText`)
 
-Port `_parseBlocks`, `_parseInline` and `_findClosingMarker` line by line:
+Port the block and inline readers of `journal_markdown.dart` line by line (K19 changed rule 2 in all three apps; `shared/journal-format-cases.json` holds the examples):
 
 1. `\r\n` becomes `\n`. Lines without a blank one between them are one paragraph, joined with `\n`; a bullet ends the paragraph before it.
-2. A mark opens only if a closing one follows after at least one character. For a single `*`, a `**` pair is skipped over while looking. If what stands between the marks is blank, the marks stay visible as typed. A mark without its partner is text.
+2. A mark opens only if a closing one follows after at least one character. If what stands between the marks is blank, the marks stay visible as typed. A mark without its partner is text. Asterisks side by side are shared out:
+   - While looking for a closing `**`: a single `*` followed by a non-space opens italic inside, the next single `*` ends it; with italic open, the first asterisk of a run of three or more belongs to the italic.
+   - While looking for a closing `*`: a `**` pair is bold inside and is stepped over. A run of three or more closes the italic, after the two that close a bold opened inside. A `**` with no spaces around it and `__` on one side only ends the italic (`*a**__b__*`).
+   - A `***` whose next asterisks are exactly two opens italic first (`***a** b*`).
 3. Marks can lie inside each other, in any order.
 4. A tag keeps the style around it. `JournalSpan.tag` is the tag without `#`, in lowercase.
 

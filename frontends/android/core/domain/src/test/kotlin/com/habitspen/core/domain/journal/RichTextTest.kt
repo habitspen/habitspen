@@ -103,22 +103,35 @@ public class RichTextTest {
     }
 
     @Test
-    public fun `bold and italic on the same words come back with asterisks, as in today's app`() {
+    public fun `bold and italic on the same words come back as they were written`() {
         val typed = richTextOf("").typed("Wow", setOf(TextMark.BOLD, TextMark.ITALIC))
         assertEquals("***Wow***", typed.toMarkdown())
-        assertEquals("*Wow*", richTextOf(typed.toMarkdown()).text)
-        // Italic with bold right behind it is lost the same way.
-        assertEquals("a**b**", richTextOf("*a***b**").text)
+        assertEquals(typed, richTextOf(typed.toMarkdown()))
+        // Italic with bold right behind it keeps the bold.
+        val behind = richTextOf("*a***b**")
+        assertEquals("ab", behind.text)
+        assertTrue(behind.has(mark = TextMark.BOLD, start = 1, end = 2))
+        assertEquals("*a***b**", behind.toMarkdown())
     }
 
     @Test
-    public fun `random bold and underlined writing is read back as it was`() {
-        assertSurvives(listOf(TextMark.BOLD, TextMark.UNDERLINE))
+    public fun `every mix of bold, italic and underline side by side comes back`() {
+        val words = listOf("one", ".", "é", "two")
+        // Eight kinds of writing in each of four places: 8 to the fourth.
+        for (n in 0 until MIXES) {
+            var rich = richTextOf("")
+            words.forEachIndexed { place, word ->
+                val typing = TextMark.entries.filterTo(HashSet()) { (n shr (place * 3)) and it.bit != 0 }
+                rich = rich.typed(rich.text + word, typing)
+            }
+            val read = richTextOf(rich.toMarkdown())
+            assertEquals(rich, read, rich.toMarkdown())
+        }
     }
 
     @Test
-    public fun `random italic writing is read back as it was`() {
-        assertSurvives(listOf(TextMark.ITALIC))
+    public fun `random writing with all three marks is read back as it was`() {
+        assertSurvives(TextMark.entries)
     }
 
     /** Stores and reads again after each of many random edits made with [marks]. */
@@ -165,6 +178,7 @@ public class RichTextTest {
 
     private companion object {
         const val SEED = 24
+        const val MIXES = 4096
         const val EDITS = 2_000
         const val MAX_SPAN = 12
         const val MAX_LENGTH = 300

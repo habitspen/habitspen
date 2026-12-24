@@ -28,40 +28,115 @@ function pushText(out: InlineToken[], text: string): void {
   }
 }
 
-function findClosing(
-  input: string,
-  from: number,
-  marker: "**" | "*" | "__",
-): number {
+// The phone writer's buttons put asterisks side by side: `***Wow***` is bold and
+// italic, `*a***b**` is italic "a" followed by bold "b". The rules below read
+// such runs; `journal_markdown.dart` and the Kotlin app's `JournalText.kt`
+// follow the same ones, and all three are tested with
+// `shared/journal-format-cases.json`.
+
+/**
+ * How many asterisks stand side by side from [at] on, counted up to four: the
+ * rules need no more, and a very long row of them stays quick to read.
+ */
+function starsAt(input: string, at: number): number {
+  let end = at;
+  while (end < at + 4 && input[end] === "*") end += 1;
+  return end - at;
+}
+
+function isSpaceAt(input: string, at: number): boolean {
+  return input[at].trim() === "";
+}
+
+/**
+ * Whether the `***` at [at] is italic around bold, as in `***a** b*`: the next
+ * asterisks close the bold alone.
+ */
+function opensItalicFirst(input: string, at: number): boolean {
+  if (starsAt(input, at) !== 3) return false;
+  const next = input.indexOf("*", at + 3);
+  return next !== -1 && starsAt(input, next) === 2;
+}
+
+/**
+ * Whether the `**` at [at], inside italic, ends one italic stretch and starts
+ * the next, as in `*a**__b__*`: no spaces around it and `__` on one side only.
+ */
+function splitsItalic(input: string, at: number): boolean {
+  if (at === 0 || at + 2 >= input.length) return false;
+  if (isSpaceAt(input, at - 1) || isSpaceAt(input, at + 2)) return false;
+  const underlineBefore = at >= 2 && input.startsWith("__", at - 2);
+  const underlineAfter = input.startsWith("__", at + 2);
+  return underlineBefore !== underlineAfter;
+}
+
+/**
+ * Where the `**` that closes bold starts. If italic was opened inside, the first
+ * asterisk of a run of three or more closes that italic.
+ */
+function findClosingBold(input: string, from: number): number {
+  let italicOpen = false;
   let i = from;
   while (i < input.length) {
-    if (marker === "**" || marker === "__") {
-      if (input.startsWith(marker, i)) {
-        // Ensure non-empty content between markers.
-        if (i > from) return i;
-      }
+    if (input[i] !== "*") {
       i += 1;
+      continue;
+    }
+    const stars = starsAt(input, i);
+    if (stars === 1) {
+      italicOpen =
+        !italicOpen && i + 1 < input.length && !isSpaceAt(input, i + 1);
+      i += 1;
+    } else if (italicOpen && stars >= 3) {
+      return i + 1;
+    } else if (i > from) {
+      return i;
     } else {
-      if (input[i] === "*") {
-        // Skip over ** pairs inside italic so nested bold can close cleanly.
-        if (input.startsWith("**", i)) {
-          i += 2;
-          continue;
-        }
-        if (i > from) return i;
-      }
       i += 1;
     }
   }
   return -1;
 }
 
+/**
+ * Where the `*` that closes italic stands. A `**` pair is bold inside the italic
+ * and is stepped over.
+ */
+function findClosingItalic(input: string, from: number): number {
+  let boldOpen = false;
+  let i = from;
+  while (i < input.length) {
+    if (input[i] !== "*") {
+      i += 1;
+      continue;
+    }
+    const stars = starsAt(input, i);
+    if (stars === 1) {
+      if (i > from) return i;
+      i += 1;
+    } else if (stars >= 3 && i > from) {
+      return boldOpen ? i + 2 : i;
+    } else if (stars === 2 && !boldOpen && i > from && splitsItalic(input, i)) {
+      return i;
+    } else {
+      boldOpen = !boldOpen;
+      i += 2;
+    }
+  }
+  return -1;
+}
+
+/** Where the `__` that closes underline starts, after at least one character. */
+function findClosingUnderline(input: string, from: number): number {
+  return from < input.length ? input.indexOf("__", from + 1) : -1;
+}
+
 export function parseInline(input: string): InlineToken[] {
   const tokens: InlineToken[] = [];
   let i = 0;
   while (i < input.length) {
-    if (input.startsWith("**", i)) {
-      const close = findClosing(input, i + 2, "**");
+    if (input.startsWith("**", i) && !opensItalicFirst(input, i)) {
+      const close = findClosingBold(input, i + 2);
       if (close !== -1) {
         const inner = input.slice(i + 2, close);
         if (inner.trim().length > 0) {
@@ -75,7 +150,7 @@ export function parseInline(input: string): InlineToken[] {
       continue;
     }
     if (input.startsWith("__", i)) {
-      const close = findClosing(input, i + 2, "__");
+      const close = findClosingUnderline(input, i + 2);
       if (close !== -1) {
         const inner = input.slice(i + 2, close);
         if (inner.trim().length > 0) {
@@ -89,7 +164,7 @@ export function parseInline(input: string): InlineToken[] {
       continue;
     }
     if (input[i] === "*") {
-      const close = findClosing(input, i + 1, "*");
+      const close = findClosingItalic(input, i + 1);
       if (close !== -1) {
         const inner = input.slice(i + 1, close);
         if (inner.trim().length > 0) {

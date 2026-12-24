@@ -96,33 +96,96 @@ void _appendTextWithTags(List<JournalMdInline> out, String text) {
   }
 }
 
-int _findClosingMarker(String input, int from, String marker) {
+// The writer's buttons put asterisks side by side: `***Wow***` is bold and
+// italic, `*a***b**` is italic "a" followed by bold "b". The rules below read
+// such runs; `markdown.ts` (web) and `JournalText.kt` (Kotlin app) follow the
+// same ones, and all three are tested with `shared/journal-format-cases.json`.
+
+/// How many asterisks stand side by side from [at] on, counted up to four: the
+/// rules need no more, and a very long row of them stays quick to read.
+int _starsAt(String input, int at) {
+  var end = at;
+  while (end < input.length && end < at + 4 && input[end] == '*') {
+    end++;
+  }
+  return end - at;
+}
+
+bool _isSpaceAt(String input, int at) => input[at].trim().isEmpty;
+
+/// Whether the `***` at [at] is italic around bold, as in `***a** b*`: the next
+/// asterisks close the bold alone.
+bool _opensItalicFirst(String input, int at) {
+  if (_starsAt(input, at) != 3) return false;
+  final next = input.indexOf('*', at + 3);
+  return next != -1 && _starsAt(input, next) == 2;
+}
+
+/// Whether the `**` at [at], inside italic, ends one italic stretch and starts
+/// the next, as in `*a**__b__*`: no spaces around it and `__` on one side only.
+bool _splitsItalic(String input, int at) {
+  if (at == 0 || at + 2 >= input.length) return false;
+  if (_isSpaceAt(input, at - 1) || _isSpaceAt(input, at + 2)) return false;
+  final underlineBefore = at >= 2 && input.startsWith('__', at - 2);
+  final underlineAfter = input.startsWith('__', at + 2);
+  return underlineBefore != underlineAfter;
+}
+
+/// Where the `**` that closes bold starts. If italic was opened inside, the
+/// first asterisk of a run of three or more closes that italic.
+int _findClosingBold(String input, int from) {
+  var italicOpen = false;
   var i = from;
   while (i < input.length) {
-    if (marker == '**') {
-      if (input.startsWith('**', i)) {
-        if (i > from) return i;
-      }
+    if (input[i] != '*') {
       i++;
-    } else if (marker == '__') {
-      if (input.startsWith('__', i)) {
-        if (i > from) return i;
-      }
+      continue;
+    }
+    final stars = _starsAt(input, i);
+    if (stars == 1) {
+      italicOpen =
+          !italicOpen && i + 1 < input.length && !_isSpaceAt(input, i + 1);
       i++;
+    } else if (italicOpen && stars >= 3) {
+      return i + 1;
+    } else if (i > from) {
+      return i;
     } else {
-      if (input[i] == '*') {
-        // Skip over ** pairs inside italic so nested bold closes cleanly.
-        if (input.startsWith('**', i)) {
-          i += 2;
-          continue;
-        }
-        if (i > from) return i;
-      }
       i++;
     }
   }
   return -1;
 }
+
+/// Where the `*` that closes italic stands. A `**` pair is bold inside the
+/// italic and is stepped over.
+int _findClosingItalic(String input, int from) {
+  var boldOpen = false;
+  var i = from;
+  while (i < input.length) {
+    if (input[i] != '*') {
+      i++;
+      continue;
+    }
+    final stars = _starsAt(input, i);
+    if (stars == 1) {
+      if (i > from) return i;
+      i++;
+    } else if (stars >= 3 && i > from) {
+      return boldOpen ? i + 2 : i;
+    } else if (stars == 2 && !boldOpen && i > from && _splitsItalic(input, i)) {
+      return i;
+    } else {
+      boldOpen = !boldOpen;
+      i += 2;
+    }
+  }
+  return -1;
+}
+
+/// Where the `__` that closes underline starts, after at least one character.
+int _findClosingUnderline(String input, int from) =>
+    from < input.length ? input.indexOf('__', from + 1) : -1;
 
 List<JournalMdInline> parseJournalInline(String input) {
   final tokens = <JournalMdInline>[];
@@ -136,8 +199,8 @@ List<JournalMdInline> parseJournalInline(String input) {
 
   var i = 0;
   while (i < input.length) {
-    if (input.startsWith('**', i)) {
-      final end = _findClosingMarker(input, i + 2, '**');
+    if (input.startsWith('**', i) && !_opensItalicFirst(input, i)) {
+      final end = _findClosingBold(input, i + 2);
       if (end > i + 2) {
         final inner = input.substring(i + 2, end);
         if (inner.trim().isNotEmpty) {
@@ -153,7 +216,7 @@ List<JournalMdInline> parseJournalInline(String input) {
     }
     if (input.startsWith('__', i)) {
       // Do not treat double underscores inside a #tag as underline markers.
-      final end = _findClosingMarker(input, i + 2, '__');
+      final end = _findClosingUnderline(input, i + 2);
       if (end > i + 2) {
         final inner = input.substring(i + 2, end);
         if (inner.trim().isNotEmpty) {
@@ -168,7 +231,7 @@ List<JournalMdInline> parseJournalInline(String input) {
       continue;
     }
     if (input[i] == '*') {
-      final end = _findClosingMarker(input, i + 1, '*');
+      final end = _findClosingItalic(input, i + 1);
       if (end > i + 1) {
         final inner = input.substring(i + 1, end);
         if (inner.trim().isNotEmpty) {
