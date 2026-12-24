@@ -29,7 +29,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 |---|---|---|---|
 | **A** | the project itself, the scoring rules, the database | a plain test screen: add a habit, tick it, watch the score, close the app, open it again | **done** · [A1–A7](stage-a.md) · [check and repairs on both phones](stage-a-check.md) |
 | **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | **done** · [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md) · [check and repairs on both phones](stage-b-check.md) |
-| **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | — |
+| **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | planned · [split, seams, slices](stage-c.md) · [Journal](stage-c-journal.md) · [Settings, Stats, Habit page](stage-c-screens.md) |
 | **D** | reminders, sounds, App Lock | it rings on time; it locks | — |
 | **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | — |
 | **F** | comparing every screen, speed on both phones, fixing, the release build | the finished app | — |
@@ -65,10 +65,10 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, cha
 
 ### Next: laptopB
 
-First, once: get it ready ([two-laptops.md §8](two-laptops.md#8-setting-up-laptopb), Part 1 is enough for this chat). Then:
+First, once: finish getting it ready ([two-laptops.md §8](two-laptops.md#8-setting-up-laptopb), Part 2, and Flutter 3.47.9 from the table below it). Then:
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part PLAN.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 1.
 ```
 
 ### Every text to paste
@@ -88,7 +88,7 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part PLAN.
 
 | Chat | Laptop | Model, effort | Paste this |
 |---|---|---|---|
-| PLAN | **B** | Claude Opus 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part PLAN.` |
+| PLAN | **B** | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-plan.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part PLAN.` |
 | BUILD chat 1 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 1.` |
 | BUILD chat 2 | A | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.` |
 | BUILD chat 3 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 3.` |
@@ -218,6 +218,9 @@ For the model that reads this. They come on top of the repository's [AGENTS.md](
 | Stage B: the look, icons, controls, movement, speed rules, the frame, screenshot tests, slices | [stage-b.md](stage-b.md) |
 | Stage B: what Today, Tiles, the editors and Welcome do | [stage-b-screens.md](stage-b-screens.md) |
 | Stage B: what the check found and how it was repaired | [stage-b-check.md](stage-b-check.md) |
+| Stage C: who builds what, the names shared between its chats, slices | [stage-c.md](stage-c.md) |
+| Stage C: what the Journal does | [stage-c-journal.md](stage-c-journal.md) |
+| Stage C: what Settings, Stats and the Habit page do | [stage-c-screens.md](stage-c-screens.md) |
 | Versions, checks, phone script and CI of the Kotlin project | [stage-a-setup.md](stage-a-setup.md) |
 | Why something was decided | [adr/](adr/) |
 | What waits for later | [after-the-first-version.md](after-the-first-version.md) |

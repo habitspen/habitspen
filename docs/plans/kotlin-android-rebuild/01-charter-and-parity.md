@@ -194,11 +194,11 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | ID | What the person gets | Flutter source | Module |
 |---|---|---|---|
 | J-01 | "Journal." opens the Journals sheet: All journals or one, New / Edit journal (1–40 chars, 9 colours); main journal renamable, never deletable; deleting another asks with its count | `ui/journal_screen.dart` | journal |
-| J-02 | Search and Filter (mood, tag, habit, routine, day); last journal remembered per device | `ui/journal_screen.dart` | journal |
-| J-03 | Day headers with the day's score; rows with time, mood dot, title, 2/4-line rich-text preview, tags, AI dot (*"Added via …"*); lazy list for years of entries; jump button past 20 entries | `ui/journal_screen.dart`, `ui/journal_markdown.dart` | journal |
+| J-02 | Search and Filter (one mood, one tag, one habit or routine); last journal remembered per device | `ui/journal_screen.dart` | journal |
+| J-03 | Day headers with the day's score; rows with time, mood dot, title, 2/4-line rich-text preview, tags, AI dot (*"Added via …"*); lazy list for years of entries; a button to the top or the end once more than 10 entries are scrolled past | `ui/journal_screen.dart`, `ui/journal_markdown.dart` | journal |
 | J-04 | Entry sheet: full height, tappable `#tags`, Edit, instant Delete with 4.5 s Undo | `ui/journal_editor_sheet.dart` | journal |
-| J-05 | Writer: date (backdate, never >1 day ahead), Title (120), prompt, rich-text body (50,000 chars), inline `#tags`, `Mood · Link · Prompt · #` toolbar, move to another journal | `ui/journal_composer_sheet.dart`, `ui/journal_mood.dart` | journal |
-| J-06 | Prompts: 24 built-in with Shuffle + **My prompts** (add, edit, delete; max 100) | `core/journal_prompts.dart` | journal (`shared/journal-prompts.json`) |
+| J-05 | Writer: date (1 January 2020 to today), Title (120), prompt, rich-text body (50,000 chars), inline `#tags`, toolbar **B** *I* U and **…** (Mood, Link, Prompt, Tag), move to another journal | `ui/journal_composer_sheet.dart`, `ui/journal_mood.dart` | journal |
+| J-06 | Prompts: 24 built-in with Shuffle + **My prompts** (add, delete; max 100) | `core/journal_prompts.dart` | journal (`shared/journal-prompts.json`) |
 | S-01 | "Stats." + *"Through <date> · averages use completed days"*, 4 count-up tiles | `ui/stats_screen.dart` | stats |
 | S-02 | Month calendar with 6 shades, today's ring, **Open day** | `ui/stats_view.dart` | stats |
 | S-03 | 7/30/90 Trends chart: daily line, 7-day average, Day-1 message, lone dots, touch read-out, TalkBack summary | `ui/stats_charts.dart` | stats |

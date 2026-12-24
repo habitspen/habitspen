@@ -228,7 +228,7 @@ Worst cases, by arithmetic: `StreakTable`s of 1,024 habits (archived ones count 
 | The bundled engine only | HP10: `android.database.sqlite`, `AndroidSQLiteDriver` in test sources only; G5 bans `androidx.room3`, `app.cash.sqldelight`, `io.requery` and `androidx.room` |
 | Two connections are tested as they run | tests that need the reader, WAL or a reopen use a temporary file (`TempHabitsDb`); an in-memory database has no WAL and a second connection can't see it |
 
-**Results compared with Flutter's.** Imports, backups and CSV exports must give what Flutter gives. A small Dart script, `frontends/android/tooling/flutter-answers/` (it uses `frontends/mobile` by path and never edits it), runs Flutter's own code once on made-up data and saves the answers under `shared/import-cases/` and `:core:testing`. The Kotlin tests read those saved files, so no Kotlin build ever needs Flutter. The script is run again only when a case is added.
+**Results compared with Flutter's.** Imports, backups and CSV exports must give what Flutter gives. A small Dart script, `frontends/android/tooling/flutter-answers/` (it uses `frontends/mobile` by path and never edits it), runs Flutter's own code once on made-up data and saves the answers in `:core:testing` ([stage-c.md §5](stage-c.md#5-flutters-own-answers); not in `shared/`, where a change starts the server's and the website's tests). The Kotlin tests read those saved files, so no Kotlin build ever needs Flutter. The script is run again only when a case is added.
 
 Coverage floors and test counts follow [02b §3.8](02b-coding-standards-and-slop-ban.md#38-tests). Each test names its parity row from [01 §6](01-charter-and-parity.md#6-parity-inventory) in its KDoc.
 

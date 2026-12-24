@@ -30,7 +30,7 @@ laptopB is always one step ahead: while laptopA builds or checks a stage, laptop
 | Round | laptopA | laptopB |
 |---|---|---|
 | **1** | **Stage B · BUILD chat 3**<br>Today, Welcome | set-up (§8), then **Stage C · PLAN** |
-| **2** | *goes on: it is the biggest chat of all* | **Stage C · BUILD chat 1**<br>under the screens: journal storage, backup, restore, export, import<br>*needs: C PLAN* |
+| **2** | *goes on: it is the biggest chat of all* | **Stage C · BUILD chat 1**<br>under the screens: journal storage, backup, restore, export, import; the doors between the screens of chats 2 and 3<br>*needs: C PLAN* |
 | **3** | **Stage B · CHECK + FIX**<br>*needs: B BUILD 3* | **Stage D · PLAN** |
 | **4** | **Stage C · BUILD chat 2**<br>the Journal<br>*needs: B CHECK + FIX, C BUILD 1* | **Stage C · BUILD chat 3**<br>Settings with its backup and import pages, Stats, the Habit page<br>*needs: B CHECK + FIX, C BUILD 1* |
 | **5** | **Stage C · CHECK + FIX**<br>*needs: C BUILD 2 and 3* | **Stage E · PLAN** |
@@ -50,7 +50,7 @@ laptopB is always one step ahead: while laptopA builds or checks a stage, laptop
 
 | Chat | Laptop | Rows | Size |
 |---|---|---|---|
-| C BUILD 1 | B | SY-07, GU-01, the storage of J-01 to J-06, everything of GU-06, GU-07 and ST-06 that isn't a screen | about the same: little code, many tests |
+| C BUILD 1 | B | SY-07, GU-01, the storage of J-01 to J-06, everything of GU-06, GU-07 and ST-06 that isn't a screen; the *seams* ([stage-c.md §3](stage-c.md#3-the-seams-named-exactly)), also in laptopA's modules while no chat is open there | about the same: little code, many tests |
 | C BUILD 2 | A | J-01 to J-06, T-15 | the same |
 | C BUILD 3 | B | ST-01, ST-03, ST-08, ST-06 for guests, GU-02, GU-06, GU-07, then S-01 to S-05, H-01 to H-05, T-13 | a third more |
 | D BUILD 1 | B | R-01 to R-05, ST-04, the previews of E-05 | a third |

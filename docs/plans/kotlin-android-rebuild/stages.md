@@ -72,6 +72,8 @@ Flutter files are under `frontends/mobile/lib/`.
 
 **You can try:** save a backup in today's app, load it in the new one, and flip between both apps: same scores, same streaks, same calendar, same entries.
 
+**Planned** 24 Dec 2026: [stage-c.md](stage-c.md), [stage-c-journal.md](stage-c-journal.md), [stage-c-screens.md](stage-c-screens.md).
+
 **Rows:** J-01 to J-06, S-01 to S-05, H-01 to H-05, T-13, T-15, ST-01, ST-03, ST-08, the guest side of ST-06, GU-01, GU-02 (without App Lock), GU-06, GU-07, SY-07.
 
 **Already specified:** [04b](04b-backup-export-import.md); limits per operation in [03 §7.5](03-domain-core-spec.md#75-limits-by-operation).

@@ -68,7 +68,7 @@ frontends/android/                     one Gradle build
 | `:core:security` | `AppLock` (lock state; fingerprint or phone PIN through `Authenticator`), `KeystoreSessionStore : SessionStore` ([04 §6](04-persistence-and-upgrade.md#6-where-the-sign-in-is-kept-keystoresessionstore--sessionstore)) | habit data |
 | `:core:reminders` | `Reminders` (follows `HabitStore.state`, carries out the plan with `AlarmManager`), the alarm, boot, app-update, time and time-zone receivers, channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, the 4 WAVs, 5 vibration patterns and editor previews | planning rules |
 | `:core:designsystem` | `HpTheme` (4 themes × 4 accents), tokens (colour, type, spacing, radii, durations), `HpMotion` (Remove animations / Reduce motion), Outfit and Urbanist, icon painters (81 habit, 20 routine, 5 bar), primitive controls (press, buttons, switch, segmented control, guarded sheet, toast host, score ring), haptic ticks | habit logic |
-| `:core:ui` | composables two or more modules share: Tiles, week strip, month calendar, trend chart, perfect-day celebration (Today, Habit page, Stats, the "Try it first" preview); the texts shown for `LimitRefusal` and `TextProblem` | ViewModels |
+| `:core:ui` | composables two or more modules share: Tiles, week strip, month calendar, the text of a journal entry and its mood chip, perfect-day celebration (the trend chart and the shaded calendars are in `:feature:stats`, their only user); the texts shown for `LimitRefusal` and `TextProblem` | ViewModels |
 
 | Module | Screens and parts (IDs from [01 §6](01-charter-and-parity.md#6-parity-inventory)) |
 |---|---|
