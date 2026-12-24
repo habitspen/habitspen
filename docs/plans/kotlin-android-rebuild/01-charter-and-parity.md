@@ -133,7 +133,7 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | SH-12 | WCAG AA colours in every theme; 48 dp touch targets; TalkBack labels everywhere | `ui/hp_*.dart` | designsystem |
 | SH-13 | Dates always show the month (year when not this year), weeks start Monday | `core/dates.dart` | model |
 | SH-14 | Steady 60 Hz requested on start, resume and focus | `data/system_channel.dart`, `MainActivity.kt` | app |
-| SH-15 | Notification tap opens Today on the routine, or the Habit page (`routine:<id>`, `habit:<id>`) after unlock | `ui/home_shell.dart`, `data/reminders.dart` | app, reminders |
+| SH-15 | Notification tap opens Today, or the Habit page for a habit's reminder (`routine:<id>`, `habit:<id>`), after unlock; it doesn't pick out the routine | `ui/home_shell.dart`, `data/reminders.dart` | app, reminders |
 | SH-16 | Memory warnings drop derived figures, never data | `data/repository.dart` | data |
 | SH-17 | Scoring (daily score, perfect day, streaks, perfect-day streak) identical to the server | `core/scoring.dart` | domain (`shared/scoring-cases.json`) |
 | SH-18 | Routine rules (current routine, membership) | `data/routine.dart` | domain (`shared/routine-cases.json`) |

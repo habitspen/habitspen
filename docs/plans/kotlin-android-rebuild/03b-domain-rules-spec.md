@@ -176,7 +176,7 @@ public fun resolveRoutineIcon(routine: Routine): IconKey
 8. **`routineDurationMinutes`:** end − start; 0 or no end → `null`; negative → + 1,440 (22:30–01:00 = 150). The editor writes *"4 h"*, *"1 h 30 m"*, *"45 m"* from string resources.
 9. **`freeColor`:** the first of `colors` no routine has; `GRAY` (the accent) once all are taken.
 10. **`autoRoutineIcon`:** no start → `clock`; before 05:00 or from 18:00 → `moon`; before 12:00 → `sunrise`; else `sun`. **`resolveRoutineIcon`:** the routine's icon when it is one of the 20, else `autoRoutineIcon(start)`.
-11. **The reminder plan** (`planReminders`: due days, *first 3 + N more*, the 450 cap, ID ranges) also lives here ([02 §3](02-system-architecture.md#3-what-each-module-holds)) and is specified in the reminders document.
+11. **The reminder plan** (`planReminders`: due days, *first 3 + N more*, the 450 cap) also lives here ([02 §3](02-system-architecture.md#3-what-each-module-holds)) and is specified in [stage-d-reminders.md §2](stage-d-reminders.md#2-what-should-ring-r-01-r-02).
 
 ---
 

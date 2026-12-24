@@ -100,6 +100,8 @@ Flutter files are under `frontends/mobile/lib/`.
 
 ## Stage D · Reminders and App Lock
 
+**Planned** 24 Dec 2026: [stage-d.md](stage-d.md), [stage-d-reminders.md](stage-d-reminders.md).
+
 **You can try:** a reminder rings at its time with its sound, also after a restart; tapping it opens the right place. With App Lock on, the app asks for your fingerprint and hides itself in the recent-apps list.
 
 **Rows:** R-01 to R-05, SH-15, ST-04, the lock in ST-05 and GU-02, AC-06, the previews of E-05.

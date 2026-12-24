@@ -188,7 +188,7 @@ Android Lint checks written for this project (official Lint API, type-aware, run
 | `android.database.sqlite`, `AndroidSQLiteDriver` (the phone's own SQLite) | test sources only ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) |
 | `HabitsApi` and its parts, `okhttp3` | `:core:network`, `:core:data`, `AppGraph.kt` |
 | `java.security.KeyStore`, `javax.crypto`, `androidx.biometric`, `android.content.SharedPreferences` | `:core:security` |
-| `AlarmManager`, `NotificationManager(Compat)`, `NotificationChannel`, `MediaPlayer`, `Vibrator` | `:core:reminders` (haptic ticks: `:core:designsystem`) |
+| `AlarmManager`, `NotificationManager(Compat)`, `Notification.Builder`, `NotificationChannel`, `MediaPlayer`, `Vibrator` | `:core:reminders` (haptic ticks: `:core:designsystem`) |
 | `HabitStore`, `AccountActions`, `AppLock` as a composable's parameter or inside a composable | nowhere |
 | `tween`, `spring`, `keyframes`, `snap`, `infiniteRepeatable`; `animate*AsState`, `AnimatedVisibility`, `AnimatedContent` without a spec argument | `:core:designsystem` |
 | `CoroutineScope(…)`, `Channel(…)`, `MutableSharedFlow(…)` | graphs and `:core:data` |

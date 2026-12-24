@@ -57,7 +57,7 @@ frontends/android/                     one Gradle build
 |---|---|---|
 | `:core:model` | `Habit`, `Routine`, `Group`, `Entry`, `DayNote`, `Journal`, `JournalEntry`, `JournalPrompt`; IDs as value classes; `HabitKind`; Monday-first day maths; the one date formatter (month in every date, year when not this year); `groupDigits` and the text functions ([ADR 0006](adr/0006-text-follows-flutter.md)); `StoredSession` ([04c §1.1](04c-accounts-writes-and-privacy.md#11-what-is-stored)); journal tags; the 24 built-in prompts; icon names (checked against `shared/habit-icons.json`) and colour keys; `SystemZoneClock` ([03](03-domain-core-spec.md)) | any library except the Kotlin standard library |
 | `:core:domain` `scoring` | `core/scoring.dart` ported: success, day score, perfect day, streaks, perfect-day streak, history window; weekday changes and shortening a schedule without changing a day ([03b](03b-domain-rules-spec.md)) | state, I/O |
-| `:core:domain` `routine` | `data/routine.dart` ported: finished, times, durations, current routine, membership; the reminder **plan** (`planReminders`: due days, *first 3 + N more*, the 450 cap, the two ID ranges) | scheduling alarms |
+| `:core:domain` `routine` | `data/routine.dart` ported: finished, times, durations, current routine, membership; the reminder **plan** (`planReminders`: due days, *first 3 + N more*, the 450 cap) | scheduling alarms |
 | `:core:domain` `groups` | `core/groups.dart` ported: name rules (40 characters, unique ignoring capitals, never "Completed"), list parts, Habit order, same-name Groups joining on a guest move | UI |
 | `:core:domain` `limits` | the limits as constants, equal to [`backend/app/config.py`](../../../backend/app/config.py); checks returning `LimitRefusal` or `TextProblem`; limits by operation; typing caps ([03 §7](03-domain-core-spec.md#7-limits-coredomain-package-limits)) | text shown to people |
 | `:core:sync-protocol` | `@Serializable` shapes for every endpoint, shape↔record mapping, upload chunks (≤500 rows, ~512 KB), refused-row and restore decisions, the `X-Habits-Client` value | HTTP |
@@ -66,7 +66,7 @@ frontends/android/                     one Gradle build
 | `:core:database` | `HabitsDb`: the tables of [04 §3](04-persistence-and-upgrade.md#3-the-schema) and Flutter's SQL on `BundledSQLiteDriver`, one file of typed reads and writes per table with change counts, `WriteGate`, `WriteTx`, `ChangeSet` and `MetaKey` ([04c §4](04c-accounts-writes-and-privacy.md#4-the-write-gate)), `StageDb`, the open decision and `OpenProblem` ([04](04-persistence-and-upgrade.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) | business rules, what a snapshot is, SQL outside the module |
 | `:core:data` | `HabitStore` (state and writes, the only user of the write gate), `Snapshot`, `Figures`, the sync engine (internal), guest mode and guest move, backup, restore, import and export, `AccountActions` (server-only pages: devices, Recent activity, AI & MCP keys, email and password), the `SessionStore` port, `meta` and Appearance | Android, UI |
 | `:core:security` | `AppLock` (lock state; fingerprint or phone PIN through `Authenticator`), `KeystoreSessionStore : SessionStore` ([04 §6](04-persistence-and-upgrade.md#6-where-the-sign-in-is-kept-keystoresessionstore--sessionstore)) | habit data |
-| `:core:reminders` | `Reminders` (follows `HabitStore.state`, carries out the plan with `AlarmManager`), the alarm, boot, app-update, time and time-zone receivers, channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, the 4 WAVs, 5 vibration patterns and editor previews | planning rules |
+| `:core:reminders` | `Reminders` (follows `HabitStore.state`, carries out the plan with `AlarmManager`), the alarm receiver and the one for restart, app update, clock, time zone and the exact-time permission, channels `habit_reminders` and `routine_v1_<sound>_<vibration>`, the 4 WAVs, 5 vibration patterns and editor previews | planning rules |
 | `:core:designsystem` | `HpTheme` (4 themes × 4 accents), tokens (colour, type, spacing, radii, durations), `HpMotion` (Remove animations / Reduce motion), Outfit and Urbanist, icon painters (81 habit, 20 routine, 5 bar), primitive controls (press, buttons, switch, segmented control, guarded sheet, toast host, score ring), haptic ticks | habit logic |
 | `:core:ui` | composables two or more modules share: Tiles, week strip, month calendar, the text of a journal entry and its mood chip, perfect-day celebration (the trend chart and the shaded calendars are in `:feature:stats`, their only user); the texts shown for `LimitRefusal` and `TextProblem` | ViewModels |
 
@@ -165,14 +165,14 @@ Dispatchers reach classes only as constructor parameters; `AppGraph.kt` is the o
 1. `HabitsApplication.onCreate()` first looks for the old app's leftovers ([04 §6.1](04-persistence-and-upgrade.md#61-what-the-old-app-left-oldappcleanup-app-choice-c19)), then builds `AppGraph` (constructors only, no disk or network) and starts `HabitStore.open()`, which holds the write gate until the first snapshot.
 2. `open()` opens or creates `habits.db` ([04 §5](04-persistence-and-upgrade.md#5-opening-and-upgrading)), decides whether the session may be used, then loads the snapshot.
 3. `MainActivity` keeps Android's splash up until the state leaves `Opening`, then follows SH-01 (260 ms hold, logo settle on cold start). The first Activity of a process ignores Android's saved state (`super.onCreate(null)`), so after Android closed the app in the background it starts on Today, as Flutter does; an Activity recreated inside a running process keeps its page and drafts. The first frame already has the saved theme, accent and motion choices, and the lock screen when App Lock is on.
-4. After the first frame: `Reminders` starts following the state and the first sync round starts. Baseline and startup profiles cover steps 1–4 ([02b §1](02b-coding-standards-and-slop-ban.md#1-the-gate) G10).
+4. After the first frame and the start animation: `Reminders` starts following the state and the first sync round starts. Baseline and startup profiles cover steps 1–4 ([02b §1](02b-coding-standards-and-slop-ban.md#1-the-gate) G10).
 
 ### 5.5 System entry points
 
 | Entry point | Declared in | Reaches the graph through |
 |---|---|---|
 | `MainActivity` (launcher, notification taps) | `:app` | `(application as HabitsApplication).graph` |
-| Alarm, boot, app-update (`MY_PACKAGE_REPLACED`), time-set and time-zone receivers | `:core:reminders` | `ReminderDependencies` |
+| The alarm receiver, and the one for restart, app update (`MY_PACKAGE_REPLACED`), clock, time zone and the exact-time permission | `:core:reminders` | `ReminderDependencies` |
 
 Android creates receivers and services itself, so they can't take constructor parameters. Each module that has such classes declares one small `<Module>Dependencies` interface listing only what they need; `HabitsApplication` implements all of them by handing out `AppGraph`'s objects ([ADR 0004](adr/0004-dependency-injection.md)).
 
@@ -189,9 +189,9 @@ Android creates receivers and services itself, so they can't take constructor pa
 | Network and JSON | OkHttp 5, kotlinx.serialization (generated serializers, Okio streaming) | [ADR 0003](adr/0003-networking-and-serialization.md) |
 | Wiring | constructor injection and hand-written graphs | [ADR 0004](adr/0004-dependency-injection.md) |
 | Dates | `java.time` (native from API 26), an injected `java.time.Clock` | 02b §3.6 |
-| Lock | `androidx.biometric`; `MainActivity` is a `FragmentActivity` | security document |
+| Lock | `androidx.biometric`; `MainActivity` is a `FragmentActivity` | [stage-d.md §4](stage-d.md#4-app-lock-ac-06-the-lock-in-st-05-and-gu-02) |
 | Splash | `androidx.core:core-splashscreen` | SH-01 |
-| Alarms and notifications | platform `AlarmManager` and `NotificationManager` through `androidx.core` | reminders document |
+| Alarms and notifications | the platform's `AlarmManager`, `NotificationManager` and `Notification.Builder`; from Android 8 on they need no library | [stage-d-reminders.md](stage-d-reminders.md) |
 | Start-up speed | baseline and startup profiles (`androidx.baselineprofile`, `profileinstaller`), R8 full mode | performance document |
 | Tests | JUnit (Jupiter) + `kotlin.test` (JUnit 4 only where Robolectric, Compose tests or devices need it, all on the JUnit Platform), `kotlinx-coroutines-test`, MockWebServer 3, Robolectric, Compose UI tests, Roborazzi for screenshots ([stage-b.md §8](stage-b.md#8-screenshot-tests)), Macrobenchmark, Kover | testing document |
 
