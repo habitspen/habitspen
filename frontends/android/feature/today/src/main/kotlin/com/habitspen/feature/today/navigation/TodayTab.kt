@@ -71,7 +71,7 @@ public data class TodayLinks(
     /** Opens a habit's page. */
     val onOpenHabit: (String) -> Unit,
     /** Opens the Journal's composer. */
-    val onWrite: () -> Unit,
+    val onWrite: (LocalDate) -> Unit,
     /** Shows a toast. */
     val onMessage: (TodayMessage) -> Unit,
     /**
@@ -139,7 +139,7 @@ public fun TodayTab(
             onOpenHabit = { id: HabitId -> latest.onOpenHabit(id.value) },
             onNewHabit = { latest.onNewHabit() },
             onEditRoutine = { id: RoutineId -> latest.onEditRoutine(id.value) },
-            onWrite = { latest.onWrite() },
+            onWrite = { latest.onWrite(it) },
         )
     }
     TodayScreen(

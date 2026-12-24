@@ -57,10 +57,10 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
-Everything it needs is in `main`. Start once the [pipeline repair](../../logs/work/2026-12/2026-12-24-pipeline-sample-files.md) of 24 Dec 2026 is pushed and *Kotlin app checks* is green on GitHub.
+Once Stage C's BUILD chats [2](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-2.md) and 3 are both in `main`. Bring the A01 over and unlock both phones: chat 2 could not try the Journal by hand, because the A15 was locked.
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part CHECK + FIX.
 ```
 
 ### Next: laptopB

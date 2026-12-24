@@ -74,6 +74,30 @@ public fun Modifier.hpFloating(colors: HpColors): Modifier {
         .hpTopHighlight(color = colors.raisedTopHighlight, cornerRadius = HpRadii.FULL)
 }
 
+private val penShadows = mapOf(
+    ThemeId.LIGHT to Color(0x2E000000),
+    ThemeId.DARK to Color(0x80000000),
+    ThemeId.GLASS to Color(0x66000000),
+)
+
+/** The ground of the Journal's two floating buttons: the pen and the one that jumps (`_JournalPenFab`). */
+public fun Modifier.hpFloatingPen(colors: HpColors): Modifier {
+    val shadow = penShadows[colors.id]?.let {
+        HpShadow(color = it, blur = 20.dp, spread = (-4).dp, offsetX = 0.dp, offsetY = 8.dp)
+    }
+    val ground = when (colors.id) {
+        ThemeId.LIGHT, ThemeId.DARK -> colors.raised
+        ThemeId.BLACK -> colors.background
+        ThemeId.GLASS -> colors.sheetBackground
+    }
+    val edge = if (colors.id == ThemeId.BLACK) colors.hairBorder else colors.raisedBorder
+    return this
+        .hpShadows(listOfNotNull(shadow), CircleShape)
+        .background(color = ground, shape = CircleShape)
+        .border(width = 1.dp, color = edge, shape = CircleShape)
+        .hpTopHighlight(color = colors.raisedTopHighlight, cornerRadius = HpRadii.FULL)
+}
+
 /** The Create button while its menu is open: the accent colour, glowing. */
 public fun Modifier.hpFloatingOpen(colors: HpColors): Modifier = this
     .hpShadows(

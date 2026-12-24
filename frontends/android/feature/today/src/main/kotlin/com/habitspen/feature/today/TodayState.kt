@@ -149,6 +149,8 @@ internal data class TodayUiState(
     val lastLeft: HabitId? = null,
     val mode: TodayMode = TodayMode.BROWSE,
     val notice: Noticed? = null,
+    /** Journal entries of the day shown, for the count on **Write about today**. */
+    val entries: Int = 0,
 ) {
     val isToday: Boolean get() = day == today
     val isFuture: Boolean get() = day.isAfter(today)

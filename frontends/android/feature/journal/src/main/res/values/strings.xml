@@ -1,5 +1,120 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="journal_title">Journal</string>
-    <string name="journal_not_yet">Comes in a later stage of the new app.</string>
+    <!-- Header -->
+    <string name="journal_title">Journal.</string>
+    <string name="journal_title_named">%1$s.</string>
+    <string name="journal_all">All journals</string>
+    <string name="journal_switch">%1$s. Tap to switch journal</string>
+    <plurals name="journal_count_line">
+        <item quantity="one">%1$s · %2$d entry</item>
+        <item quantity="other">%1$s · %2$d entries</item>
+    </plurals>
+    <string name="journal_search_entries">Search entries</string>
+    <string name="journal_filter_entries">Filter entries</string>
+    <string name="journal_search_hint">Search entries, prompts, or #tags</string>
+    <string name="journal_clear_search">Clear search</string>
+
+    <!-- Filters -->
+    <string name="journal_filter">Filter</string>
+    <string name="journal_clear">Clear</string>
+    <string name="journal_done">Done</string>
+    <string name="journal_filter_mood">Mood</string>
+    <string name="journal_filter_link">Habit or routine</string>
+    <string name="journal_filter_tags">Tags</string>
+    <string name="journal_tag">#%1$s</string>
+    <string name="journal_remove_filter">Remove %1$s filter</string>
+    <string name="journal_clear_all">Clear all filters</string>
+    <string name="journal_habit_fallback">Habit</string>
+    <string name="journal_routine_fallback">Routine</string>
+
+    <!-- List -->
+    <string name="journal_day_done">%1$d%% · %2$s of %3$s done</string>
+    <string name="journal_empty">Your journal is empty</string>
+    <string name="journal_new_entry">New entry</string>
+    <string name="journal_no_matches">No matches</string>
+    <string name="journal_clear_filters">Clear filters</string>
+    <string name="journal_new_journal_entry">New journal entry</string>
+    <string name="journal_scroll_top">Scroll to top</string>
+    <string name="journal_scroll_bottom">Scroll to bottom</string>
+    <string name="journal_added_via">Added via %1$s</string>
+
+    <!-- Journals sheet and editor -->
+    <string name="journal_journals">Journals</string>
+    <string name="journal_new_journal">New journal</string>
+    <string name="journal_edit_journal">Edit journal</string>
+    <string name="journal_edit_named">Edit %1$s</string>
+    <plurals name="journal_row_spoken">
+        <item quantity="one">%1$s, %2$d entry</item>
+        <item quantity="other">%1$s, %2$d entries</item>
+    </plurals>
+    <string name="journal_add">Add</string>
+    <string name="journal_save">Save</string>
+    <string name="journal_name">Name</string>
+    <string name="journal_name_hint">Journal name</string>
+    <string name="journal_counter">%1$d/%2$d</string>
+    <string name="journal_color">Colour</string>
+    <string name="journal_main_note">Your main journal can be renamed but not deleted.</string>
+    <string name="journal_delete_journal">Delete journal</string>
+    <plurals name="journal_delete_title">
+        <item quantity="one">Delete \'%1$s\' and its %2$d entry?</item>
+        <item quantity="other">Delete \'%1$s\' and its %2$d entries?</item>
+    </plurals>
+    <string name="journal_delete_body">This deletes the journal and all of its entries from this phone and your synced devices.</string>
+    <string name="journal_delete">Delete</string>
+    <string name="journal_keep">Keep</string>
+    <string name="journal_discard_body">Your changes to this journal haven’t been saved.</string>
+
+    <!-- Toasts -->
+    <string name="journal_added">%1$s added</string>
+    <string name="journal_saved">Journal saved</string>
+    <string name="journal_deleted">%1$s deleted</string>
+    <string name="journal_entry_deleted">Entry deleted</string>
+    <string name="journal_date_updated">Date updated</string>
+    <string name="journal_entry_saved">Entry saved</string>
+    <string name="journal_entry_updated">Entry updated</string>
+    <string name="journal_write_first">Write something first</string>
+    <string name="journal_too_long">Keep entries under %1$s characters (%2$s/%1$s).</string>
+
+    <!-- An entry's sheet -->
+    <string name="journal_close">Close</string>
+    <string name="journal_edit_entry">Edit entry</string>
+    <string name="journal_delete_entry">Delete entry</string>
+    <string name="journal_day_time">%1$s · %2$s</string>
+    <string name="journal_date_change">Entry date: %1$s, %2$s. Tap to change date</string>
+    <string name="journal_filter_tag">Filter by tag %1$s</string>
+    <string name="journal_open_named">Open %1$s</string>
+    <string name="journal_filter_by">Filter by %1$s</string>
+
+    <!-- The writer -->
+    <string name="journal_cancel">Cancel</string>
+    <string name="journal_pill_spoken">Journal: %1$s. Tap to switch</string>
+    <string name="journal_day_now">%1$s · now</string>
+    <string name="journal_date_spoken">Entry date: %1$s</string>
+    <string name="journal_title_hint">Title</string>
+    <string name="journal_remove_prompt">Remove prompt</string>
+    <string name="journal_body_hint">"What's on your mind?  Type #tag to tag it, - for a list."</string>
+    <string name="journal_remove">Remove %1$s</string>
+    <string name="journal_bold">Bold</string>
+    <string name="journal_italic">Italic</string>
+    <string name="journal_underline">Underline</string>
+    <string name="journal_more">More options: mood, link, prompt, tag</string>
+    <string name="journal_more_mood">Mood</string>
+    <string name="journal_more_link">Link</string>
+    <string name="journal_more_prompt">Prompt</string>
+    <string name="journal_more_tag">Tag</string>
+    <string name="journal_insert_hashtag">Insert hashtag</string>
+    <string name="journal_mood_spoken">Mood %1$s</string>
+    <string name="journal_none">None</string>
+    <string name="journal_shuffle">Shuffle</string>
+    <string name="journal_shuffle_prompt">Shuffle prompt</string>
+    <string name="journal_my_prompts">My prompts</string>
+    <string name="journal_today">Today</string>
+    <string name="journal_yesterday">Yesterday</string>
+    <string name="journal_pick_date">Pick date…</string>
+    <string name="journal_discard_entry">Your changes to this journal entry haven’t been saved.</string>
+
+    <!-- My prompts -->
+    <string name="journal_prompt_hint">Add a custom reflection prompt…</string>
+    <string name="journal_prompts_empty">No custom prompts yet. Add one above to include it when shuffling.</string>
+    <string name="journal_delete_prompt">Delete prompt</string>
 </resources>

@@ -19,7 +19,7 @@ internal fun todayLinks(
     onNewRoutine = { open(RoutineEditorKey()) },
     onEditRoutine = { open(RoutineEditorKey(it)) },
     onOpenHabit = { open(HabitPageKey(it, BackTo.TODAY)) },
-    onWrite = { open(JournalWriterKey()) },
+    onWrite = { open(JournalWriterKey(day = it.toString())) },
     onMessage = { onEvent(AppEvent.TodaySaid(it)) },
     onMode = onMode,
 )

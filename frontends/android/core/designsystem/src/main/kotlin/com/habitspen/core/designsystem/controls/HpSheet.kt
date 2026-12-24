@@ -68,6 +68,7 @@ private val SheetOutEasing = Easing { fraction -> 1f - HpEasing.EaseOutCubic.tra
  * - It always slides in, also when it is [visible] from its first frame; [onClosed] runs once it has
  *   slid out after [visible] turned false.
  * - `imePadding()` pushes only the sheet's content above the keyboard, never the screen behind.
+ * - A sheet with its own header at the very top turns [showHandle] off.
  */
 // Reason: the sheet's guard, its two callbacks and its content are one public contract.
 @Suppress("LongParameterList")
@@ -79,6 +80,7 @@ public fun HpSheet(
     canClose: Boolean = true,
     onCloseBlocked: () -> Unit = {},
     onClosed: () -> Unit = {},
+    showHandle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val motion = HpTheme.motion
@@ -103,9 +105,7 @@ public fun HpSheet(
     val maxBlockedPx = with(density) { BLOCKED_MAX_PULL_DP.dp.toPx() }
     val flingPx = with(density) { DISMISS_FLING_DP_PER_SEC.dp.toPx() }
     val reboundSpec = motion.slide<Float>(durationMs = SHEET_REBOUND_MS)
-    val rebound: () -> Unit = {
-        scope.launch { dragOffsetPx.animateTo(targetValue = 0f, animationSpec = reboundSpec) }
-    }
+    val rebound: () -> Unit = { scope.launch { dragOffsetPx.animateTo(targetValue = 0f, animationSpec = reboundSpec) } }
     val attemptClose: () -> Unit = {
         if (canClose) {
             onDismiss()
@@ -139,6 +139,7 @@ public fun HpSheet(
             rawDragPx = 0f
             handleSheetRelease(canClose, farEnough, onDismiss, rebound, onCloseBlocked)
         },
+        showHandle = showHandle,
         content = content,
     )
 }
@@ -229,6 +230,7 @@ private fun SheetOverlayBox(
     onHeightMeasured: (Int) -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragStopped: (Float) -> Unit,
+    showHandle: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = HpTheme.colors
@@ -253,6 +255,7 @@ private fun SheetOverlayBox(
             onDragDelta = onDragDelta,
             onDragStopped = onDragStopped,
             modifier = Modifier.align(Alignment.BottomCenter),
+            showHandle = showHandle,
             content = content,
         )
     }
@@ -267,6 +270,7 @@ private fun SheetSurface(
     onHeightMeasured: (Int) -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragStopped: (Float) -> Unit,
+    showHandle: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -296,12 +300,14 @@ private fun SheetSurface(
             .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 10.dp)
-                .size(width = 40.dp, height = 5.dp)
-                .background(color = colors.lineStrong, shape = RoundedCornerShape(HpRadii.FULL)),
-        )
+        if (showHandle) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .size(width = 40.dp, height = 5.dp)
+                    .background(color = colors.lineStrong, shape = RoundedCornerShape(HpRadii.FULL)),
+            )
+        }
         content()
     }
 }
