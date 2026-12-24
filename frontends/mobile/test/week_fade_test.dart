@@ -1,7 +1,7 @@
 // The week row's highlight fades between days in place (owner, 18 Dec 2026):
 // the old day's pill fades out where it is while the new day's fades in with
 // a slight grow; nothing slides across the row. Reduce motion swaps at once.
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'; // ignore: deprecated_member_use
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habits/ui/hp_theme.dart';
 import 'package:habits/ui/today_view.dart';

@@ -6,7 +6,7 @@ Personal habit tracker (**Habits Pen**), live at <https://habitspen.com> (main w
 |---|---|---|
 | `backend/` | API and database | Python 3.14, FastAPI, SQLAlchemy, PostgreSQL 18 (psycopg 3), Alembic, uv |
 | `frontends/browser/` | Web app & marketing site | Next.js 16, React 19, Tailwind 4 (preflight), TanStack Query, pnpm |
-| `frontends/mobile/` | Offline-first Android app (`4.1.1+43`, `com.habitspen.app`) | Flutter 3.47.9, SQLite, local notifications |
+| `frontends/mobile/` | Offline-first Android app (`4.1.2+44`, `com.habitspen.app`) | Flutter 3.50.4, SQLite, local notifications |
 | `frontends/android/` | The same app rebuilt in Kotlin, in progress; on the phone **Habits Pen (new)**, `com.habitspen.app.next` | Kotlin 2.4, Jetpack Compose, SQLite. Rules and stages: [docs/plans/kotlin-android-rebuild/](docs/plans/kotlin-android-rebuild/README.md) |
 | `deploy/` | Blue/green Compose, nginx, root-owned deploy scripts, WAL-G PG image | Bash (LF, shellcheck-clean), Python (stdlib) |
 | `scripts/` | Test runners (E2E, live sync, deploy rehearsal, flood, nginx, alerts, k6 load, attacks, Trivy scan, blocking) | Python, Bash, JS (k6) |
@@ -64,7 +64,7 @@ Never delete or rewrite existing ADRs or GLOSSARY.md entries without asking me f
 ## Environment & CI
 
 - **OS & shells:** Windows (PowerShell or Git Bash). In Git Bash, prefix Docker volume commands with `MSYS_NO_PATHCONV=1`. Committed files normalize to CRLF (except `*.sh` and `deploy/**`, enforced LF via `.gitattributes`).
-- **Toolchain (matches CI):** Python 3.14 (3.12 min), **uv 0.13.9**, Node 24, **pnpm 12.21.0**, Flutter 3.47.9, PostgreSQL 18.7.
+- **Toolchain (matches CI):** Python 3.14 (3.12 min), **uv 0.13.9**, Node 24, **pnpm 12.21.0**, Flutter 3.50.4, PostgreSQL 18.7.
 - **Docker Desktop** must be running for `pnpm dev`, backend tests, and `scripts/` runners (local PG via `backend/compose.dev.yml` on `127.0.0.1:23174`).
 - **Formatting:** Run `pnpm dlx prettier@3 --write <files>` on changed JS/TS/CSS files so VS Code doesn't reformat them later.
 - **Ports:** Port `3000` belongs to another project; test scripts pick free ports.
