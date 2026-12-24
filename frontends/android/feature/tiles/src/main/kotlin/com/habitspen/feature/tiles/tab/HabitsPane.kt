@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,11 +30,20 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.Group
+import com.habitspen.core.model.HabitId
 import com.habitspen.feature.tiles.R
+
+/** Rows built with the first frame: enough for a tall screen. */
+internal const val ROWS_AT_ONCE = 12
+
+/** About how tall a Group's heading is, or the line of one without habits. */
+private val OTHER_GUESS = 48.dp
 
 /** The Habits segment: Group and Reorder, the habits in their Groups, then Archived. */
 @Composable
 internal fun HabitsPane(state: TilesUiState, onEvent: (TilesEvent) -> Unit, actions: TilesActions) {
+    // Above Reorder, which takes the list's place, so Done comes back to the same rows.
+    val near = rememberNearRows(atOnce = ROWS_AT_ONCE)
     Column(modifier = Modifier.fillMaxWidth()) {
         if (state.activeCount == 0) {
             EmptyHabits(allArchived = state.archived.isNotEmpty(), onAdd = actions.onNewHabit)
@@ -44,66 +53,119 @@ internal fun HabitsPane(state: TilesUiState, onEvent: (TilesEvent) -> Unit, acti
         if (state.mode == TilesMode.REORDERING && state.canReorder) {
             ReorderList(state = state, onEvent = onEvent)
         } else if (state.activeCount > 0 || state.archived.isNotEmpty()) {
-            HabitParts(state = state, onEvent = onEvent, onEdit = actions.onEditHabit)
+            HabitParts(state = state, near = near, onEvent = onEvent, onEdit = actions.onEditHabit)
         }
         ArchivedHabits(state = state, onEvent = onEvent, onOpen = actions.onOpenHistory)
     }
 }
 
-/** The habits in parts (G19): ungrouped ones first, then each Group under its heading. */
+/** One thing in the list of habits. */
+private sealed interface PaneItem {
+    val key: String
+
+    data class Heading(val group: Group, val folded: Boolean, val isFirst: Boolean) : PaneItem {
+        override val key: String get() = groupKey(group.id)
+    }
+
+    data class Habit(val row: HabitRowState, val isFirst: Boolean) : PaneItem {
+        override val key: String get() = habitKey(row.look.id)
+    }
+
+    data class NoHabits(val group: Group?) : PaneItem {
+        override val key: String get() = "empty-${group?.id?.value.orEmpty()}"
+    }
+}
+
+/** The habits in parts (G19), as one list: ungrouped ones first, then each Group under its heading. */
+private fun paneItems(parts: List<GroupPart>): List<PaneItem> = buildList {
+    parts.forEachIndexed { index, part ->
+        if (part.group != null) add(PaneItem.Heading(part.group, folded = part.folded, isFirst = index == 0))
+        if (part.group != null && part.folded) return@forEachIndexed
+        part.rows.forEachIndexed { at, row -> add(PaneItem.Habit(row, isFirst = at == 0)) }
+        if (part.rows.isEmpty()) add(PaneItem.NoHabits(part.group))
+    }
+}
+
+/** With 310 habits the first look builds only what can be seen, so the tab opens without a pause. */
 @Composable
-private fun HabitParts(state: TilesUiState, onEvent: (TilesEvent) -> Unit, onEdit: (String) -> Unit) {
-    state.parts.forEachIndexed { index, part ->
-        val group = part.group
-        key(group?.id?.value) {
-            if (group == null) {
-                PartRows(part = part, state = state, onEvent = onEvent, onEdit = onEdit)
-            } else {
-                Column(modifier = Modifier.fillMaxWidth().padding(top = if (index > 0) HpSpace.XS else 0.dp)) {
-                    GroupHeading(group = group, folded = part.folded, mode = state.mode, onEvent = onEvent)
-                    if (!part.folded) PartRows(part = part, state = state, onEvent = onEvent, onEdit = onEdit)
-                }
-            }
+private fun HabitParts(state: TilesUiState, near: NearRows, onEvent: (TilesEvent) -> Unit, onEdit: (String) -> Unit) {
+    val items = remember(state.parts) { paneItems(state.parts) }
+    val rowHeight = rowGuess()
+    // Group mode changes every row: it starts with those that can be seen, too.
+    val started = remember(near, state.mode) { near.also { it.restart() } }
+    NearColumn(
+        rows = items,
+        near = started,
+        keyOf = { it.key },
+        guess = { if (it is PaneItem.Habit) rowHeight + HpSpace.M else OTHER_GUESS },
+    ) { _, item ->
+        when (item) {
+            is PaneItem.Heading -> GroupHeading(
+                group = item.group,
+                folded = item.folded,
+                mode = state.mode,
+                onEvent = onEvent,
+                modifier = Modifier.padding(top = if (item.isFirst) 0.dp else HpSpace.XS),
+            )
+
+            is PaneItem.Habit -> PaneRow(
+                item = item,
+                selected = state.isSelected(item.row.look.id),
+                onEvent = onEvent,
+                onEdit = onEdit,
+            )
+
+            is PaneItem.NoHabits -> EmptyGroup()
         }
     }
 }
 
+/** Whether Group mode has [habit] selected; null outside it. */
+private fun TilesUiState.isSelected(habit: HabitId): Boolean? =
+    if (mode == TilesMode.GROUPING) habit in selected else null
+
+@Composable
+private fun PaneRow(
+    item: PaneItem.Habit,
+    selected: Boolean?,
+    onEvent: (TilesEvent) -> Unit,
+    onEdit: (String) -> Unit,
+) {
+    val id = item.row.look.id
+    HabitRow(
+        row = item.row,
+        selected = selected,
+        onClick = { if (selected != null) onEvent(TilesEvent.Select(id)) else onEdit(id.value) },
+        modifier = Modifier.padding(top = if (item.isFirst) 0.dp else HpSpace.M),
+    )
+}
+
+@Composable
+private fun EmptyGroup() {
+    BasicText(
+        text = stringResource(R.string.tiles_group_empty),
+        style = HpType.body(sizeSp = 14f, weight = FontWeight.Medium, color = HpTheme.colors.muted),
+        modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
+    )
+}
+
 /** A Group's name, which folds it; in Group mode also its pencil. */
 @Composable
-private fun GroupHeading(group: Group, folded: Boolean, mode: TilesMode, onEvent: (TilesEvent) -> Unit) {
+private fun GroupHeading(
+    group: Group,
+    folded: Boolean,
+    mode: TilesMode,
+    onEvent: (TilesEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val edit = { onEvent(TilesEvent.EditGroup(group.id)) }
     HpFoldHeading(
         title = group.name,
         folded = folded,
         onToggle = { onEvent(TilesEvent.Fold(group.id)) },
-        modifier = Modifier.padding(horizontal = 6.dp),
+        modifier = modifier.padding(horizontal = 6.dp),
         onEdit = edit.takeIf { mode == TilesMode.GROUPING },
     )
-}
-
-@Composable
-private fun PartRows(part: GroupPart, state: TilesUiState, onEvent: (TilesEvent) -> Unit, onEdit: (String) -> Unit) {
-    if (part.rows.isEmpty()) {
-        BasicText(
-            text = stringResource(R.string.tiles_group_empty),
-            style = HpType.body(sizeSp = 14f, weight = FontWeight.Medium, color = HpTheme.colors.muted),
-            modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
-        )
-        return
-    }
-    val grouping = state.mode == TilesMode.GROUPING
-    Column(verticalArrangement = Arrangement.spacedBy(HpSpace.M)) {
-        for (row in part.rows) {
-            val id = row.look.id
-            key(id.value) {
-                HabitRow(
-                    row = row,
-                    selected = if (grouping) id in state.selected else null,
-                    onClick = { if (grouping) onEvent(TilesEvent.Select(id)) else onEdit(id.value) },
-                )
-            }
-        }
-    }
 }
 
 /** **Group** and **Reorder**, or while one of them is on its hint and **Done** (G20). */

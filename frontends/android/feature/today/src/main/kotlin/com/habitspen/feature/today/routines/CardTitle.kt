@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.controls.formatMinutesOfDay
 import com.habitspen.core.designsystem.controls.hpPress
-import com.habitspen.core.designsystem.controls.isPhone24HourFormat
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.icons.resolveRoutineIconName
@@ -223,7 +221,7 @@ private fun Lasts(text: String, muted: Color, modifier: Modifier) {
 @Composable
 private fun timeText(time: RoutineTime?, muted: Color): AnnotatedString {
     if (time == null) return AnnotatedString(stringResource(R.string.today_routine_any))
-    val is24Hour = isPhone24HourFormat(LocalContext.current)
+    val is24Hour = HpTheme.is24Hour
     val (start, startHalf) = clockParts(minute = time.start.minuteOfDay, is24Hour = is24Hour)
     val end = time.end?.let { clockParts(minute = it.minuteOfDay, is24Hour = is24Hour) }
     val small = HpType.body(sizeSp = 14f, weight = FontWeight.SemiBold, color = muted).toSpanStyle()

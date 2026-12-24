@@ -118,7 +118,7 @@
 
 ## Small
 
-K1–K6 are repaired, K7–K10 are follow-ups. K11 was found during the repairs.
+All are repaired: K1–K6 and K11 (found during the repairs) in this chat, K7–K10 on 24 December 2026 in [a chat of their own](#k7k10-the-follow-up).
 
 | No. | Where | What | Proposed repair |
 |---|---|---|---|
@@ -128,13 +128,31 @@ K1–K6 are repaired, K7–K10 are follow-ups. K11 was found during the repairs.
 | K4 | `HabitEditorScreen.kt` | **View history & stats** has the colour of a card; in today's app it is a shade darker | use that colour |
 | K5 | `HabitRows.kt`, `ArchivedHeading` | TalkBack doesn't say whether Archived is open; today's app does | say it |
 | K6 | `EditDrag.kt`, `TodayGrid.kt` | If the phone can't save a new order, the Tiles stay in it until something else changes | go back to the stored order |
-| K7 | five places with `remember(context) { isPhone24HourFormat }` | Changing the phone between 12 and 24 hours shows only after a restart of the screen | follow-up |
-| K8 | `TodayGrid.kt` | Opening Edit layout, or a large folded Group, still builds many Tiles at once | follow-up |
-| K9 | `TilesScreen.kt` | With 310 habits the first look at Tiles takes about 2 seconds on the A01 | follow-up |
-| K10 | `RoutineCarousel.kt`, `TodayHeader.kt` | Turning the phone closes an open Routine card and the calendar | follow-up |
+| K7 | five places with `remember(context) { isPhone24HourFormat }` | Changing the phone between 12 and 24 hours shows only after a restart of the screen | repaired in the follow-up |
+| K8 | `TodayGrid.kt` | Opening Edit layout, or a large folded Group, still builds many Tiles at once | repaired in the follow-up |
+| K9 | `TilesScreen.kt` | With 310 habits the first look at Tiles takes about 2 seconds on the A01 | repaired in the follow-up, not yet measured on the A01 |
+| K10 | `RoutineCarousel.kt`, `TodayHeader.kt` | Turning the phone closes an open Routine card and the calendar | repaired in the follow-up |
 | K11 | `HpFormParts.kt`, `EditorParts.kt` | *More options* stood about 12 dp lower than in today's app, and the wide buttons were 52 instead of 48 dp high | repaired |
 
 K5 and K6 have a test that failed before. K1 changed one recorded picture. K2, K3, K4 and K11 were compared by eye.
+
+### K7–K10: the follow-up
+
+Branch `fix/kotlin-stage-b-follow-ups`, laptopA with the A15. Details: [work log](../../logs/work/2026-12/2026-12-24-kotlin-stage-b-follow-ups.md).
+
+- **K7** `HpTheme.is24Hour` listens to the phone's setting. All six places that write a time read it from there. PhoneClockTest.
+- **K8** Edit layout and a folded or opened Group build only the Tiles near the screen; the others follow. TodayRecompositionTest: the tests for Edit layout and for opening a large Group failed before.
+- **K9** The lists of Tiles build what can be seen first (`NearColumn`); the other rows follow a few at a time while nothing moves, and stay. ManyTilesTest.
+- **K10** The open Routine card, the card in the middle and the calendar's month outlive a turn. **The list was wrong about the calendar:** it stayed open, but jumped back to the current month. TurnedPhoneTest.
+
+| Longest pause on the A15, 320 habits in 128 Groups | Before | Now |
+|---|---|---|
+| First look at Tiles | 580–619 ms | 47–50 ms |
+| App start, while the tabs are prepared | 468 ms | 69 ms |
+| Open Edit layout | 628–787 ms | 48–64 ms |
+| Leave Edit layout | about 195 ms | 41–42 ms |
+| Close a Group of 128 | 640–792 ms | 74–80 ms |
+| Open a Group of 128 | 471–481 ms | 51–66 ms |
 
 ## Mistakes in the plan
 

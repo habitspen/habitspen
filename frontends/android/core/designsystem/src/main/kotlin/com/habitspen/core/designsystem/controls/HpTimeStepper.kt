@@ -1,7 +1,5 @@
 package com.habitspen.core.designsystem.controls
 
-import android.content.Context
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,10 +38,6 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
-import java.time.chrono.IsoChronology
-import java.time.format.DateTimeFormatterBuilder
-import java.time.format.FormatStyle
-import java.util.Locale
 
 private const val MINUTES_PER_DAY = 24 * 60
 private const val STEP_MINUTES = 15
@@ -81,22 +74,6 @@ public fun formatMinutesOfDay(minutesOfDay: Int, is24Hour: Boolean): String {
 }
 
 /**
- * Reads Android's 12/24-hour clock setting without touching forbidden `android.text.format` APIs.
- */
-public fun isPhone24HourFormat(context: Context): Boolean {
-    val setting = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
-    if (setting == "24") return true
-    if (setting == "12") return false
-    val pattern = DateTimeFormatterBuilder.getLocalizedDateTimePattern(
-        null,
-        FormatStyle.SHORT,
-        IsoChronology.INSTANCE,
-        Locale.getDefault(),
-    )
-    return pattern.contains('H') || pattern.contains('k')
-}
-
-/**
  * Reminder time stepper (`HpTimeStepper` in `hp_controls.dart`, stage-b.md §5):
  * steps by 15 minutes with `−`/`+` buttons, formats 12h or 24h per phone setting, and opens an
  * exact-minute picker when the time readout is tapped.
@@ -109,9 +86,8 @@ public fun HpTimeStepper(
     is24HourOverride: Boolean? = null,
     large: Boolean = true,
 ) {
-    val context = LocalContext.current
     val colors = HpTheme.colors
-    val is24Hour = is24HourOverride ?: remember(context) { isPhone24HourFormat(context) }
+    val is24Hour = is24HourOverride ?: HpTheme.is24Hour
     var showExactPicker by remember { mutableStateOf(false) }
     val normalized = ((minutesOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
     val formatted = formatMinutesOfDay(minutesOfDay = normalized, is24Hour = is24Hour)

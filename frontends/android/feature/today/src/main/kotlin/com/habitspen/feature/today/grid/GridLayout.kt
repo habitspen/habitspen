@@ -44,7 +44,7 @@ private class Spot(val one: Drawn, val placeable: Placeable, val rect: Rect)
 
 /**
  * Lays the grid out with [packTiles]. The content is one child for each of [drawn], then in Edit
- * layout a button for each Tile that stands in the grid and the lifted Tile. All movement is a
+ * layout a button for each Tile that has one and the lifted Tile. All movement is a
  * translation of the finished pictures; only the grid's height changes from frame to frame.
  */
 @Composable
@@ -65,7 +65,7 @@ internal fun GridLayout(
     ) { measurables, constraints ->
         val standing = measureStanding(drawn, measurables, constraints.maxWidth, scene)
         val height = standing.maxOfOrNull { if (it.one.isLeaving) 0f else it.rect.bottom }?.roundToInt() ?: 0
-        val tiles = standing.filter { !it.one.isLeaving && it.one.item is TileItem }
+        val tiles = standing.filter { it.one.hasButton }
         val extra = measurables.drop(drawn.size)
         val buttons = extra.take(tiles.size).map { it.measure(Constraints()) }
         val start = edit.drag.start

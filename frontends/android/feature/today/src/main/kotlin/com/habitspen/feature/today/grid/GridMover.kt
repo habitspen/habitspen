@@ -57,11 +57,32 @@ internal class GridMover {
         val keys = nextItems.map { it.key + if (it.wide) "" else "-half" }
         if (before == null || items.isEmpty()) {
             far = nextItems.drop(BUILT_AT_ONCE).filterIsInstance<TileItem>().mapTo(HashSet()) { it.key }
+        } else {
+            far = farAfterFold(before = before, request = request, next = nextItems)
         }
         if (keys != scene.keys) scene = sceneFor(before = before, request = request, next = nextItems, keys = keys)
         last = request
         items = nextItems
         return Shown(scene = scene, items = nextItems)
+    }
+
+    /**
+     * A part that opens or closes brings Tiles under its heading. The first of them are built with
+     * the first frame, the other new ones follow when the grid knows what is near.
+     */
+    private fun farAfterFold(before: GridRequest, request: GridRequest, next: List<GridItem>): Set<String> {
+        val old = items.filterIsInstance<HeadingItem>().associate { it.key to it.folded }
+        val turned = next.indices.filter { i ->
+            val heading = next[i] as? HeadingItem
+            heading != null && old[heading.key] == !heading.folded
+        }
+        if (turned.isEmpty() || before.day != request.day) return far
+        val near = turned.flatMapTo(HashSet()) { i ->
+            next.drop(i + 1).filterIsInstance<TileItem>().take(BUILT_AT_ONCE).map { it.key }
+        }
+        val known = items.mapTo(HashSet()) { it.key }
+        val new = next.filterIsInstance<TileItem>().map { it.key }.filter { it !in known }
+        return far + new - near
     }
 
     /** A habit finished on the day in view waits in its place while its circle fills. */

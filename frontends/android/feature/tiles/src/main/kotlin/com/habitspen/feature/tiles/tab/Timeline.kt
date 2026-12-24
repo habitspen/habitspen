@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -28,7 +27,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -42,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.formatMinutesOfDay
 import com.habitspen.core.designsystem.controls.hpPress
-import com.habitspen.core.designsystem.controls.isPhone24HourFormat
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.icons.resolveHabitIcon
@@ -62,6 +59,10 @@ import java.time.LocalTime
 private val TIME_WIDTH = 62.dp
 private const val TIME_LINE = 1.15f
 private val RAIL_WIDTH = 22.dp
+
+/** A stop has several chips, and most lists of habits push the timeline off the screen. */
+private const val STOPS_AT_ONCE = 4
+private val STOP_GUESS = 104.dp
 
 /** Where the rail changes from the line above a dot to the line below it. */
 private val RAIL_TURN = 11.dp
@@ -101,10 +102,13 @@ internal fun TodayTimeline(stops: List<TimelineStop>, onTick: (TimelineChip) -> 
                     .padding(horizontal = HpSpace.L, vertical = 18.dp),
             )
         }
-        stops.forEachIndexed { index, stop ->
-            key(stop.id.value) {
-                StopRow(stop = stop, first = index == 0, last = index == stops.lastIndex, onTick = onTick)
-            }
+        NearColumn(
+            rows = stops,
+            near = rememberNearRows(atOnce = STOPS_AT_ONCE),
+            keyOf = { it.id.value },
+            guess = { STOP_GUESS },
+        ) { index, stop ->
+            StopRow(stop = stop, first = index == 0, last = index == stops.lastIndex, onTick = onTick)
         }
     }
 }
@@ -155,8 +159,7 @@ private fun StopRow(stop: TimelineStop, first: Boolean, last: Boolean, onTick: (
 @Composable
 private fun StopTime(time: LocalTime?) {
     val colors = HpTheme.colors
-    val context = LocalContext.current
-    val is24Hour = remember(context) { isPhone24HourFormat(context) }
+    val is24Hour = HpTheme.is24Hour
     val written = time?.let { formatMinutesOfDay(minutesOfDay = it.minuteOfDay, is24Hour = is24Hour) }
         ?: stringResource(R.string.tiles_any)
     val half = written.substringAfter(' ', missingDelimiterValue = "")

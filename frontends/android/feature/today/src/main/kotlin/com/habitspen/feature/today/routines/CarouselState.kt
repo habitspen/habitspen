@@ -41,22 +41,36 @@ internal fun cardAfterDrag(position: Float, velocityPx: Float, flingPx: Float, l
     return (position + heading).roundToInt().coerceIn(minimumValue = 0, maximumValue = last)
 }
 
+/** The Routine cards as they stood when Android took the screen away: the middle one and the open ones. */
+internal class KeptCards(val day: LocalDate, val active: RoutineId?, val open: Set<RoutineId>, val picked: Boolean)
+
 /** Where the Routine cards stand, which ones are open, and how tall the row is. */
 @Stable
-internal class CarouselState(routines: TodayRoutines, private var day: LocalDate, private val scope: CoroutineScope) {
+internal class CarouselState(
+    routines: TodayRoutines,
+    private var day: LocalDate,
+    private val scope: CoroutineScope,
+    kept: KeptCards? = null,
+) {
+    /** What was kept counts only for the day it was kept on, and while its card is still there. */
+    private val kept = kept?.takeIf { it.day == day }
+    private val opensOn = this.kept?.active?.let { id -> routines.cards.indexOfFirst { it.id == id } }
+        ?.takeIf { it >= 0 } ?: routines.first
+
     /** The card in the middle, counted from 0, with everything between two of them. */
-    var position: Float by mutableFloatStateOf(routines.first.toFloat())
+    var position: Float by mutableFloatStateOf(opensOn.toFloat())
         private set
 
     /** The card that counts as the one in the middle. */
-    var active: Int by mutableIntStateOf(routines.first)
+    var active: Int by mutableIntStateOf(opensOn)
         private set
-    var openIds: Set<RoutineId> by mutableStateOf(emptySet<RoutineId>())
+    var openIds: Set<RoutineId> by mutableStateOf(this.kept?.open.orEmpty())
         private set
 
-    private var last = routines.cards.lastIndex
+    private var ids = routines.cards.map { it.id }
+    private val last get() = ids.lastIndex
     private var hadDue = routines.cards.any { it.total > 0 }
-    private var picked = false
+    private var picked = this.kept?.picked == true
     private var slide: Job? = null
 
     private var heightClock by mutableFloatStateOf(1f)
@@ -64,10 +78,13 @@ internal class CarouselState(routines: TodayRoutines, private var day: LocalDate
     private var heightDrawn = 0
     private var easing: Job? = null
 
+    /** What a turned phone must not lose. */
+    fun toKeep(): KeptCards = KeptCards(day = day, active = ids.getOrNull(active), open = openIds, picked = picked)
+
     /** Another day centres its own Routine again; ticks and minutes leave the cards where they are. */
     fun follow(routines: TodayRoutines, shownDay: LocalDate) {
         val hasDue = routines.cards.any { it.total > 0 }
-        last = routines.cards.lastIndex
+        ids = routines.cards.map { it.id }
         when {
             shownDay != day -> {
                 day = shownDay

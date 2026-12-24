@@ -1,11 +1,9 @@
 package com.habitspen.core.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.habitspen.core.designsystem.controls.formatMinutesOfDay
-import com.habitspen.core.designsystem.controls.isPhone24HourFormat
+import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.model.RoutineSound
 import com.habitspen.core.model.RoutineTime
 import com.habitspen.core.model.RoutineVibration
@@ -18,8 +16,7 @@ private const val MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
 /** [time] as the phone writes times: "6:30 AM" or "06:30". */
 @Composable
 public fun clockText(time: LocalTime): String {
-    val context = LocalContext.current
-    val is24Hour = remember(context) { isPhone24HourFormat(context) }
+    val is24Hour = HpTheme.is24Hour
     return formatMinutesOfDay(minutesOfDay = time.minuteOfDay, is24Hour = is24Hour)
 }
 

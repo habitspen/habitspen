@@ -8,6 +8,7 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import com.habitspen.core.designsystem.motion.HpHaptics
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.motion.rememberHpHaptics
@@ -55,6 +56,12 @@ public object HpTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalHpCelebrations.current
+
+    /** Whether the phone writes times in 24 hours. It follows the phone's setting while the app is open. */
+    public val is24Hour: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalPhone24Hour.current ?: isPhone24HourFormat(LocalContext.current)
 }
 
 /**
@@ -82,6 +89,8 @@ public fun HpTheme(
         LocalHpMotion provides motion,
         LocalHpHaptics provides haptics,
         LocalHpCelebrations provides celebrations,
+        // A theme inside another one uses what the outer one follows.
+        LocalPhone24Hour provides (LocalPhone24Hour.current ?: rememberPhone24Hour()),
         LocalTextSelectionColors provides selectionColors,
         content = content,
     )

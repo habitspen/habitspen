@@ -16,8 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -27,7 +25,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.formatMinutesOfDay
 import com.habitspen.core.designsystem.controls.hpPress
-import com.habitspen.core.designsystem.controls.isPhone24HourFormat
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.icons.resolveRoutineIconName
@@ -59,12 +55,20 @@ private const val DONE_EDGE_LIGHT = 0.28f
 @Composable
 internal fun RoutinesPane(state: TilesUiState, actions: TilesActions) {
     Column(modifier = Modifier.fillMaxWidth()) {
+        val rowHeight = rowGuess()
+        NearColumn(
+            rows = state.routines,
+            near = rememberNearRows(atOnce = ROWS_AT_ONCE),
+            keyOf = { it.id.value },
+            guess = { rowHeight + HpSpace.M },
+        ) { _, row ->
+            RoutineRow(
+                row = row,
+                onClick = { actions.onEditRoutine(row.id.value) },
+                modifier = Modifier.padding(bottom = HpSpace.M),
+            )
+        }
         Column(verticalArrangement = Arrangement.spacedBy(HpSpace.M)) {
-            for (row in state.routines) {
-                key(row.id.value) {
-                    RoutineRow(row = row, onClick = { actions.onEditRoutine(row.id.value) })
-                }
-            }
             NewRoutineButton(onClick = actions.onNewRoutine)
             BasicText(
                 text = stringResource(R.string.tiles_routines_about),
@@ -79,8 +83,7 @@ internal fun RoutinesPane(state: TilesUiState, actions: TilesActions) {
 @Composable
 internal fun timeSummary(time: RoutineTime?): String {
     if (time == null) return stringResource(R.string.tiles_any)
-    val context = LocalContext.current
-    val is24Hour = remember(context) { isPhone24HourFormat(context) }
+    val is24Hour = HpTheme.is24Hour
     val start = formatMinutesOfDay(minutesOfDay = time.start.minuteOfDay, is24Hour = is24Hour)
     val end = time.end?.let { formatMinutesOfDay(minutesOfDay = it.minuteOfDay, is24Hour = is24Hour) }
         ?: return start
@@ -100,7 +103,7 @@ private fun ringText(row: RoutineRowState): String? = when {
 }
 
 @Composable
-private fun RoutineRow(row: RoutineRowState, onClick: () -> Unit) {
+private fun RoutineRow(row: RoutineRowState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = HpTheme.colors
     val color = HabitColors.forRoutine(row.color, colors.isDark).color
     val meta = listOfNotNull(
@@ -112,7 +115,7 @@ private fun RoutineRow(row: RoutineRowState, onClick: () -> Unit) {
     val description = stringResource(template, row.name, meta)
     val shape = RoundedCornerShape(HpRadii.R20)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .hpPress(onClick = onClick, pressedScale = ROW_PRESSED_SCALE)
             .background(

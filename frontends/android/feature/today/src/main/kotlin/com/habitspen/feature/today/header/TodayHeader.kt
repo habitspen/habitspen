@@ -22,7 +22,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,9 @@ private const val TITLE_OUT_MS = 170
 private const val TITLE_IN_DELAY_MS = 136
 private const val TITLE_IN_MS = 204
 private const val BIG_TEXT = 1.35f
+
+/** The calendar's month outlives a turned phone. */
+private val MONTHS = Saver<YearMonth, String>(save = { it.toString() }, restore = { YearMonth.parse(it) })
 private val TINY_SCREEN = 320.dp
 private val NARROW_SCREEN = 380.dp
 
@@ -79,7 +83,7 @@ internal fun TodayHeader(state: TodayUiState, onEvent: (TodayEvent) -> Unit, mod
     val monthDay = if (browsing) monday.plusDays(THURSDAY) else state.day
     val headerMonth = YearMonth.from(monthDay)
     // While it is closed the calendar follows the header, so it opens on the month that is shown.
-    var month by remember(headerMonth) { mutableStateOf(headerMonth) }
+    var month by rememberSaveable(headerMonth, stateSaver = MONTHS) { mutableStateOf(headerMonth) }
     val pick = { day: LocalDate ->
         haptics.light()
         onEvent(TodayEvent.PickDay(day))

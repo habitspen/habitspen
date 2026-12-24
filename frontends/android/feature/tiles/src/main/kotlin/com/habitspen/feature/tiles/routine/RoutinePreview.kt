@@ -17,10 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -31,7 +29,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.controls.formatMinutesOfDay
-import com.habitspen.core.designsystem.controls.isPhone24HourFormat
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.icons.resolveHabitIcon
@@ -165,8 +162,7 @@ private fun PreviewTime(draft: RoutineDraft) {
 @Composable
 private fun TimeRange(draft: RoutineDraft) {
     val colors = HpTheme.colors
-    val context = LocalContext.current
-    val is24Hour = remember(context) { isPhone24HourFormat(context) }
+    val is24Hour = HpTheme.is24Hour
     val small = SpanStyle(fontSize = 14.sp, color = colors.muted, fontWeight = FontWeight.SemiBold)
     val any = stringResource(R.string.tiles_any)
     val text = buildAnnotatedString {

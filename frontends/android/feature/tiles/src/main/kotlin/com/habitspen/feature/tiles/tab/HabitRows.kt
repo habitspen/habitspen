@@ -183,10 +183,19 @@ internal fun ArchivedHabits(state: TilesUiState, onEvent: (TilesEvent) -> Unit, 
     val open = state.archivedOpen || state.activeCount == 0
     ArchivedHeading(count = state.archived.size, open = open, onToggle = { onEvent(TilesEvent.ToggleArchived) })
     if (!open) return
-    Column(verticalArrangement = Arrangement.spacedBy(HpSpace.M)) {
-        for (habit in state.archived) {
-            ArchivedRow(look = habit, onOpen = onOpen, onRestore = { onEvent(TilesEvent.Restore(habit.id)) })
-        }
+    val rowHeight = rowGuess()
+    NearColumn(
+        rows = state.archived,
+        near = rememberNearRows(atOnce = ROWS_AT_ONCE),
+        keyOf = { it.id.value },
+        guess = { rowHeight + HpSpace.M },
+    ) { index, habit ->
+        ArchivedRow(
+            look = habit,
+            onOpen = onOpen,
+            onRestore = { onEvent(TilesEvent.Restore(habit.id)) },
+            modifier = Modifier.padding(top = if (index == 0) 0.dp else HpSpace.M),
+        )
     }
 }
 
@@ -220,13 +229,13 @@ private fun ArchivedHeading(count: Int, open: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun ArchivedRow(look: HabitLook, onOpen: () -> Unit, onRestore: () -> Unit) {
+private fun ArchivedRow(look: HabitLook, onOpen: () -> Unit, onRestore: () -> Unit, modifier: Modifier = Modifier) {
     val colors = HpTheme.colors
     val shape = RoundedCornerShape(HpRadii.R20)
     val openDescription = stringResource(R.string.tiles_archived_open, look.name)
     val restoreDescription = stringResource(R.string.tiles_restore_name, look.name)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(color = colors.card, shape = shape)
             .border(width = 1.dp, color = colors.line, shape = shape)

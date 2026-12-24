@@ -10,6 +10,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -27,6 +29,7 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.RoutineId
 import com.habitspen.feature.today.TodayRoutines
+import kotlinx.coroutines.CoroutineScope
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -39,6 +42,9 @@ private const val CARD_SHARE = 0.82f
 private const val SIDE_SMALLER = 0.04f
 private const val SIDE_FAINTER = 0.28f
 private val LEAST_HEIGHT = 172.dp
+
+/** The open cards come after the day, the middle card and whether it was picked. */
+private const val OPEN_FROM = 3
 
 /** A flick faster than this turns a card. */
 private val FLING = 50.dp
@@ -61,7 +67,7 @@ internal fun RoutineCarousel(
     val motion by rememberUpdatedState(HpTheme.motion)
     val haptics = HpTheme.haptics
     val scope = rememberCoroutineScope()
-    val state = remember(scope) { CarouselState(routines = routines, day = day, scope = scope) }
+    val state = rememberCarousel(routines = routines, day = day, scope = scope)
     val carousel = remember(state, routines, day) { state.apply { follow(routines = routines, shownDay = day) } }
     val goTo = { card: Int -> if (carousel.goTo(card, motion)) haptics.light() }
     Column(modifier = modifier) {
@@ -98,6 +104,30 @@ internal fun RoutineCarousel(
         }
     }
 }
+
+/** The cards' state. A turned phone builds the screen anew; the middle card and the open ones stay. */
+@Composable
+private fun rememberCarousel(routines: TodayRoutines, day: LocalDate, scope: CoroutineScope): CarouselState =
+    rememberSaveable(
+        scope,
+        saver = listSaver<CarouselState, String>(
+            save = { state ->
+                val kept = state.toKeep()
+                listOf(kept.day.toString(), kept.active?.value.orEmpty(), kept.picked.toString()) +
+                    kept.open.map { it.value }
+            },
+            restore = { saved ->
+                val (keptDay, active, picked) = saved
+                val kept = KeptCards(
+                    day = LocalDate.parse(keptDay),
+                    active = RoutineId(active),
+                    open = saved.drop(OPEN_FROM).mapTo(HashSet()) { RoutineId(it) },
+                    picked = picked.toBoolean(),
+                )
+                CarouselState(routines = routines, day = day, scope = scope, kept = kept)
+            },
+        ),
+    ) { CarouselState(routines = routines, day = day, scope = scope) }
 
 @Composable
 private fun CardRow(
