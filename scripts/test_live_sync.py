@@ -38,7 +38,8 @@ and test the clean-up of deleted things with two more:
         DAYS days from now: deletion markers older than the retention period
         then are removed, and so are sessions that will have ended by then.
     python scripts/test_live_sync.py --simulate scan WORD
-        Fails if any text in the database contains WORD.
+        Fails if any text in the database contains WORD. Password hashes are left
+        out: they are random letters, so a short WORD turns up in one by chance.
 
 and read a confirmation link for a sign-up made in a test:
 
@@ -166,6 +167,7 @@ def simulate(action: str, mode: str | None) -> int:
             columns = conn.execute(
                 "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'"
                 " AND data_type IN ('text', 'character varying', 'jsonb')"
+                " AND column_name <> 'password_hash'"
             ).fetchall()
             found = []
             for table, column in columns:

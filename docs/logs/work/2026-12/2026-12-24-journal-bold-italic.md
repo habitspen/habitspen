@@ -67,6 +67,8 @@ Older phone apps (`4.1.0+42` and before) keep showing the stray asterisks until 
 - **GitHub's *Kotlin app checks* job is red on `main`** since the Stage C, BUILD chat 1 push, and stays red after this one: `FlutterImportAnswersTest`. The sample CSV files lost their mixed line endings when they were committed. It doesn't stop a deploy.
 - **The *Phone sync* job failed once by chance** on that same push: its test searches the database for the text `Qzv`, and a scrambled password contained it. That failure also skips the deploy; running the job again clears it.
 
+Both pipeline faults were repaired the same day: [2026-12-24-pipeline-sample-files.md](2026-12-24-pipeline-sample-files.md).
+
 ## 8. Files changed
 
 - `frontends/mobile/`: `lib/ui/journal_markdown.dart`, `lib/core/version.dart`, `pubspec.yaml`, `test/journal_markdown_test.dart`, `AGENTS.md`.

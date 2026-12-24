@@ -4,3 +4,6 @@
 deploy/** text eol=lf
 # Gradle wrapper script runs on Linux CI runners.
 frontends/android/gradlew text eol=lf
+# Sample files whose line endings are part of what the Kotlin tests check (some mix both kinds):
+# kept byte for byte, on every computer.
+frontends/android/core/testing/src/main/resources/flutter-answers/imports/** -text

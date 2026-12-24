@@ -57,7 +57,7 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
-Not before laptopB's Stage C, BUILD chat 1 is in `main` on GitHub: this chat builds on it.
+Everything it needs is in `main`. Start once the [pipeline repair](../../logs/work/2026-12/2026-12-24-pipeline-sample-files.md) of 24 Dec 2026 is pushed and *Kotlin app checks* is green on GitHub.
 
 ```text
 Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.
