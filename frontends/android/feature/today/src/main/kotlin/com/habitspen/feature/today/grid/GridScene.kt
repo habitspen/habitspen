@@ -46,7 +46,7 @@ internal enum class GridMove(
     FOLD(durationMs = FOLD_MS, entersFromBelow = false),
 
     /** Edit layout: Tiles make room, or one has another size. */
-    ARRANGE(durationMs = ARRANGE_MS, entersFromBelow = false),
+    ARRANGE(durationMs = ARRANGE_MS, entersFromBelow = false, isShort = true),
 }
 
 /** Where everything was drawn, and how tall the grid was. */
@@ -75,9 +75,6 @@ internal class GridScene(
     /** True until the movement is over; then what was leaving is gone. */
     var isMoving: Boolean by mutableStateOf(move != GridMove.NONE)
         private set
-
-    /** Far Tiles may come near while this goes on, so all of them have to be there. */
-    val needsAll: Boolean get() = isMoving && !move.isShort
 
     /** The places of this arrangement, once it has been measured. */
     var places: GridPlaces? by mutableStateOf(null)

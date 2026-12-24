@@ -65,3 +65,9 @@ The owner: *"ensure that pushing the code does some basic checks but does not br
 | **O1** | What must a push guarantee? | It runs checks and **doesn't break the production server or the Flutter app** | In force |
 | **O2** | Which pushes touch the server? | Only those with a change that goes to the server since the last successful deploy | In force once merged and pushed |
 | **O3** | How is the Flutter app protected? | The sync tests of 4.0.0 and 4.1.0 run against every new server; a failure stops the deploy | In force once merged and pushed |
+
+## Journal Text (24 December 2026)
+
+| ID | Question | Chosen | Status |
+|---|---|---|---|
+| **K19** | Text that is both bold and italic comes back with stray asterisks, and italic directly followed by bold loses the bold (today's app and the website; the Kotlin app copies it). Fix it, or leave it? | **Fix it in all three, as separate work** | Not built yet |

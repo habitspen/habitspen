@@ -67,7 +67,7 @@ internal sealed interface ReorderRow {
     }
 
     @Immutable
-    data class Item(val look: HabitLook, val groupId: GroupId?, val position: Int) : ReorderRow {
+    data class Item(val look: HabitLook, val groupId: GroupId?, val canUp: Boolean, val canDown: Boolean) : ReorderRow {
         override val key: String get() = habitKey(look.id)
     }
 }

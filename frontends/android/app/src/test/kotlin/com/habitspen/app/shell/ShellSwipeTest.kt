@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -17,6 +18,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import com.habitspen.core.designsystem.controls.HpTabSwipe
+import com.habitspen.core.designsystem.controls.LocalHpTabSwipe
+import com.habitspen.core.designsystem.controls.detectHpSlide
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.motion.MotionLevel
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -76,6 +80,47 @@ public class ShellSwipeTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Body TILES").assertIsDisplayed()
+    }
+
+    @Test
+    public fun aRowInsideATabCanHandItsDragToTheTabs() {
+        composeRule.setContent {
+            HpTheme(motion = HpMotion(MotionLevel.FULL)) {
+                HomeShell(modifier = Modifier.testTag("shell")) { tab, _ ->
+                    Box(modifier = Modifier.fillMaxSize().handsOn(LocalHpTabSwipe.current)) {
+                        BasicText(text = "Body ${tab.name}")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Slow and held still before it lifts, so only the distance can turn the tab. The row moves
+        // with its page while it drags, and must still read the whole way the finger went.
+        val shell = composeRule.onNodeWithTag("shell")
+        shell.performTouchInput { down(Offset(x = width * 0.9f, y = height * 0.4f)) }
+        repeat(20) {
+            shell.performTouchInput { moveBy(Offset(x = -width * 0.022f, y = 0f), delayMillis = 30L) }
+            composeRule.waitForIdle()
+        }
+        shell.performTouchInput {
+            advanceEventTime(200L)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Body TILES").assertIsDisplayed()
+    }
+
+    /** A row that wants every drag for itself and passes it all on, as the Routine cards do at their end. */
+    private fun Modifier.handsOn(tabs: HpTabSwipe?): Modifier = pointerInput(tabs) {
+        if (tabs == null) return@pointerInput
+        detectHpSlide(
+            mayStart = { true },
+            onStart = tabs.start,
+            onDrag = tabs.dragBy,
+            onEnd = tabs.end,
+        )
     }
 
     private fun swipeToTheNextTab() {

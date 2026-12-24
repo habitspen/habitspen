@@ -3,14 +3,18 @@ package com.habitspen.core.designsystem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -25,8 +29,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.HpColorSwatches
 import com.habitspen.core.designsystem.controls.HpCountUp
@@ -61,6 +68,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** How wide the controls are on a 360 dp phone's page. */
+private const val SHEET_WIDTH = 324
 
 /**
  * Verifies every control's behavioural and accessibility Must in `stage-b.md §5`.
@@ -270,6 +281,30 @@ public class ControlsBehaviorTest {
         composeRule.onNodeWithText("Heart").assertIsDisplayed()
         composeRule.mainClock.advanceTimeBy(1_600L)
         composeRule.onNodeWithText("Heart").assertDoesNotExist()
+    }
+
+    /** At twice the text size each word is shown whole, smaller if need be, as in today's app. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public fun theImportanceWordsAreNeverCutAtLargeText() {
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density = density, fontScale = 2f)) {
+                HpTheme {
+                    Box(modifier = Modifier.width(SHEET_WIDTH.dp)) {
+                        HpWeightBars(importance = Importance.MEDIUM, onSelect = {})
+                    }
+                }
+            }
+        }
+        for (word in listOf("Low", "Medium", "High")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(word, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val text = layouts.single()
+            val isWhole = !text.isLineEllipsized(0) && text.getLineEnd(0, visibleEnd = true) == word.length
+            assertTrue("$word is cut", isWhole && text.getLineRight(0) <= text.size.width + 1f)
+        }
     }
 
     @Test

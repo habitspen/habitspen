@@ -22,7 +22,10 @@ Each of these was wrong once and is now covered by a test:
 - **A tab in a mode** (Edit layout, Reorder, Group mode) tells the shell what ends it through `onMode`; Back and swiping follow from that.
 - **Names people typed** get `.forName(name)` on their text style, or Arabic and Urdu lose letters where a line is cut.
 - **Anything at the screen's edge** gets `hpSideInsets()`, for phones turned sideways.
-- **Swipes go through `detectHpSlide`:** a slow phone delivers a quick flick in one piece, and it reads that too.
+- **Swipes go through `detectHpSlide`:** a slow phone delivers a quick flick in one piece, and it reads that too. It also reads right on a row that its own drag moves. A row in a tab that runs out of its own pages hands the rest of the drag to the tabs through `LocalHpTabSwipe`.
+- **12 or 24 hours** comes from `HpTheme.is24Hour`, never from `DateFormat` directly: it follows the phone's setting while the app is open.
+- **A list that can hold hundreds of rows** inside a page that scrolls as a whole is a `NearColumn` (`:feature:tiles`). Never compose all rows in one frame.
+- **What someone opened or picked** outlives a turned phone: `rememberSaveable`, not `remember`.
 
 ## Modules
 
@@ -35,7 +38,7 @@ Each of these was wrong once and is now covered by a test:
 | `:core:database` | JVM | Bundled SQLite `HabitsDb` (writer + reader connections, WAL, open inspection & `OpenProblem`), schema v1 & Flutter's SQL (`*Sql`, `*Row`, mappers), `WriteGate`, `WriteTx`, `ChangeSet`, `MetaKey` |
 | `:core:data` | JVM | Single-writer `HabitStore`, `DeviceSettings` (`store.settings`), `StoreState`, immutable `Snapshot` with copy-on-write patching, writes by subject (`store.habits`, `store.routines`, `store.groups`), bounded LRU `Figures` cache (`trimMemory`), `WriteResult`, `NewHabit`, `WipeReason`, guest start & wipe maintenance, backup save and restore, imports and CSV exports (`store.backups`) |
 | `:core:importer` | JVM | Reads and writes the files a person picks or saves: the backup format, checked row by row, with Flutter's exact bytes, the two CSV exports, and imports (Habits Pen JSON, habits and journal CSV, Loop CSV and ZIP). Sees `model` and `domain` only, never the database |
-| `:core:designsystem` | Android library | 4 themes, 4 accents, 9 habit colours, Outfit/Urbanist typography, spacing/shadows, Liquid Glass backdrop, motion/haptics, `HpIcon` + 144 generated icons (`tool/icons_from_flutter.py`) + brand marks, all shared controls, `HpSheet`, `HpToastHost`, `HpSlidePager` |
+| `:core:designsystem` | Android library | 4 themes, 4 accents, 9 habit colours, Outfit/Urbanist typography, spacing/shadows, the phone's 12/24-hour setting (`HpTheme.is24Hour`), Liquid Glass backdrop, motion/haptics, `HpIcon` + 144 generated icons (`tool/icons_from_flutter.py`) + brand marks, all shared controls, `HpSheet`, `HpToastHost`, `HpSlidePager` |
 | `:core:ui` | Android library | Words shared by screens (refusals, days, log types, weights, sounds, vibrations, a Routine's times), `SheetGuard`, the habit Tile (`tile/`), the week strip and month calendar (`week/`), `ScaleDown` |
 | `:feature:tiles` | Android library | The Tiles tab (habits, Groups, Reorder, Archived, Routines, Today's timeline), both editors, their keys, `TilesTab` and `tilesEntries` |
 | `:feature:today` | Android library | The Today tab: header, week strip and month calendar, Routine cards, the grid of Tiles with Groups and Completed, Edit layout, the + menu, the celebration; `TodayTab` |

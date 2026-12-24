@@ -59,7 +59,15 @@ internal class GridActions(
 internal val LocalTileProbe = staticCompositionLocalOf<((HabitId) -> Unit)?> { null }
 
 /** Something drawn in the grid, besides what only fades out. */
-internal class Drawn(val item: GridItem, val isLeaving: Boolean)
+internal class Drawn(
+    val item: GridItem,
+    val isLeaving: Boolean,
+    /** An empty box, too far from the screen to be seen. */
+    val isFar: Boolean,
+)
+
+/** In Edit layout this has a button on its corner. */
+internal val Drawn.hasButton: Boolean get() = item is TileItem && !isLeaving && !isFar
 
 /** The day's Tiles (`today_habit_grid.dart`). It sits in the screen's scrolling column. */
 @Composable
@@ -93,11 +101,12 @@ internal fun TodayGrid(
     }
     // The store has the new order, or says that it couldn't save it.
     LaunchedEffect(state.grid.tiles, state.notice?.id) { if (drag.lifted == null) drag.forget() }
-    FarTiles(mover = mover, scene = scene, drag = drag, isEditing = isEditing, scroll = scroll)
+    FarTiles(mover = mover, scene = scene, drag = drag, scroll = scroll)
     val touch = rememberTouch(state = state, isEditing = isEditing, scene = scene, actions = actions)
     DragScroll(drag = drag, touch = touch, scroll = scroll)
-    val drawn = shown.items.map { Drawn(it, isLeaving = false) } +
-        if (scene.isMoving) scene.leaving.map { Drawn(it, isLeaving = true) } else emptyList()
+    val far = mover.far
+    val drawn = shown.items.map { Drawn(it, isLeaving = false, isFar = it.key in far) } +
+        if (scene.isMoving) scene.leaving.map { Drawn(it, isLeaving = true, isFar = it.key in far) } else emptyList()
     val steps = remember(request.grid, isEditing) {
         if (isEditing) stepsOf(request.grid.tiles) else emptyMap()
     }
@@ -115,7 +124,7 @@ internal fun TodayGrid(
                 Standing(
                     item = one.item,
                     mode = modeOf(isLeaving = one.isLeaving, isEditing = isEditing, isFuture = state.isFuture),
-                    isFar = !isEditing && !scene.needsAll && one.item.key in mover.far,
+                    isFar = one.isFar,
                     steps = (one.item as? TileItem)?.let { steps[it.tile.id] }.orEmpty(),
                     actions = actions,
                 )
@@ -230,11 +239,11 @@ private fun GridTile(item: TileItem, mode: TileMode, steps: List<Int>, actions: 
     HabitTile(state = tile, actions = actions.tile, modifier = semantics, mode = mode)
 }
 
-/** A button on every Tile's corner, and the lifted Tile over everything. */
+/** A button on the corner of every Tile that is built, and the lifted Tile over everything. */
 @Composable
 private fun EditParts(drawn: List<Drawn>, drag: EditDrag, onResize: (HabitId) -> Unit) {
     for (one in drawn) {
-        val tile = (one.item as? TileItem)?.takeIf { !one.isLeaving }?.tile?.tile ?: continue
+        val tile = (one.item as? TileItem)?.takeIf { one.hasButton }?.tile?.tile ?: continue
         key("badge", tile.id) {
             ResizeBadge(id = tile.id, name = tile.name, wide = tile.wide, onResize = onResize)
         }

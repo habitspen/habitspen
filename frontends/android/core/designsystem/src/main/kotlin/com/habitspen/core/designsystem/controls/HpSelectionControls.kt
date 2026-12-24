@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -39,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +64,7 @@ private val SWITCH_PADDING: Dp = 3.dp
 private val SEGMENT_INSET: Dp = 4.dp
 private val SEGMENT_GAP: Dp = 7.dp
 private val SEGMENT_MIN_SP = 9.sp
+private val WEIGHT_MIN_SP = 6.sp
 private const val LARGE_LABEL_SP = 16.5f
 private val SEGMENT_HEIGHT = 48.dp
 private val SEGMENT_LARGE_HEIGHT = 52.dp
@@ -287,8 +288,9 @@ public fun HpWeightBars(
         )
         return
     }
+    // All three as tall as the tallest, also when one word had to shrink.
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
     ) {
         for (option in Importance.entries) {
@@ -297,7 +299,7 @@ public fun HpWeightBars(
                 selected = option == importance,
                 activeColor = activeColor,
                 onClick = { onSelect(option) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
     }
@@ -336,11 +338,13 @@ private fun WeightOptionButton(
             activeColor = if (selected) activeColor else colors.muted,
             inactiveColor = colors.lineStrong,
         )
+        // Large text shrinks to fit its button rather than being cut off.
+        val style = HpType.label().copy(color = if (selected) colors.ink else colors.muted)
         BasicText(
             text = text,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = HpType.label().copy(color = if (selected) colors.ink else colors.muted),
+            autoSize = TextAutoSize.StepBased(minFontSize = WEIGHT_MIN_SP, maxFontSize = style.fontSize),
+            style = style,
         )
     }
 }

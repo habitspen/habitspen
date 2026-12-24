@@ -19,33 +19,40 @@ private const val FAR_SCREENS = 1.5f
 private const val NEAR_SCREENS = 1f
 
 /**
- * Keeps Tiles far from the screen as empty boxes of their own size, outside Edit layout and
- * while no part folds (S7): a tick or another day then builds only what can be seen. A hidden tab isn't placed
- * and so doesn't know where it is: it looks only while it is shown, from its first frame on.
+ * Keeps Tiles far from the screen as empty boxes of their own size, also in Edit layout and while a
+ * part folds (S7): a tick, another day or an opened Group then builds only what can be seen. A
+ * hidden tab isn't placed and so doesn't know where it is: it looks only while it is shown, from its
+ * first frame on.
  */
 @Composable
-internal fun FarTiles(mover: GridMover, scene: GridScene, drag: EditDrag, isEditing: Boolean, scroll: ScrollState) {
+internal fun FarTiles(mover: GridMover, scene: GridScene, drag: EditDrag, scroll: ScrollState) {
     val window = LocalWindowInfo.current.containerSize.height.coerceAtLeast(LOOKS_PER_SCREEN)
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(scene, isEditing, window, owner) {
-        if (isEditing) return@LaunchedEffect
+    LaunchedEffect(scene, window, owner) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             withFrameNanos {}
             val step = window / LOOKS_PER_SCREEN
             val from = scroll.value / step
             snapshotFlow {
                 val now = scroll.value / step
-                // A movement isn't disturbed, unless the person scrolls away meanwhile.
-                val waits = scene.isMoving && (scene.needsAll || now == from)
-                if (waits) null else scene.places?.let { it to now }
+                // A short movement isn't disturbed, unless the person scrolls away meanwhile.
+                val waits = scene.isMoving && scene.move.isShort && now == from
+                if (waits) null else scene.places?.let { Look(places = it, step = now, isMoving = scene.isMoving) }
             }.collect { look ->
-                val places = look?.first ?: return@collect
+                val places = look?.places ?: return@collect
                 val top = drag.grid?.takeIf { it.isAttached }?.positionInWindow()?.y ?: return@collect
-                mover.far = farFrom(places = places, top = top, screen = window.toFloat(), wasFar = mover.far)
+                val far = farFrom(places = places, top = top, screen = window.toFloat(), wasFar = mover.far)
+                // What glides away is still seen: until it has arrived, Tiles are only added.
+                mover.far = if (look.isMoving) mover.far.without(places.rects.keys - far) else far
             }
         }
     }
 }
+
+/** What decides which Tiles are far. The end of a movement is a look of its own. */
+private data class Look(val places: GridPlaces, val step: Int, val isMoving: Boolean)
+
+private fun Set<String>.without(near: Set<String>): Set<String> = if (none { it in near }) this else this - near
 
 /** The Tiles of [places] that are far from a [screen] whose grid starts at [top]. */
 internal fun farFrom(places: GridPlaces, top: Float, screen: Float, wasFar: Set<String>): Set<String> {

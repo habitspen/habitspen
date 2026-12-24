@@ -72,7 +72,8 @@ private fun groupParts(snapshot: Snapshot, active: List<Habit>, routines: List<R
 private fun reorderRows(snapshot: Snapshot, active: List<Habit>): List<ReorderRow> {
     val groups = snapshot.groups
     val live = groups.mapTo(HashSet()) { it.id }
-    return reorderLines(habits = active, groups = groups).mapIndexed { position, line ->
+    val lines = reorderLines(habits = active, groups = groups)
+    return lines.mapIndexed { position, line ->
         when (line) {
             is ReorderLine.Heading -> {
                 val at = groups.indexOfFirst { it.id == line.group.id }
@@ -82,7 +83,8 @@ private fun reorderRows(snapshot: Snapshot, active: List<Habit>): List<ReorderRo
             is ReorderLine.HabitLine -> ReorderRow.Item(
                 look = line.habit.look(),
                 groupId = liveGroupId(line.habit, live),
-                position = position,
+                canUp = position > 0,
+                canDown = position < lines.lastIndex,
             )
         }
     }

@@ -2,11 +2,11 @@
 
 ## 1. Branch, date and status
 
-`feat/kotlin-c1-under-the-screens` · laptopB · 24 Dec 2026 · **Done**, all three slices; not yet joined with the two Stage B repair commits the other laptop pushed during the chat. Model: Claude Sonnet 5.6.
+`feat/kotlin-c1-under-the-screens` · laptopB · 24 Dec 2026 · **Done**, all three slices, and joined with the two Stage B repair commits the other laptop pushed during the chat. Model: Claude Sonnet 5.6.
 
 ## 2. Owner decisions
 
-None.
+**K19:** fix the bold-and-italic fault (§7) in all three apps, as separate work.
 
 ## 3. What the app does now
 
@@ -50,18 +50,24 @@ None.
 - *By hand on the A01, for what this chat put on screen:* the *Write about today* sheet stayed after a short drag and closed after a long one; with *Reduce motion* the habit page was fully there in a screenshot taken right after the tap (the setting was then put back); the last button on Today could be reached above the tab bar with three-button navigation.
 - *Not run by hand:* gesture navigation, *Remove animations*, tab swipes and toasts with Undo (this chat changed none of them).
 - *Not run:* imports and CSV exports on a phone (no screen for them yet); web, server and Flutter tests (nothing of theirs changed).
-- *Not proven:* how long a large import takes on a phone; this work together with the other laptop's two commits.
+- *Not proven:* how long a large import takes on a phone.
+
+***Joined with `2b6950c`*** (the other laptop's two repair commits)
+
+- Three clashes: `HabitRows.kt` (its new list of near rows, with the archived name's tap of C1), the module table in `AGENTS.md`, the test counts.
+- Full check on the joined code: `BUILD SUCCESSFUL in 9m 37s`. Test counts are the sum of both sides: `:app` 46, `:core:designsystem` 48, `:feature:tiles` 70, `:feature:today` 105.
+- On the A01: a habit archived, the Archived fold opened, its name opened the placeholder page (*‹ Tiles*), *Restore* brought it back with its message; swiping between tabs; a Tile's icon on Today opened the page; no crashes.
 
 ***Next:*** nothing in this chat. Stage C, BUILD chats 2 (laptopA) and 3 (laptopB), once this is in `main`.
 
 ## For the other laptop
 
-- The two Stage B repair commits and this chat both changed `feature/tiles/.../HabitRows.kt`, `frontends/android/AGENTS.md` and `config/test-counts.properties`. Those three clash, and are settled after the first commands of the report (`two-laptops.md §5`).
+- The two Stage B repair commits and this chat both changed `feature/tiles/.../HabitRows.kt`, `frontends/android/AGENTS.md` and `config/test-counts.properties`. They were joined as above.
 - Changed in your modules: `:core:ui` (one refusal text), the shell and the Tiles and Today tabs for the doors of C1 (`stage-c.md §3`).
 
 ## 5. Owner actions
 
-Run the report's commands (they commit, then bring in the other laptop's two commits), write **joined** in the chat, run the last commands, then `git push origin main`.
+Run the report's last commands, then `git push origin main`.
 
 ## 6. Scope
 
@@ -69,7 +75,7 @@ Run the report's commands (they commit, then bring in the other laptop's two com
 
 ## 7. Follow-up
 
-- **A fault in today's app and on the website:** bold and italic on the same words are saved as `***Wow***` and come back as `*Wow*` with stray asterisks; italic directly followed by bold loses the bold. The new app does the same, on purpose, until the owner decides.
+- **A fault in today's app and on the website** (K19, to be fixed as separate work): bold and italic on the same words are saved as `***Wow***` and come back as `*Wow*` with stray asterisks; italic directly followed by bold loses the bold. The new app does the same until that work.
 
 ## 8. Files changed
 
@@ -83,4 +89,4 @@ In `frontends/android/`:
 - `core/testing/`, `tooling/flutter-answers/`, `tool/make_sample_backup.py`: today's app's saved answers and the sample files.
 - `AGENTS.md`, `config/test-counts.properties`, `settings.gradle.kts`, build files and lock files.
 
-In `docs/`: `plans/kotlin-android-rebuild/` (`README.md`, `03`, `04b`) and this log.
+In `docs/`: `plans/kotlin-android-rebuild/` (`README.md`, `03`, `04b`), `trackers/decisions-ui-and-product.md` and this log.

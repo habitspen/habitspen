@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
+import com.habitspen.core.designsystem.controls.LocalHpTabSwipe
 import com.habitspen.core.designsystem.controls.detectHpSlide
 import com.habitspen.core.designsystem.controls.hpSideInsets
 import com.habitspen.core.designsystem.theme.HpBackdropFill
@@ -146,7 +147,11 @@ private fun ShellPage(tab: HomeTab, controller: ShellController, content: @Compo
             }
             .hpSideInsets(),
     ) {
-        CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) { content(isShown) }
+        CompositionLocalProvider(
+            LocalLifecycleOwner provides lifecycleOwner,
+            // A row that has run out of its own pages hands the rest of its drag to these.
+            LocalHpTabSwipe provides controller.handOver,
+        ) { content(isShown) }
     }
 }
 

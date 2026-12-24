@@ -77,7 +77,7 @@ private class SlideFinger(
 ) {
     private val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
     private var phase = SlidePhase.PENDING
-    private var lastX = down.position.x
+    private var travelledX = 0f
     private var lastMoveMs = down.uptimeMillis
 
     val isSliding: Boolean get() = phase == SlidePhase.SLIDING
@@ -85,20 +85,29 @@ private class SlideFinger(
     /**
      * Follows [change] and returns how far it slides the pages. A slow phone hands over a whole flick
      * as one change; the way the finger went is then in its history.
+     *
+     * A row may move under the finger, as the Routine cards do on a page their own drag slides. So a
+     * step is measured between two places read at the same moment, never against one read earlier.
      */
     fun follow(change: PointerInputChange): Float {
+        var from = change.previousPosition
         var dx = 0f
-        for (past in change.historical) dx += moveTo(position = past.position, atMs = past.uptimeMillis)
-        return dx + moveTo(position = change.position, atMs = change.uptimeMillis)
+        for (past in change.historical) {
+            dx += step(from = from, to = past.position, atMs = past.uptimeMillis)
+            from = past.position
+        }
+        return dx + step(from = from, to = change.position, atMs = change.uptimeMillis)
     }
 
-    private fun moveTo(position: Offset, atMs: Long): Float {
-        tracker.addPosition(atMs, position)
+    private fun step(from: Offset, to: Offset, atMs: Long): Float {
+        val dx = to.x - from.x
+        travelledX += dx
+        tracker.addPosition(atMs, Offset(x = down.position.x + travelledX, y = to.y))
         lastMoveMs = atMs
-        val dx = position.x - lastX
-        lastX = position.x
         if (isSliding) return dx
-        if (phase == SlidePhase.PENDING) phase = phaseAfter(position - down.position, slop, mayStart)
+        if (phase == SlidePhase.PENDING) {
+            phase = phaseAfter(Offset(x = travelledX, y = to.y - down.position.y), slop, mayStart)
+        }
         return 0f
     }
 
