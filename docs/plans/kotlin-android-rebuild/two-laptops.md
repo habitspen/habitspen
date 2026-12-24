@@ -34,7 +34,7 @@ laptopB is always one step ahead: while laptopA builds or checks a stage, laptop
 | **3** | **Stage B · CHECK + FIX**<br>*needs: B BUILD 3* | **Stage D · PLAN** |
 | **4** | **Stage C · BUILD chat 2**<br>the Journal<br>*needs: B CHECK + FIX, C BUILD 1* | **Stage C · BUILD chat 3**<br>Settings with its backup and import pages, Stats, the Habit page<br>*needs: B CHECK + FIX, C BUILD 1* |
 | **5** | **Stage C · CHECK + FIX**<br>*needs: C BUILD 2 and 3* | **Stage E · PLAN** |
-| **6** | **Stage D · BUILD chat 2**<br>App Lock, the lock screen, what a tap on a notification opens<br>*needs: D PLAN, C BUILD 2* | **Stage D · BUILD chat 1**<br>reminders, sounds, vibrations, the Notifications page<br>*needs: D PLAN, C BUILD 3* |
+| **6** | **Stage D · BUILD chat 2**<br>App Lock, the lock screen, what a tap on a notification opens<br>*needs: D PLAN, C BUILD 2 and 3* | **Stage D · BUILD chat 1**<br>reminders, sounds, vibrations, the Notifications page<br>*needs: D PLAN, C BUILD 3* |
 | **7** | **Stage D · CHECK + FIX**<br>*needs: D BUILD 1 and 2, C CHECK + FIX* | **Stage E · BUILD chat 1**<br>under the screens: requests to the server, sync, moving a guest<br>*needs: E PLAN, D BUILD 1, C CHECK + FIX* |
 | **8** | **Stage E · BUILD chat 2**<br>log in, sign up, reset code, Welcome back<br>*needs: E BUILD 1, D CHECK + FIX* | **Stage E · BUILD chat 3**<br>account pages, devices, activity, AI & MCP<br>*needs: E BUILD 1, D CHECK + FIX* |
 | **9** | **Stage E · CHECK + FIX**<br>*needs: E BUILD 2 and 3* | **Stage F · PLAN** |
@@ -53,7 +53,7 @@ laptopB is always one step ahead: while laptopA builds or checks a stage, laptop
 | C BUILD 1 | B | SY-07, GU-01, the storage of J-01 to J-06, everything of GU-06, GU-07 and ST-06 that isn't a screen; the *seams* ([stage-c.md §3](stage-c.md#3-the-seams-named-exactly)), also in laptopA's modules while no chat is open there | about the same: little code, many tests |
 | C BUILD 2 | A | J-01 to J-06, T-15 | the same |
 | C BUILD 3 | B | ST-01, ST-03, ST-08, ST-06 for guests, GU-02, GU-06, GU-07, then S-01 to S-05, H-01 to H-05, T-13 | a third more |
-| D BUILD 1 | B | R-01 to R-05, ST-04, the previews of E-05 | a third |
+| D BUILD 1 | B | R-01 to R-05, ST-04, the previews of E-05; for these also named files of `:feature:tiles` ([stage-d.md §3.2](stage-d.md#32-who-writes-where)) | a third |
 | D BUILD 2 | A | AC-06, SH-15, the lock in ST-05 and GU-02 | small |
 | E BUILD 1 | B | SY-02 to SY-06, the data side of GU-03 to GU-05 | half, and the riskiest of all |
 | E BUILD 2 | A | AC-02 to AC-05, AC-07, T-19, the screens of GU-03 to GU-05 | three quarters |

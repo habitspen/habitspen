@@ -4,3 +4,5 @@
 deploy/** text eol=lf
 # Gradle wrapper script runs on Linux CI runners.
 frontends/android/gradlew text eol=lf
+# Files the import tests read byte by byte, one of them with Windows line endings on purpose.
+frontends/android/core/testing/src/main/resources/flutter-answers/imports/** -text

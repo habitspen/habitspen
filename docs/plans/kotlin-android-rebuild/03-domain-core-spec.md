@@ -159,8 +159,8 @@ Every enum has `val wire: String` (or `Int`) and `fromWire`. Declaration order i
 | `TileSize` | `compact`, `wide` | half or full width on Today |
 | `Mood` | `great`, `good`, `okay`, `low`, `rough` | labels are string resources |
 | `PromptTopic` | `gratitude`, `energy`, `friction`, `habits`, `focus`, `wind_down` | 4 built-in prompts each |
-| `RoutineSound` | `sunrise`, `chime`, `soft_bell`, `marimba`, `silent` | channel and WAV choice: reminders document |
-| `RoutineVibration` | `none`, `heartbeat`, `pulse`, `long_wave`, `rapid` | patterns: reminders document |
+| `RoutineSound` | `sunrise`, `chime`, `soft_bell`, `marimba`, `silent` | channel and WAV choice: [stage-d-reminders.md §4](stage-d-reminders.md#4-channels-sounds-vibrations-r-03-r-04) |
+| `RoutineVibration` | `none`, `heartbeat`, `pulse`, `long_wave`, `rapid` | patterns: the same |
 | `PaletteColor` | `blue`, `orange`, `aqua`, `yellow`, `magenta`, `green`, `violet`, `red`, `gray` | the 9 colours drawn; journals use only these |
 | `ColorKey` | the 9 above, then `sky`, `teal`, `cyan`, `purple`, `indigo`, `pink`, `rose`, `amber`, `gold`, `emerald`, `lime`, `grey`, `slate`, `zinc`, `neutral` | **exactly** the server's 24 (`schemas.py` `COLORS`, same order); `palette` maps the 15 older names: sky, teal, cyan → aqua; purple, indigo → violet; pink → magenta; rose → red; amber, gold → yellow; emerald, lime → green; grey, slate, zinc, neutral → gray (Flutter `_legacyColorMap`) |
 | `WeekdayMask` | value class over `Int` 0..127, bit 0 = Monday … bit 6 = Sunday | `EVERY_DAY` 127, `WEEKDAYS` 31, `WEEKENDS` 96, `NONE` 0; `contains(DayOfWeek)`, `days`; schedule segments use 1..127 |
