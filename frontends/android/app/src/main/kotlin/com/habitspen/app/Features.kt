@@ -10,6 +10,8 @@ import com.habitspen.core.ui.ToastWords
 import com.habitspen.feature.auth.navigation.welcomeViewModelFactory
 import com.habitspen.feature.journal.navigation.journalEntries
 import com.habitspen.feature.journal.navigation.journalViewModelFactory
+import com.habitspen.feature.settings.navigation.SettingsLinks
+import com.habitspen.feature.settings.navigation.settingsEntries
 import com.habitspen.feature.stats.navigation.HabitPageLinks
 import com.habitspen.feature.stats.navigation.habitPageEntries
 import com.habitspen.feature.stats.navigation.statsViewModelFactory
@@ -24,6 +26,7 @@ internal class EntryLinks(
     val onEditorDone: (EditorOutcome) -> Unit,
     val onHistory: (HabitId) -> Unit,
     val habitPage: HabitPageLinks,
+    val settings: SettingsLinks,
     val onToast: (ToastWords) -> Unit,
     /** Closes the page or sheet on top. */
     val onClose: () -> Unit,
@@ -72,4 +75,5 @@ internal fun featuresOf(store: HabitStore, clock: Clock): Features = Features(
         onDone = links.onClose,
     )
     scope.habitPageEntries(store = store, clock = clock, links = links.habitPage, onBack = links.onClose)
+    scope.settingsEntries(store = store, clock = clock, links = links.settings, onBack = links.onClose)
 }

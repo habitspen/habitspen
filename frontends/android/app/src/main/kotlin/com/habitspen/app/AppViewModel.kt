@@ -3,8 +3,6 @@ package com.habitspen.app
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.habitspen.app.notyet.SampleLoader
-import com.habitspen.core.data.DeviceSetting
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.data.Mode
 import com.habitspen.core.data.StoreState
@@ -65,9 +63,6 @@ public sealed interface AppToastKind {
     /** Placeholder notice for screens arriving in a later stage. */
     public data object NotYet : AppToastKind
 
-    /** **Load sample data** found no file on the phone. */
-    public data object NoSample : AppToastKind
-
     /** Something Today did or couldn't do. */
     public data class Today(
         /** What. */
@@ -122,8 +117,6 @@ public data class AppUiState(
     val reduceMotion: Boolean = false,
     /** Whether haptic ticks are enabled. */
     val haptics: Boolean = true,
-    /** True when the store already holds at least one habit (hides Load sample data, §7.2). */
-    val hasHabits: Boolean = false,
     /** Pending one-shot toast request, if any. */
     val toast: AppToastRequest? = null,
 )
@@ -135,41 +128,8 @@ public sealed interface AppEvent {
     /** Retries opening `habits.db` from `CannotOpenScreen`. */
     public data object TryAgain : AppEvent
 
-    /** Persists a new theme in `meta.theme`. */
-    public data class SetTheme(
-        /** Selected theme. */
-        val theme: ThemeId,
-    ) : AppEvent
-
-    /** Persists a new per-device accent in `meta.hp_accent`. */
-    public data class SetAccent(
-        /** Selected accent. */
-        val accent: AccentId,
-    ) : AppEvent
-
-    /** Persists the celebrations toggle. */
-    public data class SetCelebrations(
-        /** True to enable celebrations. */
-        val enabled: Boolean,
-    ) : AppEvent
-
-    /** Persists the Reduce motion toggle. */
-    public data class SetReduceMotion(
-        /** True to enable reduced motion. */
-        val enabled: Boolean,
-    ) : AppEvent
-
-    /** Persists the Vibrate on ticks toggle. */
-    public data class SetHaptics(
-        /** True to enable haptic ticks. */
-        val enabled: Boolean,
-    ) : AppEvent
-
     /** Shows the "Comes in a later stage of the new app." toast. */
     public data object ShowNotYetToast : AppEvent
-
-    /** **Load sample data** on the testing card. */
-    public data object LoadSample : AppEvent
 
     /** A screen has something to say, in its own words. */
     public data class Say(
@@ -209,10 +169,10 @@ public sealed interface AppEvent {
 }
 
 /**
- * Process-level ViewModel owning [HabitStore] observation, per-device setting writes, and root
+ * Process-level ViewModel owning [HabitStore] observation, the look it asks for, and root
  * toast requests so `@Composable`s never touch the store directly (HP10, ADR 0005).
  */
-internal class AppViewModel(private val store: HabitStore, private val sample: SampleLoader) : ViewModel() {
+internal class AppViewModel(private val store: HabitStore) : ViewModel() {
 
     private val mutableState = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = mutableState.asStateFlow()
@@ -229,19 +189,7 @@ internal class AppViewModel(private val store: HabitStore, private val sample: S
         when (event) {
             AppEvent.TryAgain -> store.open()
 
-            is AppEvent.SetTheme -> writeSetting(DeviceSetting.Theme(event.theme))
-
-            is AppEvent.SetAccent -> writeSetting(DeviceSetting.Accent(event.accent))
-
-            is AppEvent.SetCelebrations -> writeSetting(DeviceSetting.Celebrations(event.enabled))
-
-            is AppEvent.SetReduceMotion -> writeSetting(DeviceSetting.ReduceMotion(event.enabled))
-
-            is AppEvent.SetHaptics -> writeSetting(DeviceSetting.Haptics(event.enabled))
-
             AppEvent.ShowNotYetToast -> queueToast(AppToastKind.NotYet)
-
-            AppEvent.LoadSample -> loadSample()
 
             is AppEvent.Say -> queueToast(AppToastKind.Words(event.words))
 
@@ -281,16 +229,9 @@ internal class AppViewModel(private val store: HabitStore, private val sample: S
                         celebrations = appearance.celebrations,
                         reduceMotion = appearance.reduceMotion,
                         haptics = appearance.haptics,
-                        hasHabits = snap.habits.isNotEmpty(),
                     )
                 }
             }
-        }
-    }
-
-    private fun writeSetting(setting: DeviceSetting) {
-        viewModelScope.launch {
-            store.settings.set(setting)
         }
     }
 
@@ -305,12 +246,6 @@ internal class AppViewModel(private val store: HabitStore, private val sample: S
 
                 is WriteResult.Saved, WriteResult.Gone -> Unit
             }
-        }
-    }
-
-    private fun loadSample() {
-        viewModelScope.launch {
-            if (!sample.load()) queueToast(AppToastKind.NoSample)
         }
     }
 

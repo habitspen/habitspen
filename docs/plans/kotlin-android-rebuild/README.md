@@ -65,10 +65,10 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, cha
 
 ### Next: laptopB
 
-Once the plan of Stage D is in `main`. Connect the A01 and unlock it. It can run at the same time as laptopA's chat above. Still open from setting laptopB up: Flutter 3.47.9 ([two-laptops.md §8](two-laptops.md#8-setting-up-laptopb); it has 3.50.4).
+Once Stage C's BUILD chat 3 is in `main`. Connect the A01 and unlock it. It can run at the same time as laptopA's chat above. Still open from setting laptopB up: Flutter 3.47.9 ([two-laptops.md §8](two-laptops.md#8-setting-up-laptopb); it has 3.50.4).
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 3.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 1.
 ```
 
 ### Every text to paste

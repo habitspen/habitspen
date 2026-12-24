@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import com.habitspen.app.cannotopen.CannotOpenScreen
-import com.habitspen.app.notyet.SettingsTestCardScreen
 import com.habitspen.app.shell.HomeShell
 import com.habitspen.app.shell.HomeTab
 import com.habitspen.app.shell.hpBottomBarClearance
@@ -23,6 +22,8 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.model.ThemeId
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.feature.settings.navigation.SettingsLinks
+import com.habitspen.feature.settings.navigation.SettingsTab
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +32,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Screenshot tests for `:app` shell, Settings "For testing" card, and `CannotOpenScreen`
+ * Screenshot tests for the `:app` shell, the Settings tab inside it, and `CannotOpenScreen`
  * across all four themes and 2× text (`stage-b.md §8`).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -50,12 +51,11 @@ public class AppShellScreenshotTest {
     }
 
     @Test
-    public fun settingsTestingCardLight() {
-        screenshotRule.capture(name = "b3_settings_testing_light", theme = ThemeId.LIGHT) {
+    public fun settingsTabAboveTheBarLight() {
+        screenshotRule.capture(name = "c6_shell_settings_light", theme = ThemeId.LIGHT) {
             HomeShell(initialTab = HomeTab.SETTINGS) { _, _ ->
-                SettingsTestCardScreen(
-                    state = AppUiState(screenMode = AppScreenMode.Home),
-                    onEvent = {},
+                SettingsTab(
+                    links = SettingsLinks(onOpen = {}, onNotYet = {}, onToast = {}),
                     bottomInset = hpBottomBarClearance(),
                 )
             }

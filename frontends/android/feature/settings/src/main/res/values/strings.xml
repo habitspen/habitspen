@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The words of today's app (settings_screen.dart, settings_guest.dart, settings_cards.dart, import_sheet.dart). -->
+    <string name="settings_title">Settings.</string>
+    <string name="settings_back">Settings</string>
+    <string name="settings_back_spoken">Back to Settings</string>
+    <string name="settings_back_about">About</string>
+    <string name="settings_back_about_spoken">Back to About</string>
+    <string name="settings_back_licences">Licences</string>
+    <string name="settings_back_licences_spoken">Back to the licences</string>
+
+    <string name="settings_guest_name">Guest on this phone</string>
+    <string name="settings_guest_line">No account · this phone only</string>
+    <string name="settings_account_spoken">Account: %1$s, %2$s</string>
+    <string name="settings_log_in">Log in</string>
+    <string name="settings_create_account">Create account</string>
+
+    <string name="settings_account">Account</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_privacy">Privacy &amp; security</string>
+    <string name="settings_data">Data &amp; sync</string>
+    <string name="settings_ai">AI &amp; MCP</string>
+    <string name="settings_about">About</string>
+    <string name="settings_value_backup">Backup file</string>
+    <string name="settings_value_needs_account">Needs account</string>
+    <string name="settings_page_title">%1$s.</string>
+
+    <string name="settings_theme_heading">Theme</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_black">Black</string>
+    <string name="settings_theme_glass">Liquid Glass</string>
+    <string name="settings_theme_light_line">Grey mist</string>
+    <string name="settings_theme_dark_line">Graphite</string>
+    <string name="settings_theme_black_line">True black for OLED</string>
+    <string name="settings_theme_glass_line">Frosted, see-through</string>
+    <string name="settings_theme_spoken">%1$s: %2$s</string>
+    <string name="settings_accent_heading">Accent colour</string>
+    <string name="settings_accent_orange">Orange</string>
+    <string name="settings_accent_blue">Blue</string>
+    <string name="settings_accent_green">Green</string>
+    <string name="settings_accent_magenta">Magenta</string>
+    <string name="settings_accent_spoken">%1$s accent colour</string>
+    <string name="settings_feel_heading">Motion and feel</string>
+    <string name="settings_celebrate">Celebrate perfect days</string>
+    <string name="settings_celebrate_line">Rings and flame at 100%</string>
+    <string name="settings_motion">Motion</string>
+    <string name="settings_motion_match">Match device</string>
+    <string name="settings_motion_reduce">Reduce</string>
+    <string name="settings_vibrate">Vibrate on ticks</string>
+    <string name="settings_vibrate_line">Android</string>
+    <string name="settings_appearance_note">Appearance is remembered on this phone.</string>
+
+    <string name="settings_guest_explained">You are using Habits Pen without an account. Your habits, routines and journal are kept on this phone only, and nothing is sent to Habits Pen. If this phone is lost or reset, they are gone, unless you saved a backup file.</string>
+    <string name="settings_cloud_title">Cloud sync</string>
+    <string name="settings_cloud_line">Log in to an account you already have, or create a free one. Your habits come with you, then stay in step with the web app and your other devices.</string>
+    <string name="settings_privacy_note">Signed-in devices, sign-in emails and recent activity belong to an account, so they are hidden while you use Habits Pen without one.</string>
+    <string name="settings_ai_heading">AI assistants</string>
+    <string name="settings_ai_line">Connect Claude, ChatGPT, Cursor and more to read and update your habits.</string>
+    <string name="settings_needs_account">Needs an account.</string>
+
+    <string name="settings_backup_heading">Backup file</string>
+    <string name="settings_backup_line">Without an account, nothing is synced. Save everything on this phone as one file, or put a saved one back.</string>
+    <string name="settings_backup_warning">Anyone with this file can read your habits and journal.</string>
+    <string name="settings_save_backup">Save a backup file</string>
+    <string name="settings_restore_backup">Restore from a backup file</string>
+    <string name="settings_export_habits">Export habits log (CSV)</string>
+    <string name="settings_export_journal">Export journal (CSV)</string>
+    <string name="settings_import">Import data (JSON, CSV, Loop)</string>
+    <string name="settings_sync_heading">Cloud sync</string>
+    <string name="settings_sync_line">Sync with the web app and your other devices: log in, or create a free account. This phone’s data comes with you.</string>
+    <string name="settings_delete_heading">Delete guest data</string>
+    <string name="settings_delete_line">Remove everything from this phone and go back to the first screen.</string>
+    <string name="settings_delete_button">Delete guest data</string>
+    <string name="settings_delete_title">Delete everything on this phone?</string>
+    <string name="settings_delete_body">Save a backup file first if you may want it.</string>
+    <string name="settings_delete_confirm">Delete</string>
+    <string name="settings_delete_keep">Keep my data</string>
+
+    <string name="settings_saved">Backup file saved.</string>
+    <string name="settings_saved_unchecked">Backup file saved, but this app couldn\'t check it. Open it once with Restore before you delete anything.</string>
+    <string name="settings_save_failed">Couldn\'t save the backup file. Try again.</string>
+    <string name="settings_habits_csv_saved">Habits CSV saved.</string>
+    <string name="settings_journal_csv_saved">Journal CSV saved.</string>
+    <string name="settings_csv_failed">Could not save the file.</string>
+    <string name="settings_restored">Backup restored.</string>
+    <string name="settings_no_picker">No app on this phone can pick files.</string>
+    <string name="settings_read_failed">Couldn\'t read that file. Try again, or save it to the phone first.</string>
+    <string name="settings_not_a_backup">This file isn\'t a Habits Pen backup this app can read.</string>
+    <string name="settings_restore_failed">Couldn\'t restore the backup. Nothing on this phone changed.</string>
+    <string name="settings_unreadable">Could not read that file.</string>
+    <string name="settings_import_failed">Couldn\'t import the file. Nothing on this phone changed.</string>
+    <string name="settings_import_done">Import complete.</string>
+    <string name="settings_no_room">Your phone needs about %1$s MB of free space to open this file.</string>
+    <string name="settings_not_checkmarks">This does not look like a Loop Checkmarks.csv file.</string>
+    <string name="settings_no_checkmarks_in_zip">This ZIP archive does not contain Loop Checkmarks.csv.</string>
+    <string name="settings_unknown_columns">Unrecognized CSV columns. Expected habits CSV (date,habit,routine,kind,value,note) or journal CSV (date,journal,title,body,mood,tags).</string>
+    <string name="settings_no_csv_rows">This CSV file has no data rows.</string>
+    <string name="settings_no_habit_rows">No valid habit rows found in this CSV file.</string>
+    <string name="settings_no_journal_rows">No valid journal rows found in this CSV file.</string>
+    <string name="settings_no_checkmark_rows">Loop Checkmarks.csv has no rows.</string>
+    <string name="settings_no_loop_habits">No habits found in Loop export.</string>
+    <string name="settings_too_many">This file holds more than %1$s %2$s, so it can\'t be imported.</string>
+    <string name="settings_things_check_ins">check-ins</string>
+    <string name="settings_things_journal_entries">journal entries</string>
+    <string name="settings_things_habits">habits</string>
+    <string name="settings_things_routines">routines</string>
+    <string name="settings_things_journals">journals</string>
+
+    <string name="settings_restore_title">Replace everything on this phone with this backup?</string>
+    <string name="settings_restore_body">The file holds %1$s, %2$s and %3$s. They replace everything on this phone now.</string>
+    <string name="settings_restore_over_limits">This backup holds more than the app\'s limits. Everything will be restored; you can add new items again once you\'re below them.</string>
+    <string name="settings_restore_confirm">Replace</string>
+    <string name="settings_restore_keep">Keep what’s here</string>
+
+    <plurals name="settings_count_habits">
+        <item quantity="one">%1$s habit</item>
+        <item quantity="other">%1$s habits</item>
+    </plurals>
+    <plurals name="settings_count_routines">
+        <item quantity="one">%1$s routine</item>
+        <item quantity="other">%1$s routines</item>
+    </plurals>
+    <plurals name="settings_count_check_ins">
+        <item quantity="one">%1$s check-in</item>
+        <item quantity="other">%1$s check-ins</item>
+    </plurals>
+    <plurals name="settings_count_journals">
+        <item quantity="one">%1$s journal</item>
+        <item quantity="other">%1$s journals</item>
+    </plurals>
+    <plurals name="settings_count_entries">
+        <item quantity="one">%1$s journal entry</item>
+        <item quantity="other">%1$s journal entries</item>
+    </plurals>
+    <string name="settings_skipped_rows">%1$s row(s) skipped due to missing or invalid fields.</string>
+
+    <string name="settings_import_title">Import %1$s</string>
+    <string name="settings_import_counts">%1$s · %2$s · %3$s · %4$s · %5$s</string>
+    <string name="settings_import_merge">Merge</string>
+    <string name="settings_import_replace">Replace all</string>
+    <string name="settings_import_merge_spoken">Merge with existing data</string>
+    <string name="settings_import_replace_spoken">Replace all existing data</string>
+    <string name="settings_import_merge_line">Keeps your existing habits, logs, and journal entries and adds the imported items.</string>
+    <string name="settings_import_replace_line">Erases your current habits, logs, and journal entries and replaces them with this file.</string>
+    <string name="settings_import_cancel">Cancel</string>
+    <string name="settings_import_go">Import</string>
+    <string name="settings_import_busy">Importing…</string>
+    <string name="settings_import_confirm">Confirm replace</string>
+    <string name="settings_import_confirm_line">Tap \"Confirm replace\" to permanently overwrite your current data.</string>
+
+    <string name="settings_privacy_policy">Privacy policy</string>
+    <string name="settings_privacy_policy_line">What Habits Pen keeps about you, for how long, and how to reach us.</string>
+    <string name="settings_terms">Terms of use</string>
+    <string name="settings_terms_line">Your account, your data, fair use, and how the service runs.</string>
+    <string name="settings_help">Help &amp; support</string>
+    <string name="settings_help_line">Answers to common questions · support@habitspen.com</string>
+    <string name="settings_licences">Open-source licences</string>
+    <string name="settings_licences_line">Everything Habits Pen is built with</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_version_line">Habits Pen for Android, version %1$s</string>
+    <string name="settings_no_browser">Couldn\'t open a browser. %1$s is at %2$s</string>
+    <string name="settings_label_policy">The policy</string>
+    <string name="settings_label_terms">The terms</string>
+    <string name="settings_label_help">Help</string>
+    <string name="settings_brand_first">Habits </string>
+    <string name="settings_brand_second">Pen</string>
+
+    <!-- Names, which are the same in every language. -->
+    <string name="licence_apache" translatable="false">Apache License 2.0</string>
+    <string name="licence_ofl" translatable="false">SIL Open Font License 1.1</string>
+    <string name="licence_public_domain" translatable="false">Public domain</string>
+    <string name="licence_row_line" translatable="false">%1$s · %2$s</string>
+    <string name="library_androidx" translatable="false">AndroidX &amp; Jetpack Compose</string>
+    <string name="library_kotlin" translatable="false">Kotlin</string>
+    <string name="library_coroutines" translatable="false">kotlinx.coroutines</string>
+    <string name="library_serialization" translatable="false">kotlinx.serialization</string>
+    <string name="library_guava" translatable="false">Guava ListenableFuture</string>
+    <string name="library_jspecify" translatable="false">JSpecify</string>
+    <string name="library_sqlite" translatable="false">SQLite</string>
+    <string name="library_fonts" translatable="false">Outfit &amp; Urbanist</string>
+    <string name="maker_android" translatable="false">The Android Open Source Project</string>
+    <string name="maker_jetbrains" translatable="false">JetBrains</string>
+    <string name="maker_google" translatable="false">Google</string>
+    <string name="maker_jspecify" translatable="false">The JSpecify Authors</string>
+    <string name="maker_sqlite" translatable="false">D. Richard Hipp and contributors</string>
+    <string name="maker_fonts" translatable="false">The Outfit and Urbanist Project Authors</string>
+</resources>

@@ -12,11 +12,6 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.habitspen.app.notyet.SampleLoader
-import java.io.File
-
-/** Where `adb push` leaves the sample backup (stage-b.md §7.2). */
-private const val SAMPLE_FILE = "sample-backup.json"
 
 /**
  * Launcher activity for Habits Pen. Kept at com.habitspen.app.MainActivity (ADR 0001 rule 2).
@@ -25,9 +20,7 @@ class MainActivity : ComponentActivity() {
 
     private val appViewModel: AppViewModel by lazy {
         val graph = (application as HabitsApplication).graph
-        val files = applicationContext
-        val sample = SampleLoader(graph.store, graph.io) { File(files.getExternalFilesDir(null), SAMPLE_FILE) }
-        ViewModelProvider(this, AppViewModelFactory(graph, sample))[AppViewModel::class.java]
+        ViewModelProvider(this, AppViewModelFactory(graph))[AppViewModel::class.java]
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,12 +85,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private class AppViewModelFactory(private val graph: AppGraph, private val sample: SampleLoader) :
-    ViewModelProvider.Factory {
+private class AppViewModelFactory(private val graph: AppGraph) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass == AppViewModel::class.java) { "Unsupported ViewModel class: $modelClass" }
         // Reason: type equality is checked directly on the line above before returning T.
         @Suppress("UNCHECKED_CAST")
-        return AppViewModel(store = graph.store, sample = sample) as T
+        return AppViewModel(store = graph.store) as T
     }
 }

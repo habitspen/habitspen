@@ -44,10 +44,12 @@ Each of these was wrong once and is now covered by a test:
 | `:feature:tiles` | Android library | The Tiles tab (habits, Groups, Reorder, Archived, Routines, Today's timeline), both editors, their keys, `TilesTab` and `tilesEntries` |
 | `:feature:today` | Android library | The Today tab: header, week strip and month calendar, Routine cards, the grid of Tiles with Groups and Completed, Edit layout, the + menu, the celebration; `TodayTab` |
 | `:feature:auth` | Android library | Welcome with its playing preview (logging in and signing up come in Stage E) |
-| `:feature:journal`, `:feature:stats` | Android library | The Journal and Stats tabs' keys and entry points; their screens come later in Stage C |
+| `:feature:journal` | Android library | The Journal tab's keys and entry points; its screens come in Stage C's BUILD chat 2 |
+| `:feature:stats` | Android library | The Stats tab (tiles, month calendar, trend chart, completion and mood cards) and the Habit page (`habitPageEntries`) |
+| `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data** |
 | `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, and `TempHabitStore` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, and `sampleSnapshot` |
-| `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out, Settings "For testing" card with *Load sample data* (`SampleLoader`: restores a backup file, so it replaces what is on the phone; goes with slice C6) |
+| `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out |
 
 ## Commands (From `frontends/android/`)
 

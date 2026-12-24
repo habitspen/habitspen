@@ -26,7 +26,6 @@ import com.habitspen.app.navigation.SheetSceneStrategy
 import com.habitspen.app.navigation.appNavSavedStateConfig
 import com.habitspen.app.navigation.pageBack
 import com.habitspen.app.navigation.pageForward
-import com.habitspen.app.notyet.SettingsTestCardScreen
 import com.habitspen.app.shell.HomeShell
 import com.habitspen.app.shell.HomeTab
 import com.habitspen.app.shell.TabRequest
@@ -34,6 +33,8 @@ import com.habitspen.app.shell.hpBottomBarClearance
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.feature.journal.navigation.JournalOverlay
 import com.habitspen.feature.journal.navigation.JournalTab
+import com.habitspen.feature.settings.navigation.SettingsKey
+import com.habitspen.feature.settings.navigation.SettingsTab
 import com.habitspen.feature.stats.navigation.HabitPageKey
 import com.habitspen.feature.stats.navigation.StatsTab
 import com.habitspen.feature.tiles.navigation.EditorOutcome
@@ -55,12 +56,7 @@ private class HomeAsks {
 
 /** Home and everything that opens over it: pages, which slide, and sheets (ADR 0005). */
 @Composable
-internal fun HomeNavHost(
-    state: AppUiState,
-    onEvent: (AppEvent) -> Unit,
-    features: Features,
-    onBarShown: (Boolean) -> Unit,
-) {
+internal fun HomeNavHost(onEvent: (AppEvent) -> Unit, features: Features, onBarShown: (Boolean) -> Unit) {
     val backStack = rememberNavBackStack(configuration = appNavSavedStateConfig, HomeKey)
     val sheetStrategy = remember { SheetSceneStrategy<NavKey>() }
     val pages = remember(backStack) { PageStack(backStack) }
@@ -78,7 +74,7 @@ internal fun HomeNavHost(
     val latestEvent by rememberUpdatedState(onEvent)
     val open = remember(pages) { OpenPages(pages, { latestEvent(it) }, showDay, showTab) }
     // Sheets leave Home, and so its bar, in place; a page covers both.
-    val isUnderPage = backStack.any { it is HabitPageKey }
+    val isUnderPage = backStack.any { it is HabitPageKey || it is SettingsKey }
     LaunchedEffect(isUnderPage) { onBarShown(!isUnderPage) }
 
     val motion = HpTheme.motion
@@ -90,6 +86,7 @@ internal fun HomeNavHost(
         },
         onHistory = { habit -> open.historyOf(habit.value) },
         habitPage = open.habitPageLinks(),
+        settings = open.settingsLinks(),
         onToast = { onEvent(AppEvent.Say(it)) },
         onClose = pages::close,
     )
@@ -106,7 +103,7 @@ internal fun HomeNavHost(
         predictivePopTransitionSpec = { pageBack(motion, isGlass) },
         entryProvider = entryProvider {
             entry<HomeKey> {
-                HomeTabs(state = state, onEvent = onEvent, features = features, pages = pages, open = open, asks = asks)
+                HomeTabs(onEvent = onEvent, features = features, pages = pages, open = open, asks = asks)
             }
             features.entries.addTo(this, entryLinks)
         },
@@ -115,7 +112,6 @@ internal fun HomeNavHost(
 
 @Composable
 private fun HomeTabs(
-    state: AppUiState,
     onEvent: (AppEvent) -> Unit,
     features: Features,
     pages: PageStack,
@@ -171,9 +167,8 @@ private fun HomeTabs(
                 bottomInset = hpBottomBarClearance(),
             )
 
-            HomeTab.SETTINGS -> SettingsTestCardScreen(
-                state = state,
-                onEvent = onEvent,
+            HomeTab.SETTINGS -> SettingsTab(
+                links = open.settingsLinks(),
                 bottomInset = hpBottomBarClearance(),
             )
         }

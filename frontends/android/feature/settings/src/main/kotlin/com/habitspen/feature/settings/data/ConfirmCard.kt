@@ -1,0 +1,156 @@
+package com.habitspen.feature.settings.data
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.habitspen.core.designsystem.controls.hpPress
+import com.habitspen.core.designsystem.theme.HpRadii
+import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.designsystem.theme.HpType
+
+private val MARGIN = 18.dp
+private val MAX_WIDTH = 480.dp
+private const val WAITING = 0.45f
+
+/** What the card's first answer is called, and whether it takes something away for good. */
+internal class ConfirmAnswer(val label: String, val isDestructive: Boolean = false, val isEnabled: Boolean = true)
+
+/**
+ * A guest's confirmation at the bottom of the screen (`_confirmGuestAction`): the question, what
+ * [extra] adds, the answer, and a quiet way out. Back or a tap beside it takes the way out.
+ */
+// Reason: the card's words, its two answers and its extra button are one contract.
+@Suppress("LongParameterList")
+@Composable
+internal fun GuestConfirmCard(
+    title: String,
+    body: String,
+    answer: ConfirmAnswer,
+    cancel: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    extra: @Composable ColumnScope.() -> Unit = {},
+) {
+    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(onCancel) { detectTapGestures { onCancel() } }
+                .navigationBarsPadding()
+                .padding(MARGIN),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            CardSurface(title = title) {
+                BasicText(
+                    text = title,
+                    style = HpType.display(sizeSp = 22f, color = HpTheme.colors.ink, letterSpacingSp = -0.4f),
+                )
+                BasicText(
+                    text = body,
+                    style = HpType.body(color = HpTheme.colors.muted, lineHeightMultiple = 1.45f),
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                extra()
+                AnswerButton(answer = answer, onClick = onConfirm, modifier = Modifier.padding(top = 18.dp))
+                WayOut(label = cancel, onClick = onCancel, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardSurface(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val colors = HpTheme.colors
+    val shape = RoundedCornerShape(HpRadii.R28)
+    Column(
+        modifier = Modifier
+            .widthIn(max = MAX_WIDTH)
+            .fillMaxWidth()
+            .semantics { paneTitle = title }
+            // Taps on the card itself don't close it.
+            .pointerInput(Unit) { detectTapGestures {} }
+            .background(color = colors.sheetBackground, shape = shape)
+            .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 16.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun AnswerButton(answer: ConfirmAnswer, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = HpTheme.colors
+    val shape = RoundedCornerShape(HpRadii.R28)
+    val fill = if (answer.isDestructive) colors.destructive else colors.reverse
+    // On the red fill the letters are the ground's own colour: near black when dark, white when light.
+    val ink = when {
+        !answer.isDestructive -> colors.reverseInk
+        colors.isDark -> colors.switchKnob
+        else -> colors.sheetBackground
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (answer.isEnabled) 1f else WAITING)
+            .hpPress(onClick = onClick, enabled = answer.isEnabled)
+            .background(color = fill, shape = shape)
+            .then(
+                if (colors.isGlass && !answer.isDestructive) {
+                    Modifier.border(width = 1.dp, color = colors.raisedBorder, shape = shape)
+                } else {
+                    Modifier
+                },
+            )
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = answer.label,
+            style = HpType.body(sizeSp = 16f, weight = FontWeight.Bold, color = ink, textAlign = TextAlign.Center),
+        )
+    }
+}
+
+@Composable
+private fun WayOut(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.fillMaxWidth().hpPress(onClick = onClick).heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = HpType.body(
+                sizeSp = 16f,
+                weight = FontWeight.Bold,
+                color = HpTheme.colors.ink,
+                textAlign = TextAlign.Center,
+            ),
+        )
+    }
+}

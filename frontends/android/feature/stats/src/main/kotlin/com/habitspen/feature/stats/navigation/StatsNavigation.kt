@@ -1,34 +1,38 @@
 package com.habitspen.feature.stats.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.habitspen.core.data.HabitStore
-import com.habitspen.core.designsystem.controls.hpSideInsets
-import com.habitspen.core.designsystem.theme.HpBackdropFill
-import com.habitspen.core.designsystem.theme.HpPageTitle
-import com.habitspen.core.designsystem.theme.HpSpace
-import com.habitspen.core.designsystem.theme.HpTabHeader
-import com.habitspen.core.designsystem.theme.HpTheme
-import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.model.HabitId
 import com.habitspen.core.ui.ToastWords
-import com.habitspen.core.ui.page.BackPill
 import com.habitspen.feature.stats.R
+import com.habitspen.feature.stats.StatsActions
+import com.habitspen.feature.stats.StatsContent
+import com.habitspen.feature.stats.StatsEvent
+import com.habitspen.feature.stats.StatsViewModel
+import com.habitspen.feature.stats.habit.HabitBack
+import com.habitspen.feature.stats.habit.HabitPageActions
+import com.habitspen.feature.stats.habit.HabitPageEvent
+import com.habitspen.feature.stats.habit.HabitPageScreen
+import com.habitspen.feature.stats.habit.HabitPageViewModel
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import java.time.Clock
 import java.time.LocalDate
+
+// Seven tenths of the way of a 320 ms slide that slows down at its end.
+private const val PAGE_ARRIVAL_MS = 112L
 
 /** The screens Stats puts on the back stack (ADR 0005). */
 public sealed interface StatsKey : NavKey
@@ -81,17 +85,12 @@ public data class HabitPageLinks(
     val onToast: (ToastWords) -> Unit,
 )
 
-/**
- * Makes the state holders of Stats. The screens come with the next parts of Stage C, which need
- * [store] and [clock].
- */
-// Reason: the app builds against this signature now; the screens that use both arrive later.
-@Suppress("UNUSED_PARAMETER", "UnusedParameter")
-public fun statsViewModelFactory(store: HabitStore, clock: Clock): ViewModelProvider.Factory = viewModelFactory { }
+/** Makes the state holders of Stats. */
+public fun statsViewModelFactory(store: HabitStore, clock: Clock): ViewModelProvider.Factory = viewModelFactory {
+    initializer { StatsViewModel(store = store, clock = clock, saved = createSavedStateHandle()) }
+}
 
-/** The Stats tab. */
-// Reason: the signature the app calls; the screen that uses these arrives with the next part.
-@Suppress("UNUSED_PARAMETER", "UnusedParameter")
+/** The Stats tab. Figures are worked out only while it [isShown]. */
 @Composable
 public fun StatsTab(
     factory: ViewModelProvider.Factory,
@@ -100,46 +99,54 @@ public fun StatsTab(
     bottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(start = HpSpace.TAB_PADDING, end = HpSpace.TAB_PADDING, top = HpSpace.TAB_TOP_PADDING)
-            .padding(bottom = bottomInset),
-        verticalArrangement = Arrangement.spacedBy(HpSpace.L),
-    ) {
-        HpTabHeader(title = { HpPageTitle(title = stringResource(R.string.stats_title)) })
-        NotYet()
-    }
+    val model: StatsViewModel = viewModel(factory = factory)
+    LaunchedEffect(model, isShown) { model.onEvent(StatsEvent.InView(isShown)) }
+    val state by model.state.collectAsStateWithLifecycle()
+    StatsContent(
+        state = state,
+        actions = StatsActions(
+            event = model::onEvent,
+            openHabit = links.onOpenHabit,
+            openDay = links.onOpenDay,
+            manageHabits = links.onManageHabits,
+        ),
+        bottomInset = bottomInset,
+        modifier = modifier,
+    )
 }
 
 /** The feature's entries: the Habit page. [onBack] closes it. */
-// Reason: the signature the app calls; the page that uses these arrives with a later part.
-@Suppress("UNUSED_PARAMETER", "UnusedParameter")
 public fun EntryProviderScope<NavKey>.habitPageEntries(
     store: HabitStore,
     clock: Clock,
     links: HabitPageLinks,
     onBack: () -> Unit,
 ) {
-    entry<HabitPageKey> { key -> EmptyHabitPage(from = key.from, onBack = onBack) }
-}
-
-@Composable
-private fun EmptyHabitPage(from: BackTo, onBack: () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        HpBackdropFill()
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .hpSideInsets()
-                .padding(horizontal = HpSpace.TAB_PADDING, vertical = HpSpace.L),
-            verticalArrangement = Arrangement.spacedBy(HpSpace.L),
-        ) {
-            BackPill(label = stringResource(from.label()), spoken = stringResource(from.spoken()), onClick = onBack)
-            NotYet()
+    entry<HabitPageKey> { key ->
+        val model = viewModel {
+            HabitPageViewModel(
+                habitId = HabitId(key.habitId),
+                store = store,
+                clock = clock,
+                saved = createSavedStateHandle(),
+            )
         }
+        // The calendar and the cards are built once the page has slid most of its way in.
+        LaunchedEffect(model) {
+            delay(PAGE_ARRIVAL_MS)
+            model.onEvent(HabitPageEvent.PageArrived)
+        }
+        HabitPageScreen(
+            viewModel = model,
+            actions = HabitPageActions(
+                edit = { links.onEdit(key.habitId) },
+                write = { links.onWrite(key.habitId) },
+                editEntry = links.onEditEntry,
+                openDay = links.onOpenDay,
+                say = links.onToast,
+            ),
+            back = HabitBack(label = key.from.label(), spoken = key.from.spoken(), go = onBack),
+        )
     }
 }
 
@@ -155,12 +162,4 @@ private fun BackTo.spoken(): Int = when (this) {
     BackTo.TILES -> R.string.stats_back_to_tiles
     BackTo.STATS -> R.string.stats_back_to_stats
     BackTo.JOURNAL -> R.string.stats_back_to_journal
-}
-
-@Composable
-private fun NotYet() {
-    BasicText(
-        text = stringResource(R.string.stats_not_yet),
-        style = HpType.body().copy(color = HpTheme.colors.muted),
-    )
 }

@@ -2,6 +2,10 @@ package com.habitspen.app.navigation
 
 import androidx.navigation3.runtime.NavKey
 import com.habitspen.feature.journal.navigation.JournalWriterKey
+import com.habitspen.feature.settings.navigation.LicenceKey
+import com.habitspen.feature.settings.navigation.LicencesKey
+import com.habitspen.feature.settings.navigation.SettingsPage
+import com.habitspen.feature.settings.navigation.SettingsPageKey
 import com.habitspen.feature.stats.navigation.BackTo
 import com.habitspen.feature.stats.navigation.HabitPageKey
 import com.habitspen.feature.tiles.navigation.HabitEditorKey
@@ -30,6 +34,9 @@ public class NavKeysTest {
             HabitEditorKey(habitId = "h", showsHistory = false),
             RoutineEditorKey(routineId = "r"),
             HabitPageKey(habitId = "h", from = BackTo.JOURNAL),
+            SettingsPageKey(SettingsPage.DATA),
+            LicencesKey,
+            LicenceKey(licence = "OFL"),
             JournalWriterKey(),
             JournalWriterKey(entryId = "e", day = "2026-12-24", journalId = "j", habitId = "h"),
         )

@@ -2,11 +2,13 @@
 """Writes a sample backup in the Flutter app's format (04b §3.1, stage-b.md §7.2).
 
 The same options always give the same file, so today's app (Settings > Data & sync) and the new one
-(Load sample data) can show the same habits side by side. Sizes: `small` (a month), `heavy` (60
+(the same page) can show the same habits side by side. Sizes: `small` (a month), `heavy` (60
 habits), `year` (a year of use with three journals) and `journal` (5,000 journal entries).
 
     python tool/make_sample_backup.py --size small --today 2026-12-23
-    adb push build/sample/sample-small.json /sdcard/Android/data/com.habitspen.app.next/files/sample-backup.json
+    adb push build/sample/sample-small.json /sdcard/Download/
+
+then restore it in each app. A restore replaces everything, so save a backup first where it matters.
 """
 
 from __future__ import annotations

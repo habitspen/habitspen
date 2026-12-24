@@ -19,6 +19,7 @@ dependencies {
     implementation(projects.feature.tiles)
     implementation(projects.feature.journal)
     implementation(projects.feature.stats)
+    implementation(projects.feature.settings)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.animation)
     implementation(libs.androidx.compose.foundation)

@@ -16,6 +16,9 @@ import com.habitspen.core.designsystem.controls.HpSheet
 import com.habitspen.core.ui.LocalSheetGuard
 import com.habitspen.core.ui.SheetGuard
 import com.habitspen.feature.journal.navigation.JournalWriterKey
+import com.habitspen.feature.settings.navigation.LicenceKey
+import com.habitspen.feature.settings.navigation.LicencesKey
+import com.habitspen.feature.settings.navigation.SettingsPageKey
 import com.habitspen.feature.stats.navigation.HabitPageKey
 import com.habitspen.feature.tiles.navigation.HabitEditorKey
 import com.habitspen.feature.tiles.navigation.RoutineEditorKey
@@ -42,6 +45,9 @@ public val appNavSerializersModule: SerializersModule = SerializersModule {
         subclass(RoutineEditorKey::class, serializer<RoutineEditorKey>())
         subclass(HabitPageKey::class, serializer<HabitPageKey>())
         subclass(JournalWriterKey::class, serializer<JournalWriterKey>())
+        subclass(SettingsPageKey::class, serializer<SettingsPageKey>())
+        subclass(LicencesKey::class, serializer<LicencesKey>())
+        subclass(LicenceKey::class, serializer<LicenceKey>())
     }
 }
 

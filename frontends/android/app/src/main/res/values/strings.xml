@@ -18,23 +18,7 @@
     <string name="app_tab_settings">Settings</string>
     <string name="app_tab_cd_format">%1$s, tab %2$d of %3$d</string>
 
-    <!-- Not-yet placeholders & Settings "For testing" card (stage-b.md §7.1, C21) -->
     <string name="app_not_yet_body">Comes in a later stage of the new app.</string>
-    <string name="app_testing_card_title">For testing</string>
-    <string name="app_testing_theme">Theme</string>
-    <string name="app_testing_theme_light">Light</string>
-    <string name="app_testing_theme_dark">Dark</string>
-    <string name="app_testing_theme_black">Black</string>
-    <string name="app_testing_theme_glass">Glass</string>
-    <string name="app_testing_accent">Accent</string>
-    <string name="app_testing_accent_orange">Orange</string>
-    <string name="app_testing_accent_blue">Blue</string>
-    <string name="app_testing_accent_green">Green</string>
-    <string name="app_testing_accent_magenta">Magenta</string>
-    <string name="app_testing_reduce_motion">Reduce motion</string>
-    <string name="app_testing_celebrations">Celebrate perfect days</string>
-    <string name="app_testing_haptics">Vibrate on ticks</string>
-    <string name="app_testing_load_sample">Load sample data</string>
 
     <!-- Messages after saving (stage-b.md §5.2) -->
     <string name="app_toast_added">%1$s added</string>
@@ -44,7 +28,6 @@
     <string name="app_toast_deleted">%1$s deleted</string>
     <string name="app_toast_routine_saved">Routine saved</string>
 
-    <string name="app_toast_no_sample">No sample file on this phone.</string>
     <plurals name="app_toast_moved_to">
         <item quantity="one">Moved %1$d habit to %2$s</item>
         <item quantity="other">Moved %1$d habits to %2$s</item>

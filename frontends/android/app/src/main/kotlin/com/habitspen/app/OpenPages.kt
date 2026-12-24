@@ -6,6 +6,12 @@ import com.habitspen.app.navigation.PageStack
 import com.habitspen.app.shell.HomeTab
 import com.habitspen.feature.journal.navigation.JournalLinks
 import com.habitspen.feature.journal.navigation.JournalWriterKey
+import com.habitspen.feature.settings.navigation.LicenceKey
+import com.habitspen.feature.settings.navigation.LicencesKey
+import com.habitspen.feature.settings.navigation.SettingsKey
+import com.habitspen.feature.settings.navigation.SettingsLinks
+import com.habitspen.feature.settings.navigation.SettingsPage
+import com.habitspen.feature.settings.navigation.SettingsPageKey
 import com.habitspen.feature.stats.navigation.BackTo
 import com.habitspen.feature.stats.navigation.HabitPageKey
 import com.habitspen.feature.stats.navigation.HabitPageLinks
@@ -42,6 +48,19 @@ internal class OpenPages(
         onOpenDay = showDay,
         onToast = { onEvent(AppEvent.Say(it)) },
     )
+
+    /** Settings opens its pages one over the other: a tab, **About**, the licences, one licence. */
+    fun settingsLinks(): SettingsLinks = SettingsLinks(
+        onOpen = { pages.open(from = under(it), key = it) },
+        onNotYet = { onEvent(AppEvent.ShowNotYetToast) },
+        onToast = { onEvent(AppEvent.Say(it)) },
+    )
+
+    private fun under(key: SettingsKey): NavKey = when (key) {
+        is SettingsPageKey -> HomeKey
+        LicencesKey -> SettingsPageKey(SettingsPage.ABOUT)
+        is LicenceKey -> LicencesKey
+    }
 
     /** **View history & stats** in an editor: the page takes the editor's place. */
     fun historyOf(habitId: String) {

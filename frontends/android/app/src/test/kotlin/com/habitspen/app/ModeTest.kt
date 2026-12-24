@@ -1,6 +1,5 @@
 package com.habitspen.app
 
-import com.habitspen.app.notyet.SampleLoader
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.data.StoreState
 import com.habitspen.core.data.WipeReason
@@ -17,7 +16,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
-import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.test.Test
@@ -43,8 +41,7 @@ class ModeTest {
         TempHabitStore.create(clock = clock, dispatcher = dispatcher).use { body(it.store) }
     }
 
-    private fun modelOn(store: HabitStore): AppViewModel =
-        AppViewModel(store = store, sample = SampleLoader(store, dispatcher) { File("none") })
+    private fun modelOn(store: HabitStore): AppViewModel = AppViewModel(store = store)
 
     @Test
     fun `a fresh install shows Welcome until the person starts`() = onPhone { store ->

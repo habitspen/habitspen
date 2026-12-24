@@ -1,0 +1,77 @@
+package com.habitspen.feature.settings
+
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.feature.settings.index.SettingsIndex
+import com.habitspen.feature.settings.navigation.SettingsPage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The Settings tab of a guest: what stands on it and where each thing leads (ST-01, GU-06). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w360dp-h640dp-xhdpi")
+public class SettingsIndexTest {
+
+    @get:Rule
+    public val rule: ScreenshotRule = ScreenshotRule()
+
+    private val opened = mutableListOf<SettingsPage>()
+    private var notYet = 0
+
+    private fun show() {
+        rule.compose.setContent {
+            HpTheme {
+                SettingsIndex(version = "5.0.0", onOpen = { opened += it }, onNotYet = { notYet++ }, bottomInset = 0.dp)
+            }
+        }
+    }
+
+    private fun tap(words: String) {
+        rule.compose.onNodeWithText(words).performScrollTo().performClick()
+    }
+
+    @Test
+    public fun `the guest's card and the values of the rows`() {
+        show()
+
+        rule.compose.onNodeWithContentDescription("Account: Guest on this phone, No account · this phone only")
+            .assertExists()
+        rule.compose.onNodeWithText("Backup file").assertExists()
+        rule.compose.onNodeWithText("Needs account").assertExists()
+        rule.compose.onNodeWithText("5.0.0").assertExists()
+    }
+
+    @Test
+    public fun `Log in, Create account and Notifications come in a later stage`() {
+        show()
+
+        tap("Log in")
+        tap("Create account")
+        tap("Notifications")
+
+        assertEquals(3, notYet)
+        assertEquals(emptyList<SettingsPage>(), opened)
+    }
+
+    @Test
+    public fun `the card and every other row open their page`() {
+        show()
+
+        rule.compose.onNodeWithContentDescription("Account: Guest on this phone, No account · this phone only")
+            .performClick()
+        listOf("Account", "Appearance", "Privacy & security", "Data & sync", "AI & MCP", "About").forEach(::tap)
+
+        assertEquals(listOf(SettingsPage.ACCOUNT) + SettingsPage.entries, opened)
+    }
+}

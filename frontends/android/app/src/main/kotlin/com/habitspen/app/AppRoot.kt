@@ -206,7 +206,6 @@ private fun AppModeBody(
             )
 
             AppScreenMode.Home -> HomeNavHost(
-                state = state,
                 onEvent = onEvent,
                 features = features,
                 onBarShown = onBarShown,
@@ -218,7 +217,6 @@ private fun AppModeBody(
 @Composable
 private fun toastText(kind: AppToastKind): String = when (kind) {
     AppToastKind.NotYet -> stringResource(R.string.app_not_yet_body)
-    AppToastKind.NoSample -> stringResource(R.string.app_toast_no_sample)
     is AppToastKind.Today -> todayToastText(kind.message)
     is AppToastKind.Tiles -> tilesToastText(kind.message)
     is AppToastKind.Editor -> editorToastText(kind.outcome)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="stats_title">Stats</string>
-    <string name="stats_not_yet">Comes in a later stage of the new app.</string>
+<!-- The numbers of days here are always 7, 30 or 90. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="stats_title">Stats.</string>
     <string name="stats_back_today">Today</string>
     <string name="stats_back_tiles">Tiles</string>
     <string name="stats_back_stats">Stats</string>
@@ -10,4 +10,192 @@
     <string name="stats_back_to_tiles">Back to tiles</string>
     <string name="stats_back_to_stats">Back to stats</string>
     <string name="stats_back_to_journal">Back to journal</string>
+
+    <string name="stats_through">Through %1$s · averages use completed days</string>
+    <string name="stats_empty_title">Nothing to show yet</string>
+    <string name="stats_empty_line">Create a habit and log a few days to see your progress.</string>
+
+    <!-- The four tiles (S-01) -->
+    <string name="stats_today">Today</string>
+    <string name="stats_week">7-day average</string>
+    <string name="stats_month">30-day average</string>
+    <string name="stats_longest">Longest streak</string>
+    <string name="stats_done_of">%1$s of %2$s done</string>
+    <string name="stats_nothing_due">Nothing due</string>
+    <string name="stats_week_change">%1$s pts vs prior 7 days</string>
+    <string name="stats_week_days">Last 7 full days</string>
+    <string name="stats_month_days">Last 30 full days</string>
+    <string name="stats_no_streak">No streak running</string>
+    <string name="stats_percent">%1$d%%</string>
+    <string name="stats_percent_sign">%</string>
+    <string name="stats_none">none</string>
+    <string name="stats_today_spoken">Today: %1$d%%, %2$s of %3$s done</string>
+    <string name="stats_today_spoken_nothing">Today: nothing due</string>
+    <string name="stats_tile_spoken">%1$s: %2$s</string>
+    <plurals name="stats_day_unit">
+        <item quantity="one">\u0020day</item>
+        <item quantity="other">\u0020days</item>
+    </plurals>
+    <plurals name="stats_streak_spoken">
+        <item quantity="one">%1$d day, %2$s</item>
+        <item quantity="other">%1$d days, %2$s</item>
+    </plurals>
+
+    <!-- The calendar (S-02) -->
+    <string name="stats_month_previous">Previous month</string>
+    <string name="stats_month_next">Next month</string>
+    <string name="stats_calendar_hint">Tap a day to open it</string>
+    <string name="stats_calendar_average">avg %1$d%%</string>
+    <string name="stats_open_day">Open day</string>
+    <string name="stats_picked_scored">%1$d%% · %2$s of %3$s done</string>
+    <string name="stats_picked_line">%1$s · %2$s</string>
+    <string name="stats_day_today">Today, %1$s</string>
+    <string name="stats_day_yesterday">Yesterday, %1$s</string>
+    <string name="stats_day_spoken">%1$s: %2$s</string>
+    <string name="stats_day_in_progress">%1$s (today, in progress)</string>
+    <string name="stats_day_scored">%1$d%%, %2$s of %3$s done</string>
+    <string name="stats_day_nothing">nothing due</string>
+    <string name="stats_day_before">before you started</string>
+    <string name="stats_day_future">still to come</string>
+
+    <!-- Trends (S-03) -->
+    <string name="stats_trends">Trends</string>
+    <string name="stats_range_days" tools:ignore="PluralsCandidate">%1$d days</string>
+    <string name="stats_trend_title" tools:ignore="PluralsCandidate">Daily score — last %1$d days</string>
+    <string name="stats_trend_none">Trends appear after your first full day</string>
+    <string name="stats_trend_hint">Touch the chart to read a day.</string>
+    <string name="stats_legend_average">7-day average</string>
+    <string name="stats_legend_daily">Daily score</string>
+    <string name="stats_legend_day_daily">Daily %1$s</string>
+    <string name="stats_legend_day_average">7-day avg %1$s</string>
+    <string name="stats_trend_spoken_all" tools:ignore="PluralsCandidate">Daily score, last %1$d days. %2$s Swipe up or down to read each day.</string>
+    <string name="stats_trend_spoken">Average %1$d%%. Latest %2$d%% on %3$s.</string>
+    <string name="stats_trend_spoken_none">No scores yet.</string>
+    <string name="stats_trend_reading">%1$s: daily %2$s, 7-day average %3$s</string>
+    <string name="stats_not_logged">not logged</string>
+
+    <!-- Completion by habit (S-04) -->
+    <string name="stats_completion_title" tools:ignore="PluralsCandidate">Completion by habit — last %1$d days</string>
+    <string name="stats_completion_line">Share of due days completed (30-day average for percentage habits), with streaks.</string>
+    <string name="stats_all_archived">All habits are archived.</string>
+    <string name="stats_manage_habits">Manage habits</string>
+    <string name="stats_not_due">Not due</string>
+    <string name="stats_day_not_due">not due</string>
+    <string name="stats_average_short">Avg %1$d%%</string>
+    <string name="stats_average_spoken">30-day average %1$d%%</string>
+    <string name="stats_streak_best">%1$s-day streak · best %2$s</string>
+    <string name="stats_no_streak_best">No streak · best %1$s</string>
+    <string name="stats_no_streak_yet">No streak yet</string>
+    <string name="stats_percent_habit">30-day average: %1$d%% · %2$s</string>
+    <string name="stats_percent_habit_not_due">Not due in 30 days · %1$s</string>
+    <string name="stats_habit_spoken">%1$s, %2$s, %3$s. Open habit</string>
+
+    <!-- Mood & Journal (S-05) -->
+    <string name="stats_mood_title" tools:ignore="PluralsCandidate">Mood &amp; Journal — last %1$d days</string>
+    <string name="stats_mood_line">Entry mood distribution and average completed-day habit score.</string>
+    <string name="stats_mood_none">Tag journal entries with a mood to see how your days line up with your habit scores.</string>
+    <string name="stats_mood_average">%1$d%% avg</string>
+    <string name="stats_mood_no_average">—</string>
+    <string name="stats_mood_spoken_none" tools:ignore="PluralsCandidate">Mood and journal for last %1$d days: no mood-tagged entries yet.</string>
+    <string name="stats_mood_spoken" tools:ignore="PluralsCandidate">Mood and journal for last %1$d days: %2$s across %3$s.</string>
+    <plurals name="stats_mood_tagged">
+        <item quantity="one">%1$s mood-tagged entry</item>
+        <item quantity="other">%1$s mood-tagged entries</item>
+    </plurals>
+    <plurals name="stats_mood_journal">
+        <item quantity="one">%1$s journal entry</item>
+        <item quantity="other">%1$s journal entries</item>
+    </plurals>
+    <plurals name="stats_mood_entries">
+        <item quantity="one">%1$s entry</item>
+        <item quantity="other">%1$s entries</item>
+    </plurals>
+
+    <!-- The Habit page (H-01..H-05) -->
+    <string name="habit_edit">Edit</string>
+    <string name="habit_back">Back</string>
+    <string name="habit_deleted">This habit was deleted</string>
+    <string name="habit_importance">%1$s importance</string>
+    <string name="habit_reminder">Reminder %1$s</string>
+    <string name="habit_since">Since %1$s</string>
+    <string name="habit_archived">Archived on %1$s. Its history still counts.</string>
+    <string name="habit_restore">Restore</string>
+    <string name="habit_restored">%1$s restored</string>
+    <string name="habit_current">Current streak</string>
+    <string name="habit_running">Running now</string>
+    <string name="habit_no_streak">No streak running</string>
+    <string name="habit_best">Best streak</string>
+    <string name="habit_all_time">All-time best</string>
+    <plurals name="habit_day_unit">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <string name="habit_month_completion">30-day completion</string>
+    <string name="habit_month_average">30-day average</string>
+    <string name="habit_share_due">Share of due days</string>
+    <string name="habit_average_due">Average on due days</string>
+    <string name="habit_not_due_month">Not due in 30 days</string>
+    <string name="habit_percent">%1$s%%</string>
+    <string name="habit_no_figure" translatable="false">—</string>
+    <string name="habit_days_done">Days completed</string>
+    <string name="habit_days_progress">Days with progress</string>
+    <string name="habit_logged_all">Logged all time</string>
+    <plurals name="habit_due_done">
+        <item quantity="one">%2$s of %1$s due day done</item>
+        <item quantity="other">%2$s of %1$s due days done</item>
+    </plurals>
+    <plurals name="habit_due_progress">
+        <item quantity="one">%2$s of %1$s due day with progress</item>
+        <item quantity="other">%2$s of %1$s due days with progress</item>
+    </plurals>
+    <string name="habit_no_due">No due days yet</string>
+    <string name="habit_status_done">Done</string>
+    <string name="habit_status_clean">Stayed clean</string>
+    <string name="habit_status_partial">%1$d%% done</string>
+    <string name="habit_status_slipped">Slipped</string>
+    <string name="habit_status_not_done">Not done</string>
+    <string name="habit_status_missed">Missed</string>
+    <string name="habit_status_due_today">Due today</string>
+    <string name="habit_status_not_due">Not due</string>
+    <string name="habit_status_before">Before you started</string>
+    <string name="habit_status_future">Still to come</string>
+    <string name="habit_day_spoken">%1$s: %2$s</string>
+    <string name="habit_day_spoken_note">, note: %1$s</string>
+    <string name="habit_day_spoken_today">%1$s (today)</string>
+    <string name="habit_legend_not_due">Not due</string>
+    <string name="habit_legend_missed">Missed</string>
+    <string name="habit_legend_done">Done</string>
+    <string name="habit_legend_less">Less</string>
+    <string name="habit_legend_more">More</string>
+    <string name="habit_picked">%1$s · %2$s</string>
+    <string name="habit_note_quoted">“%1$s”</string>
+    <string name="habit_open_day">Open day</string>
+    <string name="habit_note_add">Add note</string>
+    <string name="habit_note_edit">Edit note</string>
+    <string name="habit_note_for">Note for %1$s</string>
+    <string name="habit_note_hint">How did it go?</string>
+    <string name="habit_note_cancel">Cancel</string>
+    <string name="habit_note_save">Save note</string>
+    <string name="habit_note_saved">Note saved</string>
+    <string name="habit_note_removed">Note removed</string>
+    <string name="habit_completion">Completion</string>
+    <string name="habit_progress">Average progress</string>
+    <string name="habit_completion_about">Share of due days it was completed.</string>
+    <string name="habit_progress_about">Mean percentage across due days.</string>
+    <string name="habit_last_7">Last 7 days</string>
+    <string name="habit_last_30">Last 30 days</string>
+    <string name="habit_last_90">Last 90 days</string>
+    <string name="habit_not_due">Not due</string>
+    <string name="habit_notes">Notes</string>
+    <string name="habit_notes_about">Notes logged for this habit. Tap one to see that day.</string>
+    <string name="habit_notes_none">No notes yet. Pick a logged day on the calendar to add one.</string>
+    <string name="habit_entries">Journal entries</string>
+    <string name="habit_entries_about">Reflections linked to this habit.</string>
+    <string name="habit_write_entry">Write entry</string>
+    <string name="habit_added_via">Added via %1$s</string>
+    <string name="habit_entries_none">No journal entries linked to %1$s yet.</string>
+    <string name="habit_note_spoken">%1$s: %2$s. Show that day</string>
+    <string name="habit_write_spoken">Write entry for %1$s</string>
+    <string name="habit_restore_spoken">Restore %1$s</string>
+    <string name="habit_entry_spoken">%1$s journal entry</string>
 </resources>

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.habitspen.core.data.NewHabit
 import com.habitspen.core.data.StoreState
 import com.habitspen.core.designsystem.motion.HpHaptics
@@ -35,6 +36,9 @@ private const val WAIT_MS = 5_000L
 private const val OPEN_HABIT = "Open Read"
 private const val BACK = "Back to today"
 private const val NOT_YET = "Comes in a later stage of the new app."
+
+/** The button at the top of a habit's page, which Today has none of. */
+private const val HABIT_PAGE = "Edit"
 
 /** The ways from Home to a page and a sheet, and back to a day on Today (stage-c.md §3.5). */
 @RunWith(RobolectricTestRunner::class)
@@ -84,7 +88,6 @@ public class OpenDayTest {
         compose.setContent {
             HpTheme(motion = HpMotion(MotionLevel.NONE), haptics = HpHaptics(enabled = false) {}) {
                 HomeNavHost(
-                    state = AppUiState(screenMode = AppScreenMode.Home),
                     onEvent = {},
                     features = features,
                     onBarShown = { barShown = it },
@@ -109,11 +112,34 @@ public class OpenDayTest {
         show()
 
         compose.onNodeWithContentDescription(OPEN_HABIT).performClick()
-        waitForWords(NOT_YET)
+        waitForWords(HABIT_PAGE)
         assertEquals(false, barShown)
 
         compose.onNodeWithContentDescription(BACK).performClick()
         waitFor(OPEN_HABIT)
+        assertEquals(true, barShown)
+    }
+
+    @Test
+    public fun `Settings opens its pages over the bar, and the way back closes them one at a time`() {
+        show()
+        compose.onNodeWithContentDescription("Settings, tab 5 of 5").performClick()
+        waitForWords("Appearance")
+
+        compose.onNodeWithText("About").performClick()
+        waitForWords("Open-source licences")
+        assertEquals(false, barShown)
+        compose.onNodeWithText("Open-source licences").performClick()
+        waitForWords("AndroidX & Jetpack Compose")
+        compose.onNodeWithText("SQLite").performScrollTo().performClick()
+        waitFor("Back to the licences")
+
+        compose.onNodeWithContentDescription("Back to the licences").performClick()
+        waitFor("Back to About")
+        compose.onNodeWithContentDescription("Back to About").performClick()
+        waitFor("Back to Settings")
+        compose.onNodeWithContentDescription("Back to Settings").performClick()
+        waitForWords("Appearance")
         assertEquals(true, barShown)
     }
 
@@ -131,13 +157,13 @@ public class OpenDayTest {
     public fun `a day asked for from a page closes it and shows that day on Today`() {
         show()
         compose.onNodeWithContentDescription(OPEN_HABIT).performClick()
-        waitForWords(NOT_YET)
+        waitForWords(HABIT_PAGE)
 
         compose.runOnIdle { links?.habitPage?.onOpenDay?.invoke(TODAY.minusDays(2)) }
 
         // Today, away from today: its header offers the way back, and the page's words are gone.
         waitFor(OPEN_HABIT)
         waitFor(BACK)
-        compose.onNodeWithText(NOT_YET).assertDoesNotExist()
+        compose.onNodeWithText(HABIT_PAGE).assertDoesNotExist()
     }
 }
