@@ -51,7 +51,8 @@ private const val TITLE_SHARE = 0.62f
 
 /**
  * The Settings tab of a guest (ST-01, GU-06): the profile card with **Log in** and
- * **Create account**, and one card of seven rows. [version] is shown beside **About**.
+ * **Create account**, and one card of seven rows. [version] is shown beside **About**, and
+ * *Locked* beside **Privacy & security** while the lock is on.
  */
 @Composable
 internal fun SettingsIndex(
@@ -60,6 +61,7 @@ internal fun SettingsIndex(
     onNotYet: () -> Unit,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
+    isLocked: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -73,7 +75,7 @@ internal fun SettingsIndex(
         Spacer(Modifier.height(11.dp))
         ProfileCard(onOpen = { onOpen(SettingsPage.ACCOUNT) }, onNotYet = onNotYet)
         Spacer(Modifier.height(HpSpace.L))
-        Rows(version = version, onOpen = onOpen)
+        Rows(version = version, isLocked = isLocked, onOpen = onOpen)
     }
 }
 
@@ -119,7 +121,7 @@ private fun ProfileCard(onOpen: () -> Unit, onNotYet: () -> Unit) {
 }
 
 @Composable
-private fun Rows(version: String, onOpen: (SettingsPage) -> Unit) {
+private fun Rows(version: String, isLocked: Boolean, onOpen: (SettingsPage) -> Unit) {
     val colors = HpTheme.colors
     Column(modifier = Modifier.fillMaxWidth().settingsCard(colors)) {
         SettingsRow(R.string.settings_account, value = null, onClick = { onOpen(SettingsPage.ACCOUNT) })
@@ -128,7 +130,11 @@ private fun Rows(version: String, onOpen: (SettingsPage) -> Unit) {
         RowLine()
         SettingsRow(R.string.settings_notifications, value = null, onClick = { onOpen(SettingsPage.NOTIFICATIONS) })
         RowLine()
-        SettingsRow(R.string.settings_privacy, value = null, onClick = { onOpen(SettingsPage.PRIVACY) })
+        SettingsRow(
+            title = R.string.settings_privacy,
+            value = if (isLocked) stringResource(R.string.settings_value_locked) else null,
+            onClick = { onOpen(SettingsPage.PRIVACY) },
+        )
         RowLine()
         SettingsRow(
             title = R.string.settings_data,

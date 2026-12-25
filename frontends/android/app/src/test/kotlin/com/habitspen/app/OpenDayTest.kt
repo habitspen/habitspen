@@ -17,8 +17,10 @@ import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.reminders.Reminders
 import com.habitspen.core.reminders.RingPreview
+import com.habitspen.core.security.AppLock
 import com.habitspen.core.testing.MutableClock
 import com.habitspen.core.testing.TempHabitStore
+import com.habitspen.core.testingandroid.FakeAuthenticator
 import com.habitspen.feature.tiles.navigation.Ringing
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -90,13 +92,14 @@ public class OpenDayTest {
                 ),
             )
         }
-        val real = featuresOf(temp.store, clock, ringing())
+        val real = featuresOf(temp.store, clock, ringing(), AppLock(temp.store, FakeAuthenticator()))
         val features = Features(
             welcome = real.welcome,
             today = real.today,
             tiles = real.tiles,
             journal = real.journal,
             stats = real.stats,
+            settings = real.settings,
         ) { scope, given ->
             links = given
             real.entries.addTo(scope, given)

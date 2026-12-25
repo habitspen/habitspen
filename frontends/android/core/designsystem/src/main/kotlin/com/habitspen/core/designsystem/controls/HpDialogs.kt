@@ -59,6 +59,8 @@ public fun HpConfirmCard(
     destructive: Boolean = false,
 ) {
     val resolvedCancel = cancelLabel ?: stringResource(R.string.ds_cancel)
+    // A dialog is a window of its own, above the whole app and so above the lock too.
+    if (LocalHpCovered.current) return
     Dialog(
         onDismissRequest = onCancel,
         properties = DialogProperties(dismissOnBackPress = true, usePlatformDefaultWidth = false),

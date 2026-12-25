@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.habitspen.core.data.HabitStore
+import com.habitspen.core.ui.OnNewNumber
 import com.habitspen.core.ui.TALL_SHEET_METADATA
 import com.habitspen.core.ui.ToastWords
 import com.habitspen.feature.journal.sheets.JournalSheets
@@ -96,11 +97,15 @@ private fun rememberActions(links: JournalLinks): JournalActions {
     }
 }
 
-/** The Journal's sheets and dialogs, and its messages. The app draws this over the tab bar. */
+/**
+ * The Journal's sheets and dialogs, and its messages. The app draws this over the tab bar. Each new
+ * number in [closeSheets] closes what is open, when the app goes somewhere else.
+ */
 @Composable
-public fun JournalOverlay(factory: ViewModelProvider.Factory, links: JournalLinks) {
+public fun JournalOverlay(factory: ViewModelProvider.Factory, links: JournalLinks, closeSheets: Int = 0) {
     val model: JournalViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
+    OnNewNumber(closeSheets) { model.onEvent(JournalEvent.CloseSheet) }
     val noticed = state.notice
     if (noticed != null) {
         val words = noticeWords(noticed.notice) { model.onEvent(JournalEvent.UndoDelete(it)) }

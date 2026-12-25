@@ -24,6 +24,7 @@
     <string name="settings_about">About</string>
     <string name="settings_value_backup">Backup file</string>
     <string name="settings_value_needs_account">Needs account</string>
+    <string name="settings_value_locked">Locked</string>
     <string name="settings_page_title">%1$s.</string>
 
     <string name="settings_theme_heading">Theme</string>
@@ -207,4 +208,10 @@
     <string name="settings_rings_spoken">Edit %1$s, %2$s, %3$s</string>
     <string name="settings_nothing_rings">Nothing is set to ring yet. Turn on a reminder on any habit or routine.</string>
     <string name="settings_change_times">Change times on Habits</string>
+
+    <!-- The lock on Privacy & security (stage-d.md §4.7) -->
+    <string name="settings_lock_heading">Fingerprint lock</string>
+    <string name="settings_lock_line">Protect the app with your phone’s biometrics every time it opens.</string>
+    <string name="settings_lock_switch">Lock with fingerprint</string>
+    <string name="settings_lock_fallback">Your phone’s PIN or pattern works too.</string>
 </resources>

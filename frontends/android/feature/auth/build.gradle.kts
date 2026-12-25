@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "com.habitspen.feature.auth"
 }
+
+dependencies {
+    implementation(projects.core.security)
+}

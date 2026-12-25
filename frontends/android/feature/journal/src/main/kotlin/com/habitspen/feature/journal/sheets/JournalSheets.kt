@@ -1,6 +1,7 @@
 package com.habitspen.feature.journal.sheets
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,9 @@ internal fun JournalSheets(state: JournalUiState, onEvent: (JournalEvent) -> Uni
         }
     }
     val entry = (asked as? JournalSheet.Entry)?.entry
+    // A closed entry takes its day picker with it, so the next one doesn't open with it.
+    val isEntryOpen = entry != null
+    LaunchedEffect(isEntryOpen) { if (!isEntryOpen) picksDay = false }
     if (entry != null) {
         HpSheet(visible = picksDay, onDismiss = { picksDay = false }) {
             DayPickerContent(

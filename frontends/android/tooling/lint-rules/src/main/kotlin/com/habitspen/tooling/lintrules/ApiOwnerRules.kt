@@ -26,6 +26,9 @@ internal data class ApiFileLocation(
     val isReminders: Boolean
         get() = isInModule(packagePrefix = REMINDERS_PKG, pathSegment = "/core/reminders/")
 
+    val isSecurity: Boolean
+        get() = isInModule(packagePrefix = SECURITY_PKG, pathSegment = "/core/security/")
+
     val isApp: Boolean
         get() = pkg == APP_PKG || pkg.startsWith("$APP_PKG.") || (pkg.isEmpty() && normalizedPath.contains("/app/"))
 
@@ -57,6 +60,7 @@ internal data class ApiFileLocation(
         private const val TESTING_PKG = "com.habitspen.core.testing"
         private const val DESIGN_SYSTEM_PKG = "com.habitspen.core.designsystem"
         private const val REMINDERS_PKG = "com.habitspen.core.reminders"
+        private const val SECURITY_PKG = "com.habitspen.core.security"
         private const val APP_PKG = "com.habitspen.app"
 
         fun from(context: JavaContext): ApiFileLocation {
@@ -178,6 +182,8 @@ internal object UiApiMatchers {
     )
 
     fun isReminderImport(imported: String): Boolean = imported in REMINDER_IMPORTS
+
+    fun isLockImport(imported: String): Boolean = imported.startsWith("androidx.biometric.")
 
     fun isAnimationSpecCall(methodName: String, resolvedFqn: String?): Boolean = methodName in ANIMATION_SPEC_CALLS &&
         (resolvedFqn == null || resolvedFqn.startsWith("androidx.compose.animation.core."))

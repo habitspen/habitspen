@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What Android's own window says (stage-d.md §4.3) -->
+    <string name="security_prompt_title">Unlock Habits Pen</string>
+    <string name="security_prompt_subtitle">Verify identity</string>
+    <string name="security_reason_unlock">Unlock to see your habits</string>
+    <string name="security_reason_turn_on">Confirm to turn on the lock</string>
+    <string name="security_reason_turn_off">Confirm to turn off the lock</string>
+
+    <!-- Why it didn't work -->
+    <string name="security_problem_not_set_up">Set up a screen lock (PIN, pattern or password) in your phone\'s settings first.</string>
+    <string name="security_problem_locked_out">Too many tries. Wait a moment, or use your phone\'s PIN, pattern or password.</string>
+    <string name="security_problem_failed">That didn\'t work. Try again.</string>
+</resources>

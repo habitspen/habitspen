@@ -21,6 +21,7 @@ import com.habitspen.core.data.HabitStore
 import com.habitspen.core.domain.limits.WriteProblem
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.RoutineId
+import com.habitspen.core.ui.OnNewNumber
 import com.habitspen.feature.today.TodayEvent
 import com.habitspen.feature.today.TodayMode
 import com.habitspen.feature.today.TodayNavigation
@@ -114,9 +115,7 @@ public fun TodayTab(
         model.onEvent(TodayEvent.CameIntoView)
         onStopOrDispose {}
     }
-    LaunchedEffect(returns) {
-        if (returns > 0) model.onEvent(TodayEvent.BackToToday)
-    }
+    OnNewNumber(returns) { model.onEvent(TodayEvent.BackToToday) }
     // Kept, so that coming back from a page does not show an asked-for day a second time.
     var shownDay by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(openDay?.number) {
@@ -151,13 +150,23 @@ public fun TodayTab(
     )
 }
 
-/** Today's Create menu. The app draws this over the tab bar. */
+/**
+ * Today's Create menu. The app draws this over the tab bar. Each new number in [closeSheets] closes
+ * it, when the app goes somewhere else.
+ */
 @Composable
-public fun TodayOverlay(factory: ViewModelProvider.Factory, links: TodayLinks, navigationInset: Dp) {
+public fun TodayOverlay(
+    factory: ViewModelProvider.Factory,
+    links: TodayLinks,
+    navigationInset: Dp,
+    closeSheets: Int = 0,
+) {
     val model: TodayViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
     val isOpen = state.mode == TodayMode.MENU
     val close = { model.onEvent(TodayEvent.LeaveModes) }
+    // Only the menu: Edit layout is a way of looking at the tab, not something lying over it.
+    OnNewNumber(closeSheets) { if (isOpen) close() }
     BackHandler(enabled = isOpen, onBack = close)
     CreateMenu(
         isOpen = isOpen,

@@ -7,6 +7,8 @@ import com.habitspen.core.database.HabitsDb
 import com.habitspen.core.model.SystemZoneClock
 import com.habitspen.core.reminders.Reminders
 import com.habitspen.core.reminders.RingPreview
+import com.habitspen.core.security.AppLock
+import com.habitspen.core.security.DeviceAuthenticator
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,4 +59,9 @@ class AppGraph(
     val reminders: Reminders = Reminders(context = context, store = store, clock = clock, scope = scope, io = io)
 
     val ringPreview: RingPreview = RingPreview(context = context, scope = scope, io = io)
+
+    /** One of each for the process, so that a turned phone changes nothing about the lock. */
+    val authenticator: DeviceAuthenticator = DeviceAuthenticator(context)
+
+    val appLock: AppLock = AppLock(store = store, authenticator = authenticator)
 }

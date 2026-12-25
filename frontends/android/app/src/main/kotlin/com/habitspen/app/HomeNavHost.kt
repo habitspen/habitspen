@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -35,6 +36,7 @@ import com.habitspen.feature.journal.navigation.JournalOverlay
 import com.habitspen.feature.journal.navigation.JournalTab
 import com.habitspen.feature.settings.navigation.SettingsKey
 import com.habitspen.feature.settings.navigation.SettingsTab
+import com.habitspen.feature.stats.navigation.BackTo
 import com.habitspen.feature.stats.navigation.HabitPageKey
 import com.habitspen.feature.stats.navigation.StatsTab
 import com.habitspen.feature.tiles.navigation.EditorOutcome
@@ -46,17 +48,32 @@ import com.habitspen.feature.today.navigation.TodayTab
 import java.time.LocalDate
 
 /**
- * What the app asked Home to show: a tab, and a day on Today. It lives above the pages, as Home is
- * not composed while one covers it.
+ * What the app asked Home to show: a tab, a day on Today, today again, and every sheet of a tab
+ * closed. It lives above the pages, as Home is not composed while one covers it.
  */
 private class HomeAsks {
     var tab: TabRequest? by mutableStateOf(null)
     var day: DayRequest? by mutableStateOf(null)
+
+    /** Each new number brings Today back to today. */
+    var returns: Int by mutableIntStateOf(0)
+
+    /** Each new number closes the sheets and menus the tabs have open. */
+    var closeSheets: Int by mutableIntStateOf(0)
 }
 
-/** Home and everything that opens over it: pages, which slide, and sheets (ADR 0005). */
+/**
+ * Home and everything that opens over it: pages, which slide, and sheets (ADR 0005). A [link] from
+ * outside the app is followed as soon as it arrives; [linkHabit] is the habit whose page it opens.
+ */
 @Composable
-internal fun HomeNavHost(onEvent: (AppEvent) -> Unit, features: Features, onBarShown: (Boolean) -> Unit) {
+internal fun HomeNavHost(
+    onEvent: (AppEvent) -> Unit,
+    features: Features,
+    onBarShown: (Boolean) -> Unit,
+    link: AppLink.Reminder? = null,
+    linkHabit: String? = null,
+) {
     val backStack = rememberNavBackStack(configuration = appNavSavedStateConfig, HomeKey)
     val sheetStrategy = remember { SheetSceneStrategy<NavKey>() }
     val pages = remember(backStack) { PageStack(backStack) }
@@ -73,6 +90,17 @@ internal fun HomeNavHost(onEvent: (AppEvent) -> Unit, features: Features, onBarS
     }
     val latestEvent by rememberUpdatedState(onEvent)
     val open = remember(pages) { OpenPages(pages, { latestEvent(it) }, showDay, showTab) }
+    FollowLink(link = link) {
+        showTab(HomeTab.TODAY)
+        asks.closeSheets = ++asked
+        asks.returns = ++asked
+        if (linkHabit != null) {
+            // Two frames, so that Home has closed what it drew before a page covers it.
+            repeat(2) { withFrameNanos {} }
+            pages.open(HomeKey, HabitPageKey(linkHabit, BackTo.TODAY))
+        }
+        latestEvent(AppEvent.LinkFollowed)
+    }
     // Sheets leave Home, and so its bar, in place; a page covers both.
     val isUnderPage = backStack.any { it is HabitPageKey || it is SettingsKey }
     LaunchedEffect(isUnderPage) { onBarShown(!isUnderPage) }
@@ -110,6 +138,15 @@ internal fun HomeNavHost(onEvent: (AppEvent) -> Unit, features: Features, onBarS
     )
 }
 
+/**
+ * Following a tapped notification (stage-d.md §5): [follow] runs once for each [link]. It closes
+ * every page and sheet, without asking about changes, shows today, and opens a habit's page.
+ */
+@Composable
+private fun FollowLink(link: AppLink.Reminder?, follow: suspend () -> Unit) {
+    LaunchedEffect(link) { if (link != null) follow() }
+}
+
 @Composable
 private fun HomeTabs(
     onEvent: (AppEvent) -> Unit,
@@ -123,25 +160,29 @@ private fun HomeTabs(
     val onMode = { tab: HomeTab, leave: (() -> Unit)? ->
         if (leave == null) openParts.remove(tab) else openParts[tab] = leave
     }
-    var returns by remember { mutableIntStateOf(0) }
     val fromHome = { key: NavKey -> pages.open(HomeKey, key) }
     val todayLinks = todayLinks(open = fromHome, onEvent = onEvent, onMode = { onMode(HomeTab.TODAY, it) })
     val journalLinks = open.journalLinks()
     HomeShell(
         openPart = { openParts[it] },
-        onReselectToday = { returns++ },
+        onReselectToday = { asks.returns++ },
         request = asks.tab,
         overlay = {
-            TilesOverlay(factory = features.tiles)
-            TodayOverlay(factory = features.today, links = todayLinks, navigationInset = navigationInset())
-            JournalOverlay(factory = features.journal, links = journalLinks)
+            TilesOverlay(factory = features.tiles, closeSheets = asks.closeSheets)
+            TodayOverlay(
+                factory = features.today,
+                links = todayLinks,
+                navigationInset = navigationInset(),
+                closeSheets = asks.closeSheets,
+            )
+            JournalOverlay(factory = features.journal, links = journalLinks, closeSheets = asks.closeSheets)
         },
     ) { tab, isShown ->
         when (tab) {
             HomeTab.TODAY -> TodayTab(
                 factory = features.today,
                 links = todayLinks,
-                returns = returns,
+                returns = asks.returns,
                 navigationInset = navigationInset(),
                 openDay = asks.day,
             )
@@ -168,6 +209,7 @@ private fun HomeTabs(
             )
 
             HomeTab.SETTINGS -> SettingsTab(
+                factory = features.settings,
                 links = open.settingsLinks(),
                 bottomInset = hpBottomBarClearance(),
             )

@@ -12,9 +12,12 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.HabitsPen"
         tools:targetApi="33">
+        <!-- One activity, also after a second start from the launcher, and in a task of its own. -->
         <activity
             android:name="com.habitspen.app.MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
             android:theme="@style/Theme.HabitsPen.Starting"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

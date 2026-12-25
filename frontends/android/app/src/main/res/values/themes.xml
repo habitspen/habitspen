@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.HabitsPen" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+    <!-- Below Android 10 the fingerprint question is drawn by AppCompat, which needs its own theme. -->
+    <style name="Theme.HabitsPen" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
     </style>
 

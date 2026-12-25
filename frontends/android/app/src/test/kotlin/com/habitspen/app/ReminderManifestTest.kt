@@ -27,13 +27,21 @@ public class ReminderManifestTest {
     private val packages: PackageManager = context.packageManager
 
     @Test
-    public fun `the app asks for the four permissions of reminders and no more`() {
+    public fun `the app asks for the permissions of reminders and of the lock, and no more`() {
         val asked = packages.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
             .requestedPermissions.orEmpty()
             .filter { it.startsWith("android.permission.") }
 
+        // The last two come with Android's own fingerprint library.
         assertEquals(
-            setOf("POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "SCHEDULE_EXACT_ALARM", "VIBRATE"),
+            setOf(
+                "POST_NOTIFICATIONS",
+                "RECEIVE_BOOT_COMPLETED",
+                "SCHEDULE_EXACT_ALARM",
+                "VIBRATE",
+                "USE_BIOMETRIC",
+                "USE_FINGERPRINT",
+            ),
             asked.map { it.removePrefix("android.permission.") }.toSet(),
         )
     }

@@ -6,12 +6,14 @@ import androidx.navigation3.runtime.NavKey
 import com.habitspen.app.navigation.SheetSceneStrategy
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.model.HabitId
+import com.habitspen.core.security.AppLock
 import com.habitspen.core.ui.ToastWords
 import com.habitspen.feature.auth.navigation.welcomeViewModelFactory
 import com.habitspen.feature.journal.navigation.journalEntries
 import com.habitspen.feature.journal.navigation.journalViewModelFactory
 import com.habitspen.feature.settings.navigation.SettingsLinks
 import com.habitspen.feature.settings.navigation.settingsEntries
+import com.habitspen.feature.settings.navigation.settingsViewModelFactory
 import com.habitspen.feature.stats.navigation.HabitPageLinks
 import com.habitspen.feature.stats.navigation.habitPageEntries
 import com.habitspen.feature.stats.navigation.statsViewModelFactory
@@ -40,8 +42,8 @@ internal fun interface FeatureEntries {
 
 /**
  * What the features offer the app. It is made outside composition, where the store may be handed on
- * (HP10): [welcome], [today], [tiles], [journal] and [stats] make the state holders of those
- * screens, and [entries] adds the editors, the writer and the Habit page.
+ * (HP10): [welcome], [today], [tiles], [journal], [stats] and [settings] make the state holders of
+ * those screens, and [entries] adds the editors, the writer and the Habit page.
  */
 internal class Features(
     val welcome: ViewModelProvider.Factory,
@@ -49,16 +51,18 @@ internal class Features(
     val tiles: ViewModelProvider.Factory,
     val journal: ViewModelProvider.Factory,
     val stats: ViewModelProvider.Factory,
+    val settings: ViewModelProvider.Factory,
     val entries: FeatureEntries,
 )
 
-/** The features over [store] with [ringing], for the app and for its tests. */
-internal fun featuresOf(store: HabitStore, clock: Clock, ringing: Ringing): Features = Features(
+/** The features over [store] with [ringing] and [lock], for the app and for its tests. */
+internal fun featuresOf(store: HabitStore, clock: Clock, ringing: Ringing, lock: AppLock): Features = Features(
     welcome = welcomeViewModelFactory(store, clock),
     today = todayViewModelFactory(store, clock),
     tiles = tilesViewModelFactory(store, clock),
     journal = journalViewModelFactory(store, clock),
     stats = statsViewModelFactory(store, clock),
+    settings = settingsViewModelFactory(store, lock),
 ) { scope, links ->
     val sheet = SheetSceneStrategy.sheetMetadata()
     scope.tilesEntries(
@@ -81,6 +85,7 @@ internal fun featuresOf(store: HabitStore, clock: Clock, ringing: Ringing): Feat
         store = store,
         clock = clock,
         reminders = ringing.reminders,
+        lock = lock,
         links = links.settings,
         onBack = links.onClose,
     )

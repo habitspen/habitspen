@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.habitspen.core.designsystem.controls.LocalHpCovered
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -56,6 +57,8 @@ internal fun GuestConfirmCard(
     onCancel: () -> Unit,
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
+    // A window of its own would lie above the lock (stage-d.md §4.5).
+    if (LocalHpCovered.current) return
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             modifier = Modifier
