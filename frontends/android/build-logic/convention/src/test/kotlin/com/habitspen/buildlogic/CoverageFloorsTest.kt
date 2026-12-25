@@ -14,10 +14,11 @@ class CoverageFloorsTest {
     }
 
     @Test
-    fun `core database and data have 80 line and 70 branch coverage floors`() {
+    fun `core database, data and reminders have 80 line and 70 branch coverage floors`() {
         val expected = CoverageFloors.Floor(linePercent = 80, branchPercent = 70)
         assertEquals(expected, CoverageFloors.floorFor(":core:database"))
         assertEquals(expected, CoverageFloors.floorFor(":core:data"))
+        assertEquals(expected, CoverageFloors.floorFor(":core:reminders"))
     }
 
     @Test

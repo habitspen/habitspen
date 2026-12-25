@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.StatFs
 import android.os.StrictMode
 import android.os.storage.StorageManager
+import com.habitspen.core.reminders.ReminderDependencies
+import com.habitspen.core.reminders.Reminders
 import java.io.File
 import java.io.IOException
 
@@ -27,13 +29,16 @@ internal fun shouldTrimMemory(level: Int): Boolean = level >= ComponentCallbacks
 /**
  * Process entry point owning the single [AppGraph] instance (02 §5.4, 04 §9).
  */
-class HabitsApplication : Application() {
+class HabitsApplication :
+    Application(),
+    ReminderDependencies {
 
     val graph: AppGraph by lazy {
         val dbFile = File(File(applicationInfo.dataDir, DB_DIR_NAME), DB_FILE_NAME)
         val activityManager = getSystemService(ActivityManager::class.java)
         val memoryClassMb = activityManager?.memoryClass ?: DEFAULT_MEMORY_CLASS_MB
         AppGraph(
+            context = this,
             dbFile = dbFile,
             freeBytes = { availableStorageBytes(dbFile) },
             memoryClassMb = memoryClassMb,
@@ -41,6 +46,9 @@ class HabitsApplication : Application() {
             importDir = File(applicationInfo.dataDir, IMPORT_DIR),
         )
     }
+
+    override val reminders: Reminders
+        get() = graph.reminders
 
     override fun onCreate() {
         super.onCreate()

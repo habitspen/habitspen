@@ -3,6 +3,7 @@ package com.habitspen.feature.tiles.habit
 import androidx.compose.runtime.Immutable
 import com.habitspen.core.model.Group
 import com.habitspen.core.model.Routine
+import com.habitspen.feature.tiles.editor.PermissionStep
 import com.habitspen.feature.tiles.editor.SaveProblem
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 
@@ -32,6 +33,8 @@ internal data class HabitEditorState(
     val dirty: Boolean = false,
     val moreOpen: Boolean = false,
     val overlay: HabitOverlay = HabitOverlay.NONE,
+    /** Set after saving, while Android asks about notifications; the outcome waits for the answer. */
+    val permission: PermissionStep? = null,
     val problem: SaveProblem? = null,
     /** Set once the editor is done; the screen hands it on and clears it. */
     val outcome: EditorOutcome? = null,
@@ -56,5 +59,7 @@ internal sealed interface HabitEditorEvent {
     data object Discard : HabitEditorEvent
     data object Archive : HabitEditorEvent
     data object Delete : HabitEditorEvent
+    data object PermissionShown : HabitEditorEvent
+    class PermissionAnswered(val allowed: Boolean) : HabitEditorEvent
     data object OutcomeHandled : HabitEditorEvent
 }

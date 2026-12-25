@@ -22,6 +22,7 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.model.ThemeId
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.feature.settings.navigation.NotificationsLinks
 import com.habitspen.feature.settings.navigation.SettingsLinks
 import com.habitspen.feature.settings.navigation.SettingsTab
 import org.junit.Rule
@@ -55,7 +56,12 @@ public class AppShellScreenshotTest {
         screenshotRule.capture(name = "c6_shell_settings_light", theme = ThemeId.LIGHT) {
             HomeShell(initialTab = HomeTab.SETTINGS) { _, _ ->
                 SettingsTab(
-                    links = SettingsLinks(onOpen = {}, onNotYet = {}, onToast = {}),
+                    links = SettingsLinks(
+                        onOpen = {},
+                        onNotYet = {},
+                        onToast = {},
+                        notifications = NotificationsLinks({}, {}, {}),
+                    ),
                     bottomInset = hpBottomBarClearance(),
                 )
             }

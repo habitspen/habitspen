@@ -20,9 +20,9 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.domain.limits.MAX_DESCRIPTION
 import com.habitspen.core.domain.limits.SOFT_MAX_DESCRIPTION
+import com.habitspen.core.domain.routine.rings
 import com.habitspen.core.model.Importance
 import com.habitspen.core.model.Routine
-import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.model.codePointLength
 import com.habitspen.core.model.trimWhiteSpace
 import com.habitspen.core.ui.clockText
@@ -46,12 +46,10 @@ internal fun HabitMoreOptions(state: HabitEditorState, onEvent: (HabitEditorEven
             ImportanceSection(draft = draft, onEvent = onEvent)
             GroupSection(state = state, onEvent = onEvent)
             RoutineSection(state = state, onEvent = onEvent)
-            ReminderSection(draft = draft, routineRings = picked.any { it.rings() }, onEvent = onEvent)
+            ReminderSection(draft = draft, routineRings = picked.any { it.rings }, onEvent = onEvent)
         }
     }
 }
-
-private fun Routine.rings(): Boolean = time != null && ringDays != WeekdayMask.NONE
 
 /** What is set under the fold, in one line. */
 @Composable
@@ -147,7 +145,7 @@ private fun GroupSection(state: HabitEditorState, onEvent: (HabitEditorEvent) ->
 @Composable
 private fun RoutineSection(state: HabitEditorState, onEvent: (HabitEditorEvent) -> Unit) {
     val draft = state.draft
-    val ringing = state.routines.filter { it.id.value in draft.routineIds && it.rings() }
+    val ringing = state.routines.filter { it.id.value in draft.routineIds && it.rings }
     val separator = stringResource(R.string.tiles_and)
     val parts = ringing.map { routine ->
         val time = routine.time

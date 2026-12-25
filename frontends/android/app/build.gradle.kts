@@ -12,6 +12,7 @@ dependencies {
     implementation(projects.core.domain)
     implementation(projects.core.database)
     implementation(projects.core.data)
+    implementation(projects.core.reminders)
     implementation(projects.core.designsystem)
     implementation(projects.core.ui)
     implementation(projects.feature.auth)

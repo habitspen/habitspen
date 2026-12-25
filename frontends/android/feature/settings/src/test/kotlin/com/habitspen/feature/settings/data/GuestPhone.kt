@@ -96,19 +96,28 @@ internal class GuestPhone(val store: HabitStore, val scope: TestScope, val io: C
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun onGuestPhone(body: suspend GuestPhone.() -> Unit) {
     val dispatcher = StandardTestDispatcher()
-    val clock = MutableClock(date = TODAY, time = LocalTime.NOON)
     Dispatchers.setMain(dispatcher)
     try {
         runTest(dispatcher) {
-            TempHabitStore.create(clock = clock, dispatcher = dispatcher).use { temp ->
-                temp.store.open()
-                temp.store.state.first { it is StoreState.Ready }
-                temp.store.startGuest()
-                GuestPhone(temp.store, this, dispatcher).body()
-            }
+            withGuestPhone(this, dispatcher, body)
         }
     } finally {
         Dispatchers.resetMain()
+    }
+}
+
+/** Runs [body] on a guest's phone in a test that runs already, with its [scope] and [dispatcher]. */
+internal suspend fun withGuestPhone(
+    scope: TestScope,
+    dispatcher: CoroutineDispatcher,
+    body: suspend GuestPhone.() -> Unit,
+) {
+    val clock = MutableClock(date = TODAY, time = LocalTime.NOON)
+    TempHabitStore.create(clock = clock, dispatcher = dispatcher).use { temp ->
+        temp.store.open()
+        temp.store.state.first { it is StoreState.Ready }
+        temp.store.startGuest()
+        GuestPhone(temp.store, scope, dispatcher).body()
     }
 }
 

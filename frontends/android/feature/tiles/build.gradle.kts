@@ -6,3 +6,7 @@ plugins {
 android {
     namespace = "com.habitspen.feature.tiles"
 }
+
+dependencies {
+    implementation(projects.core.reminders)
+}

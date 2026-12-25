@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reminder_time_for_habit">Time for your habit.</string>
+    <string name="reminder_check_in">Check in: did you stay clean today?</string>
+    <plurals name="reminder_names_more">
+        <item quantity="one">%1$s + %2$d more</item>
+        <item quantity="other">%1$s + %2$d more</item>
+    </plurals>
+
+    <string name="channel_habits">Habit reminders</string>
+    <string name="channel_habits_description">Reminders at the times you set for individual habits</string>
+    <string name="channel_routine">Routine · %1$s · %2$s</string>
+    <string name="channel_routine_description">Routine reminders (%1$s, %2$s vibration)</string>
+    <string name="channel_routine_description_still">Routine reminders (%1$s, no vibration)</string>
+
+    <string name="ring_sunrise">Sunrise</string>
+    <string name="ring_chime">Chime</string>
+    <string name="ring_soft_bell">Soft bell</string>
+    <string name="ring_marimba">Marimba</string>
+    <string name="ring_silent">Silent</string>
+    <string name="buzz_none">None</string>
+    <string name="buzz_heartbeat">Heartbeat</string>
+    <string name="buzz_pulse">Pulse</string>
+    <string name="buzz_long_wave">Long wave</string>
+    <string name="buzz_rapid">Rapid</string>
+</resources>

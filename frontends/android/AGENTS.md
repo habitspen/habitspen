@@ -33,7 +33,7 @@ Each of these was wrong once and is now covered by a test:
 | Module | Kind | Purpose |
 |---|---|---|
 | `build-logic/` | Included build | Convention plugins (`habitspen.*`), `ModuleRules`, `BannedDependencies`, `CoverageFloors`, `VersionCode`, Compose stability gate G6, offline Robolectric + Roborazzi setup, root G7/G8 checks |
-| `:tooling:lint-rules` | JVM | Custom Android Lint checks (HP01, HP02, HP03, HP04, HP05, HP06, HP08, HP09, HP10, HP11, HP12, HP13, HP14) and their unit tests |
+| `:tooling:lint-rules` | JVM | Custom Android Lint checks (HP01, HP02, HP03, HP04, HP05, HP06, HP07, HP08, HP09, HP10, HP11, HP12, HP13, HP14) and their unit tests |
 | `:core:model` | JVM | Pure records, IDs, colour/icon keys, `WeekdayMask`, days & `SystemZoneClock`, `DateText`, Dart-compatible text rules (`clampTypedText`), journal tags, 24 built-in prompts |
 | `:core:domain` | JVM | Pure scoring engine (`Plan`, `HabitLog`, `StreakTable`, scores, streaks, rates, perfect runs, schedule shortening), routine timeline & Current rules, Groups rules/reorder/joins, and server-matched limits, checks, stamps, positions & typing caps |
 | `:core:database` | JVM | Bundled SQLite `HabitsDb` (writer + reader connections, WAL, open inspection & `OpenProblem`), schema v1 & Flutter's SQL (`*Sql`, `*Row`, mappers), `WriteGate`, `WriteTx`, `ChangeSet`, `MetaKey` |
@@ -41,12 +41,13 @@ Each of these was wrong once and is now covered by a test:
 | `:core:importer` | JVM | Reads and writes the files a person picks or saves: the backup format, checked row by row, with Flutter's exact bytes, the two CSV exports, and imports (Habits Pen JSON, habits and journal CSV, Loop CSV and ZIP). Sees `model` and `domain` only, never the database |
 | `:core:designsystem` | Android library | 4 themes, 4 accents, 9 habit colours, Outfit/Urbanist typography, spacing/shadows, the phone's 12/24-hour setting (`HpTheme.is24Hour`), Liquid Glass backdrop, motion/haptics, `HpIcon` + 144 generated icons (`tool/icons_from_flutter.py`) + brand marks, all shared controls, `HpSheet`, `HpToastHost`, `HpSlidePager` |
 | `:core:ui` | Android library | Words shared by screens (refusals, days, log types, weights, sounds, vibrations, a Routine's times), `SheetGuard`, the habit Tile (`tile/`), the week strip and month calendar (`week/`), `ScaleDown` |
-| `:feature:tiles` | Android library | The Tiles tab (habits, Groups, Reorder, Archived, Routines, Today's timeline), both editors, their keys, `TilesTab` and `tilesEntries` |
+| `:core:reminders` | Android library | Everything that rings: `Reminders` (follows the store, sets only the alarms that differ), its two receivers, notification channels, the Routine sounds, the permission question, `RingPreview` (trying a sound or vibration). Works in one worker, without the store when an alarm comes |
+| `:feature:tiles` | Android library | The Tiles tab (habits, Groups, Reorder, Archived, Routines, Today's timeline), both editors (they ask for the notification permission after saving), their keys, `TilesTab` and `tilesEntries` |
 | `:feature:today` | Android library | The Today tab: header, week strip and month calendar, Routine cards, the grid of Tiles with Groups and Completed, Edit layout, the + menu, the celebration; `TodayTab` |
 | `:feature:auth` | Android library | Welcome with its playing preview (logging in and signing up come in Stage E) |
 | `:feature:journal` | Android library | The Journal tab (list, search, filters, scroll button, Journals sheet, journal editor), an entry's sheet with its day picker, and the writer: rich text field, toolbar, panels, prompts; `JournalTab`, `JournalOverlay`, `journalEntries` |
 | `:feature:stats` | Android library | The Stats tab (tiles, month calendar, trend chart, completion and mood cards) and the Habit page (`habitPageEntries`) |
-| `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data** |
+| `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, Notifications, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data** |
 | `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, and `TempHabitStore` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, and `sampleSnapshot` |
 | `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out |

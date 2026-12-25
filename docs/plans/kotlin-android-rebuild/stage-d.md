@@ -283,6 +283,6 @@ Every slice ends with `./gradlew check` green, its tests in place and the `previ
 |---|---|
 | **C35** | When the phone's time zone or clock changes, reminders move to the new local time at once. Today's app moves them only the next time you open it. |
 | **C37** | Each start of the app sets all its reminders anew. So they come back after Android's *Force stop* as soon as you open the app; today's app stays silent until you change a reminder. |
-| **C39** | The page *"Reminders unavailable"* is left out. Today's app shows it only where there are no Android alarms at all, which can't happen here. |
+| **C39** | The page *"Reminders unavailable"* is left out. Today's app shows it when its reminders can't start, which can't happen here: the Kotlin app has no plugin that could fail. Today's release build does show it, because its notification icon is missing ([log of chat 1](../../logs/work/2026-12/2026-12-25-kotlin-stage-d-chat-1.md#follow-up)). |
 
 No questions for the owner: the source and earlier decisions answer everything else.

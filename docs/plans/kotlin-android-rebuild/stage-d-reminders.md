@@ -52,7 +52,6 @@ fun planReminders(habits: List<Habit>, routines: List<Routine>): ReminderPlan
 
 ```kotlin
 class Reminders(context: Context, store: HabitStore, clock: Clock, scope: CoroutineScope, io: CoroutineDispatcher) {
-    val preview: RingPreview                        // §5.2
     fun start()                                     // follows the store from now on; a second call does nothing
     fun refresh()                                   // on every return to the app
     suspend fun status(): ReminderStatus            // §6
@@ -60,7 +59,8 @@ class Reminders(context: Context, store: HabitStore, clock: Clock, scope: Corout
     fun answered(allowed: Boolean)
     val wasDenied: Boolean
 }
-data class ReminderStatus(val isAllowed: Boolean, val isOnTime: Boolean, val skipped: Int)
+data class ReminderStatus(val isAllowed: Boolean, val isOnTime: Boolean)
+class RingPreview(context: Context, scope: CoroutineScope, io: CoroutineDispatcher)      // §5.2, one in AppGraph
 interface ReminderDependencies { val reminders: Reminders }       // HabitsApplication hands out AppGraph's
 object ReminderTap { const val EXTRA = "com.habitspen.app.extra.REMINDER" }
 ```
@@ -77,7 +77,7 @@ Inside: `AlarmBook` (what is set, in memory and in its file), `nextRing`, `RingC
 
 ### 3.3 One after the other
 
-All work with alarms, channels and the file runs in `withContext(worker)`, `worker = io.limitedParallelism(1)`, in blocks **without a suspension point**. So two of them can never mix, without a `Mutex`. Reading the store comes before such a block, never inside it.
+All work with alarms, channels and the file runs in `withContext(worker)`, `worker = io.limitedParallelism(1)`, in blocks **without a suspension point**. So two of them can never mix, without a `Mutex`. A block takes the newest snapshot itself (`store.state.value`, which doesn't wait): so two changes at once end in the second, whichever block runs first. Only *waiting* for the store comes before a block.
 
 ### 3.4 Setting only what differs
 
@@ -88,7 +88,7 @@ For each planned reminder, with `moment = nextRing(…)`:
 | Case | What happens |
 |---|---|
 | set in this process with the same content, moment and exactness | nothing |
-| **still on its way:** the book holds a moment that is over, but by less than two hours, and it is this reminder's weekday and time | the alarm stays; only its texts are renewed. Without the permission for exact times Android may bring it up to an hour late, and setting it anew would swallow today's |
+| **still on its way:** the book holds a moment that is over, but by less than two hours, it is this reminder's weekday and time, and Android still knows the alarm (`FLAG_NO_CREATE`; after a restart or *Force stop* it doesn't) | the alarm stays; only its texts are renewed. Without the permission for exact times Android may bring it up to an hour late, and setting it anew would swallow today's |
 | everything else | set, in place of the old one |
 
 Then every key in the book that is no longer planned is cancelled, and the book is written.
@@ -109,7 +109,7 @@ Then every key in the book that is no longer planned is cancelled, and the book 
 
 It needs neither the store nor the database, so it also rings if `habits.db` can't be opened. It ends within Android's 10 seconds.
 
-**The notification** (`Notification.Builder`): the channel, small icon `ic_stat_habit`, title, body, `setAutoCancel(true)`, nothing else. Shown with `notify(tag = target, id = weekday)`: another weekday's stands beside it, as in today's app. The tap starts the app with its own launch intent and the extra of [stage-d.md §3.1](stage-d.md#31-the-words-in-a-notifications-intent), immutable. **Names are shown on the phone's lock screen as today;** App Lock doesn't change that.
+**The notification** (`Notification.Builder`): the channel, small icon `ic_stat_habit`, title, body, `setAutoCancel(true)`, nothing else. Shown with `notify(tag = target, id = weekday)`: another weekday's stands beside it, as in today's app. The tap starts the app with its own launch intent and the extra of [stage-d.md §3.1](stage-d.md#31-the-words-in-a-notifications-intent), immutable, with `FLAG_ACTIVITY_SINGLE_TOP` (an open app gets it in `onNewIntent`) and the key as its data, so two notifications never share one. **Names are shown on the phone's lock screen as today;** App Lock doesn't change that.
 
 **While the phone was off:** a reminder whose time passed is not shown afterwards; the next one is a week later. The same as today.
 
@@ -189,7 +189,7 @@ Never at a start. **After saving, before the editor closes**, once per process, 
 2. The screen sees `WANTED`, sends `PermissionShown` (state `SHOWN`, so a turned phone doesn't ask twice) and starts `ActivityResultContracts.RequestPermission` with `POST_NOTIFICATIONS`.
 3. The answer → `PermissionAnswered(allowed)` → `reminders.answered(…)` → the outcome goes out: the editor closes, then the toast comes, **whatever the answer was**.
 
-`shouldAsk()` is false before Android 13, where there is nothing to ask. `HabitEditorViewModel` and `RoutineEditorViewModel` get the parameter `reminders: Reminders`, `tilesEntries` too. The habit was saved before the question, so an app closed by Android meanwhile loses nothing.
+`shouldAsk()` is false before Android 13, where there is nothing to ask. `HabitEditorViewModel` and `RoutineEditorViewModel` get the parameter `reminders: Reminders`, `tilesEntries` too. The habit was saved before the question, so an app closed by Android meanwhile loses nothing; the open question is kept in the saved state, and the editor then closes instead of saving a second time.
 
 ### 5.2 Trying a sound or a vibration (E-05)
 
@@ -216,7 +216,7 @@ Index row *Notifications* opens it; it shows no value, as today. An ordinary pag
 
 ### 6.1 The state
 
-`NotificationsUiState`: `card: ReminderCard` (`CHECKING`, `OFF`, `LATE`, `ON`), `canOpenSettings`, `skipped`, `rows: List<RingRow>`. Read again when the page opens, at every return to it, and after an answer to the question.
+`NotificationsUiState`: `card: ReminderCard` (`CHECKING`, `OFF`, `LATE`, `ON`), `canOpenSettings`, `skipped`, `rows: List<RingRow>`. `card` is read again when the page opens, at every return to it, and after an answer to the question. `rows` and `skipped` (from `planReminders`) follow the store.
 
 Section *"Reminders"* / *"Routines and habit reminders ring on this phone on the days they’re due. Set the times on the Tiles screen."*, then the card: radius 24, padding 16; circle of 40 dp with an icon of 20; title 16 / 700; message 14 / 500, line height 1.4. Changes fade in 260 ms.
 
@@ -275,7 +275,7 @@ Robolectric's shadows stand in for Android's services: no interface is written f
 | permission taken and given back | `adb shell pm revoke $P android.permission.POST_NOTIFICATIONS`, `pm grant …` (Android 13 and newer) |
 | exact times refused and allowed | `adb shell cmd appops set $P SCHEDULE_EXACT_ALARM deny`, then `default` (Android 12 and newer) |
 | sleep mode | `adb shell cmd deviceidle force-idle`, afterwards `unforce` |
-| battery saver | `adb shell settings put global low_power 1` with the cable logically out: `adb shell dumpsys battery unplug`; afterwards `low_power 0` and `dumpsys battery reset` |
+| battery saver | by hand, with the switch in Android's settings. **Not with `settings put global low_power 1`:** on the A15 that starts Samsung's *Maximum power saving*, which stops and pauses most apps, and `low_power 0` doesn't bring them back. Only that switch does, on and off again |
 | *Force stop* | `adb shell am force-stop $P`, then open the app |
 | another time zone | by hand in Android's settings; note the old one first, *automatic* back on afterwards |
 

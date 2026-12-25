@@ -1,6 +1,5 @@
 package com.habitspen.feature.tiles.routine
 
-import androidx.lifecycle.SavedStateHandle
 import com.habitspen.core.model.RoutineSound
 import com.habitspen.core.model.RoutineVibration
 import com.habitspen.core.model.WeekdayMask
@@ -11,24 +10,29 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.LocalTime
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The Routine editor's rules (E-10 to E-18). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class RoutineEditorViewModelTest {
 
-    @BeforeTest
+    @Before
     fun setMain() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
-    @AfterTest
+    @After
     fun resetMain() {
         Dispatchers.resetMain()
     }
@@ -37,8 +41,7 @@ class RoutineEditorViewModelTest {
     fun `a new Routine starts at 7 PM every day and takes the picked habits`() = runTest {
         editors(this) {
             val habit = addHabit("Read")
-            val model = RoutineEditorViewModel(store, null, SavedStateHandle())
-            collect(model.state)
+            val model = routineEditor()
 
             assertFalse(model.state.value.canSave)
             model.onEvent(RoutineEditorEvent.Edit { copy(name = "Evening", habitIds = listOf(habit.value)) })
@@ -59,8 +62,7 @@ class RoutineEditorViewModelTest {
     @Test
     fun `without a time the days, sound and vibration stay as they were saved`() = runTest {
         editors(this) {
-            val created = RoutineEditorViewModel(store, null, SavedStateHandle())
-            collect(created.state)
+            val created = routineEditor()
             created.onEvent(
                 RoutineEditorEvent.Edit {
                     copy(name = "Morning", weekdays = WeekdayMask.WEEKDAYS.bits, sound = RoutineSound.MARIMBA)
@@ -70,8 +72,7 @@ class RoutineEditorViewModelTest {
             settle()
             val id = snapshot().routines.single().id
 
-            val model = RoutineEditorViewModel(store, id, SavedStateHandle())
-            collect(model.state)
+            val model = routineEditor(id)
             model.onEvent(RoutineEditorEvent.Edit { withTime(false) })
             model.onEvent(RoutineEditorEvent.Save)
             settle()
@@ -95,13 +96,11 @@ class RoutineEditorViewModelTest {
     @Test
     fun `closing asks after a change and delete reports itself`() = runTest {
         editors(this) {
-            val created = RoutineEditorViewModel(store, null, SavedStateHandle())
-            collect(created.state)
+            val created = routineEditor()
             created.onEvent(RoutineEditorEvent.Edit { copy(name = "Break") })
             created.onEvent(RoutineEditorEvent.Save)
             settle()
-            val model = RoutineEditorViewModel(store, snapshot().routines.single().id, SavedStateHandle())
-            collect(model.state)
+            val model = routineEditor(snapshot().routines.single().id)
 
             assertFalse(model.state.value.dirty)
             model.onEvent(RoutineEditorEvent.Edit { copy(sound = RoutineSound.SILENT) })
@@ -121,8 +120,7 @@ class RoutineEditorViewModelTest {
     @Test
     fun `a second tap on Add while the sheet slides out adds nothing`() = runTest {
         editors(this) {
-            val model = RoutineEditorViewModel(store, null, SavedStateHandle())
-            collect(model.state)
+            val model = routineEditor()
             model.onEvent(RoutineEditorEvent.Edit { copy(name = "Evening") })
             model.onEvent(RoutineEditorEvent.Save)
             settle()

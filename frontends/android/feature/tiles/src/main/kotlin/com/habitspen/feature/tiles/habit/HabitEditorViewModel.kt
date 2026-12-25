@@ -11,13 +11,17 @@ import com.habitspen.core.data.Snapshot
 import com.habitspen.core.data.StoreState
 import com.habitspen.core.data.WriteResult
 import com.habitspen.core.domain.routine.inDayOrder
+import com.habitspen.core.domain.routine.rings
 import com.habitspen.core.model.GroupId
 import com.habitspen.core.model.Habit
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.IconKey
+import com.habitspen.core.model.Routine
 import com.habitspen.core.model.RoutineId
 import com.habitspen.core.model.TileSize
 import com.habitspen.core.model.trimWhiteSpace
+import com.habitspen.core.reminders.Reminders
+import com.habitspen.feature.tiles.editor.PermissionStep
 import com.habitspen.feature.tiles.editor.saveProblem
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,11 +40,13 @@ import java.time.LocalDate
 private const val STOP_TIMEOUT_MS = 5_000L
 private const val KEY_DRAFT = "draft"
 private const val KEY_ORIGINAL = "original"
+private const val KEY_ASKED = "asked"
 
 /** The habit editor (E-01 to E-09): one new habit, or the habit [habitId]. */
 internal class HabitEditorViewModel(
     private val store: HabitStore,
     private val clock: Clock,
+    private val reminders: Reminders,
     private val habitId: HabitId?,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
@@ -57,6 +63,9 @@ internal class HabitEditorViewModel(
         val finished: Boolean = false,
         val result: WriteResult<Habit>? = null,
         val outcome: EditorOutcome? = null,
+        val permission: PermissionStep? = null,
+        /** The outcome that waits for the answer about notifications. */
+        val waiting: EditorOutcome? = null,
     )
 
     private val session = MutableStateFlow(Session(draft = restore(KEY_DRAFT), original = restore(KEY_ORIGINAL)))
@@ -68,13 +77,16 @@ internal class HabitEditorViewModel(
     )
 
     init {
-        if (session.value.original == null) {
+        if (saved.get<Boolean>(KEY_ASKED) == true) {
+            // Android closed the app during the question: everything is saved already.
+            finish(EditorOutcome.Closed)
+        } else if (session.value.original == null) {
             viewModelScope.launch { open(store.state.filterIsInstance<StoreState.Ready>().first().snapshot) }
         }
     }
 
     fun onEvent(event: HabitEditorEvent) {
-        if (session.value.finished && event != HabitEditorEvent.OutcomeHandled) return
+        if (session.value.finished && !event.isAfterTheEnd()) return
         when (event) {
             is HabitEditorEvent.Edit -> edit(event.change)
             HabitEditorEvent.ToggleMore -> session.update { it.copy(moreOpen = !it.moreOpen) }
@@ -86,6 +98,8 @@ internal class HabitEditorViewModel(
             HabitEditorEvent.Discard -> finish(EditorOutcome.Closed)
             HabitEditorEvent.Archive -> archive()
             HabitEditorEvent.Delete -> delete()
+            HabitEditorEvent.PermissionShown -> session.update { it.copy(permission = PermissionStep.SHOWN) }
+            is HabitEditorEvent.PermissionAnswered -> answered(event.allowed)
             HabitEditorEvent.OutcomeHandled -> session.update { it.copy(outcome = null) }
         }
     }
@@ -123,12 +137,26 @@ internal class HabitEditorViewModel(
         session.update { it.copy(outcome = outcome, overlay = HabitOverlay.NONE, finished = true) }
     }
 
+    /** It is saved: leaves at once, or after the question about notifications if there is one to ask. */
+    private fun leave(outcome: EditorOutcome, rings: Boolean) {
+        if (!rings || !reminders.shouldAsk()) return finish(outcome)
+        saved[KEY_ASKED] = true
+        session.update { it.copy(permission = PermissionStep.WANTED, waiting = outcome, finished = true) }
+    }
+
+    private fun answered(allowed: Boolean) {
+        val outcome = session.value.waiting ?: return
+        reminders.answered(allowed)
+        session.update { it.copy(permission = null, waiting = null) }
+        finish(outcome)
+    }
+
     private fun save() {
         val now = current()
         if (!now.canSave || session.value.busy) return
         val draft = now.draft
         val name = draft.name.trimWhiteSpace()
-        write {
+        write(rings = draft.newlyRings(before = session.value.original.takeIf { habitId != null }, now.routines)) {
             val result = if (habitId == null) {
                 store.habits.add(new = draft.toNewHabit(LocalDate.now(clock)), newGroup = draft.newGroup)
             } else {
@@ -159,14 +187,14 @@ internal class HabitEditorViewModel(
     }
 
     /** Runs one write at a time and leaves when it saved, or when the habit is already gone. */
-    private fun write(block: suspend () -> Pair<WriteResult<Habit>, EditorOutcome>) {
+    private fun write(rings: Boolean = false, block: suspend () -> Pair<WriteResult<Habit>, EditorOutcome>) {
         if (session.value.busy) return
         session.update { it.copy(busy = true, result = null) }
         viewModelScope.launch {
             val (result, onSaved) = block()
             session.update { it.copy(busy = false, result = result) }
             when (result) {
-                is WriteResult.Saved -> finish(onSaved)
+                is WriteResult.Saved -> leave(outcome = onSaved, rings = rings)
                 WriteResult.Gone -> finish(EditorOutcome.Closed)
                 is WriteResult.Refused, is WriteResult.Failed -> Unit
             }
@@ -198,6 +226,7 @@ internal class HabitEditorViewModel(
             dirty = dirty,
             moreOpen = session.moreOpen,
             overlay = session.overlay,
+            permission = session.permission,
             problem = session.result?.saveProblem(),
             outcome = session.outcome,
         )
@@ -211,6 +240,17 @@ internal class HabitEditorViewModel(
         session.value.draft?.let { saved[KEY_DRAFT] = Json.encodeToString(it) }
         session.value.original?.let { saved[KEY_ORIGINAL] = Json.encodeToString(it) }
     }
+}
+
+/** What may still come while the editor is on its way out. */
+private fun HabitEditorEvent.isAfterTheEnd(): Boolean = this is HabitEditorEvent.PermissionAnswered ||
+    this == HabitEditorEvent.PermissionShown ||
+    this == HabitEditorEvent.OutcomeHandled
+
+/** Whether saving this makes the habit ring in a way it didn't [before] (stage-d-reminders.md §5.1). */
+private fun HabitDraft.newlyRings(before: HabitDraft?, routines: List<Routine>): Boolean {
+    val joined = routineIds - before?.routineIds.orEmpty().toSet()
+    return (reminder && before?.reminder != true) || routines.any { it.id.value in joined && it.rings }
 }
 
 private fun HabitDraft.toNewHabit(today: LocalDate): NewHabit = NewHabit(

@@ -7,6 +7,8 @@ import androidx.navigation3.runtime.NavKey
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.RoutineId
+import com.habitspen.core.reminders.Reminders
+import com.habitspen.core.reminders.RingPreview
 import com.habitspen.feature.tiles.habit.HabitEditorScreen
 import com.habitspen.feature.tiles.habit.HabitEditorViewModel
 import com.habitspen.feature.tiles.routine.RoutineEditorScreen
@@ -77,6 +79,14 @@ public sealed interface EditorOutcome {
     ) : EditorOutcome
 }
 
+/** What the editors need to ask about notifications and to try a sound. */
+public class Ringing(
+    /** The app's reminders. */
+    public val reminders: Reminders,
+    /** Plays sounds and vibrations. */
+    public val preview: RingPreview,
+)
+
 /**
  * The feature's entries. [sheet] marks them as sheets; [onDone] closes the editor on top and
  * [onHistory] opens a habit's page.
@@ -84,19 +94,28 @@ public sealed interface EditorOutcome {
 public fun EntryProviderScope<NavKey>.tilesEntries(
     store: HabitStore,
     clock: Clock,
+    ringing: Ringing,
     sheet: Map<String, Any>,
     onDone: (EditorOutcome) -> Unit,
     onHistory: (HabitId) -> Unit,
 ) {
     entry<HabitEditorKey>(metadata = sheet) { key ->
         val id = key.habitId?.let(::HabitId)
-        val model = viewModel { HabitEditorViewModel(store, clock, id, createSavedStateHandle()) }
+        val model = viewModel { HabitEditorViewModel(store, clock, ringing.reminders, id, createSavedStateHandle()) }
         val history: (() -> Unit)? = if (id != null && key.showsHistory) ({ onHistory(id) }) else null
         HabitEditorScreen(viewModel = model, onDone = onDone, onHistory = history)
     }
     entry<RoutineEditorKey>(metadata = sheet) { key ->
         val id = key.routineId?.let(::RoutineId)
-        val model = viewModel { RoutineEditorViewModel(store, id, createSavedStateHandle()) }
+        val model = viewModel {
+            RoutineEditorViewModel(
+                store,
+                ringing.reminders,
+                ringing.preview,
+                id,
+                createSavedStateHandle(),
+            )
+        }
         RoutineEditorScreen(viewModel = model, onDone = onDone)
     }
 }

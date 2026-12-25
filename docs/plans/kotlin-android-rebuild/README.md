@@ -100,7 +100,7 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, cha
 | Chat | Laptop | Model, effort | Paste this |
 |---|---|---|---|
 | PLAN | **B** | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-d-plan.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part PLAN.` |
-| BUILD chat 1 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 1.` |
+| BUILD chat 1 | **B**, done on A | [done](../../logs/work/2026-12/2026-12-25-kotlin-stage-d-chat-1.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 1.` |
 | BUILD chat 2 | A | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 2.` |
 | CHECK + FIX | A | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part CHECK + FIX.` |
 

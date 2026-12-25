@@ -41,6 +41,7 @@ import com.habitspen.core.ui.daysText
 import com.habitspen.core.ui.logHint
 import com.habitspen.core.ui.logLabel
 import com.habitspen.feature.tiles.R
+import com.habitspen.feature.tiles.editor.AskPermission
 import com.habitspen.feature.tiles.editor.DeleteButton
 import com.habitspen.feature.tiles.editor.EditorDivider
 import com.habitspen.feature.tiles.editor.EditorError
@@ -67,6 +68,11 @@ internal fun HabitEditorScreen(
             viewModel.onEvent(HabitEditorEvent.OutcomeHandled)
         }
     }
+    AskPermission(
+        step = state.permission,
+        onShown = { viewModel.onEvent(HabitEditorEvent.PermissionShown) },
+        onAnswered = { viewModel.onEvent(HabitEditorEvent.PermissionAnswered(it)) },
+    )
     HabitEditorContent(state = state, onEvent = viewModel::onEvent, onHistory = onHistory, modifier = modifier)
 }
 

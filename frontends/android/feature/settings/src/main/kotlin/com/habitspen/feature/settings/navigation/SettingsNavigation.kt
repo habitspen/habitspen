@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.habitspen.core.data.HabitStore
+import com.habitspen.core.reminders.Reminders
 import com.habitspen.core.ui.ToastWords
 import com.habitspen.feature.settings.about.AboutScreen
 import com.habitspen.feature.settings.about.LicenceText
@@ -23,6 +24,8 @@ import com.habitspen.feature.settings.guest.GuestAccountPage
 import com.habitspen.feature.settings.guest.GuestAiPage
 import com.habitspen.feature.settings.guest.GuestPrivacyPage
 import com.habitspen.feature.settings.index.SettingsIndex
+import com.habitspen.feature.settings.notifications.NotificationsScreen
+import com.habitspen.feature.settings.notifications.NotificationsViewModel
 import kotlinx.serialization.Serializable
 import java.time.Clock
 
@@ -36,6 +39,9 @@ public enum class SettingsPage {
 
     /** Theme, accent colour, motion and feel. */
     APPEARANCE,
+
+    /** Whether reminders come through, and what rings. */
+    NOTIFICATIONS,
 
     /** Devices and activity; App Lock from Stage D. */
     PRIVACY,
@@ -76,6 +82,18 @@ public data class SettingsLinks(
     val onNotYet: () -> Unit,
     /** Shows a toast. */
     val onToast: (ToastWords) -> Unit,
+    /** Where the page **Notifications** leads. */
+    val notifications: NotificationsLinks,
+)
+
+/** Where **What rings** leads. */
+public data class NotificationsLinks(
+    /** Opens the editor of the habit with this ID over the page. */
+    val onEditHabit: (String) -> Unit,
+    /** Opens the editor of the Routine with this ID over the page. */
+    val onEditRoutine: (String) -> Unit,
+    /** Closes the page and shows the Tiles tab. */
+    val onOpenTiles: () -> Unit,
 )
 
 /** The Settings tab. */
@@ -94,6 +112,7 @@ public fun SettingsTab(links: SettingsLinks, bottomInset: Dp, modifier: Modifier
 public fun EntryProviderScope<NavKey>.settingsEntries(
     store: HabitStore,
     clock: Clock,
+    reminders: Reminders,
     links: SettingsLinks,
     onBack: () -> Unit,
 ) {
@@ -104,6 +123,11 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
             SettingsPage.APPEARANCE -> {
                 val model = viewModel { AppearanceViewModel(store) }
                 AppearanceScreen(viewModel = model, onBack = onBack, onToast = links.onToast)
+            }
+
+            SettingsPage.NOTIFICATIONS -> {
+                val model = viewModel { NotificationsViewModel(store, reminders) }
+                NotificationsScreen(viewModel = model, links = links.notifications, onBack = onBack)
             }
 
             SettingsPage.PRIVACY -> GuestPrivacyPage(onBack = onBack)

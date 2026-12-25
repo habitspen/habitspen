@@ -7,6 +7,10 @@ android {
     namespace = "com.habitspen.feature.settings"
 }
 
+dependencies {
+    implementation(projects.core.reminders)
+}
+
 // `LicencesTest` holds the licences page against what the app is built from.
 tasks.withType<Test>().configureEach {
     val appLock = rootProject.file("app/gradle.lockfile")

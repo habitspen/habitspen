@@ -189,6 +189,9 @@ public data class HpColors(
         /** Base colour behind Liquid Glass glows (`#0B0B10`). */
         public val GlassBase: Color = Color(0xFF0B0B10)
 
+        /** Circle behind an icon on a reversed card in the light theme (`#262626`). */
+        public val OnReverse: Color = Color(0xFF262626)
+
         /** Standard white ink for coloured pills and solid fills. */
         public val PureWhite: Color = Color(0xFFFFFFFF)
 

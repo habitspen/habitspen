@@ -14,7 +14,11 @@ import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.IconKey
 import com.habitspen.core.model.Routine
 import com.habitspen.core.model.RoutineId
+import com.habitspen.core.model.RoutineSound
 import com.habitspen.core.model.trimWhiteSpace
+import com.habitspen.core.reminders.Reminders
+import com.habitspen.core.reminders.RingPreview
+import com.habitspen.feature.tiles.editor.PermissionStep
 import com.habitspen.feature.tiles.editor.saveProblem
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,10 +35,13 @@ import kotlinx.serialization.json.Json
 private const val STOP_TIMEOUT_MS = 5_000L
 private const val KEY_DRAFT = "draft"
 private const val KEY_ORIGINAL = "original"
+private const val KEY_ASKED = "asked"
 
 /** The Routine editor (E-10 to E-18): one new Routine, or the Routine [routineId]. */
 internal class RoutineEditorViewModel(
     private val store: HabitStore,
+    private val reminders: Reminders,
+    private val preview: RingPreview,
     private val routineId: RoutineId?,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
@@ -50,35 +57,71 @@ internal class RoutineEditorViewModel(
         val finished: Boolean = false,
         val result: WriteResult<Routine>? = null,
         val outcome: EditorOutcome? = null,
+        val permission: PermissionStep? = null,
+        /** The outcome that waits for the answer about notifications. */
+        val waiting: EditorOutcome? = null,
     )
 
     private val session = MutableStateFlow(Session(draft = restore(KEY_DRAFT), original = restore(KEY_ORIGINAL)))
 
-    val state: StateFlow<RoutineEditorState> = combine(store.state, session, ::stateOf).stateIn(
+    val state: StateFlow<RoutineEditorState> = combine(store.state, session, preview.playing, ::stateOf).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-        initialValue = stateOf(store.state.value, session.value),
+        initialValue = stateOf(store.state.value, session.value, preview.playing.value),
     )
 
     init {
-        if (session.value.original == null) {
+        if (saved.get<Boolean>(KEY_ASKED) == true) {
+            // Android closed the app during the question: everything is saved already.
+            finish(EditorOutcome.Closed)
+        } else if (session.value.original == null) {
             viewModelScope.launch { open(store.state.filterIsInstance<StoreState.Ready>().first().snapshot) }
         }
     }
 
     fun onEvent(event: RoutineEditorEvent) {
-        if (session.value.finished && event != RoutineEditorEvent.OutcomeHandled) return
+        if (session.value.finished && !event.isAfterTheEnd()) return
         when (event) {
             is RoutineEditorEvent.Edit -> edit(event.change)
+
+            is RoutineEditorEvent.PickSound -> {
+                edit { copy(sound = event.sound) }
+                preview.toggle(event.sound)
+            }
+
+            is RoutineEditorEvent.TrySound -> preview.toggle(event.sound)
+
+            is RoutineEditorEvent.PickVibration -> {
+                edit { copy(vibration = event.vibration) }
+                preview.buzz(event.vibration)
+            }
+
+            RoutineEditorEvent.Paused -> preview.stop()
+
             RoutineEditorEvent.ToggleMore -> session.update { it.copy(moreOpen = !it.moreOpen) }
+
             RoutineEditorEvent.AskDelete -> show(RoutineOverlay.DELETE)
+
             RoutineEditorEvent.CloseOverlay -> show(RoutineOverlay.NONE)
+
             RoutineEditorEvent.Save -> save()
+
             RoutineEditorEvent.Close -> close()
+
             RoutineEditorEvent.Discard -> finish(EditorOutcome.Closed)
+
             RoutineEditorEvent.Delete -> delete()
+
+            RoutineEditorEvent.PermissionShown -> session.update { it.copy(permission = PermissionStep.SHOWN) }
+
+            is RoutineEditorEvent.PermissionAnswered -> answered(event.allowed)
+
             RoutineEditorEvent.OutcomeHandled -> session.update { it.copy(outcome = null) }
         }
+    }
+
+    override fun onCleared() {
+        preview.stop()
     }
 
     private fun open(snapshot: Snapshot) {
@@ -94,6 +137,7 @@ internal class RoutineEditorViewModel(
 
     private fun edit(change: RoutineDraft.() -> RoutineDraft) {
         session.update { it.copy(draft = it.draft?.change(), result = null) }
+        if (session.value.draft?.ringing != true) preview.stop()
         keep()
     }
 
@@ -114,13 +158,28 @@ internal class RoutineEditorViewModel(
         session.update { it.copy(outcome = outcome, overlay = RoutineOverlay.NONE, finished = true) }
     }
 
+    /** It is saved: leaves at once, or after the question about notifications if there is one to ask. */
+    private fun leave(outcome: EditorOutcome, rings: Boolean) {
+        if (!rings || !reminders.shouldAsk()) return finish(outcome)
+        saved[KEY_ASKED] = true
+        session.update { it.copy(permission = PermissionStep.WANTED, waiting = outcome, finished = true) }
+    }
+
+    private fun answered(allowed: Boolean) {
+        val outcome = session.value.waiting ?: return
+        reminders.answered(allowed)
+        session.update { it.copy(permission = null, waiting = null) }
+        finish(outcome)
+    }
+
     private fun save() {
         val now = current()
         if (!now.canSave) return
         val draft = now.draft
         val name = draft.name.trimWhiteSpace()
         val habits = draft.habitIds.mapTo(LinkedHashSet(), ::HabitId)
-        write {
+        val rings = now.ringsAs(draft) && !(session.value.original?.let(now::ringsAs) == true && routineId != null)
+        write(rings) {
             if (routineId == null) {
                 store.routines.add(new = draft.toNewRoutine(), habits = habits) to EditorOutcome.RoutineAdded(name)
             } else {
@@ -137,23 +196,25 @@ internal class RoutineEditorViewModel(
         write { store.routines.delete(id) to EditorOutcome.RoutineDeleted(name) }
     }
 
-    private fun write(block: suspend () -> Pair<WriteResult<Routine>, EditorOutcome>) {
+    private fun write(rings: Boolean = false, block: suspend () -> Pair<WriteResult<Routine>, EditorOutcome>) {
         if (session.value.busy) return
+        preview.stop()
         session.update { it.copy(busy = true, result = null) }
         viewModelScope.launch {
             val (result, onSaved) = block()
             session.update { it.copy(busy = false, result = result) }
             when (result) {
-                is WriteResult.Saved -> finish(onSaved)
+                is WriteResult.Saved -> leave(outcome = onSaved, rings = rings)
                 WriteResult.Gone -> finish(EditorOutcome.Closed)
                 is WriteResult.Refused, is WriteResult.Failed -> Unit
             }
         }
     }
 
-    private fun current(): RoutineEditorState = stateOf(store.state.value, session.value)
+    private fun current(): RoutineEditorState =
+        stateOf(storeState = store.state.value, session = session.value, playing = preview.playing.value)
 
-    private fun stateOf(storeState: StoreState, session: Session): RoutineEditorState {
+    private fun stateOf(storeState: StoreState, session: Session, playing: RoutineSound?): RoutineEditorState {
         val snapshot = (storeState as? StoreState.Ready)?.snapshot
         val opened = session.original
         val typed = session.draft
@@ -173,6 +234,8 @@ internal class RoutineEditorViewModel(
             dirty = dirty,
             moreOpen = session.moreOpen,
             overlay = session.overlay,
+            playing = playing,
+            permission = session.permission,
             problem = session.result?.saveProblem(),
             outcome = session.outcome,
         )
@@ -186,6 +249,15 @@ internal class RoutineEditorViewModel(
         session.value.original?.let { saved[KEY_ORIGINAL] = Json.encodeToString(it) }
     }
 }
+
+/** What may still come while the editor is on its way out. */
+private fun RoutineEditorEvent.isAfterTheEnd(): Boolean = this is RoutineEditorEvent.PermissionAnswered ||
+    this == RoutineEditorEvent.PermissionShown ||
+    this == RoutineEditorEvent.OutcomeHandled
+
+/** Whether a Routine saved as [draft] rings: a time, a day and an active habit. */
+private fun RoutineEditorState.ringsAs(draft: RoutineDraft): Boolean =
+    draft.ringing && habits.any { it.id.value in draft.habitIds }
 
 private fun RoutineDraft.toNewRoutine(): NewRoutine = NewRoutine(
     name = name,

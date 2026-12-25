@@ -16,11 +16,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +40,7 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpRaised
 import com.habitspen.core.designsystem.theme.hpSurface
+import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.ui.ScaleDown
 import com.habitspen.feature.settings.R
 
@@ -43,6 +51,35 @@ private const val DANGER_EDGE = 0.45f
 
 /** The surface of a card on a Settings page. */
 internal fun Modifier.settingsCard(colors: HpColors): Modifier = hpSurface(colors, CARD_RADIUS, colors.card)
+
+/**
+ * One row's part of a card that is as long as a list: only the first is round above, only the last
+ * round below. Each draws the whole card's edge past its own bounds, which are cut.
+ */
+internal fun Modifier.cardSlice(colors: HpColors, isFirst: Boolean, isLast: Boolean): Modifier =
+    clipToBounds().drawWithCache {
+        val beyond = CARD_RADIUS.toPx()
+        val line = 1.dp.toPx()
+        val top = if (isFirst) 0f else -beyond
+        val bottom = if (isLast) size.height else size.height + beyond
+        val fillSize = Size(width = size.width, height = bottom - top)
+        val edgeSize = Size(width = size.width - line, height = fillSize.height - line)
+        onDrawBehind {
+            drawRoundRect(
+                color = colors.card,
+                topLeft = Offset(x = 0f, y = top),
+                size = fillSize,
+                cornerRadius = CornerRadius(beyond),
+            )
+            drawRoundRect(
+                color = colors.hairBorder,
+                topLeft = Offset(x = line / 2f, y = top + line / 2f),
+                size = edgeSize,
+                cornerRadius = CornerRadius(beyond - line / 2f),
+                style = Stroke(line),
+            )
+        }
+    }.then(if (isFirst) Modifier.hpTopHighlight(colors.hairTopHighlight, CARD_RADIUS) else Modifier)
 
 // The plan's "large text": 14 sp drawn as 20 dp or more.
 private const val LARGE_PROBE_SP = 14
@@ -150,6 +187,29 @@ internal fun OutlinePill(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = HpType.body(weight = FontWeight.Bold, color = ink),
+        )
+    }
+}
+
+/** The quiet pill for what a page lets a person do, as wide as its words (`_TonalPillButton`). */
+@Composable
+internal fun TonalPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = HpTheme.colors
+    Box(
+        modifier = modifier
+            .hpPress(onClick = onClick, pressedScale = 0.96f)
+            .hpRaised(colors, CARD_RADIUS)
+            .heightIn(min = BUTTON_HEIGHT)
+            .padding(horizontal = 18.dp, vertical = HpSpace.S),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = HpType.body(
+                weight = FontWeight.Bold,
+                color = colors.onSurfaceStrong,
+                textAlign = TextAlign.Center,
+            ),
         )
     }
 }

@@ -1,11 +1,16 @@
 package com.habitspen.app
 
+import android.content.Context
 import com.habitspen.core.data.BackupFiles
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.database.HabitsDb
 import com.habitspen.core.model.SystemZoneClock
+import com.habitspen.core.reminders.Reminders
+import com.habitspen.core.reminders.RingPreview
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import java.time.Clock
 
@@ -21,6 +26,7 @@ private const val MIN_FIGURE_BUDGET_BYTES = BYTES_PER_MIB
  * and tests can substitute test dispatchers directly. Constructing [AppGraph] touches no disk.
  */
 class AppGraph(
+    context: Context,
     dbFile: File,
     freeBytes: () -> Long,
     memoryClassMb: Int,
@@ -44,4 +50,11 @@ class AppGraph(
         figureBudgetBytes = figureBudgetBytes,
         backupFiles = BackupFiles(folder = importDir, freeBytes = freeBytes, io = io),
     )
+
+    /** Lives as long as the process: for the reminders and the receivers that wake it. */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + default)
+
+    val reminders: Reminders = Reminders(context = context, store = store, clock = clock, scope = scope, io = io)
+
+    val ringPreview: RingPreview = RingPreview(context = context, scope = scope, io = io)
 }

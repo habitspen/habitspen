@@ -15,9 +15,13 @@ import com.habitspen.core.designsystem.motion.MotionLevel
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.WeekdayMask
+import com.habitspen.core.reminders.Reminders
+import com.habitspen.core.reminders.RingPreview
 import com.habitspen.core.testing.MutableClock
 import com.habitspen.core.testing.TempHabitStore
+import com.habitspen.feature.tiles.navigation.Ringing
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -26,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
@@ -62,6 +67,15 @@ public class OpenDayTest {
         temp.close()
     }
 
+    private fun ringing(): Ringing {
+        val app = RuntimeEnvironment.getApplication()
+        val scope = TestScope(writer)
+        return Ringing(
+            reminders = Reminders(context = app, store = temp.store, clock = clock, scope = scope, io = writer),
+            preview = RingPreview(context = app, scope = scope, io = writer),
+        )
+    }
+
     private fun show() {
         runTest(writer) {
             temp.store.open()
@@ -76,7 +90,7 @@ public class OpenDayTest {
                 ),
             )
         }
-        val real = featuresOf(temp.store, clock)
+        val real = featuresOf(temp.store, clock, ringing())
         val features = Features(
             welcome = real.welcome,
             today = real.today,
