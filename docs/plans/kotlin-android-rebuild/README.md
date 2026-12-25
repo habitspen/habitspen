@@ -31,7 +31,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 | **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | **done** · [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md) · [check and repairs on both phones](stage-b-check.md) |
 | **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | planned · [split, seams, slices](stage-c.md) · [Journal](stage-c-journal.md) · [Settings, Stats, Habit page](stage-c-screens.md) |
 | **D** | reminders, sounds, App Lock | it rings on time; it locks | planned · [split, lock, slices](stage-d.md) · [reminders](stage-d-reminders.md) |
-| **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | — |
+| **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | planned · [split, shared names, slices](stage-e.md) · [requests and sync](stage-e-sync.md) · [screens](stage-e-screens.md) |
 | **F** | comparing every screen, speed on both phones, fixing, the release build | the finished app | — |
 
 The full brief of each stage is in [stages.md](stages.md). Until Stage F the app is called **Habits Pen (new)** on the phone and sits beside today's app; neither can touch the other's data.
@@ -65,9 +65,10 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part CHECK + FI
 
 ### Next: laptopB
 
-Once Stage C's BUILD chat 3 is in `main`. Connect the A01 and unlock it. It can run at the same time as laptopA's chat above.
+Once [Stage C's repairs](../../logs/work/2026-12/2026-12-25-kotlin-stage-c-check-fix.md), [Stage D's chat 1](../../logs/work/2026-12/2026-12-25-kotlin-stage-d-chat-1.md) (built on laptopA) and [Stage E's plan](../../logs/work/2026-12/2026-12-25-kotlin-stage-e-plan.md) are in `main`. Connect the A01 and unlock it, start Docker Desktop, and see [what this laptop needs for it](two-laptops.md#later-when-a-chat-needs-it). It can run at the same time as laptopA's chat above.
+
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 1.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 1.
 ```
 
 ### Every text to paste
@@ -108,7 +109,7 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, cha
 
 | Chat | Laptop | Model, effort | Paste this |
 |---|---|---|---|
-| PLAN | **B** | Claude Opus 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part PLAN.` |
+| PLAN | **B**, done on A | [done](../../logs/work/2026-12/2026-12-25-kotlin-stage-e-plan.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part PLAN.` |
 | BUILD chat 1 | **B** | Claude Opus 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 1.` |
 | BUILD chat 2 | A | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 2.` |
 | BUILD chat 3 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 3.` |
@@ -224,12 +225,15 @@ For the model that reads this. They come on top of the repository's [AGENTS.md](
 | Stage C: what Settings, Stats and the Habit page do | [stage-c-screens.md](stage-c-screens.md) |
 | Stage D: who builds what, App Lock, the tap on a notification, slices | [stage-d.md](stage-d.md) |
 | Stage D: what rings and when, sounds, permissions, the Notifications page | [stage-d-reminders.md](stage-d-reminders.md) |
+| Stage E: who builds what, the names shared between its chats, slices | [stage-e.md](stage-e.md) |
+| Stage E: every request, when it syncs, one round, a guest's move, the live test | [stage-e-sync.md](stage-e-sync.md) |
+| Stage E: what the log-in and account screens do | [stage-e-screens.md](stage-e-screens.md) |
 | Versions, checks, phone script and CI of the Kotlin project | [stage-a-setup.md](stage-a-setup.md) |
 | Why something was decided | [adr/](adr/) |
 | What waits for later | [after-the-first-version.md](after-the-first-version.md) |
 | How the server works, for a beginner | [backend-overview-for-learning.md](../../architecture/backend-overview-for-learning.md) |
 
-The older documents name documents that were never written. Read them as: *design* or *navigation document* → [stage-b.md](stage-b.md); *reminders document* → [stage-d-reminders.md](stage-d-reminders.md); *security document* → [stage-d.md §4](stage-d.md#4-app-lock-ac-06-the-lock-in-st-05-and-gu-02) (sign-in: Stage E's); *sync document* → Stage E's; *testing*, *performance* and *build-and-CI document* → [stage-a-setup.md](stage-a-setup.md) for the tools, [stage-b.md §6 and §8](stage-b.md#6-movement-and-speed) for speed rules and screenshots, Stage F's for the phones and the release.
+The older documents name documents that were never written. Read them as: *design* or *navigation document* → [stage-b.md](stage-b.md); *reminders document* → [stage-d-reminders.md](stage-d-reminders.md); *security document* → [stage-d.md §4](stage-d.md#4-app-lock-ac-06-the-lock-in-st-05-and-gu-02) (sign-in: [04 §6](04-persistence-and-upgrade.md#6-where-the-sign-in-is-kept-keystoresessionstore--sessionstore)); *sync document* → [stage-e-sync.md](stage-e-sync.md); *testing*, *performance* and *build-and-CI document* → [stage-a-setup.md](stage-a-setup.md) for the tools, [stage-b.md §6 and §8](stage-b.md#6-movement-and-speed) for speed rules and screenshots, Stage F's for the phones and the release.
 
 ## 7. Words You Will Meet
 
