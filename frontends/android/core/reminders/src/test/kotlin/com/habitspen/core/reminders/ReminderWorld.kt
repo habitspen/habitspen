@@ -41,6 +41,9 @@ import java.time.LocalTime
 /** A Tuesday. */
 internal val TODAY: LocalDate = LocalDate.of(2026, 12, 22)
 
+/** How many alarms Android lets one app have. */
+private const val ANDROIDS_LIMIT = 500
+
 /** Hands out [reminders] to the receivers, as the app does. */
 public class ReminderTestApp :
     Application(),
@@ -51,7 +54,7 @@ public class ReminderTestApp :
         get() = checkNotNull(current)
 }
 
-/** Android's alarms, counting what is asked of them and refusing on request. */
+/** Android's alarms, counting what is asked of them, refusing on request and from the 501st on. */
 @Implements(AlarmManager::class)
 public class CountingAlarms : ShadowAlarmManager() {
 
@@ -59,6 +62,7 @@ public class CountingAlarms : ShadowAlarmManager() {
     public override fun setExactAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
         calls++
         if (refusesExact) throw SecurityException("no exact alarms")
+        refuseOverLimit()
         note(keyOf(operation), isExact = true)
         super.setExactAndAllowWhileIdle(type, triggerAtMs, operation)
     }
@@ -67,8 +71,13 @@ public class CountingAlarms : ShadowAlarmManager() {
     public override fun setAndAllowWhileIdle(type: Int, triggerAtMs: Long, operation: PendingIntent) {
         calls++
         check(!refusesAll) { "Maximum limit of concurrent alarms 500 reached" }
+        refuseOverLimit()
         note(keyOf(operation), isExact = false)
         super.setAndAllowWhileIdle(type, triggerAtMs, operation)
+    }
+
+    private fun refuseOverLimit() {
+        check(scheduledAlarms.size < ANDROIDS_LIMIT) { "Maximum limit of concurrent alarms 500 reached" }
     }
 
     /** What the tests ask and set. */

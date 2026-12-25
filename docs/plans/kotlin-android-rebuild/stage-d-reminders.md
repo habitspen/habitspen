@@ -83,7 +83,7 @@ All work with alarms, channels and the file runs in `withContext(worker)`, `work
 
 `Reminders.start()` collects `store.state` and looks at three things of a `Ready` snapshot: the lists `habits` and `routines` and the mode, each compared with `===`. **A tick changes none of them, so it costs nothing** ([04 §8.2](04-persistence-and-upgrade.md#82-what-a-write-changes-changeset-and-how-the-next-snapshot-is-made)).
 
-For each planned reminder, with `moment = nextRing(…)`:
+First every key in the book that is no longer planned is cancelled: Android refuses the 501st alarm, and a restored backup can put 450 new ones in place of 450 old ones. Then, for each planned reminder, with `moment = nextRing(…)`:
 
 | Case | What happens |
 |---|---|
@@ -91,7 +91,7 @@ For each planned reminder, with `moment = nextRing(…)`:
 | **still on its way:** the book holds a moment that is over, but by less than two hours, it is this reminder's weekday and time, and Android still knows the alarm (`FLAG_NO_CREATE`; after a restart or *Force stop* it doesn't) | the alarm stays; only its texts are renewed. Without the permission for exact times Android may bring it up to an hour late, and setting it anew would swallow today's |
 | everything else | set, in place of the old one |
 
-Then every key in the book that is no longer planned is cancelled, and the book is written.
+Then the book is written.
 
 - **The book** is a small text file in `noBackupFilesDir`, `reminders.txt`: one line per alarm with key, moment and whether it is exact. Android can't be asked which alarms are set. It holds **no names**. Written to a second file first, then renamed. Missing or unreadable: everything is set anew.
 - **The first plan of a process sets everything,** whatever the book says, except what is still on its way. Android forgets an app's alarms after *Force stop* without telling it (choice C37).

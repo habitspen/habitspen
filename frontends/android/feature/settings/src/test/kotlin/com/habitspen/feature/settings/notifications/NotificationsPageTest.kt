@@ -2,6 +2,7 @@ package com.habitspen.feature.settings.notifications
 
 import android.app.Activity
 import android.content.Context
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -33,6 +34,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 import java.time.LocalTime
 
 /** Settings › Notifications as it shows, and where its buttons and rows lead (ST-04). */
@@ -131,6 +133,34 @@ public class NotificationsPageTest {
 
         assertEquals(listOf("allow", "settings"), asked)
         rule.compose.onNodeWithText("Nothing is set to ring yet.", substring = true).assertIsDisplayed()
+    }
+
+    /** Android 12 and older have no such question, and Android then doesn't answer at all. */
+    @Test
+    public fun beforeAndroid13TheFirstTapCountsAsANo() {
+        val answers = mutableListOf<Boolean>()
+        val state = NotificationsUiState(card = ReminderCard.OFF, rows = emptyList())
+        rule.compose.setContent {
+            HpTheme(motion = HpMotion(MotionLevel.NONE)) {
+                NotificationsContent(
+                    state = state,
+                    actions = rememberReminderActions(state) { answers += it },
+                    links = links,
+                    onBack = {},
+                )
+            }
+        }
+
+        val version = Build.VERSION.SDK_INT
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", Build.VERSION_CODES.S)
+        try {
+            rule.compose.onNodeWithText("Allow notifications").performClick()
+            rule.compose.waitForIdle()
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", version)
+        }
+
+        assertEquals(listOf(false), answers)
     }
 
     @Test

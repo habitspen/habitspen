@@ -126,7 +126,11 @@ public fun HpFieldHeader(
             modifier = Modifier.weight(weight = 1f, fill = false),
         )
         if (trailing != null) {
-            HpFieldValue(value = trailing, muted = trailingMuted, modifier = Modifier.padding(start = HpSpace.S))
+            HpFieldValue(
+                value = trailing,
+                muted = trailingMuted,
+                modifier = Modifier.weight(weight = 1f, fill = false).padding(start = HpSpace.S),
+            )
         }
     }
 }

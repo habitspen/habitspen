@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.HpDaysPicker
 import com.habitspen.core.designsystem.controls.HpFormSection
@@ -43,6 +42,7 @@ import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.model.RoutineSound
 import com.habitspen.core.model.RoutineVibration
 import com.habitspen.core.model.WeekdayMask
+import com.habitspen.core.ui.ScaleDown
 import com.habitspen.core.ui.alertText
 import com.habitspen.core.ui.clockText
 import com.habitspen.core.ui.durationText
@@ -251,8 +251,9 @@ private fun NoVibration(selected: Boolean, onSelect: () -> Unit) {
     }
 }
 
+/** One vibration with its pattern as bars. The name gets smaller rather than being cut. */
 @Composable
-private fun VibrationTile(
+internal fun VibrationTile(
     vibration: RoutineVibration,
     selected: Boolean,
     onSelect: () -> Unit,
@@ -268,16 +269,17 @@ private fun VibrationTile(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(HpSpace.M),
     ) {
-        BasicText(
-            text = name,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = HpType.body(
-                sizeSp = 15f,
-                weight = FontWeight.Bold,
-                color = if (selected) colors.reverseInk else colors.ink,
-            ),
-        )
+        ScaleDown {
+            BasicText(
+                text = name,
+                maxLines = 1,
+                style = HpType.body(
+                    sizeSp = 15f,
+                    weight = FontWeight.Bold,
+                    color = if (selected) colors.reverseInk else colors.ink,
+                ),
+            )
+        }
         VibrationBars(vibration = vibration, color = if (selected) colors.accent else colors.offSurface)
     }
 }
