@@ -12,6 +12,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.habitspen.feature.tiles.navigation.Ringing
 
 /**
  * Launcher activity for Habits Pen. Kept at com.habitspen.app.MainActivity (ADR 0001 rule 2).
@@ -44,7 +45,9 @@ class MainActivity : ComponentActivity() {
             splashView.remove()
         }
 
-        val features = featuresOf(graph.store, graph.clock)
+        val features = featuresOf(graph.store, graph.clock, Ringing(graph.reminders, graph.ringPreview))
+        // The alarms wait for the start animation, so that it isn't disturbed.
+        if (!shouldPlayColdIntro) graph.reminders.start()
 
         setContent {
             val appState by appStateFlow.collectAsStateWithLifecycle()
@@ -61,7 +64,10 @@ class MainActivity : ComponentActivity() {
             AppRoot(
                 state = appState,
                 playColdIntro = shouldPlayColdIntro,
-                onColdIntroFinished = { introPlayed = true },
+                onColdIntroFinished = {
+                    introPlayed = true
+                    graph.reminders.start()
+                },
                 onEvent = appViewModel::onEvent,
                 features = features,
             )
@@ -71,6 +77,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SteadyRefreshRate.apply(this)
+        (application as HabitsApplication).reminders.refresh()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

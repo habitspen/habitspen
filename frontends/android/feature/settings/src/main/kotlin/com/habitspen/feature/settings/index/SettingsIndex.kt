@@ -73,7 +73,7 @@ internal fun SettingsIndex(
         Spacer(Modifier.height(11.dp))
         ProfileCard(onOpen = { onOpen(SettingsPage.ACCOUNT) }, onNotYet = onNotYet)
         Spacer(Modifier.height(HpSpace.L))
-        Rows(version = version, onOpen = onOpen, onNotYet = onNotYet)
+        Rows(version = version, onOpen = onOpen)
     }
 }
 
@@ -119,14 +119,14 @@ private fun ProfileCard(onOpen: () -> Unit, onNotYet: () -> Unit) {
 }
 
 @Composable
-private fun Rows(version: String, onOpen: (SettingsPage) -> Unit, onNotYet: () -> Unit) {
+private fun Rows(version: String, onOpen: (SettingsPage) -> Unit) {
     val colors = HpTheme.colors
     Column(modifier = Modifier.fillMaxWidth().settingsCard(colors)) {
         SettingsRow(R.string.settings_account, value = null, onClick = { onOpen(SettingsPage.ACCOUNT) })
         RowLine()
         SettingsRow(R.string.settings_appearance, value = null, onClick = { onOpen(SettingsPage.APPEARANCE) })
         RowLine()
-        SettingsRow(R.string.settings_notifications, value = null, onClick = onNotYet)
+        SettingsRow(R.string.settings_notifications, value = null, onClick = { onOpen(SettingsPage.NOTIFICATIONS) })
         RowLine()
         SettingsRow(R.string.settings_privacy, value = null, onClick = { onOpen(SettingsPage.PRIVACY) })
         RowLine()

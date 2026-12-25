@@ -12,23 +12,28 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.jupiter.api.Assertions.assertEquals
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The habit editor's rules (E-01 to E-09): what can be saved, what closing asks, what is written. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class HabitEditorViewModelTest {
 
-    @BeforeTest
+    @Before
     fun setMain() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
-    @AfterTest
+    @After
     fun resetMain() {
         Dispatchers.resetMain()
     }
@@ -36,8 +41,7 @@ class HabitEditorViewModelTest {
     @Test
     fun `a new habit can be saved once it has a name and a day, and is saved wide`() = runTest {
         editors(this) {
-            val model = HabitEditorViewModel(store, clock, null, SavedStateHandle())
-            collect(model.state)
+            val model = habitEditor()
 
             assertTrue(model.state.value.ready)
             assertFalse(model.state.value.canSave)
@@ -64,8 +68,7 @@ class HabitEditorViewModelTest {
     fun `closing asks only when something would be lost`() = runTest {
         editors(this) {
             val id = addHabit("Read")
-            val model = HabitEditorViewModel(store, clock, id, SavedStateHandle())
-            collect(model.state)
+            val model = habitEditor(id)
 
             model.onEvent(HabitEditorEvent.Edit { copy(name = "Read ") })
             settle()
@@ -90,8 +93,7 @@ class HabitEditorViewModelTest {
     fun `the type of a saved habit stays, and archive and delete report themselves`() = runTest {
         editors(this) {
             val id = addHabit("Read", HabitKind.PERCENT)
-            val model = HabitEditorViewModel(store, clock, id, SavedStateHandle())
-            collect(model.state)
+            val model = habitEditor(id)
 
             assertFalse(model.state.value.isNew)
             assertEquals(HabitKind.PERCENT, model.state.value.draft.kind)
@@ -100,8 +102,7 @@ class HabitEditorViewModelTest {
             assertEquals(EditorOutcome.HabitArchived(habit = id, name = "Read"), model.state.value.outcome)
             assertTrue(snapshot().habits.single().isArchived)
 
-            val again = HabitEditorViewModel(store, clock, id, SavedStateHandle())
-            collect(again.state)
+            val again = habitEditor(id)
             again.onEvent(HabitEditorEvent.AskDelete)
             settle()
             assertEquals(HabitOverlay.DELETE, again.state.value.overlay)
@@ -116,13 +117,11 @@ class HabitEditorViewModelTest {
     fun `a form survives the app being put away`() = runTest {
         editors(this) {
             val saved = SavedStateHandle()
-            val first = HabitEditorViewModel(store, clock, null, saved)
-            collect(first.state)
+            val first = habitEditor(saved = saved)
             first.onEvent(HabitEditorEvent.Edit { copy(name = "Half typed", reminder = true) })
             settle()
 
-            val second = HabitEditorViewModel(store, clock, null, saved)
-            collect(second.state)
+            val second = habitEditor(saved = saved)
 
             assertEquals("Half typed", second.state.value.draft.name)
             assertTrue(second.state.value.draft.reminder)
@@ -133,8 +132,7 @@ class HabitEditorViewModelTest {
     @Test
     fun `an editor for a habit that is gone closes`() = runTest {
         editors(this) {
-            val model = HabitEditorViewModel(store, clock, HabitId("gone"), SavedStateHandle())
-            collect(model.state)
+            val model = habitEditor(HabitId("gone"))
 
             assertEquals(EditorOutcome.Closed, model.state.value.outcome)
         }
@@ -143,8 +141,7 @@ class HabitEditorViewModelTest {
     @Test
     fun `a second tap on Add while the sheet slides out adds nothing`() = runTest {
         editors(this) {
-            val model = HabitEditorViewModel(store, clock, null, SavedStateHandle())
-            collect(model.state)
+            val model = habitEditor()
             model.onEvent(HabitEditorEvent.Edit { copy(name = "Stretch") })
             model.onEvent(HabitEditorEvent.Save)
             settle()

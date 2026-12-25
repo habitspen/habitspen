@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -49,8 +47,6 @@ import com.habitspen.core.ui.alertText
 import com.habitspen.core.ui.clockText
 import com.habitspen.core.ui.durationText
 import com.habitspen.core.ui.ringDaysText
-import com.habitspen.core.ui.soundHint
-import com.habitspen.core.ui.soundName
 import com.habitspen.core.ui.vibrationHint
 import com.habitspen.core.ui.vibrationName
 import com.habitspen.feature.tiles.R
@@ -75,13 +71,18 @@ private fun bars(vibration: RoutineVibration): List<Int> = when (vibration) {
 internal fun RoutineRingOptions(
     draft: RoutineDraft,
     expanded: Boolean,
-    onToggle: () -> Unit,
-    onEdit: (RoutineDraft.() -> RoutineDraft) -> Unit,
+    playing: RoutineSound?,
+    onEvent: (RoutineEditorEvent) -> Unit,
 ) {
+    val edit = { change: RoutineDraft.() -> RoutineDraft -> onEvent(RoutineEditorEvent.Edit(change)) }
     val color = HabitColors.forPalette(draft.color.palette, HpTheme.colors.isDark).color
-    HpMoreOptions(expanded = expanded, onToggle = onToggle, summary = ringSummary(draft)) {
+    HpMoreOptions(
+        expanded = expanded,
+        onToggle = { onEvent(RoutineEditorEvent.ToggleMore) },
+        summary = ringSummary(draft),
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(HpSpace.XL)) {
-            EndTime(draft = draft, onEdit = onEdit)
+            EndTime(draft = draft, onEdit = edit)
             HpFormSection(
                 title = stringResource(R.string.tiles_rings_on),
                 trailing = ringDaysText(draft.days),
@@ -89,15 +90,15 @@ internal fun RoutineRingOptions(
             ) {
                 HpDaysPicker(
                     mask = draft.days,
-                    onChange = { days -> onEdit { copy(weekdays = days.bits) } },
+                    onChange = { days -> edit { copy(weekdays = days.bits) } },
                     selectedColor = color,
                 )
             }
             if (draft.ringing) {
-                Sounds(selected = draft.sound, onSelect = { sound -> onEdit { copy(sound = sound) } })
+                Sounds(selected = draft.sound, playing = playing, onEvent = onEvent)
                 Vibrations(
                     selected = draft.vibration,
-                    onSelect = { vibration -> onEdit { copy(vibration = vibration) } },
+                    onSelect = { vibration -> onEvent(RoutineEditorEvent.PickVibration(vibration)) },
                 )
             }
         }
@@ -142,7 +143,7 @@ private fun EndTime(draft: RoutineDraft, onEdit: (RoutineDraft.() -> RoutineDraf
 }
 
 @Composable
-private fun Sounds(selected: RoutineSound, onSelect: (RoutineSound) -> Unit) {
+private fun Sounds(selected: RoutineSound, playing: RoutineSound?, onEvent: (RoutineEditorEvent) -> Unit) {
     val colors = HpTheme.colors
     val shape = RoundedCornerShape(HpRadii.R24)
     HpFormSection(title = stringResource(R.string.tiles_sound)) {
@@ -155,62 +156,25 @@ private fun Sounds(selected: RoutineSound, onSelect: (RoutineSound) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(HpSpace.XS),
         ) {
             for (sound in RoutineSound.entries) {
-                SoundRow(sound = sound, selected = sound == selected, onSelect = { onSelect(sound) })
+                SoundRow(
+                    sound = sound,
+                    selected = sound == selected,
+                    playing = sound == playing,
+                    onSelect = { onEvent(RoutineEditorEvent.PickSound(sound)) },
+                    onTry = { onEvent(RoutineEditorEvent.TrySound(sound)) },
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun SoundRow(sound: RoutineSound, selected: Boolean, onSelect: () -> Unit) {
-    val colors = HpTheme.colors
-    val shape = RoundedCornerShape(HpRadii.R18)
-    val name = soundName(sound)
-    val hint = soundHint(sound)
-    val description = stringResource(R.string.tiles_sound_row, name, hint)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .hpPress(onClick = onSelect, pressedScale = 0.98f)
-            .background(color = if (selected) colors.raised else Color.Transparent, shape = shape)
-            .border(width = 1.dp, color = if (selected) colors.raisedBorder else Color.Transparent, shape = shape)
-            .clearAndSetSemantics {
-                contentDescription = description
-                this.selected = selected
-                role = Role.RadioButton
-                onClick {
-                    onSelect()
-                    true
-                }
-            }
-            .defaultMinSize(minHeight = 58.dp)
-            .padding(horizontal = HpSpace.M, vertical = HpSpace.S),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(HpSpace.M),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .background(color = if (selected) colors.reverse else Color.Transparent, shape = CircleShape)
-                .border(
-                    width = 2.dp,
-                    color = if (selected) Color.Transparent else colors.lineStrong,
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) Box(modifier = Modifier.size(8.dp).background(colors.reverseInk, CircleShape))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            BasicText(text = name, style = HpType.body(weight = FontWeight.Bold, color = colors.ink))
-            BasicText(text = hint, style = HpType.body(sizeSp = 14f, weight = FontWeight.Medium, color = colors.muted))
         }
     }
 }
 
 @Composable
 private fun Vibrations(selected: RoutineVibration, onSelect: (RoutineVibration) -> Unit) {
-    HpFormSection(title = stringResource(R.string.tiles_vibration)) {
+    HpFormSection(
+        title = stringResource(R.string.tiles_vibration),
+        trailing = stringResource(R.string.tiles_buzzes),
+        trailingMuted = true,
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NoVibration(
                 selected = selected == RoutineVibration.NONE,

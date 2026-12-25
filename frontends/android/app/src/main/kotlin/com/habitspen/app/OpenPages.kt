@@ -8,6 +8,7 @@ import com.habitspen.feature.journal.navigation.JournalLinks
 import com.habitspen.feature.journal.navigation.JournalWriterKey
 import com.habitspen.feature.settings.navigation.LicenceKey
 import com.habitspen.feature.settings.navigation.LicencesKey
+import com.habitspen.feature.settings.navigation.NotificationsLinks
 import com.habitspen.feature.settings.navigation.SettingsKey
 import com.habitspen.feature.settings.navigation.SettingsLinks
 import com.habitspen.feature.settings.navigation.SettingsPage
@@ -17,7 +18,10 @@ import com.habitspen.feature.stats.navigation.HabitPageKey
 import com.habitspen.feature.stats.navigation.HabitPageLinks
 import com.habitspen.feature.stats.navigation.StatsLinks
 import com.habitspen.feature.tiles.navigation.HabitEditorKey
+import com.habitspen.feature.tiles.navigation.RoutineEditorKey
 import java.time.LocalDate
+
+private val NOTIFICATIONS = SettingsPageKey(SettingsPage.NOTIFICATIONS)
 
 /**
  * Where the Journal, Stats and a Habit page lead. [showDay] closes whatever is open and shows a day
@@ -54,6 +58,11 @@ internal class OpenPages(
         onOpen = { pages.open(from = under(it), key = it) },
         onNotYet = { onEvent(AppEvent.ShowNotYetToast) },
         onToast = { onEvent(AppEvent.Say(it)) },
+        notifications = NotificationsLinks(
+            onEditHabit = { pages.open(from = NOTIFICATIONS, key = HabitEditorKey(it)) },
+            onEditRoutine = { pages.open(from = NOTIFICATIONS, key = RoutineEditorKey(it)) },
+            onOpenTiles = { showTab(HomeTab.TILES) },
+        ),
     )
 
     private fun under(key: SettingsKey): NavKey = when (key) {

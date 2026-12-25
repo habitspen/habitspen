@@ -21,6 +21,7 @@ object CoverageFloors {
         ":core:database" to Floor(linePercent = 80, branchPercent = 70),
         ":core:importer" to Floor(linePercent = 90, branchPercent = 85),
         ":core:data" to Floor(linePercent = 80, branchPercent = 70),
+        ":core:reminders" to Floor(linePercent = 80, branchPercent = 70),
     )
 
     /**

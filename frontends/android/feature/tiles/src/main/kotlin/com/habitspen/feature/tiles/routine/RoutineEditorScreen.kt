@@ -5,6 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.habitspen.core.designsystem.controls.HpColorSwatches
 import com.habitspen.core.designsystem.controls.HpConfirmCard
@@ -30,6 +32,7 @@ import com.habitspen.core.model.codePointLength
 import com.habitspen.core.ui.GuardSheet
 import com.habitspen.core.ui.clockText
 import com.habitspen.feature.tiles.R
+import com.habitspen.feature.tiles.editor.AskPermission
 import com.habitspen.feature.tiles.editor.DeleteButton
 import com.habitspen.feature.tiles.editor.EditorDivider
 import com.habitspen.feature.tiles.editor.EditorError
@@ -56,6 +59,12 @@ internal fun RoutineEditorScreen(
             viewModel.onEvent(RoutineEditorEvent.OutcomeHandled)
         }
     }
+    AskPermission(
+        step = state.permission,
+        onShown = { viewModel.onEvent(RoutineEditorEvent.PermissionShown) },
+        onAnswered = { viewModel.onEvent(RoutineEditorEvent.PermissionAnswered(it)) },
+    )
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onEvent(RoutineEditorEvent.Paused) }
     RoutineEditorContent(state = state, onEvent = viewModel::onEvent, modifier = modifier)
 }
 
@@ -128,8 +137,8 @@ private fun RoutineForm(state: RoutineEditorState, onEvent: (RoutineEditorEvent)
         RoutineRingOptions(
             draft = draft,
             expanded = state.moreOpen,
-            onToggle = { onEvent(RoutineEditorEvent.ToggleMore) },
-            onEdit = edit,
+            playing = state.playing,
+            onEvent = onEvent,
         )
     }
 }

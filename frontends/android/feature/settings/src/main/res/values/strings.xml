@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The words of today's app (settings_screen.dart, settings_guest.dart, settings_cards.dart, import_sheet.dart). -->
     <string name="settings_title">Settings.</string>
     <string name="settings_back">Settings</string>
@@ -186,4 +186,25 @@
     <string name="maker_jspecify" translatable="false">The JSpecify Authors</string>
     <string name="maker_sqlite" translatable="false">D. Richard Hipp and contributors</string>
     <string name="maker_fonts" translatable="false">The Outfit and Urbanist Project Authors</string>
+    <string name="settings_reminders_heading">Reminders</string>
+    <string name="settings_reminders_line">Routines and habit reminders ring on this phone on the days they’re due. Set the times on the Tiles screen.</string>
+    <string name="settings_rings_checking">Checking…</string>
+    <string name="settings_rings_checking_line">Looking at Android’s settings for Habits Pen.</string>
+    <string name="settings_rings_off">Notifications are off</string>
+    <string name="settings_rings_off_line">Android is blocking notifications for Habits Pen, so nothing will ring.</string>
+    <string name="settings_rings_late">Reminders may be late</string>
+    <string name="settings_rings_late_line">Android may show reminders up to an hour late to save battery. Allow alarms and reminders for Habits Pen to get them on time.</string>
+    <string name="settings_rings_on">Reminders are on</string>
+    <string name="settings_rings_on_line">Reminders arrive at the time you set on each habit and routine.</string>
+    <string name="settings_rings_skipped" tools:ignore="PluralsCandidate">Android allows up to %1$d scheduled reminders at once. %2$d later reminders were skipped.</string>
+    <string name="settings_allow_notifications">Allow notifications</string>
+    <string name="settings_open_system">Open system settings</string>
+    <string name="settings_allow_on_time">Allow on-time reminders</string>
+    <string name="settings_what_rings_heading">What rings</string>
+    <string name="settings_what_rings_line">Everything that can remind you.</string>
+    <string name="settings_rings_routine">Routine · %1$s · %2$s</string>
+    <string name="settings_rings_habit">Habit reminder · %1$s</string>
+    <string name="settings_rings_spoken">Edit %1$s, %2$s, %3$s</string>
+    <string name="settings_nothing_rings">Nothing is set to ring yet. Turn on a reminder on any habit or routine.</string>
+    <string name="settings_change_times">Change times on Habits</string>
 </resources>

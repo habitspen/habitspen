@@ -53,14 +53,13 @@ public class SettingsIndexTest {
     }
 
     @Test
-    public fun `Log in, Create account and Notifications come in a later stage`() {
+    public fun `Log in and Create account come in a later stage`() {
         show()
 
         tap("Log in")
         tap("Create account")
-        tap("Notifications")
 
-        assertEquals(3, notYet)
+        assertEquals(2, notYet)
         assertEquals(emptyList<SettingsPage>(), opened)
     }
 
@@ -70,7 +69,8 @@ public class SettingsIndexTest {
 
         rule.compose.onNodeWithContentDescription("Account: Guest on this phone, No account · this phone only")
             .performClick()
-        listOf("Account", "Appearance", "Privacy & security", "Data & sync", "AI & MCP", "About").forEach(::tap)
+        listOf("Account", "Appearance", "Notifications", "Privacy & security", "Data & sync", "AI & MCP", "About")
+            .forEach(::tap)
 
         assertEquals(listOf(SettingsPage.ACCOUNT) + SettingsPage.entries, opened)
     }

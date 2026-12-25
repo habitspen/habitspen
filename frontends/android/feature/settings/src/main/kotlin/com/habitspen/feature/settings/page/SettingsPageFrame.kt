@@ -6,12 +6,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -33,6 +40,7 @@ import com.habitspen.feature.settings.R
 
 private val LINE_AFTER = 2.dp
 private const val LINE_FADE_MS = 160
+private val BELOW = 40.dp
 
 /** Where a page's way back leads: what it says, and what a screen reader says. */
 internal class BackWords(val label: Int, val spoken: Int)
@@ -54,6 +62,58 @@ internal fun SettingsPageFrame(
     val scroll = rememberScrollState()
     val lineAfter = with(LocalDensity.current) { LINE_AFTER.toPx() }
     val isScrolled by remember(scroll, lineAfter) { derivedStateOf { scroll.value > lineAfter } }
+    Frame(title = title, back = back, onBack = onBack, isScrolled = isScrolled, modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(scroll)
+                .padding(start = HpSpace.TAB_PADDING, end = HpSpace.TAB_PADDING, top = HpSpace.S)
+                .navigationBarsPadding()
+                .padding(bottom = BELOW),
+            content = content,
+        )
+    }
+}
+
+/** The same page for a long list: only the rows in view are built. */
+@Composable
+internal fun SettingsListFrame(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    val list = rememberLazyListState()
+    val lineAfter = with(LocalDensity.current) { LINE_AFTER.toPx() }
+    val isScrolled by remember(list, lineAfter) {
+        derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > lineAfter }
+    }
+    val bar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Frame(title = title, back = toSettings, onBack = onBack, isScrolled = isScrolled, modifier = modifier) {
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(
+                start = HpSpace.TAB_PADDING,
+                top = HpSpace.S,
+                end = HpSpace.TAB_PADDING,
+                bottom = bar + BELOW,
+            ),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun Frame(
+    title: String,
+    back: BackWords,
+    onBack: () -> Unit,
+    isScrolled: Boolean,
+    modifier: Modifier = Modifier,
+    body: @Composable ColumnScope.() -> Unit,
+) {
     val line = animateFloatAsState(
         targetValue = if (isScrolled) 1f else 0f,
         animationSpec = HpTheme.motion.fade(durationMs = LINE_FADE_MS),
@@ -83,16 +143,7 @@ internal fun SettingsPageFrame(
                     .graphicsLayer { alpha = line.value }
                     .background(HpTheme.colors.line),
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(scroll)
-                    .padding(start = HpSpace.TAB_PADDING, end = HpSpace.TAB_PADDING, top = HpSpace.S)
-                    .navigationBarsPadding()
-                    .padding(bottom = 40.dp),
-                content = content,
-            )
+            body()
         }
     }
 }

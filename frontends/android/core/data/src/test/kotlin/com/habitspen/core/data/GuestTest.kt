@@ -39,7 +39,11 @@ public class GuestTest {
             .filter { it.extension == "kt" || it.name == "AndroidManifest.xml" }
             .filter { file -> file.invariantSeparatorsPath.contains("/src/main/") }
         assertTrue(sources.size > 100, "only ${sources.size} files found under $android")
-        val network = Regex("""import (java|javax|android)\.net\.|okhttp|retrofit|io\.ktor|permission\.INTERNET""")
+        // `android.net.Uri` only names things, such as an alarm or a sound.
+        val network = Regex(
+            """import (java|javax)\.net\.|import android\.net\.(?!Uri\b)""" +
+                """|okhttp|retrofit|io\.ktor|permission\.INTERNET""",
+        )
 
         val reaching = sources.filter { network.containsMatchIn(it.readText()) }.map { it.name }
 

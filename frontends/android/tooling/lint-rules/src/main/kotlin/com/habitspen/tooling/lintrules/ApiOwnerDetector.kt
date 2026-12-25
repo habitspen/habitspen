@@ -98,6 +98,9 @@ public class ApiOwnerDetector :
             UiApiMatchers.isVibratorImport(imported) && !loc.isDesignSystem && !loc.isReminders ->
                 "`$imported` is owned by `:core:reminders` and `:core:designsystem` (02b §4 / HP10)"
 
+            UiApiMatchers.isReminderImport(imported) && !loc.isReminders && !loc.isTest ->
+                "`$imported` is owned by `:core:reminders` (02b §4 / HP10)"
+
             else -> null
         }
         if (message != null) report(context, node, message)

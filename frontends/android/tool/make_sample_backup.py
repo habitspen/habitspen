@@ -3,7 +3,8 @@
 
 The same options always give the same file, so today's app (Settings > Data & sync) and the new one
 (the same page) can show the same habits side by side. Sizes: `small` (a month), `heavy` (60
-habits), `year` (a year of use with three journals) and `journal` (5,000 journal entries).
+habits), `year` (a year of use with three journals), `journal` (5,000 journal entries) and
+`reminders` (65 habits that ring every day: five more alarms than the app may set).
 
     python tool/make_sample_backup.py --size small --today 2026-12-23
     adb push build/sample/sample-small.json /sdcard/Download/
@@ -68,11 +69,17 @@ YEAR_HABITS = SMALL_HABITS[:7] + [
 YEAR_ROUTINES = SMALL_ROUTINES + [("Weekend", "green", "10:00", "12:00", "", WEEKENDS)]
 YEAR_GROUPS = ["Health", "Work", "Mind"]
 
+REMINDER_HABITS = [
+    (f"Ring {index + 1}", "check", 2, EVERY_DAY, "blue", "", "compact", None, [], f"{6 + index // 4:02d}:{index % 4 * 15:02d}")
+    for index in range(65)
+]
+
 # habits, routines, groups, days, archived at the end of the list
 SIZES = {
     "small": (SMALL_HABITS, SMALL_ROUTINES, SMALL_GROUPS, 30, 1),
     "year": (YEAR_HABITS, YEAR_ROUTINES, YEAR_GROUPS, 365, 2),
     "journal": (SMALL_HABITS[:5], SMALL_ROUTINES, SMALL_GROUPS, 30, 0),
+    "reminders": (REMINDER_HABITS, [], [], 3, 0),
 }
 
 MOODS = ["great", "good", "okay", "low", "rough", None]
@@ -345,7 +352,7 @@ def build(size: str, today: datetime.date) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--size", choices=["small", "heavy", "year", "journal"], required=True)
+    parser.add_argument("--size", choices=["small", "heavy", "year", "journal", "reminders"], required=True)
     parser.add_argument("--today", type=datetime.date.fromisoformat, required=True, help="YYYY-MM-DD")
     parser.add_argument("--out", type=pathlib.Path, help="default: build/sample/sample-<size>.json")
     args = parser.parse_args()

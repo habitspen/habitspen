@@ -88,6 +88,7 @@ internal object ApiOwnerMatchers {
         "com.habitspen.core.data.Backups",
         "com.habitspen.core.data.AccountActions",
         "com.habitspen.core.security.AppLock",
+        "com.habitspen.core.reminders.Reminders",
         "HabitStore",
         "DeviceSettings",
         "HabitWrites",
@@ -98,6 +99,7 @@ internal object ApiOwnerMatchers {
         "Backups",
         "AccountActions",
         "AppLock",
+        "Reminders",
     )
 
     fun isPlatformSqliteReference(imported: String): Boolean = imported == ANDROID_SQLITE_DRIVER_FQN ||
@@ -165,6 +167,17 @@ internal object UiApiMatchers {
         "android.os.Vibrator",
         "android.os.VibratorManager",
     )
+
+    private val REMINDER_IMPORTS: Set<String> = setOf(
+        "android.app.AlarmManager",
+        "android.app.Notification",
+        "android.app.NotificationChannel",
+        "android.app.NotificationManager",
+        "androidx.core.app.NotificationManagerCompat",
+        "android.media.MediaPlayer",
+    )
+
+    fun isReminderImport(imported: String): Boolean = imported in REMINDER_IMPORTS
 
     fun isAnimationSpecCall(methodName: String, resolvedFqn: String?): Boolean = methodName in ANIMATION_SPEC_CALLS &&
         (resolvedFqn == null || resolvedFqn.startsWith("androidx.compose.animation.core."))

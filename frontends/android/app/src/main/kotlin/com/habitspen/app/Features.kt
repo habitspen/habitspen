@@ -16,6 +16,7 @@ import com.habitspen.feature.stats.navigation.HabitPageLinks
 import com.habitspen.feature.stats.navigation.habitPageEntries
 import com.habitspen.feature.stats.navigation.statsViewModelFactory
 import com.habitspen.feature.tiles.navigation.EditorOutcome
+import com.habitspen.feature.tiles.navigation.Ringing
 import com.habitspen.feature.tiles.navigation.tilesEntries
 import com.habitspen.feature.tiles.navigation.tilesViewModelFactory
 import com.habitspen.feature.today.navigation.todayViewModelFactory
@@ -51,8 +52,8 @@ internal class Features(
     val entries: FeatureEntries,
 )
 
-/** The features over [store], for the app and for its tests. */
-internal fun featuresOf(store: HabitStore, clock: Clock): Features = Features(
+/** The features over [store] with [ringing], for the app and for its tests. */
+internal fun featuresOf(store: HabitStore, clock: Clock, ringing: Ringing): Features = Features(
     welcome = welcomeViewModelFactory(store, clock),
     today = todayViewModelFactory(store, clock),
     tiles = tilesViewModelFactory(store, clock),
@@ -63,6 +64,7 @@ internal fun featuresOf(store: HabitStore, clock: Clock): Features = Features(
     scope.tilesEntries(
         store = store,
         clock = clock,
+        ringing = ringing,
         sheet = sheet,
         onDone = links.onEditorDone,
         onHistory = links.onHistory,
@@ -75,5 +77,11 @@ internal fun featuresOf(store: HabitStore, clock: Clock): Features = Features(
         onDone = links.onClose,
     )
     scope.habitPageEntries(store = store, clock = clock, links = links.habitPage, onBack = links.onClose)
-    scope.settingsEntries(store = store, clock = clock, links = links.settings, onBack = links.onClose)
+    scope.settingsEntries(
+        store = store,
+        clock = clock,
+        reminders = ringing.reminders,
+        links = links.settings,
+        onBack = links.onClose,
+    )
 }

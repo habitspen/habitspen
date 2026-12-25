@@ -21,6 +21,7 @@ public class HabitsLintRegistry : IssueRegistry() {
         GlossaryWordsDetector.ISSUE,
         CodePointLengthDetector.ISSUE,
         ApiOwnerDetector.ISSUE,
+        LogMessageDetector.ISSUE,
         SqlConstantDetector.ISSUE,
         FeaturePublicApiDetector.ISSUE,
         ViewModelShapeDetector.ISSUE,

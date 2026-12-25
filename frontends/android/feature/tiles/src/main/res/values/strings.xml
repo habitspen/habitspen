@@ -158,4 +158,7 @@
     </plurals>
     <string name="tiles_discard_habit">Your changes to this habit haven’t been saved.</string>
     <string name="tiles_discard_routine">Your changes to this routine haven’t been saved.</string>
+    <string name="tiles_play">Play %1$s</string>
+    <string name="tiles_stop">Stop %1$s</string>
+    <string name="tiles_buzzes">Buzzes when picked</string>
 </resources>
