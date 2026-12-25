@@ -1,14 +1,16 @@
 package com.habitspen.app
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,13 +18,16 @@ import com.habitspen.feature.tiles.navigation.Ringing
 
 /**
  * Launcher activity for Habits Pen. Kept at com.habitspen.app.MainActivity (ADR 0001 rule 2).
+ * It is a [FragmentActivity] because Android's question for App Lock needs one.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val appViewModel: AppViewModel by lazy {
         val graph = (application as HabitsApplication).graph
         ViewModelProvider(this, AppViewModelFactory(graph))[AppViewModel::class.java]
     }
+
+    private val privacy = RecentsPrivacy(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -35,6 +40,9 @@ class MainActivity : ComponentActivity() {
         SteadyRefreshRate.apply(this)
 
         val graph = (application as HabitsApplication).graph
+        graph.authenticator.attach(this)
+        // `savedInstanceState`, not the restored one: an activity made again has no new tap in it.
+        linkAtStart(intent, isNewActivity = savedInstanceState == null)?.let(::openLink)
         graph.store.open()
         val appStateFlow = appViewModel.state
         splashScreen.setKeepOnScreenCondition {
@@ -45,12 +53,14 @@ class MainActivity : ComponentActivity() {
             splashView.remove()
         }
 
-        val features = featuresOf(graph.store, graph.clock, Ringing(graph.reminders, graph.ringPreview))
+        val ringing = Ringing(graph.reminders, graph.ringPreview)
+        val features = featuresOf(graph.store, graph.clock, ringing, graph.appLock)
         // The alarms wait for the start animation, so that it isn't disturbed.
         if (!shouldPlayColdIntro) graph.reminders.start()
 
         setContent {
-            val appState by appStateFlow.collectAsStateWithLifecycle()
+            // Also while stopped, so that the lock is in the picture before the app is seen again.
+            val appState by appStateFlow.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
             LaunchedEffect(appState.theme) {
                 val barStyle = if (appState.theme.isDark) {
                     SystemBarStyle.dark(TRANSPARENT_SCRIM)
@@ -74,21 +84,46 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        linkOf(intent)?.let(::openLink)
+    }
+
     override fun onResume() {
         super.onResume()
+        privacy.onResume(hides = (application as HabitsApplication).graph.appLock.hidesRecents)
         SteadyRefreshRate.apply(this)
         (application as HabitsApplication).reminders.refresh()
         (application as HabitsApplication).graph.store.sync.appOpened()
     }
 
+    override fun onPause() {
+        privacy.onPause(hides = (application as HabitsApplication).graph.appLock.hidesRecents)
+        super.onPause()
+    }
+
     override fun onStop() {
-        super.onStop()
+        // A turned phone only swaps the activity: that is not leaving the app.
+        if (!isChangingConfigurations) {
+            appViewModel.onEvent(AppEvent.Hidden)
+            // With the lock on, no field stays focused, so no keyboard comes back over the lock page.
+            if ((application as HabitsApplication).graph.appLock.hidesRecents) currentFocus?.clearFocus()
+        }
         (application as HabitsApplication).graph.store.sync.appLeft()
+        super.onStop()
+    }
+
+    private fun openLink(link: AppLink.Reminder) {
+        appViewModel.onEvent(AppEvent.LinkOpened(link))
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) SteadyRefreshRate.apply(this)
+        if (!hasFocus) return
+        SteadyRefreshRate.apply(this)
+        // App Lock asks now, not in onResume: coming back from the recent apps, Android still counts
+        // the app as not in front there and refuses its window.
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) appViewModel.onEvent(AppEvent.Shown)
     }
 
     private companion object {
@@ -103,6 +138,6 @@ private class AppViewModelFactory(private val graph: AppGraph) : ViewModelProvid
         require(modelClass == AppViewModel::class.java) { "Unsupported ViewModel class: $modelClass" }
         // Reason: type equality is checked directly on the line above before returning T.
         @Suppress("UNCHECKED_CAST")
-        return AppViewModel(store = graph.store) as T
+        return AppViewModel(store = graph.store, lock = graph.appLock) as T
     }
 }

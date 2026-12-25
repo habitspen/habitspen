@@ -41,10 +41,11 @@ internal fun GuestAccountPage(onBack: () -> Unit, onNotYet: () -> Unit, modifier
     }
 }
 
-/** **Privacy & security** of a guest. The fingerprint lock comes with Stage D. */
+/** **Privacy & security** of a guest: [lock], then why the rest of the page needs an account. */
 @Composable
-internal fun GuestPrivacyPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GuestPrivacyPage(onBack: () -> Unit, modifier: Modifier = Modifier, lock: @Composable () -> Unit = {}) {
     SettingsPageFrame(title = stringResource(R.string.settings_privacy), onBack = onBack, modifier = modifier) {
+        lock()
         InfoNote(icon = HpHabitIcons.SHIELD, text = stringResource(R.string.settings_privacy_note))
     }
 }

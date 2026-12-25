@@ -191,6 +191,8 @@ private fun ExactTimeDialog(initialMinutes: Int, is24Hour: Boolean, onDismiss: (
     val colors = HpTheme.colors
     var hour24 by remember { mutableIntStateOf(initialMinutes / MINUTES_PER_HOUR) }
     var minute by remember { mutableIntStateOf(initialMinutes % MINUTES_PER_HOUR) }
+    // Not drawn under the lock, as a dialog would lie above it; the picked time is kept meanwhile.
+    if (LocalHpCovered.current) return
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),

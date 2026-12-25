@@ -12,4 +12,10 @@
     <string name="auth_preview_water">Drink water</string>
     <string name="auth_preview_read">Read 10 pages</string>
     <string name="auth_preview_tick">Tick %1$s</string>
+
+    <!-- The lock page (stage-d.md §4.4) -->
+    <string name="auth_lock_title">Habits Pen is locked.</string>
+    <string name="auth_lock_line">Use your fingerprint to open it.</string>
+    <string name="auth_lock_hint">Tap to unlock</string>
+    <string name="auth_lock_unlock">Unlock</string>
 </resources>

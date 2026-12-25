@@ -39,7 +39,7 @@ public class MergedManifestTest {
     }
 
     @Test
-    public fun `the app asks for the network and the four permissions of reminders, and no more`() {
+    public fun `the app asks for the permissions of the network, reminders and the lock, and no more`() {
         for ((build, manifest) in manifests) {
             val asked = manifest.all("uses-permission").map { it.android("name") }
                 .filter { it.startsWith("android.permission.") }
@@ -52,6 +52,9 @@ public class MergedManifestTest {
                     "RECEIVE_BOOT_COMPLETED",
                     "SCHEDULE_EXACT_ALARM",
                     "VIBRATE",
+                    // These two come with Android's own fingerprint library.
+                    "USE_BIOMETRIC",
+                    "USE_FINGERPRINT",
                 ),
                 actual = asked.toSet(),
                 message = build,

@@ -39,6 +39,7 @@ import com.habitspen.core.designsystem.controls.HpColorSwatches
 import com.habitspen.core.designsystem.controls.HpCountUp
 import com.habitspen.core.designsystem.controls.HpDaysPicker
 import com.habitspen.core.designsystem.controls.HpDiscardCard
+import com.habitspen.core.designsystem.controls.HpFieldHeader
 import com.habitspen.core.designsystem.controls.HpFoldHeading
 import com.habitspen.core.designsystem.controls.HpIconPicker
 import com.habitspen.core.designsystem.controls.HpNameInput
@@ -297,14 +298,33 @@ public class ControlsBehaviorTest {
                 }
             }
         }
-        for (word in listOf("Low", "Medium", "High")) {
-            val layouts = mutableListOf<TextLayoutResult>()
-            composeRule.onNodeWithText(word, useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            val text = layouts.single()
-            val isWhole = !text.isLineEllipsized(0) && text.getLineEnd(0, visibleEnd = true) == word.length
-            assertTrue("$word is cut", isWhole && text.getLineRight(0) <= text.size.width + 1f)
+        for (word in listOf("Low", "Medium", "High")) assertWhole(word)
+    }
+
+    /** A long value on the right gets at most half the row, so the label beside it stays whole. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public fun aLongValueLeavesTheLabelWholeAtLargeText() {
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density = density, fontScale = 2f)) {
+                HpTheme {
+                    Box(modifier = Modifier.width(SHEET_WIDTH.dp)) {
+                        HpFieldHeader(title = "Vibration", trailing = "Buzzes when picked")
+                    }
+                }
+            }
         }
+        assertWhole("Vibration")
+    }
+
+    private fun assertWhole(word: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(word, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val text = layouts.single()
+        val isWhole = !text.isLineEllipsized(0) && text.getLineEnd(0, visibleEnd = true) == word.length
+        assertTrue("$word is cut", isWhole && text.getLineRight(0) <= text.size.width + 1f)
     }
 
     @Test

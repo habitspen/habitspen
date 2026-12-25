@@ -56,6 +56,9 @@ internal class AlarmBook(private val context: Context, private val clock: Clock)
         val zone = clock.zone
         val exact = allowsExact()
         hasFailed = false
+        // First of all, as Android refuses the 501st alarm: a full set may take the place of another.
+        val wanted = notices.mapTo(HashSet()) { it.key }
+        booked.keys.filter { it !in wanted }.forEach(::cancel)
         for (notice in notices) {
             val old = booked[notice.key]
             val moment = nextRing(notice.weekday, notice.time, zone, after = now)
@@ -65,8 +68,6 @@ internal class AlarmBook(private val context: Context, private val clock: Clock)
                 else -> set(notice, moment, exact)
             }
         }
-        val wanted = notices.mapTo(HashSet()) { it.key }
-        booked.keys.filter { it !in wanted }.forEach(::cancel)
         isPlanned = true
         plannedZone = zone
         plannedExact = exact

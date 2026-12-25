@@ -24,6 +24,8 @@ object CoverageFloors {
         ":core:network" to Floor(linePercent = 85, branchPercent = 75),
         ":core:data" to Floor(linePercent = 80, branchPercent = 70),
         ":core:reminders" to Floor(linePercent = 80, branchPercent = 70),
+        // Without `DeviceAuthenticator`, which needs a person (stage-d.md §2).
+        ":core:security" to Floor(linePercent = 80, branchPercent = 70),
     )
 
     /**

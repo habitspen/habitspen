@@ -9,6 +9,7 @@ android {
 
 dependencies {
     implementation(projects.core.reminders)
+    implementation(projects.core.security)
 }
 
 // `LicencesTest` holds the licences page against what the app is built from.

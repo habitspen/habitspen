@@ -53,6 +53,23 @@ public class SettingsIndexTest {
     }
 
     @Test
+    public fun `Privacy and security says Locked while the lock is on`() {
+        rule.compose.setContent {
+            HpTheme {
+                SettingsIndex(
+                    version = "5.0.0",
+                    onOpen = {},
+                    onNotYet = {},
+                    bottomInset = 0.dp,
+                    isLocked = true,
+                )
+            }
+        }
+
+        rule.compose.onNodeWithText("Locked").assertExists()
+    }
+
+    @Test
     public fun `Log in and Create account come in a later stage`() {
         show()
 

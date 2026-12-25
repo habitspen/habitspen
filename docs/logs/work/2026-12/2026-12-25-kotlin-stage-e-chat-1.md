@@ -2,7 +2,7 @@
 
 ## Branch, date and status
 
-`feat/kotlin-e1-sync` · 25 Dec 2026 · laptopB · **Slices E1, E2 and E3 are done**, not committed. App: Kapp `5.0.0` (`frontends/android`); Fapp `4.1.2` (`frontends/mobile`) was only read.
+`feat/kotlin-e1-sync` · 25 Dec 2026 · laptopB · **Slices E1, E2 and E3 are done**, joined with laptopA's Stage D chat 2. App: Kapp `5.0.0` (`frontends/android`); Fapp `4.1.2` (`frontends/mobile`) was only read.
 
 ## Owner decisions
 
@@ -13,9 +13,9 @@ None new. C10, C13, C14, C16 and C17, told earlier, are built as written.
 **On the screens: nothing new.** Log in and the account pages are chats 2 and 3. Underneath, Kapp can now:
 
 - **log in and out.** Signing out empties the phone, but keeps its settings. If the server ends the sign-in, the phone keeps every row and says so.
-- **sync like today's app:** 0.8 s after a change, every 60 s while open, on coming back, and at the start. A lost answer, a full account, a restored server or 90 days without contact lose nothing.
+- **sync like Fapp:** 0.8 s after a change, every 60 s while open, on coming back, and at the start. A lost answer, a full account, a restored server or 90 days without contact lose nothing.
 - **move a guest into an account.** It first looks whether everything fits. Stopped anywhere, it goes on. A day note on both sides keeps both texts.
-- **keep what the server has no room for** on the phone, and say so (C17). Today's app deletes it.
+- **keep what the server has no room for** on the phone, and say so (C17). Fapp `4.1.2` deletes it.
 - **import a file into an account,** with an honest *don't know* when the answer got lost.
 - **answer everything Settings will ask:** name, password, email, devices, activity, AI keys, delete account.
 
@@ -26,7 +26,7 @@ A guest still makes no request at all. Only the debug build has the test log-in,
 - **`./gradlew check`:** green, 1,246 tests (1,064 before Stage E). Format, rules, Lint, coverage, pictures, locks and checksums included.
 - **Kapp against the real server** (`scripts/test_live_sync.py --kotlin`): 15 of 15. The same 15 stories Fapp is tested with.
 - **Size:** the preview app went from 6,964,344 to 7,023,398 bytes with the network library and all of this.
-- **Joined with laptopA's Stage D chat 2** (`b2e37f2`, which came into `main` meanwhile) in a copy outside the repository: `check :app:assemblePreview` green with 1,315 tests, run with an empty Gradle folder, so the checksums are complete too. The same lines clash in five files (`frontends/android/AGENTS.md`, `ReminderManifestTest`, `test-counts.properties`, `ApiOwnerDetector`, `ApiOwnerRules`), and git joins `MainActivity` without a word but with `onStop` twice, which doesn't compile. So the join needs the extra step of [two-laptops.md §5](../../../plans/kotlin-android-rebuild/two-laptops.md#5-start-finish-join), case 4. Preview app of both: 7,633,876 bytes.
+- **Joined with laptopA's Stage D chat 2** (`b2e37f2`, which came into `main` meanwhile) in a copy outside the repository: `check :app:assemblePreview` green with 1,315 tests, run with an empty Gradle folder, so the checksums are complete too. The same lines clash in five files (`frontends/android/AGENTS.md`, `ReminderManifestTest`, `test-counts.properties`, `ApiOwnerDetector`, `ApiOwnerRules`), and git joins `MainActivity` without a word but with `onStop` twice, which doesn't compile. The join was done on this branch with the extra step of [two-laptops.md §5](../../../plans/kotlin-android-rebuild/two-laptops.md#5-start-finish-join), case 4. Preview app of both: 7,633,876 bytes.
 
 **On the A01, against a server on the PC** (Android 12, 32-bit, 2 GB; the slow debug build, because only that one has the test log-in):
 
@@ -86,7 +86,7 @@ Commands are in the report. Nothing to set up.
 
 ## Follow-up
 
-- **Fapp `4.1.2` can send a guest's rows too early (rare, not repaired: Fapp is only read here).** While it looks whether the account has room, the sign-in is already set (`app_controller.dart:802`), and a sync that comes due in those seconds (`sync_service.dart:180`, 0.8 s after a change, or on returning to the app) uploads before the account's data was fetched. The account's day note of a day that both have can then be replaced by the phone's. Found because Fapp's own live test *a guest's data added to an account it already had* failed twice on this PC; on GitHub's faster machines the same test passes. Kapp can't do it: its sync gets the sign-in together with the mark for the move. New test: *nothing goes up while the account is searched for room*.
+- **Fapp `4.1.2` can send a guest's rows too early (rare; stays as it is, because Fapp is never changed, also not for a repair: K22).** While it looks whether the account has room, the sign-in is already set (`app_controller.dart:802`), and a sync that comes due in those seconds (`sync_service.dart:180`, 0.8 s after a change, or on returning to the app) uploads before the account's data was fetched. The account's day note of a day that both have can then be replaced by the phone's. Found because Fapp's own live test *a guest's data added to an account it already had* failed twice on this PC; on GitHub's faster machines the same test passes. Kapp can't do it: its sync gets the sign-in together with the mark for the move. New test: *nothing goes up while the account is searched for room*.
 - **The same reason can turn the GitHub jobs *Phone sync against a real server* and *Older phone app* red** when a machine there is slow; *two phones stay in step* failed once here too, only under load. Running the job again is enough. A red one stops a deploy.
 - The live tests and `--serve` need a quiet PC: next to a running `check` the server doesn't answer in time.
 

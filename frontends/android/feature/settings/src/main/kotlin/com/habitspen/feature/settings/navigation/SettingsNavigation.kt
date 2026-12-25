@@ -1,15 +1,23 @@
 package com.habitspen.feature.settings.navigation
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.reminders.Reminders
+import com.habitspen.core.security.AppLock
 import com.habitspen.core.ui.ToastWords
 import com.habitspen.feature.settings.about.AboutScreen
 import com.habitspen.feature.settings.about.LicenceText
@@ -24,6 +32,8 @@ import com.habitspen.feature.settings.guest.GuestAccountPage
 import com.habitspen.feature.settings.guest.GuestAiPage
 import com.habitspen.feature.settings.guest.GuestPrivacyPage
 import com.habitspen.feature.settings.index.SettingsIndex
+import com.habitspen.feature.settings.lock.LockSectionScreen
+import com.habitspen.feature.settings.lock.LockViewModel
 import com.habitspen.feature.settings.notifications.NotificationsScreen
 import com.habitspen.feature.settings.notifications.NotificationsViewModel
 import kotlinx.serialization.Serializable
@@ -43,7 +53,7 @@ public enum class SettingsPage {
     /** Whether reminders come through, and what rings. */
     NOTIFICATIONS,
 
-    /** Devices and activity; App Lock from Stage D. */
+    /** App Lock; devices and activity from Stage E. */
     PRIVACY,
 
     /** The backup file and what goes with it. */
@@ -96,15 +106,28 @@ public data class NotificationsLinks(
     val onOpenTiles: () -> Unit,
 )
 
-/** The Settings tab. */
+/** Makes the Settings tab's state holder. */
+public fun settingsViewModelFactory(store: HabitStore, lock: AppLock): ViewModelProvider.Factory = viewModelFactory {
+    initializer { LockViewModel(store, lock) }
+}
+
+/** The Settings tab, with the factory of [settingsViewModelFactory]. */
 @Composable
-public fun SettingsTab(links: SettingsLinks, bottomInset: Dp, modifier: Modifier = Modifier) {
+public fun SettingsTab(
+    factory: ViewModelProvider.Factory,
+    links: SettingsLinks,
+    bottomInset: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val model: LockViewModel = viewModel(factory = factory)
+    val state by model.state.collectAsStateWithLifecycle()
     SettingsIndex(
         version = appVersion(),
         onOpen = { links.onOpen(SettingsPageKey(it)) },
         onNotYet = links.onNotYet,
         bottomInset = bottomInset,
         modifier = modifier,
+        isLocked = state.isOn,
     )
 }
 
@@ -113,6 +136,7 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
     store: HabitStore,
     clock: Clock,
     reminders: Reminders,
+    lock: AppLock,
     links: SettingsLinks,
     onBack: () -> Unit,
 ) {
@@ -130,7 +154,16 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
                 NotificationsScreen(viewModel = model, links = links.notifications, onBack = onBack)
             }
 
-            SettingsPage.PRIVACY -> GuestPrivacyPage(onBack = onBack)
+            SettingsPage.PRIVACY -> {
+                val model = viewModel { LockViewModel(store, lock) }
+                GuestPrivacyPage(onBack = onBack) {
+                    LockSectionScreen(
+                        viewModel = model,
+                        onToast = links.onToast,
+                        modifier = Modifier.padding(bottom = 26.dp),
+                    )
+                }
+            }
 
             SettingsPage.DATA -> {
                 val context = LocalContext.current.applicationContext

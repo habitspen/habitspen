@@ -12,6 +12,8 @@ import com.habitspen.core.domain.limits.WriteProblem
 import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.ThemeId
+import com.habitspen.core.security.AppLock
+import com.habitspen.core.security.LockState
 import com.habitspen.core.ui.ToastWords
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 import com.habitspen.feature.tiles.navigation.TilesMessage
@@ -119,12 +121,36 @@ public data class AppUiState(
     val haptics: Boolean = true,
     /** Pending one-shot toast request, if any. */
     val toast: AppToastRequest? = null,
+    /** The lock: whether its page covers the app, and how the last question went. */
+    val lock: LockState = LockState(),
+    /** A tapped notification that hasn't been followed yet. */
+    val link: AppLink.Reminder? = null,
+    /** The habit whose page [link] opens: it is one, and it is still there, archived ones too. */
+    val linkHabit: String? = null,
 )
 
 /**
  * Events handled by [AppViewModel].
  */
 public sealed interface AppEvent {
+    /** The app is in front: asks to unlock it, if that is due. */
+    public data object Shown : AppEvent
+
+    /** The app is off the screen, not just turning: it locks, if the lock is on. */
+    public data object Hidden : AppEvent
+
+    /** The button on the lock page. */
+    public data object Unlock : AppEvent
+
+    /** A notification was tapped. */
+    public data class LinkOpened(
+        /** Where it leads. */
+        val link: AppLink.Reminder,
+    ) : AppEvent
+
+    /** [AppUiState.link] was followed. */
+    public data object LinkFollowed : AppEvent
+
     /** Retries opening `habits.db` from `CannotOpenScreen`. */
     public data object TryAgain : AppEvent
 
@@ -172,7 +198,7 @@ public sealed interface AppEvent {
  * Process-level ViewModel owning [HabitStore] observation, the look it asks for, and root
  * toast requests so `@Composable`s never touch the store directly (HP10, ADR 0005).
  */
-internal class AppViewModel(private val store: HabitStore) : ViewModel() {
+internal class AppViewModel(private val store: HabitStore, private val lock: AppLock) : ViewModel() {
 
     private val mutableState = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = mutableState.asStateFlow()
@@ -183,10 +209,27 @@ internal class AppViewModel(private val store: HabitStore) : ViewModel() {
         viewModelScope.launch {
             store.state.collect(::onStoreState)
         }
+        viewModelScope.launch {
+            lock.state.collect { showLock() }
+        }
     }
 
     fun onEvent(event: AppEvent) {
         when (event) {
+            AppEvent.Shown -> viewModelScope.launch { lock.onShown() }
+
+            AppEvent.Hidden -> {
+                lock.onHidden()
+                // At once: Android may photograph the app before anything else runs.
+                showLock()
+            }
+
+            AppEvent.Unlock -> viewModelScope.launch { lock.unlock() }
+
+            is AppEvent.LinkOpened -> mutableState.update { it.withLink(event.link, store.state.value) }
+
+            AppEvent.LinkFollowed -> mutableState.update { it.copy(link = null, linkHabit = null) }
+
             AppEvent.TryAgain -> store.open()
 
             AppEvent.ShowNotYetToast -> queueToast(AppToastKind.NotYet)
@@ -209,6 +252,22 @@ internal class AppViewModel(private val store: HabitStore) : ViewModel() {
         }
     }
 
+    // From the data as it is now: a value worked out a moment ago must not open a locked app.
+    private fun showLock() {
+        mutableState.update { it.copy(lock = lock.stateFor(store.state.value)) }
+    }
+
+    /** Keeps [link] until it is followed. On Welcome there is nowhere to go, so it is dropped. */
+    private fun AppUiState.withLink(link: AppLink.Reminder?, stored: StoreState): AppUiState {
+        val snapshot = (stored as? StoreState.Ready)?.snapshot
+        val kept = link.takeIf { snapshot?.meta?.mode != Mode.SIGNED_OUT }
+        val habit = (kept as? AppLink.Reminder.OfHabit)?.id
+        return copy(
+            link = kept,
+            linkHabit = habit?.takeIf { id -> snapshot?.habits.orEmpty().any { it.id.value == id } },
+        )
+    }
+
     private fun onStoreState(storeState: StoreState) {
         when (storeState) {
             StoreState.Opening -> mutableState.update { it.copy(screenMode = AppScreenMode.Opening) }
@@ -229,7 +288,9 @@ internal class AppViewModel(private val store: HabitStore) : ViewModel() {
                         celebrations = appearance.celebrations,
                         reduceMotion = appearance.reduceMotion,
                         haptics = appearance.haptics,
-                    )
+                        // In the same step as the screen, so that Home is never drawn before the lock.
+                        lock = lock.stateFor(storeState),
+                    ).withLink(current.link, storeState)
                 }
             }
         }

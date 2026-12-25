@@ -82,28 +82,37 @@ public class ApiOwnerDetector :
     }
 
     private fun checkImport(context: JavaContext, node: UElement, imported: String, loc: ApiFileLocation) {
-        val message = when {
-            ApiOwnerMatchers.isPlatformSqliteReference(imported) && !loc.isTest ->
-                "`$imported` (platform SQLite) is allowed in test sources only (02b F23 / HP10)"
-
-            ApiOwnerMatchers.isAndroidxSqliteReference(imported) && !loc.allowsAndroidxSqlite ->
-                "`$imported` is owned by `:core:database` and `AppGraph.kt` (02b F23 / HP10)"
-
-            imported == ApiOwnerMatchers.HABITS_DB_FQN && !loc.allowsHabitsDb ->
-                "`HabitsDb` is owned by `:core:database`, `:core:data`, and `AppGraph.kt` (02b F23 / HP10)"
-
-            UiApiMatchers.isHapticImport(imported) && !loc.isDesignSystem ->
-                "`$imported` is owned by `:core:designsystem` (`HpHaptics`) (02b §4 / HP10)"
-
-            UiApiMatchers.isVibratorImport(imported) && !loc.isDesignSystem && !loc.isReminders ->
-                "`$imported` is owned by `:core:reminders` and `:core:designsystem` (02b §4 / HP10)"
-
-            UiApiMatchers.isReminderImport(imported) && !loc.isReminders && !loc.isTest ->
-                "`$imported` is owned by `:core:reminders` (02b §4 / HP10)"
-
-            else -> networkImportProblem(imported, loc)
-        }
+        val message = checkDataImport(imported, loc) ?: checkUiImport(imported, loc)
         if (message != null) report(context, node, message)
+    }
+
+    private fun checkDataImport(imported: String, loc: ApiFileLocation): String? = when {
+        ApiOwnerMatchers.isPlatformSqliteReference(imported) && !loc.isTest ->
+            "`$imported` (platform SQLite) is allowed in test sources only (02b F23 / HP10)"
+
+        ApiOwnerMatchers.isAndroidxSqliteReference(imported) && !loc.allowsAndroidxSqlite ->
+            "`$imported` is owned by `:core:database` and `AppGraph.kt` (02b F23 / HP10)"
+
+        imported == ApiOwnerMatchers.HABITS_DB_FQN && !loc.allowsHabitsDb ->
+            "`HabitsDb` is owned by `:core:database`, `:core:data`, and `AppGraph.kt` (02b F23 / HP10)"
+
+        else -> null
+    }
+
+    private fun checkUiImport(imported: String, loc: ApiFileLocation): String? = when {
+        UiApiMatchers.isHapticImport(imported) && !loc.isDesignSystem ->
+            "`$imported` is owned by `:core:designsystem` (`HpHaptics`) (02b §4 / HP10)"
+
+        UiApiMatchers.isVibratorImport(imported) && !loc.isDesignSystem && !loc.isReminders ->
+            "`$imported` is owned by `:core:reminders` and `:core:designsystem` (02b §4 / HP10)"
+
+        UiApiMatchers.isReminderImport(imported) && !loc.isReminders && !loc.isTest ->
+            "`$imported` is owned by `:core:reminders` (02b §4 / HP10)"
+
+        UiApiMatchers.isLockImport(imported) && !loc.isSecurity && !loc.isTest ->
+            "`$imported` is owned by `:core:security` (02b §4 / HP10)"
+
+        else -> networkImportProblem(imported, loc)
     }
 
     private fun networkImportProblem(imported: String, loc: ApiFileLocation): String? = when {

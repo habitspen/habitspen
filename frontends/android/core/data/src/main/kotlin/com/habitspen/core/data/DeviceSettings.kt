@@ -63,6 +63,12 @@ public sealed interface DeviceSetting {
         val folded: Boolean,
     ) : DeviceSetting
 
+    /** Whether App Lock is on (`meta.app_lock`). `:core:security` asks the owner before writing it. */
+    public data class AppLock(
+        /** True stores `on`; false removes the key. */
+        val enabled: Boolean,
+    ) : DeviceSetting
+
     /** The journal last looked at (`meta.last_journal_id`); null is **All**. */
     public data class LastJournal(
         /** The journal, or null to forget it. */
@@ -99,6 +105,9 @@ public class DeviceSettings internal constructor(private val gate: WriteGate) {
         is GateResult.Failed -> WriteResult.Failed(outcome.problem)
     }
 
+    /** A switch that is off unless turned on keeps a row only while it is on. */
+    private fun onOrNothing(isOn: Boolean): String? = if (isOn) META_ON else null
+
     private fun com.habitspen.core.database.WriteTx.applySetting(setting: DeviceSetting) {
         when (setting) {
             is DeviceSetting.Theme -> meta.set(key = MetaKey.THEME, value = setting.theme.wire)
@@ -112,7 +121,7 @@ public class DeviceSettings internal constructor(private val gate: WriteGate) {
 
             is DeviceSetting.ReduceMotion -> meta.set(
                 key = MetaKey.REDUCE_MOTION,
-                value = if (setting.enabled) META_ON else null,
+                value = onOrNothing(setting.enabled),
             )
 
             is DeviceSetting.Haptics -> meta.set(
@@ -122,7 +131,12 @@ public class DeviceSettings internal constructor(private val gate: WriteGate) {
 
             is DeviceSetting.TodayCompletedFolded -> meta.set(
                 key = MetaKey.TODAY_COMPLETED_FOLDED,
-                value = if (setting.folded) META_ON else null,
+                value = onOrNothing(setting.folded),
+            )
+
+            is DeviceSetting.AppLock -> meta.set(
+                key = MetaKey.APP_LOCK,
+                value = onOrNothing(setting.enabled),
             )
 
             is DeviceSetting.LastJournal -> meta.set(key = MetaKey.LAST_JOURNAL_ID, value = setting.journal?.value)

@@ -57,10 +57,10 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
-Once [Stage C's repairs](../../logs/work/2026-12/2026-12-25-kotlin-stage-c-check-fix.md) are in `main`. Connect the A15 and unlock it. Your finger is needed for a few minutes at the end.
+Once [Stage D's chat 2](../../logs/work/2026-12/2026-12-25-kotlin-stage-d-chat-2.md) is in `main`. Connect the A15 and unlock it.
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 2.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part CHECK + FIX.
 ```
 
 ### Next: laptopB
@@ -157,6 +157,8 @@ For the model that reads this. They come on top of the repository's [AGENTS.md](
 11. **Stay in the Kotlin folder, or say so (K15).** The new app lives in `frontends/android/` of this same repository; its documents in `docs/`. If the work changes anything in `backend/`, `frontends/browser/`, `frontends/mobile/`, `shared/`, `scripts/`, `deploy/` or `.github/`, the report starts with a warning: which files, which pipeline jobs they touch, whether one can fail, and what goes live with the next push. Nothing outside changed: say that in one line.
 12. **Finish properly:** the work log (`docs/logs/work/YYYY-MM/`), your laptop's *Next* block in §3, and any document the work made wrong. The stage's row in §2, and *done* in its table in §3, are written by its PLAN chat and its CHECK + FIX chat only.
 13. **Write in your own laptop's modules** (K16). The chat's row in §3 says which laptop this is, and [two-laptops.md §4](two-laptops.md#4-whose-module-is-whose) which modules it writes. Something small that is missing in the other's goes into a new file; what is there isn't changed, renamed or moved.
+
+14. **Say Kapp and Fapp, and work only on Kapp** (K22, 25 Dec 2026). Kapp is the Kotlin app (`frontends/android/`, `5.0.0`), Fapp the Flutter app (`frontends/mobile/`). Everything told to the owner uses these names with the version, never *"today's app"* or *"the new app"*; older documents that say so mean Fapp and Kapp. Fapp is only read as the reference: never changed, built or released, also not for a repair.
 
 **The owner is learning.** They know how an app should behave but not the languages and frameworks. So every report, one per chat, ends with a short part called **"What this was"**: what was built in plain words, one or two new terms explained with an example from this app, and the one file worth opening first. No lecture, at most ten lines.
 

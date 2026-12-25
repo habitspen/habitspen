@@ -79,6 +79,32 @@ public class DeviceSettingsTest {
     }
 
     @Test
+    public fun `the app lock is kept across a reopen, and turning it off removes it`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        TempHabitsDb.create(io = dispatcher).use { temp ->
+            val store = openStore(db = temp.db, writer = dispatcher)
+            try {
+                assertFalse(store.requireSnapshot().meta.appLockEnabled)
+                assertEquals(WriteResult.Saved(Unit), store.settings.set(DeviceSetting.AppLock(true)))
+                assertTrue(store.requireSnapshot().meta.appLockEnabled)
+            } finally {
+                store.close()
+            }
+
+            val reopenedDb = temp.reopen(ioDispatcher = dispatcher)
+            val reopened = openStore(db = reopenedDb, writer = dispatcher)
+            try {
+                assertTrue(reopened.requireSnapshot().meta.appLockEnabled)
+                assertEquals(WriteResult.Saved(Unit), reopened.settings.set(DeviceSetting.AppLock(false)))
+                assertFalse(reopened.requireSnapshot().meta.appLockEnabled)
+            } finally {
+                reopened.close()
+                reopenedDb.close()
+            }
+        }
+    }
+
+    @Test
     public fun `no-op writes skip revision bump and unfolding removes empty keys`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val gB = GroupId("group-b")

@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.domain.limits.WriteProblem
+import com.habitspen.core.ui.OnNewNumber
 import com.habitspen.feature.tiles.tab.Noticed
 import com.habitspen.feature.tiles.tab.TilesActions
 import com.habitspen.feature.tiles.tab.TilesContent
@@ -148,11 +149,15 @@ private fun rememberActions(links: TilesLinks): TilesActions {
     }
 }
 
-/** The tab's sheets and dialog. The app draws this over the tab bar. */
+/**
+ * The tab's sheets and dialog. The app draws this over the tab bar. Each new number in
+ * [closeSheets] closes what is open, when the app goes somewhere else.
+ */
 @Composable
-public fun TilesOverlay(factory: ViewModelProvider.Factory) {
+public fun TilesOverlay(factory: ViewModelProvider.Factory, closeSheets: Int = 0) {
     val model: TilesViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
+    OnNewNumber(closeSheets) { model.onEvent(TilesEvent.CloseSheet) }
     TilesSheets(state = state, onEvent = model::onEvent)
 }
 

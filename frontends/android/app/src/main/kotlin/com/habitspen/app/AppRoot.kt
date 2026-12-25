@@ -1,6 +1,7 @@
 package com.habitspen.app
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -13,6 +14,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -21,13 +24,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.habitspen.app.cannotopen.CannotOpenScreen
 import com.habitspen.app.launch.HpLaunchIntro
 import com.habitspen.app.theme.ThemeCrossDissolve
 import com.habitspen.core.designsystem.controls.HpToastDuration
 import com.habitspen.core.designsystem.controls.HpToastHost
 import com.habitspen.core.designsystem.controls.HpToastState
+import com.habitspen.core.designsystem.controls.LocalHpCovered
 import com.habitspen.core.designsystem.controls.rememberHpToastState
 import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.motion.HpMotion
@@ -35,8 +47,10 @@ import com.habitspen.core.designsystem.motion.rememberHpHaptics
 import com.habitspen.core.designsystem.motion.rememberHpMotion
 import com.habitspen.core.designsystem.theme.HpBackdrop
 import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.security.LockState
 import com.habitspen.core.ui.refusalText
 import com.habitspen.core.ui.saveFailedText
+import com.habitspen.feature.auth.navigation.LockScreen
 import com.habitspen.feature.auth.navigation.Welcome
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 import com.habitspen.feature.tiles.navigation.TilesMessage
@@ -53,9 +67,14 @@ private const val HOME_FROM_SCALE = 0.975f
 private const val HOME_RISE = 0.035f
 private const val WELCOME_TO_SCALE = 0.96f
 
+// The lock page leaving (stage-d.md §4.4).
+private const val UNLOCK_MS = 280
+private const val UNLOCK_TO_SCALE = 1.03f
+
 /**
  * Root composable hosted by [MainActivity]: applies [HpTheme], [ThemeCrossDissolve], Navigation 3
- * [NavDisplay] with [SheetSceneStrategy], cold-start [HpLaunchIntro], and root [HpToastHost].
+ * [NavDisplay] with [SheetSceneStrategy], cold-start [HpLaunchIntro], root [HpToastHost] and the
+ * lock page. From below: pages and sheets, toasts, the lock, the start animation (stage-d.md §4.5).
  */
 @Composable
 internal fun AppRoot(
@@ -84,25 +103,34 @@ internal fun AppRoot(
         celebrations = state.celebrations,
     ) {
         Box(modifier = modifier.fillMaxSize()) {
-            ThemeCrossDissolve(theme = state.theme, accent = state.accent) { activeTheme, activeAccent ->
-                HpTheme(
-                    theme = activeTheme,
-                    accent = activeAccent,
-                    motion = motion,
-                    haptics = haptics,
-                    celebrations = state.celebrations,
-                ) {
-                    HpBackdrop {
-                        AppModeBody(
-                            state = state,
-                            onEvent = onEvent,
-                            features = features,
-                            revealProvider = { revealProgress },
-                            onBarShown = { barShown = it },
-                        )
+            CoveredByLock(isLocked = state.lock.isLocked) {
+                ThemeCrossDissolve(theme = state.theme, accent = state.accent) { activeTheme, activeAccent ->
+                    HpTheme(
+                        theme = activeTheme,
+                        accent = activeAccent,
+                        motion = motion,
+                        haptics = haptics,
+                        celebrations = state.celebrations,
+                    ) {
+                        HpBackdrop {
+                            AppModeBody(
+                                state = state,
+                                onEvent = onEvent,
+                                features = features,
+                                revealProvider = { revealProgress },
+                                onBarShown = { barShown = it },
+                            )
+                        }
                     }
                 }
+
+                HpToastHost(
+                    state = toastState,
+                    hasBottomBar = state.screenMode is AppScreenMode.Home && barShown,
+                )
             }
+
+            LockLayer(lock = state.lock, onUnlock = { onEvent(AppEvent.Unlock) })
 
             if (showIntro && state.screenMode !is AppScreenMode.Opening) {
                 HpLaunchIntro(
@@ -114,12 +142,72 @@ internal fun AppRoot(
                     },
                 )
             }
-
-            HpToastHost(
-                state = toastState,
-                hasBottomBar = state.screenMode is AppScreenMode.Home && barShown,
-            )
         }
+    }
+}
+
+/**
+ * Everything the lock covers. While it is locked nothing in here is placed, so it is not drawn,
+ * touched, reached by a keyboard or photographed, and nothing of it is read out; it keeps all it
+ * holds. Back does nothing, and the questions that are windows of their own are not drawn either.
+ */
+@Composable
+private fun CoveredByLock(isLocked: Boolean, content: @Composable () -> Unit) {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(isLocked) {
+        if (isLocked) {
+            focus.clearFocus(force = true)
+            keyboard?.hide()
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier)
+            .layout { measurable, constraints ->
+                val below = measurable.measure(constraints)
+                layout(width = below.width, height = below.height) { if (!isLocked) below.place(x = 0, y = 0) }
+            },
+    ) {
+        CompositionLocalProvider(LocalHpCovered provides isLocked, content = content)
+    }
+    SwallowBack(isOn = isLocked)
+}
+
+/**
+ * Takes Back and does nothing with it. It outranks every other handler, also one of a page that is
+ * composed later, such as a tab prepared after the start.
+ */
+@Composable
+private fun SwallowBack(isOn: Boolean) {
+    val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher ?: return
+    DisposableEffect(dispatcher, isOn) {
+        val handler = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, isOn) {
+            override fun onBackCompleted() = Unit
+        }
+        dispatcher.addHandler(handler, NavigationEventDispatcher.PRIORITY_OVERLAY)
+        onDispose { handler.remove() }
+    }
+}
+
+/** The lock page. It is there at once, so that no half-faded page is photographed, and fades away. */
+@Composable
+private fun LockLayer(lock: LockState, onUnlock: () -> Unit) {
+    val motion = HpTheme.motion
+    val fade = fadeOut(motion.fade(UNLOCK_MS))
+    val exit = if (motion.isFull) {
+        fade + scaleOut(motion.motionTween(UNLOCK_MS), targetScale = UNLOCK_TO_SCALE)
+    } else {
+        fade
+    }
+    AnimatedVisibility(visible = lock.isLocked, enter = EnterTransition.None, exit = exit) {
+        LockScreen(
+            problem = lock.problem,
+            isAsking = lock.isAsking,
+            onUnlock = onUnlock,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
@@ -209,6 +297,9 @@ private fun AppModeBody(
                 onEvent = onEvent,
                 features = features,
                 onBarShown = onBarShown,
+                // A tapped notification waits until the app is open.
+                link = state.link.takeIf { !state.lock.isLocked },
+                linkHabit = state.linkHabit,
             )
         }
     }

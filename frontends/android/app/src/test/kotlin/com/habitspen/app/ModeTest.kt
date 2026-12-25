@@ -3,8 +3,10 @@ package com.habitspen.app
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.data.StoreState
 import com.habitspen.core.data.WipeReason
+import com.habitspen.core.security.AppLock
 import com.habitspen.core.testing.MutableClock
 import com.habitspen.core.testing.TempHabitStore
+import com.habitspen.core.testingandroid.FakeAuthenticator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -41,7 +43,8 @@ class ModeTest {
         TempHabitStore.create(clock = clock, dispatcher = dispatcher).use { body(it.store) }
     }
 
-    private fun modelOn(store: HabitStore): AppViewModel = AppViewModel(store = store)
+    private fun modelOn(store: HabitStore): AppViewModel =
+        AppViewModel(store = store, lock = AppLock(store, FakeAuthenticator()))
 
     @Test
     fun `a fresh install shows Welcome until the person starts`() = onPhone { store ->

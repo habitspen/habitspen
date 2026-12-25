@@ -1,10 +1,12 @@
 package com.habitspen.core.reminders
 
 import android.app.AlarmManager
+import com.habitspen.core.domain.routine.MAX_REMINDERS
 import com.habitspen.core.domain.routine.RingKind
 import com.habitspen.core.testing.MutableClock
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -15,8 +17,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import java.io.File
+import java.time.DayOfWeek
 import java.time.LocalTime
 
+private const val DAYS = 7
 private const val ODD_ID = "habit:an id\nwith a break: %20:2"
 
 /** The list of alarms on the phone (stage-d-reminders.md §3.4). */
@@ -27,9 +31,9 @@ public class AlarmBookTest {
     private val clock = MutableClock(date = TODAY, time = LocalTime.NOON)
     private val file = File(context.noBackupFilesDir, "reminders.txt")
 
-    private fun notice(target: String): RingNotice = RingNotice(
+    private fun notice(target: String, weekday: DayOfWeek = TODAY.dayOfWeek): RingNotice = RingNotice(
         target = target,
-        weekday = TODAY.dayOfWeek,
+        weekday = weekday,
         time = LocalTime.of(14, 0),
         title = "Read",
         body = "Time for your habit.",
@@ -58,6 +62,22 @@ public class AlarmBookTest {
         AlarmBook(context, clock).apply(listOf(notice("habit:a")))
         assertEquals(setOf("habit:a:2"), keys())
         assertEquals("${clock.instant().plusSeconds(7_200).toEpochMilli()} exact habit:a:2\n", file.readText())
+    }
+
+    /** As many as the plan allows, ringing every day. */
+    private fun fullSet(name: String): List<RingNotice> = (0 until MAX_REMINDERS).map {
+        notice(target = "habit:$name${it / DAYS}", weekday = DayOfWeek.of(it % DAYS + 1))
+    }
+
+    @Test
+    public fun `one full set in place of another is set whole`() {
+        val book = AlarmBook(context, clock)
+        book.apply(fullSet("old"))
+        val new = fullSet("new")
+        book.apply(new)
+
+        assertEquals(new.map { it.key }.toSet(), keys())
+        assertFalse(book.isOutdated())
     }
 
     @Test

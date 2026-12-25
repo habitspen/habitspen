@@ -21,10 +21,17 @@ import com.habitspen.core.designsystem.theme.HpTabHeader
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.model.ThemeId
+import com.habitspen.core.security.AppLock
+import com.habitspen.core.testing.MutableClock
+import com.habitspen.core.testing.TempHabitStore
+import com.habitspen.core.testingandroid.FakeAuthenticator
 import com.habitspen.core.testingandroid.ScreenshotRule
 import com.habitspen.feature.settings.navigation.NotificationsLinks
 import com.habitspen.feature.settings.navigation.SettingsLinks
 import com.habitspen.feature.settings.navigation.SettingsTab
+import com.habitspen.feature.settings.navigation.settingsViewModelFactory
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +51,15 @@ public class AppShellScreenshotTest {
     @get:Rule
     public val screenshotRule: ScreenshotRule = ScreenshotRule()
 
+    // Unopened: the tab's one word from the store, **Locked**, stays away.
+    private val temp = TempHabitStore.create(clock = MutableClock(), dispatcher = UnconfinedTestDispatcher())
+    private val settings = settingsViewModelFactory(temp.store, AppLock(temp.store, FakeAuthenticator()))
+
+    @After
+    public fun close() {
+        temp.close()
+    }
+
     @Test
     public fun homeShellAcrossAllThemesAndLargeText() {
         screenshotRule.captureMatrix(baseName = "b3_home_shell") {
@@ -56,6 +72,7 @@ public class AppShellScreenshotTest {
         screenshotRule.capture(name = "c6_shell_settings_light", theme = ThemeId.LIGHT) {
             HomeShell(initialTab = HomeTab.SETTINGS) { _, _ ->
                 SettingsTab(
+                    factory = settings,
                     links = SettingsLinks(
                         onOpen = {},
                         onNotYet = {},

@@ -1,7 +1,7 @@
 package com.habitspen.feature.settings.notifications
 
 import android.Manifest
-import android.annotation.SuppressLint
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -73,21 +73,22 @@ internal fun NotificationsScreen(
 }
 
 /**
- * The first **Allow notifications** asks Android, which before Android 13 says no by itself; after
- * a no it opens Android's page.
+ * The first **Allow notifications** asks Android; after a no it opens Android's page. Before Android
+ * 13 there is no such question and asking gets no answer, so the first tap counts as a no.
  */
-// Reason: an older Android doesn't know this permission and answers no, which is what is wanted.
-@SuppressLint("InlinedApi")
 @Composable
-private fun rememberReminderActions(state: NotificationsUiState, onAnswered: (Boolean) -> Unit): ReminderActions {
+internal fun rememberReminderActions(state: NotificationsUiState, onAnswered: (Boolean) -> Unit): ReminderActions {
     val context = LocalContext.current
     val question = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), onAnswered)
     return ReminderActions(
         onAllow = {
-            if (state.canOpenSettings) {
-                openNotificationSettings(context)
-            } else {
-                question.launch(Manifest.permission.POST_NOTIFICATIONS)
+            when {
+                state.canOpenSettings -> openNotificationSettings(context)
+
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                    question.launch(Manifest.permission.POST_NOTIFICATIONS)
+
+                else -> onAnswered(false)
             }
         },
         onSettings = { openNotificationSettings(context) },
