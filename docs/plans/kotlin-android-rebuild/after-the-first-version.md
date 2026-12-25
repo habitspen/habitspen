@@ -63,6 +63,6 @@ The records are left as written. Until this work starts, these parts don't apply
 The first version starts fresh ([ADR 0014](adr/0014-start-fresh.md)). When real people use the app, these come back:
 
 - **Every new Kotlin version opens the data of every earlier Kotlin version**, with a checked safety copy before the first change to a file ([ADR 0010](adr/0010-upgrade-support-outlives-flutter.md) rules 5 and 6 describe one that can be repeated safely).
-- **The server keeps serving older app versions** for an agreed time, and `min_android_version` rises only with notice.
+- **The server keeps serving older app versions** for an agreed time, and `min_android_version` rises only with notice. The pipeline's job `old-apps` then has to test `5.0.0` too: `scripts/test_live_sync.py --app-at` can only run the Flutter app so far ([stage-f-release.md §7](stage-f-release.md#7-the-pipeline)).
 - **Releases go out in steps** (a staged Play rollout, stopped at the first problem).
 - **Taking over a Flutter phone in place** only if real people are using the Flutter app by then. The full design is in git at commit `6d720e9`, in `04-persistence-and-upgrade.md` §5–§6 and ADRs 0001, 0007, 0008 and 0010.

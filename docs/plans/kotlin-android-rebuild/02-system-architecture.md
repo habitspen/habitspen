@@ -192,8 +192,8 @@ Android creates receivers and services itself, so they can't take constructor pa
 | Lock | `androidx.biometric`; `MainActivity` is a `FragmentActivity` | [stage-d.md §4](stage-d.md#4-app-lock-ac-06-the-lock-in-st-05-and-gu-02) |
 | Splash | `androidx.core:core-splashscreen` | SH-01 |
 | Alarms and notifications | the platform's `AlarmManager`, `NotificationManager` and `Notification.Builder`; from Android 8 on they need no library | [stage-d-reminders.md](stage-d-reminders.md) |
-| Start-up speed | baseline and startup profiles (`androidx.baselineprofile`, `profileinstaller`), R8 full mode | performance document |
-| Tests | JUnit (Jupiter) + `kotlin.test` (JUnit 4 only where Robolectric, Compose tests or devices need it, all on the JUnit Platform), `kotlinx-coroutines-test`, MockWebServer 3, Robolectric, Compose UI tests, Roborazzi for screenshots ([stage-b.md §8](stage-b.md#8-screenshot-tests)), Macrobenchmark, Kover | testing document |
+| Start-up speed | baseline and startup profiles (`androidx.baselineprofile`, `profileinstaller`), R8 full mode | [stage-f-compare.md §4](stage-f-compare.md#4-making-it-faster) |
+| Tests | JUnit (Jupiter) + `kotlin.test` (JUnit 4 only where Robolectric, Compose tests or devices need it, all on the JUnit Platform), `kotlinx-coroutines-test`, MockWebServer 3, Robolectric, Compose UI tests, Roborazzi for screenshots ([stage-b.md §8](stage-b.md#8-screenshot-tests)), Macrobenchmark, Kover | [stage-a-setup.md](stage-a-setup.md) |
 
 **Banned dependencies.** The `habitspen.quality` plugin rejects these coordinates in every configuration of every module (Gradle `componentSelection` reject, so a transitive arrival fails too), with the listed exceptions:
 
@@ -266,9 +266,9 @@ The plugins are Kotlin classes (`Plugin<Project>`), not precompiled script plugi
 
 ### 7.6 Build types, signing and output
 
-- **Build types:** `debug` (StrictMode with death penalty; cleartext only to `localhost`, `127.0.0.1` and `10.0.2.2` through a debug network security config), `preview` (built like `release` but signed with the debug key) and `release` (R8 full mode, resource shrinking, HTTPS only). `debug` and `preview` use the app ID `com.habitspen.app.next` and the name **Habits Pen (new)**, so they install beside today's app; `preview` is what the owner tries after each stage. Benchmark builds come from the baseline profile plugin.
+- **Build types:** `debug` (StrictMode with death penalty; cleartext only to `localhost`, `127.0.0.1` and `10.0.2.2` through a debug network security config), `preview` (built like `release` but signed with the debug key) and `release` (R8 full mode, resource shrinking, HTTPS only). `debug` and `preview` use the app ID `com.habitspen.app.next` and the name **Habits Pen (new)**, so they install beside today's app; `preview` is what the owner tries after each stage. Benchmark builds come from the baseline profile plugin and get an app ID of their own, `com.habitspen.app.bench` ([stage-f-compare.md §4](stage-f-compare.md#4-making-it-faster)).
 - **Signing** works as in the Flutter build: `key.properties` or Gradle's injected signing (phone-test installs), and release stops with a message when neither is present. `-Phabitspen.unsignedRelease=true` makes an unsigned release APK for independent and F-Droid builders; there is never a debug-key fallback.
-- **ABIs:** `arm64-v8a`, `armeabi-v7a`, `x86_64` (the only native code is the bundled SQLite and Compose's 7 KB `libandroidx.graphics.path.so`). Play receives an `.aab`; direct installs get per-ABI APKs.
+- **ABIs:** `arm64-v8a`, `armeabi-v7a`, `x86_64` (the only native code is the bundled SQLite and Compose's 7 KB `libandroidx.graphics.path.so`). Play receives an `.aab`; direct installs get one `.apk` for all three, or a smaller one with `-Phabitspen.abi=<chip type>`, as the phone script makes it.
 - **Identity of `release`:** `applicationId com.habitspen.app`, `allowBackup="false"`, `fullBackupContent="false"`, launcher `com.habitspen.app.MainActivity` (ADR 0001 rule 2), all checked on the merged release manifest (G9).
 
 ---

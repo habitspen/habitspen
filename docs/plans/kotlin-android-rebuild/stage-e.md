@@ -137,7 +137,7 @@ adb reverse tcp:<port> tcp:<port>
 adb shell am start -n com.habitspen.app.next/com.habitspen.app.TestLogInActivity --es server http://localhost:<port> --es email live-test@example.com --es password <the script's>
 ```
 
-It calls `account.logIn`, and shows the result as one line of text. **Only for the throwaway account of a local server,** never for a real or a `test-accounts.local.md` account: what is typed after `am start` can be read in the phone's log. The second one to finish (§3.5) deletes it, and `ReleaseContentsTest` proves that `preview` and `release` never had it.
+It calls `account.logIn`, and shows the result as one line of text. **Only for the throwaway account of a local server,** never for a real or a `test-accounts.local.md` account: what is typed after `am start` can be read in the phone's log. The second one to finish (§3.5) deletes it, and `MergedManifestTest` proves that `preview` never had it; for the release Stage F's `check_release.py` does ([stage-f-release.md §3](stage-f-release.md#3-what-may-be-in-the-file-check_releasepy)).
 
 `python scripts/test_live_sync.py --serve` keeps the throwaway server running and prints port, email and password; it is part of the same change to the script.
 

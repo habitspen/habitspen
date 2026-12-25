@@ -38,8 +38,9 @@ laptopB is always one step ahead: while laptopA builds or checks a stage, laptop
 | **7** | **Stage D · CHECK + FIX**<br>*needs: D BUILD 1 and 2, C CHECK + FIX* | **Stage E · BUILD chat 1**<br>under the screens: requests to the server, sync, moving a guest<br>*needs: E PLAN, D BUILD 1, C CHECK + FIX* |
 | **8** | **Stage E · BUILD chat 2**<br>log in, sign up, reset code, Welcome back<br>*needs: E BUILD 1, D CHECK + FIX* | **Stage E · BUILD chat 3**<br>account pages, devices, activity, AI & MCP<br>*needs: E BUILD 1, D CHECK + FIX* |
 | **9** | **Stage E · CHECK + FIX**<br>*needs: E BUILD 2 and 3* | **Stage F · PLAN** |
-| **10** | **Stage F · BUILD chat 1**<br>*needs: F PLAN, E CHECK + FIX* | **Stage F · BUILD chat 2**<br>*needs: the same* |
-| **11** | **Stage F · CHECK + FIX** | — |
+| **10** | **Stage F · BUILD chat 1**<br>both apps measured and compared on the A15, repairs<br>*needs: F PLAN, E CHECK + FIX* | **Stage F · BUILD chat 2**<br>the release build, the clean start over the old app, pipeline, Google Play papers<br>*needs: the same* |
+| **11** | — | **Stage F · BUILD chat 3**<br>both apps measured and compared on the A01, repairs<br>*needs: F BUILD 1 and 2* |
+| **12** | **Stage F · CHECK + FIX**<br>*needs: F BUILD 3, and the owner's answer to question 1 of [stage-f.md §6](stage-f.md#6-what-the-owner-decides)* | — |
 
 **This is an order, not a timetable.** A chat may start as soon as everything it *needs* is in `main` on GitHub.
 
@@ -58,17 +59,20 @@ laptopB is always one step ahead: while laptopA builds or checks a stage, laptop
 | E BUILD 1 | B | SY-02 to SY-06, the data side of GU-03 to GU-05 | half, and the riskiest of all |
 | E BUILD 2 | A | AC-02 to AC-05, AC-07, T-19, the screens of GU-03 to GU-05 | three quarters |
 | E BUILD 3 | B | ST-02, ST-07, the rest of ST-05 and ST-06 | two thirds |
+| F BUILD 1 | A | every row once more on the A15; may repair in laptopB's modules ([stage-f.md §3](stage-f.md#3-who-writes-where)) | little code, many hours on the phone |
+| F BUILD 2 | B | no row; named files of `:app` | a third |
+| F BUILD 3 | B | every row once more on the A01; may repair in laptopA's modules | as F BUILD 1, smaller |
 
 ---
 
 ## 3. The Phones
 
 - **A BUILD chat uses the phones that are connected,** and one is enough. What only the other phone can show is written into the log under *Not run*, and CHECK + FIX starts with it.
-- **For each CHECK + FIX the A01 comes to laptopA** for that one chat, because a repair has to be seen on the phone that showed the fault. laptopB's work in those rounds (3, 5, 7, 9, 11) needs no phone.
+- **For each CHECK + FIX the A01 comes to laptopA** for that one chat, because a repair has to be seen on the phone that showed the fault. laptopB's work in those rounds (3, 5, 7, 9) needs no phone, and in round 12 it has none.
 - **A tip for the start:** laptopB needs no phone before round 4. If the A01 stays on laptopA until Stage B is checked, chat 3 can look at both phones as its plan asks, and nothing has to be caught up.
 - **Both laptops sign the test app with the same test key** (§8), so either can update it on either phone without deleting anything. *"Signed with a different key"* means that the key wasn't copied.
 - The first time a phone meets a laptop, unlock it and tap **Allow USB debugging**, with *Always allow*. The A01 has a PIN: unlock it before the chat starts.
-- Never uninstall or clear today's app on either phone, nor Habits Pen (new) on the A15. Fresh starts are tried on the A01.
+- Never uninstall or clear today's app on either phone, nor Habits Pen (new) on the A15. Fresh starts are tried on the A01. **One exception, only with the owner's yes:** the last step of Stage F's CHECK + FIX installs the release over it on both phones, and puts it back afterwards ([stage-f-release.md §6](stage-f-release.md#6-installed-over-fapp-in-check--fix)).
 
 ---
 

@@ -101,7 +101,7 @@ frontends/
 
 - **Co-existence rules:** the two apps share nothing at build time except `shared/` fixtures and the bundled assets copied once (fonts, WAVs, launcher icons). The Flutter app is the working example to compare with, so it stays until the owner is happy with the Kotlin app (choice C4).
 - **Flutter changes during the rebuild:** every change that ships in Flutter after `4.1.0+42` gets a row in §6 in the same change (new features wait: K10, Q1).
-- **Commands, toolchain and CI jobs** for `frontends/android/` are specified in the build-and-CI document, and added to `AGENTS.md` when the first Kotlin code lands.
+- **Commands, toolchain and CI jobs** for `frontends/android/` are specified in [stage-a-setup.md](stage-a-setup.md) (release and pipeline: [stage-f-release.md](stage-f-release.md)), and added to `AGENTS.md` when the first Kotlin code lands.
 
 ---
 

@@ -181,7 +181,7 @@ Success: "Import complete." Failure while saving on the phone: "Couldn't import 
 | "Saved" is only said when true | `BackupSaveTest`: a provider that drops the last bytes, one that can't be read back, a full disk |
 | Nothing stays behind | `StageCleanupTest`: closed, finished, failed, stopped, wiped |
 | All or nothing | `RestoreFailureTest`, `ImportFailureTest`: a failure forced on the last row leaves the dump unchanged |
-| Big files stay small in memory | on the A01: `MaximumBackupTest`'s file, a broken copy of it and a cancelled restore finish with the heap under the performance document's budget and no frame on the main thread over 16 ms |
+| Big files stay small in memory | on the A01: `MaximumBackupTest`'s file, a broken copy of it and a cancelled restore finish without Android closing the app and without a pause above 100 ms ([stage-f-compare.md §3](stage-f-compare.md#3-what-else-is-measured)) |
 | Exports | `CsvExportTest`: Flutter's escaping cases (`'=cmd`, `'+note`, `'@title`, `'-body`, quotes, newlines), BOM, CRLF, sort orders, names of routines and journals that aren't live |
 | Numbers like Dart | `DartNumTest`: every form in §5.4 with Dart's answer; rounding of 0.5, 2.5, 99.5, 100.5, −0.4, 0.49999999999999994 and 0.49999999999999999999; `1e999999999` and `1e-999999999` are 0; 200 zeros and a 5 are 5 |
 | No storage permission | G9 merged-manifest allowlist |

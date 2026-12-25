@@ -18,8 +18,8 @@ The constitution for every module in [02](02-system-architecture.md). Each rule 
 | **G6** Compose stability | `checkComposeStability` reads the Compose compiler's class reports | a `*UiState` class, or a type it holds, is reported `unstable` |
 | **G7** Tests | JVM, Robolectric and Compose host tests; Kover floors and the test-count ratchet (§3.8) | a failure, coverage below a floor, fewer tests than recorded |
 | **G8** Build hygiene | root tasks of `build-logic` | a `lint-baseline.xml` or `detekt-baseline.xml`; a version string outside the catalog; a dynamic version; a lock or checksum mismatch ([02 §7.4–7.5](02-system-architecture.md#74-version-catalog-policy-gradlelibsversionstoml)) |
-| **G9** CI only | release build; merged-manifest check (no `android:process`, no cleartext, `allowBackup="false"`, launcher `com.habitspen.app.MainActivity`, exported components and permissions equal to the allowlist in `config/lint/manifest-allowlist.txt`); size budget (bundletool per-ABI download size, at most 2% above `config/size-budget.properties`); Trivy over the libraries that reach the phone ([stage-a-setup.md §5](stage-a-setup.md#5-locking-and-checksums)); wrapper validation | any check fails |
-| **G10** Phones | agents run Macrobenchmarks on the A15 and the A01 in Stage F, and a first install and a restored Flutter backup | slower than Flutter `4.1.0+42` measured the same way; anything missing after the restore |
+| **G9** CI only | release build; merged-manifest check (no `android:process`, no cleartext, `allowBackup="false"`, launcher `com.habitspen.app.MainActivity`, exported components and permissions equal to the lists in `MergedManifestTest`, which `check` runs too); `tool/check_release.py` over the finished files ([stage-f-release.md §3](stage-f-release.md#3-what-may-be-in-the-file-check_releasepy)), with the size budget (calculated per phone type, at most 2% above `config/size-budget.properties`); Trivy over the libraries that reach the phone ([stage-a-setup.md §5](stage-a-setup.md#5-locking-and-checksums)); wrapper validation | any check fails |
+| **G10** Phones | agents run `tool/measure_speed.py` for both apps on the A15 and the A01 in Stage F ([stage-f-compare.md §2](stage-f-compare.md#2-speed-measured-the-same-way-in-both-apps); Google's Macrobenchmark can't look into the installed Flutter app), and a first install and a restored Flutter backup | less smooth than the installed Flutter app by more than C49 allows; anything missing after the restore |
 
 ---
 
@@ -154,7 +154,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 3. **Where tests run:** JVM for pure modules, `:core:network`, `:core:database` and `:core:data` (no Robolectric); Robolectric for Android core modules and features; devices for the Keystore and Macrobenchmarks. Robolectric test tasks run one fork at a time to keep the PC's memory free.
 4. **Coverage floors** (Kover, lines / branches): pure rule modules 90% / 85%; `:core:data`, `:core:database`, `:core:network` 80% / 70%. Floors live in `build-logic` and only rise (G7). Classes with `@Serializable` aren't counted: their branches are written by the serialization plugin.
 5. **Test-count ratchet:** `config/test-counts.properties` records each module's test count; fewer tests fail G7; `-PupdateTestCounts` rewrites the file, so a drop shows in review.
-6. Each test of a parity row names its ID from [01 §6](01-charter-and-parity.md#6-parity-inventory) in its KDoc (`T-14`); the parity gate counts them (testing document).
+6. Each test of a parity row names its ID from [01 §6](01-charter-and-parity.md#6-parity-inventory) in its KDoc (`T-14`); the parity gate counts them (`ParityRowsCheck`, [stage-f-release.md §7](stage-f-release.md#7-the-pipeline)).
 
 ---
 

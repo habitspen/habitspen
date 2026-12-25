@@ -164,6 +164,8 @@ Flutter files are under `frontends/mobile/lib/`.
 
 **You can try:** the finished app. You run it for as long as you like, and what you find is fixed before anything is released.
 
+**Planned** in [stage-f.md](stage-f.md) (split, slices, the owner's decisions), [stage-f-compare.md](stage-f-compare.md) (the walk, the speed) and [stage-f-release.md](stage-f-release.md) (release build, clean start, Google Play). Since K22 the old app is measured as it is installed; no test version of it is built.
+
 **Rows:** all of them, once more.
 
 **Read:** `docs/architecture/testing.md`, `docs/product/play-store-release.md`, `docs/product/play-closed-test.md`, `.github/workflows/release-android.yml`, `frontends/mobile/tool/`.

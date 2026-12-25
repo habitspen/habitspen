@@ -32,7 +32,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 | **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | **done** · [split, seams, slices](stage-c.md) · [Journal](stage-c-journal.md) · [Settings, Stats, Habit page](stage-c-screens.md) · [check and repairs on both phones](stage-c-check.md) |
 | **D** | reminders, sounds, App Lock | it rings on time; it locks | planned · [split, lock, slices](stage-d.md) · [reminders](stage-d-reminders.md) |
 | **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | planned · [split, shared names, slices](stage-e.md) · [requests and sync](stage-e-sync.md) · [screens](stage-e-screens.md) |
-| **F** | comparing every screen, speed on both phones, fixing, the release build | the finished app | — |
+| **F** | comparing every screen, speed on both phones, fixing, the release build | the finished app | planned · [split, slices, your decisions](stage-f.md) · [the walk and the speed](stage-f-compare.md) · [release, clean start, Google Play](stage-f-release.md) |
 
 The full brief of each stage is in [stages.md](stages.md). Until Stage F the app is called **Habits Pen (new)** on the phone and sits beside today's app; neither can touch the other's data.
 
@@ -71,11 +71,7 @@ Once [Stage E's chat 1](../../logs/work/2026-12/2026-12-25-kotlin-stage-e-chat-1
 Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 3.
 ```
 
-**While Stage D's CHECK + FIX isn't there yet,** this laptop can already plan the last stage; it needs no phone:
-
-```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part PLAN.
-```
+**While Stage D's CHECK + FIX isn't there yet,** this laptop has nothing to do: every stage is planned, and Stage F is built after Stage E's CHECK + FIX.
 
 ### Every text to paste
 
@@ -125,9 +121,10 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part PLAN.
 
 | Chat | Laptop | Model, effort | Paste this |
 |---|---|---|---|
-| PLAN | **B** | Claude Opus 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part PLAN.` |
+| PLAN | **B** | [done](../../logs/work/2026-12/2026-12-25-kotlin-stage-f-plan.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part PLAN.` |
 | BUILD chat 1 | A | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 1.` |
-| BUILD chat 2 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 2.` |
+| BUILD chat 2 | **B** | Claude Opus 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 2.` |
+| BUILD chat 3 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 3.` |
 | CHECK + FIX | A | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part CHECK + FIX.` |
 
 **If a chat stops before its end** (out of room, the PC restarted, or you change the model), don't commit. Open a fresh chat on the same laptop and paste its text again with this sentence behind it:
@@ -237,12 +234,15 @@ For the model that reads this. They come on top of the repository's [AGENTS.md](
 | Stage E: who builds what, the names shared between its chats, slices | [stage-e.md](stage-e.md) |
 | Stage E: every request, when it syncs, one round, a guest's move, the live test | [stage-e-sync.md](stage-e-sync.md) |
 | Stage E: what the log-in and account screens do | [stage-e-screens.md](stage-e-screens.md) |
+| Stage F: who builds what, slices, what the owner decides | [stage-f.md](stage-f.md) |
+| Stage F: how every screen is compared, how speed is measured, what passes | [stage-f-compare.md](stage-f-compare.md) |
+| Stage F: signing, what is in the app file, the clean start over the old app, pipeline, Google Play | [stage-f-release.md](stage-f-release.md) |
 | Versions, checks, phone script and CI of the Kotlin project | [stage-a-setup.md](stage-a-setup.md) |
 | Why something was decided | [adr/](adr/) |
 | What waits for later | [after-the-first-version.md](after-the-first-version.md) |
 | How the server works, for a beginner | [backend-overview-for-learning.md](../../architecture/backend-overview-for-learning.md) |
 
-The older documents name documents that were never written. Read them as: *design* or *navigation document* → [stage-b.md](stage-b.md); *reminders document* → [stage-d-reminders.md](stage-d-reminders.md); *security document* → [stage-d.md §4](stage-d.md#4-app-lock-ac-06-the-lock-in-st-05-and-gu-02) (sign-in: [04 §6](04-persistence-and-upgrade.md#6-where-the-sign-in-is-kept-keystoresessionstore--sessionstore)); *sync document* → [stage-e-sync.md](stage-e-sync.md); *testing*, *performance* and *build-and-CI document* → [stage-a-setup.md](stage-a-setup.md) for the tools, [stage-b.md §6 and §8](stage-b.md#6-movement-and-speed) for speed rules and screenshots, Stage F's for the phones and the release.
+The older documents name documents that were never written. Read them as: *design* or *navigation document* → [stage-b.md](stage-b.md); *reminders document* → [stage-d-reminders.md](stage-d-reminders.md); *security document* → [stage-d.md §4](stage-d.md#4-app-lock-ac-06-the-lock-in-st-05-and-gu-02) (sign-in: [04 §6](04-persistence-and-upgrade.md#6-where-the-sign-in-is-kept-keystoresessionstore--sessionstore)); *sync document* → [stage-e-sync.md](stage-e-sync.md); *testing*, *performance* and *build-and-CI document* → [stage-a-setup.md](stage-a-setup.md) for the tools, [stage-b.md §6 and §8](stage-b.md#6-movement-and-speed) for speed rules and screenshots, [stage-f-compare.md](stage-f-compare.md) for speed on the phones, [stage-f-release.md](stage-f-release.md) for the release and its pipeline.
 
 ## 7. Words You Will Meet
 

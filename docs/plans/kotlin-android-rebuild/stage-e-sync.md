@@ -187,5 +187,5 @@ With the last page, in one turn: `adoptAccountMainJournal` (another main journal
 
 - `liveSyncTest` is a `Test` task of its own over the classes named `*LiveTest`; `test` and `check` leave them out, so `check` needs neither Docker nor Python. The one that moves the server 91 days ahead runs last.
 - **The 15 tests of `sync_live_test.dart`** are carried over by name, each against `HabitStore` with a temporary `habits.db`: two phones are two stores. They call the script's `--simulate` for a restore (`resend`, `discard`), housekeeping, a scan of the database, an emailed token and more, as the Dart file does. The one about an older app that leaves fields out belongs to the old app and becomes *"an answer with fields left out wipes nothing"*.
-- **In the pipeline** it doesn't run yet: the server's jobs would have to install Android tools. BUILD chat 1 runs it by hand after E2 and E3, CHECK + FIX again; Stage F decides on a job.
+- **In the pipeline** it doesn't run yet: the server's jobs would have to install Android tools. BUILD chat 1 runs it by hand after E2 and E3, CHECK + FIX again; Stage F gives it a job of its own ([stage-f-release.md §7](stage-f-release.md#7-the-pipeline)).
 - Docker must be running. laptopB: [two-laptops.md §8](two-laptops.md#8-setting-up-laptopb).
