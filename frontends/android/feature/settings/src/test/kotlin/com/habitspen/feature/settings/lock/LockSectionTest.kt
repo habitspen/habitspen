@@ -2,9 +2,14 @@ package com.habitspen.feature.settings.lock
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -37,6 +42,15 @@ public class LockSectionTest {
         rule.compose.setContent {
             HpTheme { LockSection(state = state, onEvent = { events += it }) }
         }
+    }
+
+    @Test
+    public fun `the off switch has the full touch area and a pale track`() {
+        show(LockUiState())
+        val switch = rule.compose.onNodeWithContentDescription(SWITCH)
+        val track = switch.captureToImage().toPixelMap()
+        assertEquals(0xffdfdfe5.toInt(), track[track.width * 3 / 4, track.height / 2].toArgb())
+        switch.assertWidthIsEqualTo(60.dp).assertHeightIsEqualTo(48.dp)
     }
 
     @Test

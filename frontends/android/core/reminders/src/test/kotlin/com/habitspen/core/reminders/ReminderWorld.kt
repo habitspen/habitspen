@@ -101,8 +101,7 @@ public class CountingAlarms : ShadowAlarmManager() {
     }
 }
 
-internal fun keyOf(operation: PendingIntent): String =
-    checkNotNull(shadowOf(operation).savedIntent.data).schemeSpecificPart.removePrefix("reminder/")
+internal fun keyOf(operation: PendingIntent): String = checkNotNull(ringNoticeOf(shadowOf(operation).savedIntent)).key
 
 /** A store, a clock and a phone for the tests of [Reminders]. Everything runs on [test]'s virtual time. */
 internal class ReminderWorld(private val test: TestScope) : AutoCloseable {

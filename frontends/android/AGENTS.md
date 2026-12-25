@@ -10,7 +10,7 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Stage C's plan:** [stage-c.md](../../docs/plans/kotlin-android-rebuild/stage-c.md) (who builds what, shared names, slices), [stage-c-journal.md](../../docs/plans/kotlin-android-rebuild/stage-c-journal.md) and [stage-c-screens.md](../../docs/plans/kotlin-android-rebuild/stage-c-screens.md) (each screen)
 - **Stage E's plan, its first chat is built:** [stage-e.md](../../docs/plans/kotlin-android-rebuild/stage-e.md) (the names screens call, slices), [stage-e-sync.md](../../docs/plans/kotlin-android-rebuild/stage-e-sync.md) (requests, one sync round, a guest's move) and [stage-e-screens.md](../../docs/plans/kotlin-android-rebuild/stage-e-screens.md)
-- **Current stage plan:** [stage-d.md](../../docs/plans/kotlin-android-rebuild/stage-d.md) (App Lock, slices) and [stage-d-reminders.md](../../docs/plans/kotlin-android-rebuild/stage-d-reminders.md)
+- **Stage D:** [stage-d.md](../../docs/plans/kotlin-android-rebuild/stage-d.md) (App Lock, slices), [stage-d-reminders.md](../../docs/plans/kotlin-android-rebuild/stage-d-reminders.md) and [the check on both phones](../../docs/plans/kotlin-android-rebuild/stage-d-check.md)
 - **Stage B's plan, whose rules for look, movement and speed still hold:** [stage-b.md](../../docs/plans/kotlin-android-rebuild/stage-b.md) (look, frame, slices) and [stage-b-screens.md](../../docs/plans/kotlin-android-rebuild/stage-b-screens.md) (each screen)
 - **Stage A's plan and the project's setup:** [stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md), [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
 - **What the checks of Stages A, B and C found:** [stage-a-check.md](../../docs/plans/kotlin-android-rebuild/stage-a-check.md), [stage-b-check.md](../../docs/plans/kotlin-android-rebuild/stage-b-check.md), [stage-c-check.md](../../docs/plans/kotlin-android-rebuild/stage-c-check.md)
@@ -31,6 +31,7 @@ Each of these was wrong once and is now covered by a test:
 - **A deletion keeps the row's kind:** the server refuses a habit whose kind changes, deleted or not.
 - **What someone opened or picked** outlives a turned phone: `rememberSaveable`, not `remember`.
 - **A window of its own** (`Dialog`, `Popup`, a menu) lies over App Lock: it draws nothing while `LocalHpCovered` is true. A test searches for any that doesn't ask.
+- **Android logs notification tags and intent addresses.** Use `reminderLabel` there and keep record IDs in extras. A delivery already on its way must respect a later edit.
 - **What the app asks a screen to do** (today again, close your sheets) is a number that grows, met once with `OnNewNumber`; a plain `LaunchedEffect` would run again after every page.
 
 ## Modules

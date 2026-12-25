@@ -136,7 +136,7 @@ public class AppLock(private val store: HabitStore, private val authenticator: A
 
     private fun isOn(stored: StoreState): Boolean {
         val meta = (stored as? StoreState.Ready)?.snapshot?.meta ?: return false
-        return meta.appLockEnabled && meta.mode == Mode.GUEST
+        return meta.appLockEnabled && meta.mode != Mode.SIGNED_OUT
     }
 
     private fun problemOf(outcome: AuthOutcome): LockProblem? = when (outcome) {

@@ -60,6 +60,17 @@ public class RingPreviewTest {
     }
 
     @Test
+    public fun `two quick taps on different sounds prepare only the last choice`() = previewTest { preview ->
+        preview.toggle(RoutineSound.CHIME)
+        preview.toggle(RoutineSound.MARIMBA)
+        runCurrent()
+
+        assertEquals(1, players.size)
+        assertEquals(RoutineSound.MARIMBA, preview.playing.value)
+        assertEquals(1, playing())
+    }
+
+    @Test
     public fun `stopped before it was ready, it plays nothing`() = previewTest { preview ->
         preview.toggle(RoutineSound.CHIME)
         preview.stop()

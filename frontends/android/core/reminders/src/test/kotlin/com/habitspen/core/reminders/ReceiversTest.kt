@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Looper
+import com.habitspen.core.data.Change
 import com.habitspen.core.data.HabitEdit
 import com.habitspen.core.model.RoutineSound
 import kotlinx.coroutines.test.TestScope
@@ -73,6 +74,43 @@ public class ReceiversTest {
     }
 
     @Test
+    public fun `an alarm in flight cannot undo a move to a later time`() = reminderTest { world ->
+        world.start()
+        val read = world.addHabit("Read", reminder = TWO)
+        val sent = Intent(shadowOf(shadowOf(world.alarms).scheduledAlarms.single().sends).savedIntent)
+        world.clock.setDateTime(TODAY, TWO)
+        val later = HabitEdit(reminderTime = Change(LocalTime.of(15, 0)))
+        world.store.habits.save(id = read, edit = later, today = TODAY)
+        world.settle()
+        val key = "habit:${read.value}:2"
+        assertEquals("2026-12-22T15:00", world.set()[key])
+
+        world.app.sendBroadcast(sent)
+        shadowOf(Looper.getMainLooper()).idle()
+        world.settle()
+
+        assertEquals("2026-12-22T15:00", world.set()[key])
+        assertTrue(world.shown().isEmpty())
+    }
+
+    @Test
+    public fun `an alarm in flight uses the latest name now and next week`() = reminderTest { world ->
+        world.start()
+        val read = world.addHabit("Read", reminder = TWO)
+        val sent = Intent(shadowOf(shadowOf(world.alarms).scheduledAlarms.single().sends).savedIntent)
+        world.clock.setDateTime(TODAY, TWO)
+        world.store.habits.save(id = read, edit = HabitEdit(name = "Walk"), today = TODAY)
+        world.settle()
+
+        world.app.sendBroadcast(sent)
+        shadowOf(Looper.getMainLooper()).idle()
+        world.settle()
+
+        assertEquals(listOf("Walk" to "Time for your habit."), world.shown())
+        assertEquals("2026-12-29T14:00", world.set()["habit:${read.value}:2"])
+    }
+
+    @Test
     public fun `one that is no longer planned stays quiet`() = reminderTest { world ->
         world.start()
         val read = world.addHabit("Read", reminder = TWO)
@@ -87,6 +125,18 @@ public class ReceiversTest {
 
         assertEquals(emptyList<Pair<String, String>>(), world.shown())
         assertEquals(emptyMap<String, String>(), world.set())
+    }
+
+    @Test
+    public fun `system notification keys distinguish reminders without printing their IDs`() = reminderTest { world ->
+        world.start()
+        val first = world.addHabit("Read", reminder = TWO)
+        val second = world.addHabit("Walk", reminder = TWO)
+        world.ring("habit:${first.value}:2")
+        world.ring("habit:${second.value}:2")
+        val tags = world.notifications.activeNotifications.map { it.tag }.toSet()
+        assertEquals(2, tags.size)
+        assertFalse(tags.any { it.contains(first.value) || it.contains(second.value) })
     }
 
     @Test
@@ -109,6 +159,8 @@ public class ReceiversTest {
         assertTrue(tap.isActivity)
         assertEquals("habit:${read.value}", tap.savedIntent.getStringExtra(ReminderTap.EXTRA))
         assertEquals(activity, tap.savedIntent.component)
+        // Android 12 prints an activity's data URI in the system log, even for an explicit intent.
+        assertFalse(tap.savedIntent.data?.schemeSpecificPart.orEmpty().contains(read.value))
     }
 
     @Test
@@ -149,7 +201,7 @@ public class ReceiversTest {
     @Test
     public fun `a store that doesn't open in time ends the broadcast, and the work goes on`() = reminderTest { world ->
         var isDone = false
-        world.reminders.setAnew { isDone = true }
+        world.reminders.setAnew(afterUpdate = false) { isDone = true }
         world.settle()
         assertFalse(isDone)
         advanceTimeBy(8_001)

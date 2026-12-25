@@ -96,20 +96,20 @@ Then the book is written.
 - **The book** is a small text file in `noBackupFilesDir`, `reminders.txt`: one line per alarm with key, moment and whether it is exact. Android can't be asked which alarms are set. It holds **no names**. Written to a second file first, then renamed. Missing or unreadable: everything is set anew.
 - **The first plan of a process sets everything,** whatever the book says, except what is still on its way. Android forgets an app's alarms after *Force stop* without telling it (choice C37).
 - **Shown notifications stay** when alarms change. Only §3.6 takes them away.
-- **An alarm** is `setExactAndAllowWhileIdle`, or `setAndAllowWhileIdle` without the permission (`canScheduleExactAlarms`, asked from Android 12 on; before that always allowed), with `RTC_WAKEUP`. The `PendingIntent` is a broadcast to `AlarmReceiver`, immutable, with `FLAG_UPDATE_CURRENT`; the key is its `data` (`habitspen:reminder/<key>`), so request codes play no part. Its extras hold what the notification needs: title, finished body, target, weekday, time, sound and vibration.
+- **An alarm** is `setExactAndAllowWhileIdle`, or `setAndAllowWhileIdle` without the permission (`canScheduleExactAlarms`, asked from Android 12 on; before that always allowed), with `RTC_WAKEUP`. The `PendingIntent` is a broadcast to `AlarmReceiver`, immutable, with `FLAG_UPDATE_CURRENT`. Its address is `habitspen:reminder/<SHA-256 of key>`. Samsung logs the address, so the original target belongs only in the extras with the title, finished body, weekday, time, sound and vibration. An update cancels the previous preview's plain addresses before setting replacements.
 - **If Android refuses:** exact is tried once more as inexact; any other failure is logged with a constant text and left alone until the plan changes or the app is opened again. Never a loop.
 
 ### 3.5 When it rings
 
 `AlarmReceiver` (not exported): `goAsync()`, then in the worker
 
-1. if this process already has a plan and the key isn't in it: nothing, and the alarm is dropped;
+1. if this process already has a plan, ignore a key or time that is no longer in it. Otherwise take the latest words, sound and vibration from that plan. Without a plan use the delivered extras.
 2. make sure the channel is there, show the notification;
 3. set the same reminder for its next moment and write the book.
 
 It needs neither the store nor the database, so it also rings if `habits.db` can't be opened. It ends within Android's 10 seconds.
 
-**The notification** (`Notification.Builder`): the channel, small icon `ic_stat_habit`, title, body, `setAutoCancel(true)`, nothing else. Shown with `notify(tag = target, id = weekday)`: another weekday's stands beside it, as in today's app. The tap starts the app with its own launch intent and the extra of [stage-d.md §3.1](stage-d.md#31-the-words-in-a-notifications-intent), immutable, with `FLAG_ACTIVITY_SINGLE_TOP` (an open app gets it in `onNewIntent`) and the key as its data, so two notifications never share one. **Names are shown on the phone's lock screen as today;** App Lock doesn't change that.
+**The notification** (`Notification.Builder`) uses the channel, small icon `ic_stat_habit`, title, body and `setAutoCancel(true)`. Its tag is the SHA-256 of the target, its number the weekday. Another weekday's stands beside it. The tap starts the app with its own launch intent and the extra of [stage-d.md §3.1](stage-d.md#31-the-words-in-a-notifications-intent), immutable, with `FLAG_ACTIVITY_SINGLE_TOP` (an open app gets it in `onNewIntent`). The address uses the same tag, so Android can tell targets apart without printing their IDs. App Lock leaves names visible in notifications as in Fapp.
 
 **While the phone was off:** a reminder whose time passed is not shown afterwards; the next one is a week later. The same as today.
 

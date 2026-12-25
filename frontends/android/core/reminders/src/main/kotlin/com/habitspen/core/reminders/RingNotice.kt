@@ -9,6 +9,7 @@ import com.habitspen.core.domain.routine.ReminderTarget
 import com.habitspen.core.domain.routine.RingKind
 import com.habitspen.core.model.RoutineSound
 import com.habitspen.core.model.RoutineVibration
+import java.security.MessageDigest
 import java.time.DayOfWeek
 import java.time.LocalTime
 
@@ -64,9 +65,15 @@ private fun ReminderBody.text(context: Context): String = when (this) {
     }
 }
 
-/** The broadcast of the alarm called [key]. Its address holds the key, so no two alarms are the same to Android. */
-internal fun alarmIntent(context: Context, key: String): Intent =
-    Intent(context, AlarmReceiver::class.java).setData(Uri.fromParts(SCHEME, DATA_PREFIX + key, null))
+/** Android logs tags and addresses. Keep record IDs in extras and use stable labels for matching. */
+internal fun reminderLabel(key: String): String =
+    MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).toHexString()
+
+/** The old address is only used to cancel alarms left behind by earlier preview builds. */
+internal fun alarmIntent(context: Context, key: String, legacy: Boolean = false): Intent {
+    val label = if (legacy) key else reminderLabel(key)
+    return Intent(context, AlarmReceiver::class.java).setData(Uri.fromParts(SCHEME, DATA_PREFIX + label, null))
+}
 
 internal fun RingNotice.toIntent(context: Context): Intent {
     val intent = alarmIntent(context, key)

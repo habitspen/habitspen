@@ -11,10 +11,12 @@ import com.habitspen.core.model.RoutineSound
 import com.habitspen.core.model.RoutineVibration
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -29,6 +31,9 @@ public class RingPreview(context: Context, private val scope: CoroutineScope, io
     private val context: Context = context.applicationContext ?: context
     private val worker = io.limitedParallelism(1)
     private val wanted = MutableStateFlow<RoutineSound?>(null)
+
+    // The editor calls toggle and stop on Main. Only the latest request may start playback.
+    private var request: Job? = null
 
     /** Only on [worker]. */
     private var player: MediaPlayer? = null
@@ -56,14 +61,15 @@ public class RingPreview(context: Context, private val scope: CoroutineScope, io
     }
 
     private fun catchUp() {
-        scope.launch(worker) {
+        request?.cancel()
+        request = scope.launch(worker) {
             player?.release()
-            player = wanted.value?.let(::play)
+            player = wanted.value?.let { play(it) }
         }
     }
 
     /** Only on [worker]. */
-    private fun play(sound: RoutineSound): MediaPlayer? {
+    private fun CoroutineScope.play(sound: RoutineSound): MediaPlayer? {
         val name = sound.rawName ?: return null
         val new = MediaPlayer()
         return try {
@@ -71,6 +77,10 @@ public class RingPreview(context: Context, private val scope: CoroutineScope, io
             new.setDataSource(context, soundAddress(context, name))
             new.setOnCompletionListener { ended(it, sound) }
             new.prepare()
+            if (!isActive) {
+                new.release()
+                return null
+            }
             new.start()
             new
         } catch (_: IOException) {
