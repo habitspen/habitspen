@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -15,11 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -43,8 +44,9 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.JournalLink
-import com.habitspen.core.ui.journal.JournalBodyText
 import com.habitspen.core.ui.journal.MoodChip
+import com.habitspen.core.ui.journal.journalBody
+import com.habitspen.core.ui.journal.journalParts
 import com.habitspen.feature.journal.R
 import com.habitspen.feature.journal.tab.EntryView
 import com.habitspen.feature.journal.tab.LinkedName
@@ -70,26 +72,36 @@ internal fun EntryContent(entry: EntryView, actions: EntryActions, modifier: Mod
     HpTallSheet(share = TALL_SHEET, modifier = modifier) {
         Column(modifier = Modifier.fillMaxWidth()) {
             EntryHeader(actions)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 28.dp),
-            ) {
+            EntryWords(entry = entry, actions = actions)
+        }
+    }
+}
+
+/** A list, so that the longest entry with its hundreds of lines opens at once. */
+@Composable
+private fun EntryWords(entry: EntryView, actions: EntryActions) {
+    val parts = remember(entry.body) { journalParts(entry.body) }
+    val style = HpType.body(
+        sizeSp = 17.5f,
+        weight = FontWeight.Medium,
+        color = HpTheme.colors.ink,
+        lineHeightMultiple = 1.55f,
+    ).forName(entry.body)
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 28.dp),
+    ) {
+        item(key = "head") {
+            Column {
                 if (entry.title.isNotEmpty()) EntryTitle(entry.title)
                 DatePill(entry = entry, onClick = actions.onPickDay)
                 MoodAndJournal(entry)
                 if (entry.prompt.isNotEmpty()) PromptQuote(entry.prompt)
-                JournalBodyText(
-                    markdown = entry.body,
-                    style = HpType.body(
-                        sizeSp = 17.5f,
-                        weight = FontWeight.Medium,
-                        color = HpTheme.colors.ink,
-                        lineHeightMultiple = 1.55f,
-                    ).forName(entry.body),
-                    onTag = actions.onTag,
-                )
+            }
+        }
+        journalBody(parts = parts, style = style, onTag = actions.onTag)
+        item(key = "foot") {
+            Column {
                 LinksAndTags(entry = entry, actions = actions)
                 if (entry.source.isNotEmpty()) Source(entry.source)
             }

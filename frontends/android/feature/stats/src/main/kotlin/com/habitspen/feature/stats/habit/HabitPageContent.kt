@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -39,6 +40,7 @@ import com.habitspen.core.designsystem.theme.HpBackdropFill
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.ui.ToastWords
 import com.habitspen.core.ui.page.BackPill
 import com.habitspen.feature.stats.R
@@ -91,15 +93,24 @@ private fun WayBack(back: HabitBack) {
 @Composable
 private fun Deleted(back: HabitBack, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.padding(HpSpace.TAB_PADDING),
-        verticalArrangement = Arrangement.spacedBy(HpSpace.L),
+        modifier = modifier.padding(horizontal = HpSpace.TAB_PADDING, vertical = HpSpace.L),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        BasicText(
-            text = stringResource(R.string.habit_deleted),
-            style = HpType.heading(sizeSp = 20f).copy(color = HpTheme.colors.ink, textAlign = TextAlign.Center),
-            modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
-        )
-        HpPillButton(label = stringResource(R.string.habit_back), onClick = back.go)
+        WayBack(back)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .hpSurface(HpTheme.colors, 28.dp, HpTheme.colors.card)
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(HpSpace.L),
+        ) {
+            BasicText(
+                text = stringResource(R.string.habit_deleted),
+                style = HpType.display(sizeSp = 22f, color = HpTheme.colors.ink, textAlign = TextAlign.Center),
+            )
+            HpPillButton(label = stringResource(R.string.habit_back), onClick = back.go, reversed = true)
+        }
     }
 }
 
@@ -122,7 +133,8 @@ private fun Page(
             start = HpSpace.TAB_PADDING,
             end = HpSpace.TAB_PADDING,
             top = HpSpace.L,
-            bottom = HpSpace.L + bottom,
+            // With the 16 dp under the last card this is today's 40.
+            bottom = 24.dp + bottom,
         ),
     ) {
         item(key = "way") { TopRow(back = back, onEdit = actions.edit) }

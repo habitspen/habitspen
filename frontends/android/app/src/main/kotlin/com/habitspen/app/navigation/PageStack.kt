@@ -1,6 +1,7 @@
 package com.habitspen.app.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.habitspen.feature.stats.navigation.HabitPageKey
 
 /**
  * What lies over Home, last on top. A small class around the back stack, so that the rules for
@@ -24,6 +25,12 @@ internal class PageStack(private val backStack: MutableList<NavKey>) {
     /** Closes what is on top. */
     fun close() {
         if (backStack.size > 1) backStack.removeLastOrNull()
+    }
+
+    /** Closes the editor on top. A habit that was deleted in it takes its page along. */
+    fun closeEditor(habitDeleted: Boolean) {
+        close()
+        if (habitDeleted && top is HabitPageKey) close()
     }
 
     /** Closes everything down to Home. */

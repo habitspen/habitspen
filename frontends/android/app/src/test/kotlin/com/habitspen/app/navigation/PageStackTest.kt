@@ -51,6 +51,24 @@ public class PageStackTest {
     }
 
     @Test
+    public fun `a habit deleted in the editor takes its page along`() {
+        pages.open(HomeKey, page)
+        pages.open(page, editor)
+        pages.closeEditor(habitDeleted = true)
+
+        assertEquals(listOf<NavKey>(HomeKey), stack)
+    }
+
+    @Test
+    public fun `a habit that was only changed keeps its page`() {
+        pages.open(HomeKey, page)
+        pages.open(page, editor)
+        pages.closeEditor(habitDeleted = false)
+
+        assertEquals(listOf(HomeKey, page), stack)
+    }
+
+    @Test
     public fun `Home is never closed or replaced`() {
         pages.close()
         pages.replace(HomeKey, page)

@@ -1,6 +1,8 @@
 package com.habitspen.feature.settings.data
 
+import androidx.lifecycle.viewModelScope
 import com.habitspen.core.data.FileProblem
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.jupiter.api.Test
 import kotlin.test.assertContentEquals
@@ -78,6 +80,36 @@ class GuestDataViewModelTest {
         scope.advanceUntilIdle()
 
         assertTrue(storage.files.isEmpty())
+    }
+
+    @Test
+    fun `leaving the page lets a save run to its end`() = onGuestPhone {
+        addHabit("Read")
+        val model = dataViewModel()
+
+        model.pick(DataAction.SAVE_BACKUP, "backup")
+        model.viewModelScope.cancel()
+        scope.advanceUntilIdle()
+
+        assertTrue("backup" in storage.files)
+        assertContentEquals(expected = emptyList(), actual = storage.deleted)
+    }
+
+    @Test
+    fun `leaving the page lets a restore run to its end`() = onGuestPhone {
+        addHabit("Read")
+        val model = dataViewModel()
+        model.pick(DataAction.SAVE_BACKUP, "backup")
+        scope.advanceUntilIdle()
+        addHabit("Run")
+        model.pick(DataAction.RESTORE, "backup")
+        scope.advanceUntilIdle()
+
+        model.onEvent(DataEvent.Restore(replace = true))
+        model.viewModelScope.cancel()
+        scope.advanceUntilIdle()
+
+        assertEquals(expected = listOf("Read"), actual = habitNames)
     }
 
     @Test

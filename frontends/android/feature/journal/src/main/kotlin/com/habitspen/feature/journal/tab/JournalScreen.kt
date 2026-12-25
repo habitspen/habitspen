@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -105,6 +106,25 @@ private fun rememberSearchPutAway(
     return putAway
 }
 
+/**
+ * A list that stands at its top stays there when days come in above. It would hold on to the row it
+ * showed, and an entry just written would be hidden over it.
+ */
+@Composable
+private fun StayAtTop(days: List<JournalDay>, list: LazyListState) {
+    val nearTop = with(LocalDensity.current) { NEAR_TOP.roundToPx() }
+    // Runs before the new days are laid out, so the list still says where it was.
+    DisposableEffect(days) {
+        if (list.isAtTop(nearTop)) {
+            list.requestScrollToItem(index = 0, scrollOffset = list.firstVisibleItemScrollOffset)
+        }
+        onDispose { }
+    }
+}
+
+private fun LazyListState.isAtTop(nearTop: Int): Boolean =
+    firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset <= nearTop
+
 @Composable
 private fun rememberScrollJump(list: LazyListState): ScrollJump {
     val density = LocalDensity.current
@@ -114,8 +134,7 @@ private fun rememberScrollJump(list: LazyListState): ScrollJump {
     val nearTop = with(density) { NEAR_TOP.roundToPx() }
     LaunchedEffect(jump) {
         snapshotFlow {
-            val atTop = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= nearTop
-            atTop to !list.canScrollForward
+            list.isAtTop(nearTop) to !list.canScrollForward
         }.collect { (atTop, atEnd) -> jump.settled(atTop = atTop, atEnd = atEnd) }
     }
     return jump
@@ -143,6 +162,7 @@ private fun Body(
         }
         return
     }
+    StayAtTop(state.days, list)
     JournalEntries(
         days = state.days,
         list = list,

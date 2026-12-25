@@ -18,12 +18,11 @@ import java.time.Clock
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-/** What leaves entries out of the list. [hits] is what the search found for the words typed. */
+/** What leaves entries out of the list. [hits] is what the search found, null while nothing is searched. */
 internal data class Picks(
     val mood: Mood? = null,
     val link: JournalLink? = null,
     val tag: String? = null,
-    val words: String = "",
     val hits: Set<JournalEntryId>? = null,
 )
 
@@ -38,45 +37,43 @@ internal data class JournalList(
     val entriesOf: Map<JournalId?, Int>,
 )
 
-/** The entries of the picked journal that [picks] leave in, day by day, newest first. */
-internal fun journalList(
-    snapshot: Snapshot,
-    rows: List<JournalRow>,
-    picks: Picks,
-    today: LocalDate,
-    clock: Clock,
-): JournalList {
+/**
+ * The picked journal as one state of the data gives it, whatever is searched for or picked: with
+ * thousands of entries, days and cards are worked out once and not at every letter.
+ */
+internal class JournalBook(snapshot: Snapshot, rows: List<JournalRow>, private val today: LocalDate, clock: Clock) {
     // A journal that is gone leaves All journals in view.
-    val scope = snapshot.journals.firstOrNull { it.id == snapshot.meta.lastJournalId }
-    val inScope = if (scope == null) rows else rows.filter { it.journal == scope.id }
-    val shown = inScope.filter { it.isIn(picks) }
-    val cards = CardBuilder(snapshot = snapshot, clock = clock, saysJournal = scope == null)
-    val done = if (shown.isEmpty()) {
+    private val scope = snapshot.journals.firstOrNull { it.id == snapshot.meta.lastJournalId }
+    private val inScope = if (scope == null) rows else rows.filter { it.journal == scope.id }
+    private val cards = CardBuilder(snapshot = snapshot, clock = clock, saysJournal = scope == null)
+    private val built = HashMap<JournalEntryId, EntryCard>()
+    private val done = if (inScope.isEmpty()) {
         emptyMap()
     } else {
-        daysDone(snapshot = snapshot, first = shown.last().day, last = shown.first().day)
+        daysDone(snapshot = snapshot, first = inScope.last().day, last = inScope.first().day)
     }
-    val days = shown.groupBy { it.day }.map { (day, entries) ->
-        JournalDay(
-            day = day,
-            label = journalDayLabel(day, today),
-            done = done[day],
-            entries = entries.map(cards::card),
-        )
+    private val tags = inScope.flatMapTo(sortedSetOf()) { it.tags }.toList()
+    private val entriesOf = rows.groupingBy { it.journal }.eachCount()
+
+    /** The entries that [picks] leave in, day by day, newest first. */
+    fun list(picks: Picks): JournalList {
+        val shown = inScope.filter { it.isIn(picks) }
+        val days = shown.groupBy { it.day }.map { (day, entries) ->
+            JournalDay(
+                day = day,
+                label = journalDayLabel(day, today),
+                done = done[day],
+                entries = entries.map { row -> built.getOrPut(row.id) { cards.card(row) } },
+            )
+        }
+        return JournalList(scope = scope, days = days, count = shown.size, tags = tags, entriesOf = entriesOf)
     }
-    return JournalList(
-        scope = scope,
-        days = days,
-        count = shown.size,
-        tags = inScope.flatMapTo(sortedSetOf()) { it.tags }.toList(),
-        entriesOf = rows.groupingBy { it.journal }.eachCount(),
-    )
 }
 
 private fun JournalRow.isIn(picks: Picks): Boolean = (picks.mood == null || mood == picks.mood) &&
     (picks.link == null || link == picks.link) &&
     (picks.tag == null || picks.tag in tags) &&
-    (picks.hits == null || picks.words.trimWhiteSpace().isEmpty() || id in picks.hits)
+    (picks.hits == null || id in picks.hits)
 
 /** What each day from [first] to [last] reached, of those that had something due. */
 private fun daysDone(snapshot: Snapshot, first: LocalDate, last: LocalDate): Map<LocalDate, DayDone> {

@@ -17,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The Journal tab's state (J-01 to J-03). */
@@ -96,6 +97,24 @@ class JournalViewModelTest {
             send(model, JournalEvent.Search(""), JournalEvent.LeftTab)
             assertEquals(expected = SearchState(), actual = model.state.value.search)
             assertEquals(expected = 2, actual = model.state.value.count)
+        }
+    }
+
+    /** J-02: with thousands of entries each letter would build them all again. */
+    @Test
+    fun `a letter that finds the same entries builds nothing again`() = runTest {
+        journaling(this) {
+            entry("Rain all day")
+            entry("Coffee")
+            val model = model()
+            val all = model.state.value.days.first().entries
+
+            send(model, JournalEvent.OpenSearch, JournalEvent.Search("ra"))
+            val found = model.state.value.days
+            assertSame(expected = all.last(), actual = found.single().entries.single())
+            send(model, JournalEvent.Search("rai"))
+
+            assertSame(expected = found, actual = model.state.value.days)
         }
     }
 

@@ -1,12 +1,24 @@
 package com.habitspen.feature.stats.habit
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.testingandroid.ScreenshotRule
 import com.habitspen.feature.stats.R
@@ -18,6 +30,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
+
+private val CARD_INSIDE = 280.dp
+private val TWO_LARGE_LINES = 60.dp
 
 /** What the Habit page says and does (H-01..H-05). */
 @RunWith(RobolectricTestRunner::class)
@@ -100,6 +115,28 @@ public class HabitPageScreenTest {
         rule.compose.onNodeWithText("Save note").performClick()
 
         assertEquals(listOf<HabitPageEvent>(HabitPageEvent.SaveNote), events)
+    }
+
+    @Test
+    public fun `the note's field is ready to type in`() {
+        show(samplePage(picked = SAMPLE_TODAY.minusDays(1), draft = "Two chapters"))
+        scrollTo("Two chapters")
+        rule.compose.waitForIdle()
+
+        rule.compose.onNode(hasSetTextAction()).assertIsFocused()
+    }
+
+    @Test
+    public fun `with large text the calendar's legend wraps`() {
+        rule.compose.setContent {
+            HpTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                    Box(Modifier.width(CARD_INSIDE).testTag("legend")) { Legend(isPercent = false) }
+                }
+            }
+        }
+
+        rule.compose.onNodeWithTag("legend").assertHeightIsAtLeast(TWO_LARGE_LINES)
     }
 
     @Test

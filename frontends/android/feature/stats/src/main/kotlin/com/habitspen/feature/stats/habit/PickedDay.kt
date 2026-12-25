@@ -14,8 +14,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -27,6 +35,7 @@ import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.domain.limits.MAX_NOTE
 import com.habitspen.core.model.longDateLabel
 import com.habitspen.core.model.trimWhiteSpace
@@ -69,7 +78,7 @@ internal fun PickedDay(
                 text = stringResource(R.string.habit_note_quoted, day.note),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                style = HpType.body(sizeSp = 14f, color = colors.muted),
+                style = HpType.body(sizeSp = 14f, color = colors.muted).forName(day.note),
             )
         }
         // Only a logged day has an entry that can carry a note.
@@ -105,7 +114,15 @@ private fun Note(day: HabitDay, date: String, draft: String?, onEvent: (HabitPag
         text = stringResource(R.string.habit_note_for, date),
         style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = HpTheme.colors.muted),
     )
+    val focus = remember { FocusRequester() }
+    // Once, when the note is opened: not again when the card comes back into view.
+    var isFresh by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(focus) {
+        if (isFresh) focus.requestFocus()
+        isFresh = false
+    }
     HpNameInput(
+        modifier = Modifier.focusRequester(focus),
         value = draft,
         onValueChange = { onEvent(HabitPageEvent.TypeNote(it)) },
         softMax = MAX_NOTE,

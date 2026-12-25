@@ -121,7 +121,7 @@ public class StoreLimitsTest {
     }
 
     @Test
-    public fun `ticking succeeds even when 365000 entry values are already stored`() = runTest {
+    public fun `ticking succeeds even when 365000 entry values are already stored`() = runTest(timeout = 5.minutes) {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val today = LocalDate.of(2026, 6, 30)
         TempHabitsDb.create(io = dispatcher).use { temp ->

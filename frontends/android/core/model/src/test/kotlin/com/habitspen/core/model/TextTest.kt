@@ -64,6 +64,18 @@ public class TextTest {
     }
 
     @Test
+    public fun `containsFolded finds what a folded copy would contain`() {
+        val texts = listOf("", "a", "Ate ÄPFEL today", "İstanbul", "ΟΔΟΣ", "aab", "\uD801\uDC00x", "صبح کی سیر")
+        val wanted = listOf("", "a", "äpfel", "i", "istanbul", "οδοσ", "ab", "\uD801\uDC28", "کی", "today ", "zz")
+
+        for (text in texts) {
+            for (words in wanted) {
+                assertEquals(words in text.foldCase(), text.containsFolded(words), "<$words> in <$text>")
+            }
+        }
+    }
+
+    @Test
     public fun `codePointLength and takeCodePoints count runes and never split surrogate pairs`() {
         val thumbsUp = "👍🏽"
         assertEquals(4, thumbsUp.length)

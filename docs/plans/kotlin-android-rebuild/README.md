@@ -29,7 +29,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 |---|---|---|---|
 | **A** | the project itself, the scoring rules, the database | a plain test screen: add a habit, tick it, watch the score, close the app, open it again | **done** · [A1–A7](stage-a.md) · [check and repairs on both phones](stage-a-check.md) |
 | **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | **done** · [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md) · [check and repairs on both phones](stage-b-check.md) |
-| **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | planned · [split, seams, slices](stage-c.md) · [Journal](stage-c-journal.md) · [Settings, Stats, Habit page](stage-c-screens.md) |
+| **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | **done** · [split, seams, slices](stage-c.md) · [Journal](stage-c-journal.md) · [Settings, Stats, Habit page](stage-c-screens.md) · [check and repairs on both phones](stage-c-check.md) |
 | **D** | reminders, sounds, App Lock | it rings on time; it locks | planned · [split, lock, slices](stage-d.md) · [reminders](stage-d-reminders.md) |
 | **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | — |
 | **F** | comparing every screen, speed on both phones, fixing, the release build | the finished app | — |
@@ -57,10 +57,10 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
-Once Stage C's BUILD chats [2](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-2.md) and 3 are both in `main`. Bring the A01 over and unlock both phones. The Journal has been tried by hand on the A15, not yet on the A01.
+Once [Stage C's repairs](../../logs/work/2026-12/2026-12-25-kotlin-stage-c-check-fix.md) are in `main`. Connect the A15 and unlock it. Your finger is needed for a few minutes at the end.
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part CHECK + FIX.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 2.
 ```
 
 ### Next: laptopB
@@ -91,9 +91,9 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, cha
 |---|---|---|---|
 | PLAN | **B** | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-plan.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part PLAN.` |
 | BUILD chat 1 | **B** | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-1.md) (Claude Sonnet 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 1.` |
-| BUILD chat 2 | A | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.` |
-| BUILD chat 3 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 3.` |
-| CHECK + FIX | A | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part CHECK + FIX.` |
+| BUILD chat 2 | A | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-2.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 2.` |
+| BUILD chat 3 | **B** | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-3.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part BUILD, chat 3.` |
+| CHECK + FIX | A | [done](../../logs/work/2026-12/2026-12-25-kotlin-stage-c-check-fix.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage C, part CHECK + FIX.` |
 
 **Stage D: reminders and App Lock**
 
@@ -220,6 +220,7 @@ For the model that reads this. They come on top of the repository's [AGENTS.md](
 | Stage B: what Today, Tiles, the editors and Welcome do | [stage-b-screens.md](stage-b-screens.md) |
 | Stage B: what the check found and how it was repaired | [stage-b-check.md](stage-b-check.md) |
 | Stage C: who builds what, the names shared between its chats, slices | [stage-c.md](stage-c.md) |
+| Stage C: what the check found and how it was repaired | [stage-c-check.md](stage-c-check.md) |
 | Stage C: what the Journal does | [stage-c-journal.md](stage-c-journal.md) |
 | Stage C: what Settings, Stats and the Habit page do | [stage-c-screens.md](stage-c-screens.md) |
 | Stage D: who builds what, App Lock, the tap on a notification, slices | [stage-d.md](stage-d.md) |

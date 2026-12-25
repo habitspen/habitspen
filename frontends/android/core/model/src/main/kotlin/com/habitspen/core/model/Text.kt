@@ -80,6 +80,30 @@ public fun String.foldCase(): String {
 }
 
 /**
+ * Whether [foldCase] of this text contains [folded], which is itself folded. It answers without
+ * making the folded copy: a search goes through every entry of a journal.
+ */
+public fun String.containsFolded(folded: String): Boolean {
+    if (folded.isEmpty()) return true
+    // A pair of surrogates is one letter, and is folded as one.
+    if (folded.any(Char::isSurrogate)) return folded in foldCase()
+    val first = folded[0]
+    for (start in 0..length - folded.length) {
+        val letter = this[start]
+        if ((letter == first || Character.toLowerCase(letter) == first) && continuesWith(folded, start)) return true
+    }
+    return false
+}
+
+private fun String.continuesWith(folded: String, start: Int): Boolean {
+    for (place in 1 until folded.length) {
+        val letter = this[start + place]
+        if (letter != folded[place] && Character.toLowerCase(letter) != folded[place]) return false
+    }
+    return true
+}
+
+/**
  * Formats [value] with comma thousands separators and a leading `-` when negative, never using
  * locale formatting (`1024` → `"1,024"`, `-1234` → `"-1,234"`) (Flutter `groupDigits`, 03 §5).
  */

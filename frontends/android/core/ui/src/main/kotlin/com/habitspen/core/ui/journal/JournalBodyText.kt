@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -38,6 +40,10 @@ import com.habitspen.core.ui.R
 import kotlin.math.roundToInt
 
 private const val BULLET = "•"
+private const val PART_KIND = "part"
+
+/** As many lines as an ordinary entry has at most, so that TalkBack reads one as a whole. */
+private const val PIECE_LINES = 24
 private const val FLAT_BULLET = "  •  "
 private val BETWEEN_BLOCKS = 8.dp
 private val BETWEEN_BULLETS = 4.dp
@@ -60,22 +66,76 @@ public fun JournalBodyText(
     val blocks = remember(markdown) { parseJournalText(markdown) }
     Column(modifier = modifier) {
         blocks.forEachIndexed { number, block ->
-            val gap = when {
-                number == 0 -> 0.dp
-                block is JournalBlock.Bullet && blocks[number - 1] is JournalBlock.Bullet -> BETWEEN_BULLETS
-                else -> BETWEEN_BLOCKS
-            }
-            when (block) {
-                is JournalBlock.Paragraph -> SpanText(block.spans, style, onTag, Modifier.padding(top = gap))
+            Block(block = block, above = roomAbove(blocks, number), style = style, onTag = onTag)
+        }
+    }
+}
 
-                is JournalBlock.Bullet -> Row(
-                    modifier = Modifier.padding(top = gap),
-                    horizontalArrangement = Arrangement.spacedBy(AFTER_BULLET),
-                ) {
-                    BasicText(text = BULLET, style = style.copy(fontWeight = FontWeight.Bold))
-                    SpanText(block.spans, style, onTag, Modifier.weight(1f))
-                }
+/** A piece of an entry as a list shows it. */
+public class JournalPart internal constructor(internal val block: JournalBlock, internal val above: Dp)
+
+/**
+ * An entry cut for [journalBody]. A long paragraph becomes several pieces, each of whole lines: an
+ * entry may be one paragraph of hundreds of lines.
+ */
+public fun journalParts(markdown: String): List<JournalPart> {
+    val blocks = parseJournalText(markdown)
+    return blocks.flatMapIndexed { number, block ->
+        val pieces = when (block) {
+            is JournalBlock.Bullet -> listOf(block)
+            is JournalBlock.Paragraph -> cutAtLines(block.spans).map(JournalBlock::Paragraph)
+        }
+        pieces.mapIndexed { place, piece -> JournalPart(piece, if (place == 0) roomAbove(blocks, number) else 0.dp) }
+    }
+}
+
+/** [spans] in pieces of [PIECE_LINES] lines. The line break between two pieces goes. */
+private fun cutAtLines(spans: List<JournalSpan>): List<List<JournalSpan>> {
+    val pieces = arrayListOf(ArrayList<JournalSpan>())
+    var lines = 0
+    for (span in spans) {
+        var start = 0
+        var end = span.text.indexOf('\n')
+        while (end >= 0) {
+            if (++lines == PIECE_LINES) {
+                pieces.last().add(span.copy(text = span.text.substring(startIndex = start, endIndex = end)))
+                pieces.add(ArrayList())
+                lines = 0
+                start = end + 1
             }
+            end = span.text.indexOf('\n', startIndex = end + 1)
+        }
+        if (start < span.text.length) pieces.last().add(span.copy(text = span.text.substring(start)))
+    }
+    return pieces.filter { it.isNotEmpty() }
+}
+
+/** The same text as items of a list: only what is seen is built. The line height in [style] must not be trimmed. */
+public fun LazyListScope.journalBody(parts: List<JournalPart>, style: TextStyle, onTag: ((String) -> Unit)? = null) {
+    items(count = parts.size, contentType = { PART_KIND }) { number ->
+        val part = parts[number]
+        Block(block = part.block, above = part.above, style = style, onTag = onTag)
+    }
+}
+
+private fun roomAbove(blocks: List<JournalBlock>, number: Int): Dp = when {
+    number == 0 -> 0.dp
+    blocks[number] is JournalBlock.Bullet && blocks[number - 1] is JournalBlock.Bullet -> BETWEEN_BULLETS
+    else -> BETWEEN_BLOCKS
+}
+
+/** A paragraph or a bullet with the room [above] it. */
+@Composable
+private fun Block(block: JournalBlock, above: Dp, style: TextStyle, onTag: ((String) -> Unit)?) {
+    when (block) {
+        is JournalBlock.Paragraph -> SpanText(block.spans, style, onTag, Modifier.padding(top = above))
+
+        is JournalBlock.Bullet -> Row(
+            modifier = Modifier.padding(top = above),
+            horizontalArrangement = Arrangement.spacedBy(AFTER_BULLET),
+        ) {
+            BasicText(text = BULLET, style = style.copy(fontWeight = FontWeight.Bold))
+            SpanText(block.spans, style, onTag, Modifier.weight(1f))
         }
     }
 }

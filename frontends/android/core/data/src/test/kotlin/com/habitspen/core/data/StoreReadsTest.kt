@@ -66,6 +66,9 @@ public class StoreReadsTest {
         assertEquals(listOf("tag"), store.found("chard"))
         assertEquals(emptyList<String>(), store.found("pear"))
         assertEquals(listOf("title", "body", "prompt", "tag"), store.found("   "))
+        // A search for a tag finds it by any part of its name.
+        store.put(entry("inline", at = 0, body = "Out in the #MidSun again"))
+        assertEquals(listOf("inline"), store.found("#sun"))
     }
 
     @Test

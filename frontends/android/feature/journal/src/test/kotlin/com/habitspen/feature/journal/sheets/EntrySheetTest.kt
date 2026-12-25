@@ -1,9 +1,13 @@
 package com.habitspen.feature.journal.sheets
 
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import com.habitspen.core.designsystem.motion.HpHaptics
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.motion.MotionLevel
@@ -19,12 +23,16 @@ import com.habitspen.feature.journal.TODAY
 import com.habitspen.feature.journal.tab.EntryView
 import com.habitspen.feature.journal.tab.LinkedName
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+private const val LINES = 600
+private const val MOST_BUILT = 80
 
 private val link = JournalLink.ToHabit(HabitId("run"))
 
@@ -79,6 +87,22 @@ public class EntrySheetTest {
         compose.onNodeWithText("Close").performClick()
 
         assertEquals(listOf("edit", "delete", "day", "close"), heard)
+    }
+
+    /** The longest entry has hundreds of lines, and they may all be one paragraph. */
+    @Test
+    public fun onlyTheLinesNearTheScreenAreBuilt() {
+        val long = entry.copy(body = (1..LINES).joinToString("\n") { "Line $it #calm" })
+        compose.setContent {
+            HpTheme(motion = HpMotion(MotionLevel.NONE), haptics = HpHaptics(enabled = false) {}) {
+                EntryContent(entry = long, actions = actions)
+            }
+        }
+
+        val built = compose.onAllNodesWithContentDescription("Filter by tag calm").fetchSemanticsNodes().size
+        assertTrue("$built tags built", built in 1..MOST_BUILT)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Added via Claude"))
+        compose.onNodeWithText("Line $LINES #calm", substring = true).assertExists()
     }
 
     @Test

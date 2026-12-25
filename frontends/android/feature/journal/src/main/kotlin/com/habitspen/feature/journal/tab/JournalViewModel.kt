@@ -85,19 +85,17 @@ internal class JournalViewModel(
             }
 
     private val picks: Flow<Picks> = combine(
-        session.map { Picks(mood = it.mood, link = it.link, tag = it.tag, words = it.search.text) }
-            .distinctUntilChanged(),
+        session.map { Picks(mood = it.mood, link = it.link, tag = it.tag) }.distinctUntilChanged(),
         hits,
-    ) { picked, found -> picked.copy(hits = found) }
+    ) { picked, found -> picked.copy(hits = found) }.distinctUntilChanged()
 
-    private val list: Flow<JournalList> = combine(
+    private val books: Flow<JournalBook> = combine(
         snapshots,
         rows,
-        picks,
         minutes.map { LocalDate.now(clock) }.distinctUntilChanged(),
-    ) { snapshot, entries, picked, today ->
-        journalList(snapshot = snapshot, rows = entries, picks = picked, today = today, clock = clock)
-    }
+    ) { snapshot, entries, today -> JournalBook(snapshot = snapshot, rows = entries, today = today, clock = clock) }
+
+    private val list: Flow<JournalList> = combine(books, picks) { book, picked -> book.list(picked) }
 
     /** The entry whose sheet is open, read again when one changes. A gone one closes the sheet. */
     private val opened: Flow<EntryView?> = combine(

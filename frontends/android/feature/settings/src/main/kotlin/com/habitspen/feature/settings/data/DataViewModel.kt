@@ -9,12 +9,15 @@ import com.habitspen.core.data.Staged
 import com.habitspen.core.data.WipeReason
 import com.habitspen.core.data.WriteResult
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.LocalDate
 
@@ -87,13 +90,20 @@ internal class DataViewModel(
             finish()
             return
         }
-        viewModelScope.launch {
-            when (pick) {
-                Pick.SAVE_BACKUP, Pick.SAVE_HABITS, Pick.SAVE_JOURNAL -> finish(noticeOf(pick, files.save(uri, pick)))
-                Pick.OPEN_BACKUP -> askRestore(files.stage(uri, pick))
-                Pick.OPEN_IMPORT -> preview(files.stage(uri, pick))
+        when (pick) {
+            Pick.SAVE_BACKUP, Pick.SAVE_HABITS, Pick.SAVE_JOURNAL -> launchToEnd {
+                finish(noticeOf(pick, files.save(uri, pick)))
             }
+
+            Pick.OPEN_BACKUP -> viewModelScope.launch { askRestore(files.stage(uri, pick)) }
+
+            Pick.OPEN_IMPORT -> viewModelScope.launch { preview(files.stage(uri, pick)) }
         }
+    }
+
+    /** Starts [work] at once and runs it to its end, also when the page is left meanwhile, as today's app does. */
+    private fun launchToEnd(work: suspend () -> Unit) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { work() } }
     }
 
     private fun noticeOf(pick: Pick, outcome: SaveOutcome): DataNotice = when {
@@ -138,11 +148,11 @@ internal class DataViewModel(
         val picked = staged ?: return
         staged = null
         mutable.update { it.copy(question = null) }
-        viewModelScope.launch {
+        launchToEnd {
             if (!replace) {
                 store.backups.discard(picked)
                 finish()
-                return@launch
+                return@launchToEnd
             }
             if (store.backups.restore(picked) is WriteResult.Saved) {
                 finish(DataNotice.Restored)
@@ -186,7 +196,7 @@ internal class DataViewModel(
             return
         }
         changeImport { it.copy(isImporting = true, error = null) }
-        viewModelScope.launch {
+        launchToEnd {
             when (val result = store.backups.apply(picked, preview.mode)) {
                 is WriteResult.Saved -> {
                     staged = null
@@ -209,7 +219,7 @@ internal class DataViewModel(
         val picked = staged
         staged = null
         mutable.update { it.copy(busy = null, import = null) }
-        if (picked != null) viewModelScope.launch { store.backups.discard(picked) }
+        if (picked != null) launchToEnd { store.backups.discard(picked) }
     }
 
     private fun changeImport(change: (ImportPreview) -> ImportPreview) {
@@ -229,7 +239,7 @@ internal class DataViewModel(
         mutable.update { it.copy(question = null) }
         if (!confirmed) return
         mutable.update { it.copy(busy = DataAction.DELETE, notice = null) }
-        viewModelScope.launch {
+        launchToEnd {
             val result = store.wipe(WipeReason.DELETE_GUEST_DATA)
             finish(if (result is WriteResult.Failed) DataNotice.DeleteFailed(result.storageFull) else null)
         }

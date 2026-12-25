@@ -3,6 +3,7 @@ package com.habitspen.feature.journal.tab
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +17,7 @@ import com.habitspen.core.designsystem.motion.MotionLevel
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.model.JournalEntryId
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.feature.journal.TODAY
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -104,6 +106,36 @@ public class JournalListTest {
         tap("Scroll to top")
 
         compose.onNodeWithText("Entry 1").assertExists()
+    }
+
+    /** J-03: the list would hold on to the row it showed, with the new day hidden above it. */
+    @Test
+    public fun atTheTopANewDayComesIntoView() {
+        show(longJournal(ENTRIES))
+
+        state = withNewDay(state)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Tomorrow").assertIsDisplayed()
+    }
+
+    /** J-03. */
+    @Test
+    public fun furtherDownANewDayMovesNothing() {
+        show(longJournal(ENTRIES))
+        scrollTo(16)
+        compose.onNodeWithText("Entry 16").assertIsDisplayed()
+
+        state = withNewDay(state)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Entry 16").assertIsDisplayed()
+    }
+
+    private fun withNewDay(before: JournalUiState): JournalUiState {
+        val written = card("new", preview = "Just written")
+        val day = JournalDay(day = TODAY.plusDays(1), label = "Tomorrow", done = null, entries = listOf(written))
+        return before.copy(days = listOf(day) + before.days)
     }
 
     /** J-03. */

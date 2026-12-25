@@ -36,7 +36,7 @@ internal class FileWork(
             isKept = outcome != SaveOutcome.FAILED
             outcome
         } finally {
-            // The half file goes even when the save itself was cancelled.
+            // The half file goes, however the save ended.
             if (!isKept) withContext(NonCancellable) { drop(uri) }
         }
     }

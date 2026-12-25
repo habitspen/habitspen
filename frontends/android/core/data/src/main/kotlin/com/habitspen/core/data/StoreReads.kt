@@ -12,6 +12,7 @@ import com.habitspen.core.model.JournalEntryId
 import com.habitspen.core.model.JournalId
 import com.habitspen.core.model.Mood
 import com.habitspen.core.model.codePointLength
+import com.habitspen.core.model.containsFolded
 import com.habitspen.core.model.extractInlineTags
 import com.habitspen.core.model.foldCase
 import com.habitspen.core.model.mergeEntryTags
@@ -117,8 +118,12 @@ public class StoreReads internal constructor(private val db: HabitsDb, private v
     }
 
     private fun matches(entry: JournalEntry, wanted: String, wantedTag: String): Boolean = wanted.isEmpty() ||
-        entry.title.foldCase().contains(wanted) ||
-        entry.body.foldCase().contains(wanted) ||
-        entry.promptText.foldCase().contains(wanted) ||
-        mergeEntryTags(entry.body, entry.tags).any { it.contains(wantedTag) }
+        entry.title.containsFolded(wanted) ||
+        entry.body.containsFolded(wanted) ||
+        entry.promptText.containsFolded(wanted) ||
+        (mayBeTagged(entry, wanted, wantedTag) && mergeEntryTags(entry.body, entry.tags).any { wantedTag in it })
+
+    /** Says no where no tag can match, as reading the tags out of a text costs more than finding a word in it. */
+    private fun mayBeTagged(entry: JournalEntry, wanted: String, wantedTag: String): Boolean =
+        entry.tags.any { wantedTag in it } || (wantedTag != wanted && entry.body.containsFolded(wantedTag))
 }

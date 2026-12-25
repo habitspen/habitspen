@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -290,12 +291,14 @@ private fun daySpoken(day: HabitDay, today: LocalDate): String {
 
 /** *"Not due · Missed · Done"*, or for percentages the six steps between less and more. */
 @Composable
-private fun Legend(isPercent: Boolean) {
+internal fun Legend(isPercent: Boolean) {
     val colors = HpTheme.colors
-    Row(
+    // Wraps, as large text needs two lines.
+    FlowRow(
         modifier = Modifier.fillMaxWidth().padding(top = HpSpace.M).clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(HpSpace.M, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         LegendItem(label = stringResource(R.string.habit_legend_not_due), fill = null)
         if (isPercent) {

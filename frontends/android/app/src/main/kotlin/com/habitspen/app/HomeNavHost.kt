@@ -81,7 +81,7 @@ internal fun HomeNavHost(onEvent: (AppEvent) -> Unit, features: Features, onBarS
     val isGlass = HpTheme.colors.isGlass
     val entryLinks = EntryLinks(
         onEditorDone = { outcome: EditorOutcome ->
-            pages.close()
+            pages.closeEditor(habitDeleted = outcome is EditorOutcome.HabitDeleted)
             onEvent(AppEvent.EditorDone(outcome))
         },
         onHistory = { habit -> open.historyOf(habit.value) },

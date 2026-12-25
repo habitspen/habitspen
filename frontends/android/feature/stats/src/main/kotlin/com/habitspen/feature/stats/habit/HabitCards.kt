@@ -214,7 +214,8 @@ private fun NoteRow(note: HabitNote, today: LocalDate, isPicked: Boolean, color:
         BasicText(text = date, style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = color))
         BasicText(
             text = note.text,
-            style = HpType.body(sizeSp = 15f, color = HpTheme.colors.ink, lineHeightMultiple = 1.45f),
+            style = HpType.body(sizeSp = 15f, color = HpTheme.colors.ink, lineHeightMultiple = 1.45f)
+                .forName(note.text),
         )
     }
 }

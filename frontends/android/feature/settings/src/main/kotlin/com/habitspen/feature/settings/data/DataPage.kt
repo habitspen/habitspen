@@ -29,7 +29,6 @@ import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
-import com.habitspen.core.model.groupDigits
 import com.habitspen.core.ui.ToastWords
 import com.habitspen.feature.settings.R
 import com.habitspen.feature.settings.page.GuestButtons
@@ -214,17 +213,17 @@ private fun RestoreCard(question: DataQuestion.Restore, onEvent: (DataEvent) -> 
         pluralStringResource(
             id = R.plurals.settings_count_habits,
             count = question.habits,
-            groupDigits(question.habits),
+            "${question.habits}",
         ),
         pluralStringResource(
             id = R.plurals.settings_count_routines,
             count = question.routines,
-            groupDigits(question.routines),
+            "${question.routines}",
         ),
         pluralStringResource(
             id = R.plurals.settings_count_entries,
             count = question.journalEntries,
-            groupDigits(question.journalEntries),
+            "${question.journalEntries}",
         ),
     )
     val overLimits = stringResource(R.string.settings_restore_over_limits)

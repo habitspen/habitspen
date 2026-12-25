@@ -87,7 +87,7 @@ Texts word for word from `settings_guest.dart`.
 | **Import data (JSON, CSV, Loop)** | system window → `stageImport` → the import sheet, §2.6 |
 
 - What can't be read is told **in red under the buttons** for a restore (TalkBack reads it by itself), and as a toast for an import.
-- **Long work can be left alone:** staging, saving and restoring run in the ViewModel, so turning the phone doesn't stop them. Leaving the page asks nothing: staging and saving stop and clean up behind them. A restore that has begun to write goes on to its end (`NonCancellable`, [04c §4](04c-accounts-writes-and-privacy.md#4-the-write-gate)).
+- **Long work can be left alone:** staging, saving and restoring run in the ViewModel, so turning the phone doesn't stop them. Leaving the page asks nothing. Saving, restoring, importing and deleting go on to their end (`NonCancellable`, [04c §4](04c-accounts-writes-and-privacy.md#4-the-write-gate)), without a message, as in today's app; only reading a picked file stops (corrected in the check, [M3](stage-c-check.md)).
 - A system window that comes back after Android closed the app: the answer is dropped, nothing has been changed.
 - **Cloud sync:** *"Sync with the web app and your other devices: log in, or create a free account. This phone’s data comes with you."* and both buttons.
 - **Delete guest data** / *"Remove everything from this phone and go back to the first screen."* Red pill → *"Delete everything on this phone?"* / *"Save a backup file first if you may want it."*, with **Save a backup file** inside the card, **Delete**, **Keep my data**. Then `wipe(DELETE_GUEST_DATA)`. Theme, accent and `welcome_seen` stay. *"The first screen"* is Welcome in this stage, because logging in doesn't exist yet; Stage E changes that.
