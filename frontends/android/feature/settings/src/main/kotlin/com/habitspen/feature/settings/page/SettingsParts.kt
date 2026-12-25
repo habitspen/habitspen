@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,6 +147,12 @@ internal fun SettingsCard(
 /** A note with an icon that explains why something isn't on the page (`_InfoNote`). */
 @Composable
 internal fun InfoNote(icon: HpIconName, text: String, modifier: Modifier = Modifier) {
+    InfoNote(icon = icon, text = AnnotatedString(text), modifier = modifier)
+}
+
+/** The same note with a word of it drawn another way. */
+@Composable
+internal fun InfoNote(icon: HpIconName, text: AnnotatedString, modifier: Modifier = Modifier) {
     val colors = HpTheme.colors
     Row(
         modifier = modifier.fillMaxWidth().settingsCard(colors).padding(HpSpace.L),
@@ -193,11 +200,12 @@ internal fun OutlinePill(
 
 /** The quiet pill for what a page lets a person do, as wide as its words (`_TonalPillButton`). */
 @Composable
-internal fun TonalPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TonalPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = HpTheme.colors
     Box(
         modifier = modifier
-            .hpPress(onClick = onClick, pressedScale = 0.96f)
+            .alpha(if (enabled) 1f else DISABLED)
+            .hpPress(onClick = onClick, enabled = enabled, pressedScale = 0.96f)
             .hpRaised(colors, CARD_RADIUS)
             .heightIn(min = BUTTON_HEIGHT)
             .padding(horizontal = 18.dp, vertical = HpSpace.S),

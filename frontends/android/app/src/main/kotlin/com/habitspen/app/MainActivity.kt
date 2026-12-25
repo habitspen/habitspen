@@ -54,7 +54,13 @@ class MainActivity : FragmentActivity() {
         }
 
         val ringing = Ringing(graph.reminders, graph.ringPreview)
-        val features = featuresOf(graph.store, graph.clock, ringing, graph.appLock)
+        val features = featuresOf(
+            graph.store,
+            graph.clock,
+            ringing,
+            graph.appLock,
+            onSecretShown = privacy::showsSecret,
+        )
         // The alarms wait for the start animation, so that it isn't disturbed.
         if (!shouldPlayColdIntro) graph.reminders.start()
 

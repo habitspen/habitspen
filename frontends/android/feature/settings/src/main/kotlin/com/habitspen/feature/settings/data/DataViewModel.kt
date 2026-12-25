@@ -4,8 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.data.ImportMode
+import com.habitspen.core.data.ImportOutcome
+import com.habitspen.core.data.Mode
 import com.habitspen.core.data.StageResult
 import com.habitspen.core.data.Staged
+import com.habitspen.core.data.StoreState
 import com.habitspen.core.data.WipeReason
 import com.habitspen.core.data.WriteResult
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,8 +25,9 @@ import java.time.Clock
 import java.time.LocalDate
 
 /**
- * The files of a guest's **Data & sync** page (GU-02, DA-01): save and restore, the two CSV files,
- * import, and deleting everything. One of them at a time; turning the phone stops none.
+ * The files of the **Data & sync** page (GU-02, DA-01): save and restore, the two CSV files, import,
+ * and deleting everything. One of them at a time; turning the phone stops none. For an account an
+ * import goes to the server, and there is no restore and no deleting.
  */
 internal class DataViewModel(
     private val store: HabitStore,
@@ -196,22 +200,43 @@ internal class DataViewModel(
             return
         }
         changeImport { it.copy(isImporting = true, error = null) }
-        launchToEnd {
-            when (val result = store.backups.apply(picked, preview.mode)) {
-                is WriteResult.Saved -> {
-                    staged = null
-                    mutable.update { it.copy(busy = null, import = null, notice = DataNotice.Imported) }
-                }
+        val isAccount = (store.state.value as? StoreState.Ready)?.snapshot?.meta?.mode == Mode.SIGNED_IN
+        launchToEnd { if (isAccount) importIntoAccount(picked, preview.mode) else importHere(picked, preview.mode) }
+    }
 
-                is WriteResult.Refused -> changeImport {
-                    it.copy(isImporting = false, error = ImportError.Refused(result.problem))
-                }
-
-                is WriteResult.Failed, WriteResult.Gone -> changeImport {
-                    it.copy(isImporting = false, error = ImportError.Failed)
-                }
-            }
+    private suspend fun importHere(picked: Staged, mode: ImportMode) {
+        when (val result = store.backups.apply(picked, mode)) {
+            is WriteResult.Saved -> imported(DataNotice.Imported)
+            is WriteResult.Refused -> notImported(ImportError.Refused(result.problem))
+            is WriteResult.Failed, WriteResult.Gone -> notImported(ImportError.Failed)
         }
+    }
+
+    /** Sent once; an answer that never came closes the sheet, so it isn't sent again by mistake (04c §6). */
+    private suspend fun importIntoAccount(picked: Staged, mode: ImportMode) {
+        when (val outcome = store.backups.applyToAccount(picked, mode)) {
+            is ImportOutcome.Imported -> imported(
+                if (outcome.isSynced) DataNotice.Imported else DataNotice.ImportedNotSynced,
+            )
+
+            ImportOutcome.Unknown -> imported(DataNotice.ImportUnknown)
+
+            is ImportOutcome.OverLimit -> notImported(ImportError.Refused(outcome.refusal))
+
+            is ImportOutcome.Refused -> notImported(ImportError.Said(outcome.message))
+
+            ImportOutcome.Gone -> notImported(ImportError.Failed)
+        }
+    }
+
+    /** Closes the sheet: the picked file is used up. */
+    private fun imported(notice: DataNotice) {
+        staged = null
+        mutable.update { it.copy(busy = null, import = null, notice = notice) }
+    }
+
+    private fun notImported(error: ImportError) {
+        changeImport { it.copy(isImporting = false, error = error) }
     }
 
     private fun cancelImport() {

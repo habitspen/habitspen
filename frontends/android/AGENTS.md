@@ -25,7 +25,6 @@ Each of these was wrong once and is now covered by a test:
 - **Names people typed** get `.forName(name)` on their text style, or Arabic and Urdu lose letters where a line is cut.
 - **Anything at the screen's edge** gets `hpSideInsets()`, for phones turned sideways.
 - **Taller than 48 dp after `hpPress`** takes `heightIn(min = …)`: the press has set the least 48 dp by then, so `defaultMinSize` does nothing.
-- **A hidden password** hands accessibility dots (`editableText`): Compose's own field hands out the characters.
 - **Swipes go through `detectHpSlide`:** a slow phone delivers a quick flick in one piece, and it reads that too. It also reads right on a row that its own drag moves. A row in a tab that runs out of its own pages hands the rest of the drag to the tabs through `LocalHpTabSwipe`.
 - **12 or 24 hours** comes from `HpTheme.is24Hour`, never from `DateFormat` directly: it follows the phone's setting while the app is open.
 - **A list that can hold hundreds of rows** inside a page that scrolls as a whole is a `NearColumn` (`:feature:tiles`). Never compose all rows in one frame.
@@ -34,6 +33,8 @@ Each of these was wrong once and is now covered by a test:
 - **What someone opened or picked** outlives a turned phone: `rememberSaveable`, not `remember`.
 - **A window of its own** (`Dialog`, `Popup`, a menu) lies over App Lock: it draws nothing while `LocalHpCovered` is true. A test searches for any that doesn't ask.
 - **Android logs notification tags and intent addresses.** Use `reminderLabel` there and keep record IDs in extras. A delivery already on its way must respect a later edit.
+- **A secret on the screen** (a new access key) keeps the window secure the whole time: an Android 12 phone takes the recent-apps picture before `onPause` can protect it.
+- **Password fields hand accessibility services dots** (`editableText` in `:feature:auth` and `PasswordField` in `:feature:settings`): Compose's `BasicSecureTextField` hands them the text.
 - **What the app asks a screen to do** (today again, close your sheets) is a number that grows, met once with `OnNewNumber`; a plain `LaunchedEffect` would run again after every page.
 
 ## Modules
@@ -58,8 +59,8 @@ Each of these was wrong once and is now covered by a test:
 | `:feature:auth` | Android library | Welcome with its playing preview, the lock page `LockScreen`, and the account pages: log in and sign up (`login/`), Welcome back (`welcomeback/`), password reset by code (`reset/`), with the guest's question cards |
 | `:feature:journal` | Android library | The Journal tab (list, search, filters, scroll button, Journals sheet, journal editor), an entry's sheet with its day picker, and the writer: rich text field, toolbar, panels, prompts; `JournalTab`, `JournalOverlay`, `journalEntries` |
 | `:feature:stats` | Android library | The Stats tab (tiles, month calendar, trend chart, completion and mood cards) and the Habit page (`habitPageEntries`) |
-| `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, Notifications, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data**, the **Fingerprint lock** switch |
-| `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, `TempHabitStore`, `FakeServer` (accounts, rows and cursors, answers like the real one, can lose any answer), `NoServer`, `SessionStoreContract` |
+| `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, Notifications, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data**, the **Fingerprint lock** switch; for an account: `account/` (name, email, password, sign out, delete), the sync card and import into the account, `privacy/` (sign-in emails, devices, Recent activity), `ai/` (AI & MCP, access keys) |
+| `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, `TempHabitStore`, `FakeServer` (accounts, rows and cursors, answers like the real one, can lose any answer; devices, Recent activity and AI keys through `FakeAccount` and `FakeSettingsRoutes`), `NoServer`, `SessionStoreContract` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, `sampleSnapshot` and `FakeAuthenticator` |
 | `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out, the lock's layer in `AppRoot`, `RecentsPrivacy`, `AppLink` (a tapped reminder) |
 

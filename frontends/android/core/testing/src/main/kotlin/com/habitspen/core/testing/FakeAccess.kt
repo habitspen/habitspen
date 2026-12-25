@@ -5,10 +5,7 @@ import com.habitspen.core.data.ServerAccess
 import com.habitspen.core.data.SessionStore
 import kotlinx.coroutines.CoroutineDispatcher
 
-/**
- * What a store needs to talk to this server. A screen's tests don't see the network's own types, so
- * they can't put it together themselves.
- */
+/** How a store reaches this server, for a module that doesn't see the network layer. */
 public fun FakeServer.access(io: CoroutineDispatcher, sessions: SessionStore = MemorySessionStore()): ServerAccess =
     ServerAccess(api = api(io), sessions = sessions)
 

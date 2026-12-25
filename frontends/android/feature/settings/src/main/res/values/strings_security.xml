@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Privacy & security of an account: sign-in emails, devices, Recent activity. -->
+    <string name="settings_emails_heading">New sign-in emails</string>
+    <string name="settings_emails_line">Get an email when a device that never signed in before signs in to your account.</string>
+    <string name="settings_emails_switch">Email me about new sign-ins</string>
+    <string name="settings_emails_note">The email has a “This wasn’t me” link. New sign-ins show in Recent activity either way, and a changed password or email is always emailed.</string>
+    <string name="settings_emails_offline">Connect to the internet to see this setting.</string>
+    <string name="settings_emails_on">We’ll email you about new sign-ins</string>
+    <string name="settings_emails_off">New sign-in emails off</string>
+    <string name="settings_try_again">Try again</string>
+
+    <string name="settings_devices_heading">Signed-in devices</string>
+    <!-- The number is the limit, always 16, so these two are not plurals. -->
+    <string name="settings_devices_count" tools:ignore="PluralsCandidate">Signed-in devices · %1$d of %2$d</string>
+    <string name="settings_devices_line" tools:ignore="PluralsCandidate">A device stays signed in until you sign it out or it goes unused for 14 days. Up to %1$d signed-in devices.</string>
+    <string name="settings_devices_offline">Connect to the internet to see your devices.</string>
+    <string name="settings_device_this">\u0020· this device</string>
+    <string name="settings_device_active">Active %1$s</string>
+    <string name="settings_device_sign_out">Sign out %1$s</string>
+    <string name="settings_device_signed_out">%1$s signed out</string>
+    <string name="settings_devices_sign_out_others">Sign out all other devices</string>
+    <plurals name="settings_devices_signed_out">
+        <item quantity="one">%1$d other device signed out</item>
+        <item quantity="other">%1$d devices signed out</item>
+    </plurals>
+
+    <string name="settings_activity_heading">Recent activity</string>
+    <string name="settings_activity_line">Account security events from the last 90 days, newest first: sign-ins, password and email changes, sign-outs, exports and deletion requests. Something you don’t recognise? Change your password, then sign out your other devices.</string>
+    <string name="settings_activity_offline">Connect to the internet to see your recent activity.</string>
+    <string name="settings_activity_none">Nothing yet.</string>
+    <string name="settings_activity_all">Show all activity</string>
+    <string name="settings_activity_older">Show older</string>
+    <string name="settings_activity_loading">Loading…</string>
+    <string name="settings_activity_done">Done</string>
+    <string name="settings_close">Close</string>
+</resources>

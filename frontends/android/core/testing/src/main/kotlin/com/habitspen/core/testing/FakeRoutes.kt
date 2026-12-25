@@ -136,6 +136,7 @@ internal class FakeRoutes(private val server: FakeServer) : Interceptor {
         "GET /journal" -> journal(url, account)
 
         else -> lists[request.asked]?.let { FakeAnswer(OK, JsonArray(account.rows(it).map(::jsonOf)).toString()) }
+            ?: settingsRoute(request, url, account)
             ?: refuse(NOT_FOUND, "Not found")
     }
 

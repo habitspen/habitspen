@@ -12,16 +12,42 @@ import android.view.WindowManager
  */
 internal class RecentsPrivacy(private val activity: Activity) {
 
+    private var isSecretShown = false
+    private var isLockOn = false
+    private var isInFront = true
+
+    /**
+     * A new access key is on the screen, or has left it (C45). The window is secure all that time,
+     * not only from `onPause`: an Android 12 phone takes the recent-apps picture too early for that.
+     */
+    fun showsSecret(isShown: Boolean) {
+        isSecretShown = isShown
+        askForNoPicture(isLockOn || isShown)
+        mark(isShown || (isLockOn && !isInFront))
+    }
+
     /** The app is about to leave the front: [hides] while the lock is on. */
     fun onPause(hides: Boolean) {
-        askForNoPicture(hides)
-        if (hides) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        isLockOn = hides
+        isInFront = false
+        askForNoPicture(hides || isSecretShown)
+        mark(hides || isSecretShown)
     }
 
     /** The app is in front again. */
     fun onResume(hides: Boolean) {
-        askForNoPicture(hides)
-        activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        isLockOn = hides
+        isInFront = true
+        askForNoPicture(hides || isSecretShown)
+        mark(isSecretShown)
+    }
+
+    private fun mark(isSecure: Boolean) {
+        if (isSecure) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     private fun askForNoPicture(hides: Boolean) {

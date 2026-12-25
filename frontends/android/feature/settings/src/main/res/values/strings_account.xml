@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The words of today's app for an account (settings_cards.dart, settings_sheets.dart). -->
+    <string name="settings_profile_heading">Profile</string>
+    <string name="settings_profile_line">Your display name and the email address linked to your Habits Pen account.</string>
+    <string name="settings_password_heading">Password</string>
+    <string name="settings_password_line">Update your password at any time. Changing it signs out every other device.</string>
+    <string name="settings_session_heading">Session</string>
+    <string name="settings_session_line">End your session on this phone.</string>
+    <string name="settings_danger_heading">Danger zone</string>
+    <string name="settings_danger_line">Permanently remove your account, habits, logs and notes from Habits Pen.</string>
+
+    <string name="settings_name_label">Name</string>
+    <string name="settings_name_hint">Your name</string>
+    <string name="settings_save">Save</string>
+    <string name="settings_saving">Saving…</string>
+    <string name="settings_name_saved">Name saved</string>
+    <string name="settings_change_email">Change email</string>
+    <string name="settings_change_password">Change password</string>
+    <string name="settings_changing">Changing…</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="settings_signing_out">Signing out…</string>
+    <string name="settings_stay_signed_in">Stay signed in</string>
+    <string name="settings_delete_account">Delete account</string>
+    <string name="settings_delete_account_line">This removes your habits, your log, your notes and the account itself, and signs out every device. It can\'t be undone. Export your data first if you want a copy.</string>
+
+    <string name="settings_sign_out_title">Sign out of this phone?</string>
+    <string name="settings_sign_out_safe">Your data is removed from this phone. It stays on the server and comes back when you log in again.</string>
+    <plurals name="settings_sign_out_waiting">
+        <item quantity="one">Habits Pen’s data is removed from this phone. %1$s hasn’t synced yet and would be lost.</item>
+        <item quantity="other">Habits Pen’s data is removed from this phone. %1$s haven’t synced yet and would be lost.</item>
+    </plurals>
+    <plurals name="settings_count_changes">
+        <item quantity="one">%1$s change</item>
+        <item quantity="other">%1$s changes</item>
+    </plurals>
+    <string name="settings_unfinished_move">This phone still holds habits that haven’t reached %1$s. Log in to %1$s to keep them, or delete them from this phone.</string>
+    <string name="settings_log_out_anyway">Log out anyway</string>
+
+    <string name="settings_email_line">We’ll send a link to the new address. Your account keeps its current address until you open it.</string>
+    <string name="settings_new_email">New email</string>
+    <string name="settings_email_hint">you@example.com</string>
+    <string name="settings_password_field">Password</string>
+    <string name="settings_email_wrong">That doesn’t look like an email address.</string>
+    <string name="settings_send_link">Send the link</string>
+    <string name="settings_sending">Sending…</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_check_inbox">Check your new inbox</string>
+    <string name="settings_link_sent">We sent a link to %1$s. Open it within 24 hours to switch. Until then you log in with %2$s.</string>
+    <string name="settings_done">Done</string>
+
+    <string name="settings_new_password_note">Changing it signs out every other device.</string>
+    <string name="settings_current_password">Current password</string>
+    <string name="settings_new_password">New password</string>
+    <string name="settings_password_help">At least 8 characters.</string>
+    <string name="settings_repeat_password">Repeat new password</string>
+    <string name="settings_password_short">Use at least 8 characters.</string>
+    <string name="settings_password_mismatch">The passwords don\'t match.</string>
+    <string name="settings_password_changed">Password changed. Your other devices were signed out.</string>
+    <string name="settings_show_password">Show password</string>
+    <string name="settings_hide_password">Hide password</string>
+
+    <string name="settings_delete_account_title">Delete your account?</string>
+    <string name="settings_delete_account_body">This removes your habits, your log, your notes and the account itself, and signs out every device. It can\'t be undone. Copies in the server\'s encrypted backups disappear within 32 days.</string>
+    <string name="settings_delete_password">Enter your password to confirm</string>
+    <string name="settings_delete_mine">Delete my account</string>
+    <string name="settings_deleting">Deleting…</string>
+    <string name="settings_keep_account">Keep my account</string>
+
+    <!-- Beside the rows of the Settings tab, for an account. -->
+    <string name="settings_value_enabled">Enabled</string>
+    <string name="settings_value_update_required">Update required</string>
+    <string name="settings_value_downloading">Downloading…</string>
+    <string name="settings_value_syncing">Syncing…</string>
+    <string name="settings_value_offline">Offline</string>
+    <string name="settings_value_pending">%1$s pending</string>
+    <string name="settings_value_up_to_date">Up to date</string>
+    <string name="settings_server">Server</string>
+
+    <!-- Data & sync, for an account (_SyncCard). -->
+    <string name="settings_sync_title">Sync</string>
+    <string name="settings_sync_account_line">How your changes stay up to date between this phone and the web.</string>
+    <string name="settings_sync_first">Downloading your data…</string>
+    <string name="settings_sync_update">Update required. %1$s</string>
+    <string name="settings_sync_update_message">Install the latest version of Habits Pen to keep syncing.</string>
+    <string name="settings_sync_offline">Offline.</string>
+    <string name="settings_sync_done">Synced %1$s.</string>
+    <string name="settings_sync_never">Not synced yet.</string>
+    <string name="settings_sync_loaded">%1$s items loaded so far</string>
+    <string name="settings_sync_downloading">Downloading from your account…</string>
+    <string name="settings_sync_uploading">Uploading your changes</string>
+    <string name="settings_sync_nothing_waiting">Nothing waiting to upload.</string>
+    <plurals name="settings_sync_waiting">
+        <item quantity="one">%1$s change waiting to upload.</item>
+        <item quantity="other">%1$s changes waiting to upload.</item>
+    </plurals>
+    <string name="settings_sync_dismiss">Dismiss</string>
+    <string name="settings_sync_dismiss_spoken">Dismiss sync note</string>
+    <string name="settings_sync_now">Sync now</string>
+    <string name="settings_sync_all">Everything is synced.</string>
+    <string name="settings_sync_failed">Could not sync.</string>
+    <string name="settings_sync_offline_note">Everything you do is saved on this phone first, so the app works offline and syncs when you reconnect.</string>
+
+    <string name="settings_export_heading">Export &amp; import</string>
+    <string name="settings_export_line">Save a complete copy of your habits, logs, and journal, or import from JSON, CSV, or Loop.</string>
+    <string name="settings_export_all">Export everything (JSON)</string>
+    <string name="settings_web_import_note">You can also export or import from %1$s in any browser under Settings › Data &amp; sync.</string>
+    <string name="settings_web_address">web.habitspen.com</string>
+    <string name="settings_import_unsynced">Import complete. Your phone will catch up at the next sync.</string>
+    <string name="settings_import_unknown">We\'re not sure the import went through. Once your phone has synced, check your habits before importing this file again.</string>
+</resources>

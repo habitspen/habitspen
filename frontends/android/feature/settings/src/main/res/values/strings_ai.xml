@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- AI & MCP of an account. -->
+    <string name="settings_ai_server">Server URL</string>
+    <string name="settings_ai_server_line">Connect any compatible AI assistant to your Habits Pen account over hosted Streamable HTTP.</string>
+    <string name="settings_ai_copy_url">Copy URL</string>
+    <string name="settings_ai_url_copied">Server URL copied</string>
+
+    <string name="settings_ai_setup">Quick setup</string>
+    <string name="settings_ai_setup_line">Sign in with one-click OAuth where supported, or paste a Personal Access Key.</string>
+    <string name="settings_ai_step">%1$d.\u0020</string>
+    <string name="settings_ai_claude">Claude</string>
+    <!-- "sign-in in" is meant: today's words. -->
+    <string name="settings_ai_claude_line" tools:ignore="Typos">One-click OAuth sign-in in Claude Desktop or claude.ai.</string>
+    <string-array name="settings_ai_claude_steps">
+        <item>Open Claude Settings › Connectors (or Integrations) and choose Add custom connector.</item>
+        <item>Paste the Server URL above (https://web.habitspen.com/mcp).</item>
+        <item>Click Connect and choose Log in with Habits Pen to approve permissions.</item>
+    </string-array>
+    <string name="settings_ai_chatgpt">ChatGPT</string>
+    <string name="settings_ai_chatgpt_line">Connect via ChatGPT MCP / Developer mode with OAuth.</string>
+    <string-array name="settings_ai_chatgpt_steps">
+        <item>Open ChatGPT Settings › Connectors and add a new MCP server.</item>
+        <item>Enter https://web.habitspen.com/mcp as the server URL.</item>
+        <item>Sign in with your Habits Pen account when prompted, or pass a Personal Access Key as a Bearer token.</item>
+    </string-array>
+    <string name="settings_ai_cursor">Cursor</string>
+    <string name="settings_ai_cursor_line">Add Habits Pen to Cursor MCP settings using OAuth or an Access key.</string>
+    <string-array name="settings_ai_cursor_steps">
+        <item>Open Cursor Settings › Tools &amp; MCP and add a new remote HTTP server.</item>
+        <item>Set the server URL to https://web.habitspen.com/mcp.</item>
+        <item>Complete Log in with Habits Pen OAuth, or set Authorization: Bearer &lt;your key>.</item>
+    </string-array>
+    <string name="settings_ai_antigravity">Antigravity</string>
+    <string name="settings_ai_antigravity_line">Connect Antigravity to your Habits Pen remote MCP server.</string>
+    <string-array name="settings_ai_antigravity_steps">
+        <item>Open Antigravity MCP configuration and add a Streamable HTTP server named habitspen.</item>
+        <item>Point it to https://web.habitspen.com/mcp.</item>
+        <item>Approve access with Log in with Habits Pen OAuth, or paste a Personal Access Key header.</item>
+    </string-array>
+    <string name="settings_ai_other">Other MCP apps</string>
+    <string name="settings_ai_other_line">Works with any Streamable HTTP MCP client.</string>
+    <!-- The three dots stand in an example of a key, as the server writes it. -->
+    <string-array name="settings_ai_other_steps" tools:ignore="TypographyEllipsis">
+        <item>Use https://web.habitspen.com/mcp as the Streamable HTTP endpoint.</item>
+        <item>If your app supports OAuth 2.1 + PKCE, sign in directly with Habits Pen.</item>
+        <item>Otherwise create a Personal Access Key below and send it as Authorization: Bearer hp_pat_...</item>
+    </string-array>
+
+    <string name="settings_ai_connected">Connected apps &amp; keys</string>
+    <string name="settings_ai_connected_line">Manage OAuth apps and personal access keys. Permission changes take effect on the next tool call. Permanent deletion is never allowed.</string>
+    <!-- The words are the same for any number, one included: not a plural. -->
+    <string name="settings_ai_active" tools:ignore="PluralsCandidate">%1$d of %2$d active</string>
+    <string name="settings_ai_new_key">New access key</string>
+    <string name="settings_ai_none">No AI apps or access keys connected yet. Connect with OAuth from your AI app or create a Personal Access Key.</string>
+    <string name="settings_ai_offline">Connect to the internet to manage AI &amp; MCP connections.</string>
+    <string name="settings_ai_app">OAuth app</string>
+    <string name="settings_ai_key">Access key</string>
+    <string name="settings_ai_card_line">%1$s… · Created %2$s · %3$s</string>
+    <string name="settings_ai_last_used">Last used %1$s</string>
+    <string name="settings_ai_never_used">Never used</string>
+    <string name="settings_ai_revoke">Revoke</string>
+    <string name="settings_ai_revoke_title">Revoke %1$s?</string>
+    <string name="settings_ai_revoke_line">This app or key will lose access to your Habits Pen account immediately.</string>
+    <string name="settings_ai_revoke_yes">Revoke access</string>
+    <string name="settings_ai_cancel">Cancel</string>
+    <string name="settings_ai_revoked">%1$s revoked</string>
+    <string name="settings_ai_saved">Permissions updated</string>
+
+    <string name="settings_ai_read">Read habits, routines &amp; stats</string>
+    <string name="settings_ai_always">Always on</string>
+    <string name="settings_ai_log">Check / log habits</string>
+    <string name="settings_ai_write">Create / edit habits &amp; routines</string>
+    <string name="settings_ai_write_line">Up to 32 habits and 8 routines per batch</string>
+    <string name="settings_ai_read_journal">Read journal entries</string>
+    <string name="settings_ai_write_journal">Write journal entries</string>
+    <string name="settings_ai_write_journal_line">Add new entries only · up to 3 per batch</string>
+    <string name="settings_ai_archive">Archive habits</string>
+    <string name="settings_ai_off_at_first">Off by default</string>
+    <string name="settings_ai_never_delete">Permanent deletion is never allowed.</string>
+
+    <string name="settings_ai_key_name">Key name</string>
+    <string name="settings_ai_key_hint">e.g. Claude Desktop</string>
+    <string name="settings_ai_create">Create key</string>
+    <string name="settings_ai_creating">Creating…</string>
+    <string name="settings_ai_save_key">Save your access key</string>
+    <string name="settings_ai_key_made">Key created for %1$s. Save this key now — you won’t be able to see it again.</string>
+    <string name="settings_ai_copy_key">Copy key</string>
+    <string name="settings_ai_key_copied">Access key copied</string>
+    <string name="settings_ai_done">Done</string>
+</resources>

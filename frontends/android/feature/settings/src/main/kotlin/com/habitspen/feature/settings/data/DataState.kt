@@ -29,6 +29,9 @@ internal sealed interface ImportError {
     data object Failed : ImportError
 
     data class Refused(val problem: WriteProblem) : ImportError
+
+    /** The server's or the store's own sentence. */
+    data class Said(val message: String) : ImportError
 }
 
 /** What the import sheet shows about the picked file. */
@@ -65,6 +68,12 @@ internal sealed interface DataNotice {
     data object Restored : DataNotice
 
     data object Imported : DataNotice
+
+    /** The account has it and the phone will catch up. */
+    data object ImportedNotSynced : DataNotice
+
+    /** No answer came back: it may have been imported (04c §6). */
+    data object ImportUnknown : DataNotice
 
     data object NoPicker : DataNotice
 

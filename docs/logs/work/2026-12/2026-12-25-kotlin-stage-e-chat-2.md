@@ -2,7 +2,7 @@
 
 ## Branch, date and status
 
-`feat/kotlin-e2-log-in` · 25 to 26 Dec 2026 · laptopA · **Slices E4 and E5 are done. Not committed. The join with chat 3, which finished first, comes next in the same chat.** App: Kapp `5.0.0` (`frontends/android`); Fapp `4.1.2` (`frontends/mobile`) was only read and looked at.
+`feat/kotlin-e2-log-in` · 25 to 26 Dec 2026 · laptopA · **Slices E4 and E5 are done; merge conflicts with chat 3 (`origin/main`) resolved. Not committed.** App: Kapp `5.0.0` (`frontends/android`); Fapp `4.1.2` (`frontends/mobile`) was only read and looked at.
 
 ## Owner decisions
 
@@ -53,6 +53,12 @@ Settings still says "Guest on this phone" after logging in: its account pages ar
 
 - **Beside Fapp `4.1.2` on the A15:** Log in, Sign up and Forgot password. After the fixes, Sign up and Forgot password sit within 2 dp of Fapp's. On a guest's Log in, Kapp's line under the title fits one line where Fapp's takes two, so what follows sits one line higher.
 
+**Joined with chat 3 (`origin/main`)** (26 Dec 2026, conflict resolution only — no new features added):
+
+- Resolved the four merge conflicts (`Features.kt`, `DataPage.kt`, `SettingsIndex.kt`, `SettingsNavigation.kt`), updated two chat-3 Settings tests (`AccountScreenshotTest.kt`, `SettingsIndexSignedInTest.kt`) from `onNotYet` to `onAccount`, merged duplicate `FakeServer.access` helpers (`FakeServerAccess.kt` into `FakeAccess.kt`), deduplicated the password-dots note in `frontends/android/AGENTS.md`, and added `com.habitspen.core.data.AiConnection` to `config/compose/stability.conf` (fixing the red Compose stability check from `main`).
+- **`./gradlew check`:** green (1,504 tests; `config/test-counts.properties` updated with `-PupdateTestCounts`), **`./gradlew :app:assemblePreview`:** green.
+- **Not run after the join:** on-phone walkthrough of the combined log-in + Settings account pages on the A15, and the remaining `stage-e.md` §3.5 follow-ups (removing `TestLogInActivity` and adding the guest confirmation status lines on Settings).
+
 **Not run**
 
 - **The A01.** Small screen and slow phone: CHECK + FIX.
@@ -79,7 +85,7 @@ Settings still says "Guest on this phone" after logging in: its account pages ar
 
 ## Owner actions
 
-Run the commands in the report (they commit this branch and start the join), then write **joined** in the same chat. Nothing to set up.
+Run the merge-commit and branch-cleanup commands in the report. Still open for the remaining `stage-e.md` §3.5 finish (not done during conflict resolution): removing `TestLogInActivity`, adding the guest confirmation status lines on Settings, and trying the combined log-in + account Settings pages on the A15. Nothing to set up.
 
 ## Scope
 
@@ -94,9 +100,9 @@ Run the commands in the report (they commit this branch and start the join), the
 - **The join is this chat's:** chat 3 is in `main`, and four files clash (`Features.kt`, `DataPage.kt`, `SettingsIndex.kt`, `SettingsNavigation.kt`). After it come [stage-e.md §3.5](../../../plans/kotlin-android-rebuild/stage-e.md): delete `TestLogInActivity`, try the real Log in with every page of Settings, no "not yet" left; and the two guest lines on Settings you left for chat 2.
 - The password fields of `feature/auth` and `feature/settings` could become one in `:core:ui`.
 
-**GitHub's *Kotlin app checks* are red for `main` since chat 3's push:** `checkComposeStability` of `:feature:settings` finds `MadeKey.connection` unstable (a line missing in `config/compose/stability.conf`). It shows only on a fresh build. No deploy is held up. Repaired in the join.
+**GitHub's *Kotlin app checks* were red for `main` since chat 3's push:** `checkComposeStability` of `:feature:settings` found `MadeKey.connection` unstable. Repaired in the join by adding `com.habitspen.core.data.AiConnection` to `config/compose/stability.conf`.
 
-***Next:*** laptopA: the join with chat 3, in this chat. Then Stage E, CHECK + FIX.
+***Next:*** finish the remaining `stage-e.md` §3.5 items (remove `TestLogInActivity`, guest confirmation status lines on Settings, A15 check of the combined screens), then Stage E, CHECK + FIX.
 
 ## Follow-up
 

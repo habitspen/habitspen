@@ -71,7 +71,13 @@ internal class Features(
 )
 
 /** The features over [store] with [ringing] and [lock], for the app and for its tests. */
-internal fun featuresOf(store: HabitStore, clock: Clock, ringing: Ringing, lock: AppLock): Features = Features(
+internal fun featuresOf(
+    store: HabitStore,
+    clock: Clock,
+    ringing: Ringing,
+    lock: AppLock,
+    onSecretShown: (Boolean) -> Unit = {},
+): Features = Features(
     account = AccountFeatures(
         welcome = welcomeViewModelFactory(store, clock),
         welcomeBack = welcomeBackViewModelFactory(store),
@@ -105,7 +111,7 @@ internal fun featuresOf(store: HabitStore, clock: Clock, ringing: Ringing, lock:
         clock = clock,
         reminders = ringing.reminders,
         lock = lock,
-        links = links.settings,
+        links = links.settings.copy(onSecretShown = onSecretShown),
         onBack = links.onClose,
     )
 }

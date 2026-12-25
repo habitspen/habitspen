@@ -48,6 +48,8 @@ internal fun noticeWords(notice: DataNotice): ToastWords = when (notice) {
     DataNotice.CsvFailed -> ToastWords(stringResource(R.string.settings_csv_failed), isLong = true)
     DataNotice.Restored -> ToastWords(stringResource(R.string.settings_restored))
     DataNotice.Imported -> ToastWords(stringResource(R.string.settings_import_done))
+    DataNotice.ImportedNotSynced -> ToastWords(stringResource(R.string.settings_import_unsynced), isLong = true)
+    DataNotice.ImportUnknown -> ToastWords(stringResource(R.string.settings_import_unknown), isLong = true)
     DataNotice.NoPicker -> ToastWords(stringResource(R.string.settings_no_picker), isLong = true)
     is DataNotice.ImportRefused -> ToastWords(fileProblemText(notice.problem), isLong = true)
     is DataNotice.DeleteFailed -> ToastWords(saveFailedText(notice.storageFull), isLong = true)
@@ -65,6 +67,7 @@ internal fun restoreProblemText(problem: RestoreProblem): String = when (problem
 internal fun importErrorText(error: ImportError): String = when (error) {
     ImportError.Failed -> stringResource(R.string.settings_import_failed)
     is ImportError.Refused -> refusalText(error.problem)
+    is ImportError.Said -> error.message
 }
 
 private fun MissingData.sentence(): Int = when (this) {

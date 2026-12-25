@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,10 +32,14 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.ui.ToastWords
 import com.habitspen.feature.settings.R
+import com.habitspen.feature.settings.page.ConfirmAnswer
+import com.habitspen.feature.settings.page.ConfirmCard
 import com.habitspen.feature.settings.page.GuestButtons
+import com.habitspen.feature.settings.page.InfoNote
 import com.habitspen.feature.settings.page.OutlinePill
 import com.habitspen.feature.settings.page.SettingsPageFrame
 import com.habitspen.feature.settings.page.SettingsSection
+import com.habitspen.feature.settings.page.emphasised
 
 private val SECTION_GAP = 26.dp
 
@@ -48,6 +53,9 @@ private val OPENABLE = arrayOf(
     "application/octet-stream",
 )
 
+/** **Data & sync**: a guest's page, or an account's when [sync] says how its sync is doing. */
+// Reason: the page's two state holders, its ways out and its words are one screen's contract.
+@Suppress("LongParameterList")
 @Composable
 internal fun DataScreen(
     viewModel: DataViewModel,
@@ -55,6 +63,7 @@ internal fun DataScreen(
     onAccount: (signUp: Boolean) -> Unit,
     onToast: (ToastWords) -> Unit,
     modifier: Modifier = Modifier,
+    sync: SyncViewModel? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     FilePickers(request = state.pick, onEvent = viewModel::onEvent)
@@ -68,13 +77,90 @@ internal fun DataScreen(
             viewModel.onEvent(DataEvent.NoticeShown)
         }
     }
-    DataContent(
-        state = state,
-        onEvent = viewModel::onEvent,
-        onBack = onBack,
-        onAccount = onAccount,
-        modifier = modifier,
-    )
+    if (sync == null) {
+        DataContent(
+            state = state,
+            onEvent = viewModel::onEvent,
+            onBack = onBack,
+            onAccount = onAccount,
+            modifier = modifier,
+        )
+    } else {
+        val card by sync.state.collectAsStateWithLifecycle()
+        SyncNotices(notice = card.notice, onToast = onToast, onSaid = { sync.onEvent(SyncEvent.NoticeShown) })
+        AccountDataContent(
+            state = state,
+            sync = card,
+            onEvent = viewModel::onEvent,
+            onSync = sync::onEvent,
+            onBack = onBack,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun SyncNotices(notice: SyncNotice?, onToast: (ToastWords) -> Unit, onSaid: () -> Unit) {
+    if (notice == null) return
+    val words = when (notice) {
+        SyncNotice.Synced -> ToastWords(stringResource(R.string.settings_sync_all))
+        is SyncNotice.Failed -> ToastWords(notice.message ?: stringResource(R.string.settings_sync_failed))
+    }
+    val say by rememberUpdatedState(onToast)
+    val said by rememberUpdatedState(onSaid)
+    LaunchedEffect(notice) {
+        say(words)
+        said()
+    }
+}
+
+/** An account's **Data & sync**: the sync, the three files it can save, and import (ST-06). */
+// Reason: two states, what each can ask for and the way back.
+@Suppress("LongParameterList")
+@Composable
+internal fun AccountDataContent(
+    state: DataUiState,
+    sync: SyncCardState,
+    onEvent: (DataEvent) -> Unit,
+    onSync: (SyncEvent) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        SettingsPageFrame(title = stringResource(R.string.settings_data), onBack = onBack) {
+            SettingsSection(
+                title = stringResource(R.string.settings_sync_title),
+                description = stringResource(R.string.settings_sync_account_line),
+            ) {
+                SyncCard(state = sync, onEvent = onSync)
+            }
+            Spacer(Modifier.height(SECTION_GAP))
+            ExportSection(state = state, onEvent = onEvent)
+        }
+        ImportSheet(preview = state.import, onEvent = onEvent)
+    }
+}
+
+@Composable
+private fun ExportSection(state: DataUiState, onEvent: (DataEvent) -> Unit) {
+    val isIdle = state.busy == null
+    SettingsSection(
+        title = stringResource(R.string.settings_export_heading),
+        description = stringResource(R.string.settings_export_line),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BackupButton(R.string.settings_export_all, DataAction.SAVE_BACKUP, isIdle, onEvent)
+            BackupButton(R.string.settings_export_habits, DataAction.EXPORT_HABITS, isIdle, onEvent)
+            BackupButton(R.string.settings_export_journal, DataAction.EXPORT_JOURNAL, isIdle, onEvent)
+            BackupButton(R.string.settings_import, DataAction.IMPORT, isIdle, onEvent)
+        }
+        val address = stringResource(R.string.settings_web_address)
+        InfoNote(
+            icon = HpUiIcons.MONITOR,
+            text = emphasised(stringResource(R.string.settings_web_import_note, address), address),
+            modifier = Modifier.padding(top = HpSpace.M),
+        )
+    }
 }
 
 /** Opens Android's window for a file when the state asks for one, and hands the answer back. */
@@ -227,9 +313,9 @@ private fun RestoreCard(question: DataQuestion.Restore, onEvent: (DataEvent) -> 
         ),
     )
     val overLimits = stringResource(R.string.settings_restore_over_limits)
-    GuestConfirmCard(
+    ConfirmCard(
         title = stringResource(R.string.settings_restore_title),
-        body = if (question.overLimits) "$summary\n\n$overLimits" else summary,
+        body = AnnotatedString(if (question.overLimits) "$summary\n\n$overLimits" else summary),
         answer = ConfirmAnswer(label = stringResource(R.string.settings_restore_confirm)),
         cancel = stringResource(R.string.settings_restore_keep),
         onConfirm = { onEvent(DataEvent.Restore(replace = true)) },
@@ -240,9 +326,9 @@ private fun RestoreCard(question: DataQuestion.Restore, onEvent: (DataEvent) -> 
 @Composable
 private fun DeleteCard(state: DataUiState, onEvent: (DataEvent) -> Unit) {
     val saved = state.notice?.let { noticeWords(it).text }
-    GuestConfirmCard(
+    ConfirmCard(
         title = stringResource(R.string.settings_delete_title),
-        body = stringResource(R.string.settings_delete_body),
+        body = AnnotatedString(stringResource(R.string.settings_delete_body)),
         answer = ConfirmAnswer(
             label = stringResource(R.string.settings_delete_confirm),
             isDestructive = true,
