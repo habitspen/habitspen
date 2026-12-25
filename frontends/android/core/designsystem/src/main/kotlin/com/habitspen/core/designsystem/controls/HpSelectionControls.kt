@@ -47,19 +47,24 @@ import com.habitspen.core.designsystem.R
 import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpRadii
+import com.habitspen.core.designsystem.theme.HpShadow
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpRaised
+import com.habitspen.core.designsystem.theme.hpShadows
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.Importance
 
-private const val SWITCH_ANIM_MS = 240
+private const val SWITCH_ANIM_MS = 300
+private const val SWITCH_FADE_MS = 250
 private const val SEGMENT_ANIM_MS = 240
-private const val DISABLED_ALPHA = 0.35f
-private val SWITCH_TRACK_WIDTH: Dp = 48.dp
-private val SWITCH_TRACK_HEIGHT: Dp = 28.dp
-private val SWITCH_KNOB_SIZE: Dp = 22.dp
+private val SWITCH_TRACK_WIDTH: Dp = 50.dp
+private val SWITCH_TRACK_HEIGHT: Dp = 30.dp
+private val SWITCH_KNOB_SIZE: Dp = 24.dp
+private val knobShadows = listOf(
+    HpShadow(color = Color(0x4D000000), blur = 6.dp, spread = (-1).dp, offsetX = 0.dp, offsetY = 2.dp),
+)
 private val SWITCH_PADDING: Dp = 3.dp
 private val SEGMENT_INSET: Dp = 4.dp
 private val SEGMENT_GAP: Dp = 7.dp
@@ -86,8 +91,8 @@ public fun HpSwitch(
     val motion = HpTheme.motion
     val density = LocalDensity.current
     val trackColor by animateColorAsState(
-        targetValue = if (checked) colors.accent else colors.offSurface,
-        animationSpec = motion.fade(durationMs = SWITCH_ANIM_MS),
+        targetValue = if (checked) colors.accent else colors.line,
+        animationSpec = motion.fade(durationMs = SWITCH_FADE_MS),
         label = "HpSwitchTrack",
     )
     val knobFraction = animateFloatAsState(
@@ -98,7 +103,7 @@ public fun HpSwitch(
     val travelPx = with(density) { (SWITCH_TRACK_WIDTH - SWITCH_KNOB_SIZE - SWITCH_PADDING * 2).toPx() }
     Box(
         modifier = modifier
-            .alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .size(width = 60.dp, height = 48.dp)
             .semantics {
                 if (contentDescription != null) this.contentDescription = contentDescription
                 this.role = Role.Switch
@@ -122,7 +127,8 @@ public fun HpSwitch(
                 modifier = Modifier
                     .size(SWITCH_KNOB_SIZE)
                     .graphicsLayer { translationX = travelPx * knobFraction.value }
-                    .background(color = colors.switchKnob, shape = CircleShape),
+                    .hpShadows(knobShadows, CircleShape)
+                    .background(color = Color.White, shape = CircleShape),
             )
         }
     }

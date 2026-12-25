@@ -20,7 +20,10 @@ public class SystemChangeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in CHANGES) return
         val pending = goAsync()
-        remindersOf(context).setAnew(done = pending::finish)
+        remindersOf(context).setAnew(
+            afterUpdate = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED,
+            done = pending::finish,
+        )
     }
 
     // Reason: before Android 12 nobody sends this one; it is only compared as text.

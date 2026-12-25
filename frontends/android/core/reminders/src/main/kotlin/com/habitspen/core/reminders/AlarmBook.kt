@@ -46,7 +46,16 @@ internal class AlarmBook(private val context: Context, private val clock: Clock)
     fun isOutdated(): Boolean = isPlanned && (hasFailed || plannedZone != clock.zone || plannedExact != allowsExact())
 
     /** Android may have dropped every alarm: the next [apply] sets all of them. */
-    fun forget() {
+    fun forget(afterUpdate: Boolean) {
+        // A preview before Stage D's check put the record ID itself in the address.
+        if (afterUpdate) {
+            booked.keys.forEach { key ->
+                find(key, legacy = true)?.let { old ->
+                    alarms.cancel(old)
+                    old.cancel()
+                }
+            }
+        }
         setHere.clear()
     }
 
@@ -75,12 +84,11 @@ internal class AlarmBook(private val context: Context, private val clock: Clock)
         if (hasFailed) Log.w(TAG, "Android refused to set a reminder")
     }
 
-    /** True when [notice], whose alarm has just come, is still wanted. If not, its alarm is dropped. */
-    fun isWanted(notice: RingNotice): Boolean {
-        if (!isPlanned || notice.key in setHere) return true
-        cancel(notice.key)
-        write()
-        return false
+    /** An edit can land after Android sent the broadcast but before our worker handles it. */
+    fun currentNotice(sent: RingNotice): RingNotice? {
+        if (!isPlanned) return sent
+        // A moved alarm already has its replacement. Leave that booking alone.
+        return setHere[sent.key]?.takeIf { it.time == sent.time }
     }
 
     /** Sets [notice], which has just rung, for the week after. */
@@ -158,10 +166,10 @@ internal class AlarmBook(private val context: Context, private val clock: Clock)
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun find(key: String): PendingIntent? = PendingIntent.getBroadcast(
+    private fun find(key: String, legacy: Boolean = false): PendingIntent? = PendingIntent.getBroadcast(
         context,
         0,
-        alarmIntent(context, key),
+        alarmIntent(context, key, legacy),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
     )
 

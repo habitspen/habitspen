@@ -1,6 +1,7 @@
 package com.habitspen.core.reminders
 
 import android.app.AlarmManager
+import android.app.PendingIntent
 import com.habitspen.core.domain.routine.MAX_REMINDERS
 import com.habitspen.core.domain.routine.RingKind
 import com.habitspen.core.testing.MutableClock
@@ -78,6 +79,36 @@ public class AlarmBookTest {
 
         assertEquals(new.map { it.key }.toSet(), keys())
         assertFalse(book.isOutdated())
+    }
+
+    @Test
+    public fun `an update retires the preview alarm before setting its replacement`() {
+        val alarm = notice("habit:previous")
+        val whenDue = clock.instant().plusSeconds(7_200).toEpochMilli()
+        file.writeText("$whenDue exact ${alarm.key}\n")
+        val old = alarm.toIntent(context).setData(alarmIntent(context, alarm.key, legacy = true).data)
+        val operation = PendingIntent.getBroadcast(context, 0, old, PendingIntent.FLAG_IMMUTABLE)
+        val manager = context.getSystemService(AlarmManager::class.java)
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenDue, operation)
+
+        val book = AlarmBook(context, clock)
+        book.forget(afterUpdate = true)
+        book.apply(listOf(alarm))
+
+        val remaining = shadowOf(manager).scheduledAlarms.single().sends
+        assertEquals(alarm.key, keyOf(remaining))
+        assertFalse(shadowOf(remaining).savedIntent.data == old.data)
+    }
+
+    @Test
+    public fun `the alarm address Android logs contains no habit ID`() {
+        val alarm = notice("habit:private-id")
+        AlarmBook(context, clock).apply(listOf(alarm))
+
+        val sent = shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.single().sends
+        val intent = shadowOf(sent).savedIntent
+        assertEquals(alarm, ringNoticeOf(intent))
+        assertFalse(intent.data?.schemeSpecificPart.orEmpty().contains("private-id"))
     }
 
     @Test

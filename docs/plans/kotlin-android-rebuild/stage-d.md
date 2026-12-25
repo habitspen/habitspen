@@ -112,7 +112,7 @@ data class AppLock(val enabled: Boolean) : DeviceSetting      // `on`, or the ke
 
 **One remembered fact: `opened`, false when the process starts.** Everything else is worked out:
 
-> locked = the lock is on (`meta.appLockEnabled`) **and** the person is in the app (`Mode.GUEST`, from Stage E also signed in) **and not** `opened`
+> locked = the lock is on (`meta.appLockEnabled`) **and** the person is in the app (`Mode.GUEST` or `Mode.SIGNED_IN`) **and not** `opened`
 
 So the first picture after a start already knows it, and there is no moment in which Home shows and the lock comes after.
 

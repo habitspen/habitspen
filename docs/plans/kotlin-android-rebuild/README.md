@@ -30,7 +30,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 | **A** | the project itself, the scoring rules, the database | a plain test screen: add a habit, tick it, watch the score, close the app, open it again | **done** · [A1–A7](stage-a.md) · [check and repairs on both phones](stage-a-check.md) |
 | **B** | the look, the tab bar, Welcome, Today, Tiles, both editors | use it every day without an account | **done** · [look, frame, slices](stage-b.md) · [screens](stage-b-screens.md) · [check and repairs on both phones](stage-b-check.md) |
 | **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | **done** · [split, seams, slices](stage-c.md) · [Journal](stage-c-journal.md) · [Settings, Stats, Habit page](stage-c-screens.md) · [check and repairs on both phones](stage-c-check.md) |
-| **D** | reminders, sounds, App Lock | it rings on time; it locks | planned · [split, lock, slices](stage-d.md) · [reminders](stage-d-reminders.md) |
+| **D** | reminders, sounds, App Lock | it rings on time; it locks | **done** · [split, lock, slices](stage-d.md) · [reminders](stage-d-reminders.md) · [check and repairs](stage-d-check.md) |
 | **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | planned · [split, shared names, slices](stage-e.md) · [requests and sync](stage-e-sync.md) · [screens](stage-e-screens.md) |
 | **F** | comparing every screen, speed on both phones, fixing, the release build | the finished app | planned · [split, slices, your decisions](stage-f.md) · [the walk and the speed](stage-f-compare.md) · [release, clean start, Google Play](stage-f-release.md) |
 
@@ -57,10 +57,10 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
-Once [Stage D's chat 2](../../logs/work/2026-12/2026-12-25-kotlin-stage-d-chat-2.md) is in `main`. Connect the A15 and unlock it.
+Once [Stage D's check](stage-d-check.md) is in `main`. [Stage E's chat 1](../../logs/work/2026-12/2026-12-25-kotlin-stage-e-chat-1.md) is already there. Connect the A15 and unlock it, and start Docker Desktop. This can run alongside laptopB's Stage E chat 3.
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part CHECK + FIX.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, chat 2.
 ```
 
 ### Next: laptopB
@@ -104,8 +104,8 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage E, part BUILD, cha
 |---|---|---|---|
 | PLAN | **B** | [done](../../logs/work/2026-12/2026-12-24-kotlin-stage-d-plan.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part PLAN.` |
 | BUILD chat 1 | **B**, done on A | [done](../../logs/work/2026-12/2026-12-25-kotlin-stage-d-chat-1.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 1.` |
-| BUILD chat 2 | A | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 2.` |
-| CHECK + FIX | A | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part CHECK + FIX.` |
+| BUILD chat 2 | A | [done](../../logs/work/2026-12/2026-12-25-kotlin-stage-d-chat-2.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part BUILD, chat 2.` |
+| CHECK + FIX | A | [done](../../logs/work/2026-12/2026-12-25-kotlin-stage-d-check-fix.md) (GPT-6.3 Astra, finished by Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage D, part CHECK + FIX.` |
 
 **Stage E: accounts and sync**
 
@@ -231,6 +231,7 @@ For the model that reads this. They come on top of the repository's [AGENTS.md](
 | Stage C: what Settings, Stats and the Habit page do | [stage-c-screens.md](stage-c-screens.md) |
 | Stage D: who builds what, App Lock, the tap on a notification, slices | [stage-d.md](stage-d.md) |
 | Stage D: what rings and when, sounds, permissions, the Notifications page | [stage-d-reminders.md](stage-d-reminders.md) |
+| Stage D: what the check found and how it was repaired | [stage-d-check.md](stage-d-check.md) |
 | Stage E: who builds what, the names shared between its chats, slices | [stage-e.md](stage-e.md) |
 | Stage E: every request, when it syncs, one round, a guest's move, the live test | [stage-e-sync.md](stage-e-sync.md) |
 | Stage E: what the log-in and account screens do | [stage-e-screens.md](stage-e-screens.md) |

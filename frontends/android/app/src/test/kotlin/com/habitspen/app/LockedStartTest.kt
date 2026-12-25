@@ -2,13 +2,17 @@ package com.habitspen.app
 
 import com.habitspen.core.data.DeviceSetting
 import com.habitspen.core.data.HabitStore
+import com.habitspen.core.data.MemorySessionStore
+import com.habitspen.core.data.Mode
 import com.habitspen.core.data.NewHabit
+import com.habitspen.core.data.ServerAccess
 import com.habitspen.core.data.StoreState
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.security.AppLock
 import com.habitspen.core.security.AuthOutcome
 import com.habitspen.core.security.AuthReason
+import com.habitspen.core.testing.FakeServer
 import com.habitspen.core.testing.MutableClock
 import com.habitspen.core.testing.TempHabitStore
 import com.habitspen.core.testingandroid.FakeAuthenticator
@@ -72,6 +76,36 @@ class LockedStartTest {
     }
 
     private fun HabitStore.habitId(): String = (state.value as StoreState.Ready).snapshot.habits.single().id.value
+
+    /** AC-06, ST-05: the account uses the same lock as the guest. */
+    @Test
+    fun `a signed-in phone hides its picture and waits for unlock before following a reminder`() = runTest(dispatcher) {
+        val server = FakeServer(backgroundScope, clock)
+        val email = "sam@example.com"
+        server.addAccount(email)
+        val access = ServerAccess(server.api(dispatcher), MemorySessionStore())
+        TempHabitStore.create(clock = clock, dispatcher = dispatcher, server = access).use { temp ->
+            val store = temp.store
+            store.open()
+            store.state.first { it is StoreState.Ready }
+            store.account.logIn(server = server.address, email = email, password = "right")
+            store.settings.set(DeviceSetting.AppLock(true))
+            val meta = (store.state.value as StoreState.Ready).snapshot.meta
+            assertEquals(expected = Mode.SIGNED_IN, actual = meta.mode)
+            assertTrue(meta.appLockEnabled)
+
+            val lock = AppLock(store, FakeAuthenticator(AuthOutcome.SUCCESS))
+            val model = AppViewModel(store, lock)
+            model.onEvent(AppEvent.LinkOpened(AppLink.Reminder.OfRoutine("morning")))
+            assertTrue(model.state.value.lock.isLocked)
+            assertTrue(lock.hidesRecents)
+            model.onEvent(AppEvent.Shown)
+            assertFalse(model.state.value.lock.isLocked)
+            assertEquals(expected = AppLink.Reminder.OfRoutine("morning"), actual = model.state.value.link)
+            model.onEvent(AppEvent.Hidden)
+            assertTrue(model.state.value.lock.isLocked)
+        }
+    }
 
     @Test
     fun `no state on the way shows Home without the lock`() = runTest(dispatcher) {

@@ -116,9 +116,9 @@ public class Reminders(
         scope.launch {
             try {
                 withContext(worker) {
-                    if (book.isWanted(notice)) {
-                        show(notice)
-                        book.setForNextWeek(notice)
+                    book.currentNotice(notice)?.let { current ->
+                        show(current)
+                        book.setForNextWeek(current)
                     }
                 }
             } finally {
@@ -131,11 +131,11 @@ public class Reminders(
      * The phone started, the app was updated, or the clock, the zone or the permission for exact
      * times changed. [done] is called in time even if the store isn't open by then.
      */
-    internal fun setAnew(done: () -> Unit) {
+    internal fun setAnew(afterUpdate: Boolean, done: () -> Unit) {
         val work = scope.launch {
             store.state.first { it !is StoreState.Opening }
             withContext(worker) {
-                book.forget()
+                book.forget(afterUpdate)
                 applyLatest()
             }
         }
@@ -162,20 +162,21 @@ public class Reminders(
 
     private fun show(notice: RingNotice) {
         channels.ensure(notice.ring)
+        val tag = reminderLabel(notice.target)
         val notification = Notification.Builder(context, channels.idOf(notice.ring))
             .setSmallIcon(R.drawable.ic_stat_habit)
             .setContentTitle(notice.title)
             .setContentText(notice.body)
-            .setContentIntent(opening(notice.target))
+            .setContentIntent(opening(notice.target, tag))
             .setAutoCancel(true)
             .build()
-        notifications.notify(notice.target, notice.weekday.value, notification)
+        notifications.notify(tag, notice.weekday.value, notification)
     }
 
     /** Opens the app with the words of [ReminderTap]. The address keeps two reminders' taps apart. */
-    private fun opening(target: String): PendingIntent? {
+    private fun opening(target: String, tag: String): PendingIntent? {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
-        launch.setData(Uri.fromParts("habitspen", target, null))
+        launch.setData(Uri.fromParts("habitspen", tag, null))
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(ReminderTap.EXTRA, target)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
