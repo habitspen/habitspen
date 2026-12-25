@@ -43,7 +43,7 @@ public class SettingsScreenshotTest {
     @Test
     public fun settingsTab() {
         rule.captureMatrix(baseName = "c6_settings_tab") {
-            SettingsIndex(version = "5.0.0", onOpen = {}, onNotYet = {}, bottomInset = 0.dp)
+            SettingsIndex(version = "5.0.0", onOpen = {}, onAccount = {}, bottomInset = 0.dp)
         }
     }
 
@@ -57,14 +57,14 @@ public class SettingsScreenshotTest {
     @Test
     public fun dataAndSync() {
         rule.captureMatrix(baseName = "c6_data") {
-            DataContent(state = DataUiState(), onEvent = {}, onBack = {}, onNotYet = {})
+            DataContent(state = DataUiState(), onEvent = {}, onBack = {}, onAccount = {})
         }
     }
 
     @Test
     public fun dataAfterARefusedRestore() {
         val state = DataUiState(problem = RestoreProblem.Refused(FileProblem.NotABackup))
-        light("data_refused") { DataContent(state = state, onEvent = {}, onBack = {}, onNotYet = {}) }
+        light("data_refused") { DataContent(state = state, onEvent = {}, onBack = {}, onAccount = {}) }
     }
 
     @Test
@@ -85,7 +85,7 @@ public class SettingsScreenshotTest {
 
     @Test
     public fun account() {
-        light("account") { GuestAccountPage(onBack = {}, onNotYet = {}) }
+        light("account") { GuestAccountPage(onBack = {}, onAccount = {}) }
     }
 
     @Test
@@ -95,7 +95,7 @@ public class SettingsScreenshotTest {
 
     @Test
     public fun ai() {
-        light("ai") { GuestAiPage(onBack = {}, onNotYet = {}) }
+        light("ai") { GuestAiPage(onBack = {}, onAccount = {}) }
     }
 
     @Test

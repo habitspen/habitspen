@@ -180,7 +180,7 @@ Every slice ends with `./gradlew check` green, its tests in place and the app st
 
 **E5 · Password reset, the guest's question, the first download.** *Read:* [stage-e-screens.md](stage-e-screens.md) §5 to §7, [04c §2.3](04c-accounts-writes-and-privacy.md#23-recovery-guest_move--1-and-no-usable-session).
 - *Owns:* `ForgotPasswordScreen`, `ResetCodeScreen`, `NewPasswordScreen`, `GuestChoiceCard`, `UnfinishedMoveCard`; `DownloadBanner` and placeholders on Today, Tiles, Journal and Stats; the *Update required* card. Then the comparison of all of chat 2 with today's app: four themes, 2× text, TalkBack, Reduce motion.
-- *Tests:* `ResetCodeViewModelTest`, `CodeBoxesTest`, `NewPasswordViewModelTest`, `GuestChoiceTest`, `UnfinishedMoveCardTest`, `FirstDownloadTest` (each tab: placeholder, banner, both gone), pictures.
+- *Tests (as built):* `ResetViewModelsTest`, `CodePageTest`, the guest's card in `LogInViewModelTest`, `UnfinishedMoveCardTest`, `FirstDownloadTest` in each tab's module, `UpdateRequiredCardTest`, pictures.
 - *On the phone:* reset with a code from the local server (it writes emails to its log); a guest with habits into an account that has others: added; the other way: only the account's; cancelled; an account that is full.
 
 ### Chat 3, laptopB
@@ -213,9 +213,9 @@ Every slice ends with `./gradlew check` green, its tests in place and the app st
 | SY-06 | E1 | `HabitsApiTest`, `HttpsOnlyTest`; merged manifests |
 | GU-03 | E3, E4 | `GuestMoveTest`; `LogInViewModelTest` |
 | GU-04 | E3 | `GuestMoveTest`, `GuestMoveCrashTest`, live test |
-| GU-05 | E3, E5 | `RoomCheckTest`; `GuestChoiceTest` |
+| GU-05 | E3, E5 | `RoomCheckTest`; `LogInViewModelTest` |
 | AC-02, AC-03, AC-05 | E4 | `LogInViewModelTest`, `WelcomeBackTest` |
-| AC-04 | E5 | `ResetCodeViewModelTest`, `NewPasswordViewModelTest` |
+| AC-04 | E5 | `ResetViewModelsTest`, `CodePageTest` |
 | AC-07 | E2, E4 | `IdentityMatrixTest`, `LogInTest`; the note on Log in |
 | ST-02, rest of ST-06 | E6 | Account and sync tests |
 | rest of ST-05 | E7 | devices, emails, activity |
@@ -230,7 +230,7 @@ Every slice ends with `./gradlew check` green, its tests in place and the app st
 | ID | Choice |
 |---|---|
 | **C41** | *Signed-in devices* counts to **16**. Today's app says *"of 8"*, an old number: the server has allowed 16 since 16 December. |
-| **C43** | A refused import, sign-up or log-in never keeps what you typed as a password when Android closes the app meanwhile. Email and name are still there. Today's app loses everything. |
+| **C43** | A refused import, sign-up or log-in never keeps what you typed as a password when Android closes the app meanwhile. Email and name are still there while the app's process lives (a turned phone, a screen built again); after Android has closed the app it starts on Today ([C6](02-system-architecture.md)), as Fapp does. |
 | **C45** | While the sheet with a new access key is open, the picture in *recent apps* is hidden, because the key is shown only once. |
 
 C10, C13, C14, C16 and C17, told earlier, come true in this stage. **No questions for the owner:** the source and earlier decisions answer everything else.

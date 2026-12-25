@@ -94,7 +94,7 @@ public class OpenDayTest {
         }
         val real = featuresOf(temp.store, clock, ringing(), AppLock(temp.store, FakeAuthenticator()))
         val features = Features(
-            welcome = real.welcome,
+            account = real.account,
             today = real.today,
             tiles = real.tiles,
             journal = real.journal,

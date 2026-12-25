@@ -77,7 +77,10 @@ class HabitsApplication :
                     frame.className == SAMSUNG_IDS_CONTROLLER ||
                         frame.className.startsWith(SAMSUNG_OEM_PREFIX)
                 }
-                if (isAppFrame || !isSamsungOemFrame) {
+                // Samsung checks the package from inside the system's own process whenever another
+                // app's page is asked for, as for saving a backup. Its read comes back to this thread.
+                val isSamsungPackageCheck = frames.any { it.className.startsWith(SAMSUNG_PACKAGE_CHECK) }
+                if (!isSamsungPackageCheck && (isAppFrame || !isSamsungOemFrame)) {
                     throw IllegalStateException("StrictMode ThreadPolicy violation", violation)
                 }
             }
@@ -144,6 +147,7 @@ class HabitsApplication :
         const val APP_PACKAGE_PREFIX = "com.habitspen."
         const val SAMSUNG_IDS_CONTROLLER = "android.app.IdsController"
         const val SAMSUNG_OEM_PREFIX = "com.samsung."
+        const val SAMSUNG_PACKAGE_CHECK = "com.android.server.asks."
         const val DB_DIR_NAME = "databases"
         const val IMPORT_DIR = "cache/import"
         const val DB_FILE_NAME = "habits.db"

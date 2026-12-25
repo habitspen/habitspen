@@ -292,6 +292,7 @@ org.jetbrains.kotlin:kotlin-reflect:2.2.10=androidLintTool
 org.jetbrains.kotlin:kotlin-reflect:2.4.10=detekt
 org.jetbrains.kotlin:kotlin-script-runtime:2.4.10=detekt
 org.jetbrains.kotlin:kotlin-script-runtime:2.4.21=kotlinBuildToolsApiClasspath,kotlinCompilerClasspath
+org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable:2.4.21=kotlinCompilerPluginClasspathDebug,kotlinCompilerPluginClasspathDebugAndroidTest,kotlinCompilerPluginClasspathDebugUnitTest,kotlinCompilerPluginClasspathRelease
 org.jetbrains.kotlin:kotlin-stdlib-common:1.8.21=unified-test-platform-android-test-plugin
 org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.20=unified-test-platform-android-test-plugin
 org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10=androidLintTool

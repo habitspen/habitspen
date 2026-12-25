@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.NavKey
 import com.habitspen.app.navigation.HomeKey
 import com.habitspen.app.navigation.PageStack
 import com.habitspen.app.shell.HomeTab
+import com.habitspen.feature.auth.navigation.LogInKey
 import com.habitspen.feature.journal.navigation.JournalLinks
 import com.habitspen.feature.journal.navigation.JournalWriterKey
 import com.habitspen.feature.settings.navigation.LicenceKey
@@ -56,7 +57,7 @@ internal class OpenPages(
     /** Settings opens its pages one over the other: a tab, **About**, the licences, one licence. */
     fun settingsLinks(): SettingsLinks = SettingsLinks(
         onOpen = { pages.open(from = under(it), key = it) },
-        onNotYet = { onEvent(AppEvent.ShowNotYetToast) },
+        onAccount = ::logIn,
         onToast = { onEvent(AppEvent.Say(it)) },
         notifications = NotificationsLinks(
             onEditHabit = { pages.open(from = NOTIFICATIONS, key = HabitEditorKey(it)) },
@@ -64,6 +65,12 @@ internal class OpenPages(
             onOpenTiles = { showTab(HomeTab.TILES) },
         ),
     )
+
+    /** Logging in opens over whatever asked for it, once however often it is tapped. */
+    private fun logIn(signUp: Boolean) {
+        val top = pages.top ?: return
+        if (top !is LogInKey) pages.open(from = top, key = LogInKey(signUp = signUp))
+    }
 
     private fun under(key: SettingsKey): NavKey = when (key) {
         is SettingsPageKey -> HomeKey

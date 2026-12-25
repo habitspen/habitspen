@@ -52,6 +52,9 @@ import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.minuteOfDay
+import com.habitspen.core.ui.download.DownloadPlaceholder
+import com.habitspen.core.ui.download.DownloadShape
+import com.habitspen.core.ui.download.LocalSyncNews
 import com.habitspen.core.ui.startsInText
 import com.habitspen.feature.tiles.R
 import java.time.LocalTime
@@ -87,7 +90,9 @@ internal fun TodayTimeline(stops: List<TimelineStop>, onTick: (TimelineChip) -> 
             style = HpType.body(sizeSp = 14f, color = colors.muted, lineHeightMultiple = 1.4f),
             modifier = Modifier.padding(top = HpSpace.XS, bottom = HpSpace.L),
         )
-        if (stops.isEmpty()) {
+        if (stops.isEmpty() && LocalSyncNews.current.arrivingRows != null) {
+            DownloadPlaceholder(DownloadShape.TIMELINE)
+        } else if (stops.isEmpty()) {
             BasicText(
                 text = stringResource(R.string.tiles_timeline_empty),
                 style = HpType.body(

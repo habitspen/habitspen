@@ -31,6 +31,9 @@ import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.Group
 import com.habitspen.core.model.HabitId
+import com.habitspen.core.ui.download.DownloadPlaceholder
+import com.habitspen.core.ui.download.DownloadShape
+import com.habitspen.core.ui.download.LocalSyncNews
 import com.habitspen.feature.tiles.R
 
 /** Rows built with the first frame: enough for a tall screen. */
@@ -44,6 +47,11 @@ private val OTHER_GUESS = 48.dp
 internal fun HabitsPane(state: TilesUiState, onEvent: (TilesEvent) -> Unit, actions: TilesActions) {
     // Above Reorder, which takes the list's place, so Done comes back to the same rows.
     val near = rememberNearRows(atOnce = ROWS_AT_ONCE)
+    val isArriving = LocalSyncNews.current.arrivingRows != null
+    if (isArriving && state.activeCount == 0 && state.archived.isEmpty()) {
+        DownloadPlaceholder(DownloadShape.TILES_HABITS)
+        return
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         if (state.activeCount == 0) {
             EmptyHabits(allArchived = state.archived.isNotEmpty(), onAdd = actions.onNewHabit)

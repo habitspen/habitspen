@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.hpSideInsets
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.model.JournalId
+import com.habitspen.core.ui.download.LocalSyncNews
 
 /** Room under the list for the two floating buttons. */
 private val LIST_TAIL = 72.dp
@@ -152,6 +153,12 @@ private fun Body(
     bottomInset: Dp,
 ) {
     val emptiness = state.emptiness
+    val arriving = LocalSyncNews.current.arrivingRows
+    // A journal that isn't here yet isn't empty; a search that finds nothing still says so.
+    if (arriving != null && emptiness == Emptiness.NO_ENTRIES) {
+        JournalArriving(rows = arriving)
+        return
+    }
     if (emptiness != null) {
         Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             EmptyJournal(
@@ -165,6 +172,7 @@ private fun Body(
     StayAtTop(state.days, list)
     JournalEntries(
         days = state.days,
+        arriving = arriving,
         list = list,
         bottomPadding = bottomInset + LIST_TAIL,
         onOpen = { onEvent(JournalEvent.OpenEntry(it)) },

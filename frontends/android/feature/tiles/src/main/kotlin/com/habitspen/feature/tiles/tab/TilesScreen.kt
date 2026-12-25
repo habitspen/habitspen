@@ -37,6 +37,9 @@ import com.habitspen.core.domain.limits.LimitRefusal
 import com.habitspen.core.domain.limits.MAX_ACTIVE_HABITS
 import com.habitspen.core.domain.limits.MAX_ROUTINES
 import com.habitspen.core.domain.limits.WriteProblem
+import com.habitspen.core.ui.download.DownloadBanner
+import com.habitspen.core.ui.download.DownloadTitle
+import com.habitspen.core.ui.download.LocalSyncNews
 import com.habitspen.feature.tiles.R
 
 private const val FADE_MS = 180
@@ -173,6 +176,13 @@ private fun Panes(state: TilesUiState, onEvent: (TilesEvent) -> Unit, actions: T
             stringResource(R.string.tiles_segment_count, routines, state.routines.size),
         ),
     )
+    LocalSyncNews.current.arrivingRows?.let { rows ->
+        DownloadBanner(
+            title = DownloadTitle.DATA,
+            rows = rows,
+            modifier = Modifier.padding(horizontal = HpSpace.TAB_PADDING).padding(top = HpSpace.L),
+        )
+    }
     HpSlidePager(
         current = state.segment,
         prev = { if (it == TilesSegment.ROUTINES) TilesSegment.HABITS else null },

@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.EntryProviderScope
+import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -32,6 +34,10 @@ import com.habitspen.app.shell.HomeTab
 import com.habitspen.app.shell.TabRequest
 import com.habitspen.app.shell.hpBottomBarClearance
 import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.ui.OnNewNumber
+import com.habitspen.feature.auth.navigation.AuthKey
+import com.habitspen.feature.auth.navigation.AuthLinks
+import com.habitspen.feature.auth.navigation.LogInKey
 import com.habitspen.feature.journal.navigation.JournalOverlay
 import com.habitspen.feature.journal.navigation.JournalTab
 import com.habitspen.feature.settings.navigation.SettingsKey
@@ -73,6 +79,7 @@ internal fun HomeNavHost(
     onBarShown: (Boolean) -> Unit,
     link: AppLink.Reminder? = null,
     linkHabit: String? = null,
+    logIns: Int = 0,
 ) {
     val backStack = rememberNavBackStack(configuration = appNavSavedStateConfig, HomeKey)
     val sheetStrategy = remember { SheetSceneStrategy<NavKey>() }
@@ -90,6 +97,10 @@ internal fun HomeNavHost(
     }
     val latestEvent by rememberUpdatedState(onEvent)
     val open = remember(pages) { OpenPages(pages, { latestEvent(it) }, showDay, showTab) }
+    OnNewNumber(logIns) {
+        showTab(HomeTab.TODAY)
+        asks.closeSheets = ++asked
+    }
     FollowLink(link = link) {
         showTab(HomeTab.TODAY)
         asks.closeSheets = ++asked
@@ -102,11 +113,9 @@ internal fun HomeNavHost(
         latestEvent(AppEvent.LinkFollowed)
     }
     // Sheets leave Home, and so its bar, in place; a page covers both.
-    val isUnderPage = backStack.any { it is HabitPageKey || it is SettingsKey }
+    val isUnderPage = backStack.any { it is HabitPageKey || it is SettingsKey || it is AuthKey }
     LaunchedEffect(isUnderPage) { onBarShown(!isUnderPage) }
 
-    val motion = HpTheme.motion
-    val isGlass = HpTheme.colors.isGlass
     val entryLinks = EntryLinks(
         onEditorDone = { outcome: EditorOutcome ->
             pages.closeEditor(habitDeleted = outcome is EditorOutcome.HabitDeleted)
@@ -118,10 +127,30 @@ internal fun HomeNavHost(
         onToast = { onEvent(AppEvent.Say(it)) },
         onClose = pages::close,
     )
+    val accountLinks = accountLinks(pages, onEvent)
+    Pages(backStack = backStack, onBack = pages::close, sheets = sheetStrategy) {
+        entry<HomeKey> {
+            HomeTabs(onEvent = onEvent, features = features, pages = pages, open = open, asks = asks)
+        }
+        features.entries.addTo(this, entryLinks)
+        features.account.pages.addTo(this, accountLinks)
+    }
+}
+
+/** What is on the back stack: pages, which slide, and sheets over them. */
+@Composable
+private fun Pages(
+    backStack: NavBackStack<NavKey>,
+    onBack: () -> Unit,
+    sheets: SheetSceneStrategy<NavKey>,
+    entries: EntryProviderScope<NavKey>.() -> Unit,
+) {
+    val motion = HpTheme.motion
+    val isGlass = HpTheme.colors.isGlass
     NavDisplay(
         backStack = backStack,
-        onBack = pages::close,
-        sceneStrategies = listOf(sheetStrategy),
+        onBack = onBack,
+        sceneStrategies = listOf(sheets),
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
             rememberViewModelStoreNavEntryDecorator(),
@@ -129,14 +158,18 @@ internal fun HomeNavHost(
         transitionSpec = { pageForward(motion, isGlass) },
         popTransitionSpec = { pageBack(motion, isGlass) },
         predictivePopTransitionSpec = { pageBack(motion, isGlass) },
-        entryProvider = entryProvider {
-            entry<HomeKey> {
-                HomeTabs(onEvent = onEvent, features = features, pages = pages, open = open, asks = asks)
-            }
-            features.entries.addTo(this, entryLinks)
-        },
+        entryProvider = entryProvider(builder = entries),
     )
 }
+
+/** Where the account pages lead from over Home. */
+private fun accountLinks(pages: PageStack, onEvent: (AppEvent) -> Unit): AuthLinks = AuthLinks(
+    onBack = pages::close,
+    onMoment = { onEvent(AppEvent.Account(it)) },
+    onToast = { onEvent(AppEvent.Say(it)) },
+    open = pages::open,
+    onBackToLogIn = { pages.closeDownTo { it is LogInKey } },
+)
 
 /**
  * Following a tapped notification (stage-d.md §5): [follow] runs once for each [link]. It closes

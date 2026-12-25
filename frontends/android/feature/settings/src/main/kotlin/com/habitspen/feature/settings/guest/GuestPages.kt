@@ -22,7 +22,7 @@ private val SECTION_GAP = 26.dp
 
 /** The **Account** page of a guest (ST-01, GU-07). */
 @Composable
-internal fun GuestAccountPage(onBack: () -> Unit, onNotYet: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GuestAccountPage(onBack: () -> Unit, onAccount: (signUp: Boolean) -> Unit, modifier: Modifier = Modifier) {
     SettingsPageFrame(title = stringResource(R.string.settings_account), onBack = onBack, modifier = modifier) {
         Column {
             SectionHeading(stringResource(R.string.settings_guest_name))
@@ -36,7 +36,7 @@ internal fun GuestAccountPage(onBack: () -> Unit, onNotYet: () -> Unit, modifier
             title = stringResource(R.string.settings_cloud_title),
             line = stringResource(R.string.settings_cloud_line),
         ) {
-            GuestButtons(onLogIn = onNotYet, onCreateAccount = onNotYet)
+            GuestButtons(onLogIn = { onAccount(false) }, onCreateAccount = { onAccount(true) })
         }
     }
 }
@@ -52,14 +52,14 @@ internal fun GuestPrivacyPage(onBack: () -> Unit, modifier: Modifier = Modifier,
 
 /** **AI & MCP** of a guest: it needs an account. */
 @Composable
-internal fun GuestAiPage(onBack: () -> Unit, onNotYet: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GuestAiPage(onBack: () -> Unit, onAccount: (signUp: Boolean) -> Unit, modifier: Modifier = Modifier) {
     SettingsPageFrame(title = stringResource(R.string.settings_ai), onBack = onBack, modifier = modifier) {
         SettingsSection(
             title = stringResource(R.string.settings_ai_heading),
             description = stringResource(R.string.settings_ai_line),
         ) {
             SettingsCard(title = stringResource(R.string.settings_needs_account), line = null) {
-                GuestButtons(onLogIn = onNotYet, onCreateAccount = onNotYet)
+                GuestButtons(onLogIn = { onAccount(false) }, onCreateAccount = { onAccount(true) })
             }
         }
     }

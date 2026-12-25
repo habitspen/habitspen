@@ -3,7 +3,6 @@ package com.habitspen.app
 import android.content.Context
 import com.habitspen.core.data.BackupFiles
 import com.habitspen.core.data.HabitStore
-import com.habitspen.core.data.MemorySessionStore
 import com.habitspen.core.data.ServerAccess
 import com.habitspen.core.database.HabitsDb
 import com.habitspen.core.model.SystemZoneClock
@@ -12,6 +11,7 @@ import com.habitspen.core.reminders.Reminders
 import com.habitspen.core.reminders.RingPreview
 import com.habitspen.core.security.AppLock
 import com.habitspen.core.security.DeviceAuthenticator
+import com.habitspen.core.security.KeystoreSessionStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +65,7 @@ class AppGraph(
                 io = io,
             ),
             // Stage E4 puts Android's encrypted store here; until then a sign-in lasts as long as the process.
-            sessions = MemorySessionStore(),
+            sessions = KeystoreSessionStore(context, io),
         ),
     )
 

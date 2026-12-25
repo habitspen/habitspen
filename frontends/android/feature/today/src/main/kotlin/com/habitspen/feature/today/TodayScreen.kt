@@ -36,6 +36,11 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.RoutineId
+import com.habitspen.core.ui.download.DownloadBanner
+import com.habitspen.core.ui.download.DownloadPlaceholder
+import com.habitspen.core.ui.download.DownloadShape
+import com.habitspen.core.ui.download.DownloadTitle
+import com.habitspen.core.ui.download.LocalSyncNews
 import com.habitspen.core.ui.tile.HabitTileActions
 import com.habitspen.feature.today.grid.GridActions
 import com.habitspen.feature.today.grid.TodayGrid
@@ -78,17 +83,22 @@ internal fun TodayScreen(
                 .verticalScroll(scroll)
                 .padding(top = HpSpace.TAB_TOP_PADDING, bottom = 164.dp + navigationInset),
         ) {
+            val news = LocalSyncNews.current
+            if (news.updateRequired) UpdateRequiredCard(Modifier.padding(horizontal = SIDE).padding(bottom = 14.dp))
             TodayHeader(state = state, onEvent = onEvent, modifier = Modifier.padding(horizontal = SIDE))
-            if (state.routines.cards.isNotEmpty()) {
-                Routines(state = state, onEvent = onEvent, navigation = navigation)
-            }
-            Habits(state = state, onEvent = onEvent, navigation = navigation, scroll = scroll)
-            if (!state.isFuture && state.empty == null && state.grid.tiles.isNotEmpty()) {
-                DayReveal(day = state.day, look = Unit, modifier = Modifier.padding(top = 36.dp)) {
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        WritePill(entries = state.entries, onClick = { navigation.onWrite(state.day) })
-                    }
+            val arriving = news.arrivingRows
+            // An account that isn't here yet isn't empty.
+            if (arriving != null && state.empty == TodayEmpty.NO_HABITS) {
+                StillArriving(rows = arriving)
+            } else {
+                if (arriving != null) {
+                    DownloadBanner(
+                        title = DownloadTitle.HISTORY,
+                        rows = arriving,
+                        modifier = Modifier.padding(start = SIDE, top = HpSpace.L, end = SIDE),
+                    )
                 }
+                Day(state = state, onEvent = onEvent, navigation = navigation, scroll = scroll)
             }
         }
         val corner = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 96.dp + navigationInset)
@@ -100,6 +110,33 @@ internal fun TodayScreen(
             TodayMode.MENU -> Unit
 
             TodayMode.EDITING -> DoneButton(onClick = { onEvent(TodayEvent.LeaveModes) }, modifier = corner)
+        }
+    }
+}
+
+/** What stands below the week while a new phone has none of the account's habits yet. */
+@Composable
+private fun StillArriving(rows: Int) {
+    DownloadBanner(
+        title = DownloadTitle.DATA,
+        rows = rows,
+        modifier = Modifier.padding(start = SIDE, top = HpSpace.L, end = SIDE, bottom = HpSpace.XL),
+    )
+    DownloadPlaceholder(DownloadShape.TODAY, Modifier.padding(horizontal = SIDE))
+}
+
+/** The routines, the habits and **Write** of the day that is shown. */
+@Composable
+private fun Day(state: TodayUiState, onEvent: (TodayEvent) -> Unit, navigation: TodayNavigation, scroll: ScrollState) {
+    if (state.routines.cards.isNotEmpty()) {
+        Routines(state = state, onEvent = onEvent, navigation = navigation)
+    }
+    Habits(state = state, onEvent = onEvent, navigation = navigation, scroll = scroll)
+    if (!state.isFuture && state.empty == null && state.grid.tiles.isNotEmpty()) {
+        DayReveal(day = state.day, look = Unit, modifier = Modifier.padding(top = 36.dp)) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                WritePill(entries = state.entries, onClick = { navigation.onWrite(state.day) })
+            }
         }
     }
 }

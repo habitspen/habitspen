@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import com.habitspen.core.security.LockState
+import com.habitspen.core.ui.ToastWords
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -200,7 +201,11 @@ public class LockCoversTest {
         show()
         lock()
 
-        compose.runOnIdle { state = state.copy(toast = AppToastRequest(id = 1, kind = AppToastKind.NotYet)) }
+        compose.runOnIdle {
+            state = state.copy(
+                toast = AppToastRequest(id = 1, kind = AppToastKind.Words(ToastWords(NOT_YET))),
+            )
+        }
         compose.waitForIdle()
 
         compose.onNodeWithText(NOT_YET).assertDoesNotExist()

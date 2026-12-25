@@ -8,6 +8,9 @@ import com.habitspen.core.data.HabitStore
 import com.habitspen.core.model.HabitId
 import com.habitspen.core.security.AppLock
 import com.habitspen.core.ui.ToastWords
+import com.habitspen.feature.auth.navigation.AuthLinks
+import com.habitspen.feature.auth.navigation.authEntries
+import com.habitspen.feature.auth.navigation.welcomeBackViewModelFactory
 import com.habitspen.feature.auth.navigation.welcomeViewModelFactory
 import com.habitspen.feature.journal.navigation.journalEntries
 import com.habitspen.feature.journal.navigation.journalViewModelFactory
@@ -40,13 +43,25 @@ internal fun interface FeatureEntries {
     fun addTo(scope: EntryProviderScope<NavKey>, links: EntryLinks)
 }
 
+/** Adds the account pages to a back stack, over Home or with nobody signed in. */
+internal fun interface AccountPages {
+    fun addTo(scope: EntryProviderScope<NavKey>, links: AuthLinks)
+}
+
+/** What the account screens offer: Welcome, the pages over it or over Home, and **Welcome back**. */
+internal class AccountFeatures(
+    val welcome: ViewModelProvider.Factory,
+    val welcomeBack: ViewModelProvider.Factory,
+    val pages: AccountPages,
+)
+
 /**
  * What the features offer the app. It is made outside composition, where the store may be handed on
- * (HP10): [welcome], [today], [tiles], [journal], [stats] and [settings] make the state holders of
+ * (HP10): [account], [today], [tiles], [journal], [stats] and [settings] make the state holders of
  * those screens, and [entries] adds the editors, the writer and the Habit page.
  */
 internal class Features(
-    val welcome: ViewModelProvider.Factory,
+    val account: AccountFeatures,
     val today: ViewModelProvider.Factory,
     val tiles: ViewModelProvider.Factory,
     val journal: ViewModelProvider.Factory,
@@ -57,7 +72,11 @@ internal class Features(
 
 /** The features over [store] with [ringing] and [lock], for the app and for its tests. */
 internal fun featuresOf(store: HabitStore, clock: Clock, ringing: Ringing, lock: AppLock): Features = Features(
-    welcome = welcomeViewModelFactory(store, clock),
+    account = AccountFeatures(
+        welcome = welcomeViewModelFactory(store, clock),
+        welcomeBack = welcomeBackViewModelFactory(store),
+        pages = { scope, links -> scope.authEntries(store = store, clock = clock, links = links) },
+    ),
     today = todayViewModelFactory(store, clock),
     tiles = tilesViewModelFactory(store, clock),
     journal = journalViewModelFactory(store, clock),

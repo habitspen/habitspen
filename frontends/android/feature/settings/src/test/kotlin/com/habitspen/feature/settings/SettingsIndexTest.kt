@@ -27,12 +27,17 @@ public class SettingsIndexTest {
     public val rule: ScreenshotRule = ScreenshotRule()
 
     private val opened = mutableListOf<SettingsPage>()
-    private var notYet = 0
+    private val asked = mutableListOf<Boolean>()
 
     private fun show() {
         rule.compose.setContent {
             HpTheme {
-                SettingsIndex(version = "5.0.0", onOpen = { opened += it }, onNotYet = { notYet++ }, bottomInset = 0.dp)
+                SettingsIndex(
+                    version = "5.0.0",
+                    onOpen = { opened += it },
+                    onAccount = { asked += it },
+                    bottomInset = 0.dp,
+                )
             }
         }
     }
@@ -59,7 +64,7 @@ public class SettingsIndexTest {
                 SettingsIndex(
                     version = "5.0.0",
                     onOpen = {},
-                    onNotYet = {},
+                    onAccount = {},
                     bottomInset = 0.dp,
                     isLocked = true,
                 )
@@ -70,13 +75,13 @@ public class SettingsIndexTest {
     }
 
     @Test
-    public fun `Log in and Create account come in a later stage`() {
+    public fun `Log in and Create account open the page at each of the two`() {
         show()
 
         tap("Log in")
         tap("Create account")
 
-        assertEquals(2, notYet)
+        assertEquals(listOf(false, true), asked)
         assertEquals(emptyList<SettingsPage>(), opened)
     }
 

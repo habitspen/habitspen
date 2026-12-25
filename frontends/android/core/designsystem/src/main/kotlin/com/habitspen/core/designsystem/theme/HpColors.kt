@@ -174,6 +174,9 @@ public data class HpColors(
 
     /** Fixed colours shared across themes (toast, glass base, light scrim). */
     public companion object {
+        /** Light itself, for a sheen that looks the same on every theme. */
+        public val Sheen: Color = Color(0xFFFFFFFF)
+
         /** Toast container background (`#0A0A0A`). */
         public val ToastBackground: Color = Color(0xFF0A0A0A)
 

@@ -4,6 +4,8 @@ plugins {
 
 android {
     namespace = "com.habitspen.core.security"
+    // For the one test that needs the phone's own key store.
+    defaultConfig { testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
 }
 
 dependencies {
@@ -25,4 +27,8 @@ dependencies {
     testRuntimeOnly(libs.androidx.sqlite.jvm)
     testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(libs.junit.vintage.engine)
+
+    androidTestImplementation(projects.core.testing)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.junit4)
 }

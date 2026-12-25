@@ -67,6 +67,15 @@ public class AppLock(private val store: HabitStore, private val authenticator: A
     public val hidesRecents: Boolean
         get() = isOn(store.state.value)
 
+    /**
+     * Somebody is typing an account's password: what follows is theirs, and Android's question doesn't
+     * come on top of it, however the account's App Lock is set.
+     */
+    public fun onLogInStarted() {
+        isQuestionDue = false
+        facts.update { it.copy(opened = true, problem = null) }
+    }
+
     /** The app is no longer on the screen. Not for a turned phone, which only swaps the activity. */
     public fun onHidden() {
         isInFront = false

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import com.habitspen.app.cannotopen.CannotOpenScreen
 import com.habitspen.app.shell.HomeShell
@@ -75,7 +74,7 @@ public class AppShellScreenshotTest {
                     factory = settings,
                     links = SettingsLinks(
                         onOpen = {},
-                        onNotYet = {},
+                        onAccount = {},
                         onToast = {},
                         notifications = NotificationsLinks({}, {}, {}),
                     ),
@@ -110,7 +109,7 @@ private fun PlaceholderTab(title: String, bottomInset: Dp) {
     ) {
         HpTabHeader(title = { HpPageTitle(title = title) })
         BasicText(
-            text = stringResource(R.string.app_not_yet_body),
+            text = "Comes in a later stage of the new app.",
             style = HpType.body().copy(color = HpTheme.colors.muted),
         )
     }

@@ -32,10 +32,16 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.model.JournalEntryId
+import com.habitspen.core.ui.download.DownloadBanner
+import com.habitspen.core.ui.download.DownloadPlaceholder
+import com.habitspen.core.ui.download.DownloadShape
+import com.habitspen.core.ui.download.DownloadTitle
 import com.habitspen.feature.journal.R
 
 private const val HEADER_KIND = "day"
 private const val ENTRY_KIND = "entry"
+
+private const val ARRIVING = "arriving"
 
 /** How far down the list the tenth entry is, or null with ten entries or fewer. */
 internal fun tenthEntryPlace(days: List<JournalDay>): Int? {
@@ -63,6 +69,7 @@ internal fun JournalEntries(
     bottomPadding: Dp,
     onOpen: (JournalEntryId) -> Unit,
     modifier: Modifier = Modifier,
+    arriving: Int? = null,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -74,11 +81,26 @@ internal fun JournalEntries(
             bottom = bottomPadding,
         ),
     ) {
+        if (arriving != null) item(key = ARRIVING) { ArrivingBanner(arriving) }
         days.forEachIndexed { number, day ->
             dayHeader(day = day, isFirst = number == 0)
             entryRows(day = day, onOpen = onOpen)
         }
     }
+}
+
+/** What stands in the list's place while a new phone has none of the account's entries yet. */
+@Composable
+internal fun JournalArriving(rows: Int) {
+    Column(modifier = Modifier.padding(horizontal = HpSpace.TAB_PADDING).padding(top = HpSpace.M)) {
+        ArrivingBanner(rows)
+        DownloadPlaceholder(DownloadShape.JOURNAL)
+    }
+}
+
+@Composable
+private fun ArrivingBanner(rows: Int) {
+    DownloadBanner(title = DownloadTitle.JOURNAL, rows = rows, modifier = Modifier.padding(bottom = HpSpace.L))
 }
 
 private fun LazyListScope.dayHeader(day: JournalDay, isFirst: Boolean) {

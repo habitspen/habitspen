@@ -88,8 +88,8 @@ public data class LicenceKey(
 public data class SettingsLinks(
     /** Opens a page over the tabs. */
     val onOpen: (SettingsKey) -> Unit,
-    /** Says that this comes in a later stage of the new app. */
-    val onNotYet: () -> Unit,
+    /** Opens logging in, or with `signUp` creating an account. */
+    val onAccount: (signUp: Boolean) -> Unit,
     /** Shows a toast. */
     val onToast: (ToastWords) -> Unit,
     /** Where the page **Notifications** leads. */
@@ -124,7 +124,7 @@ public fun SettingsTab(
     SettingsIndex(
         version = appVersion(),
         onOpen = { links.onOpen(SettingsPageKey(it)) },
-        onNotYet = links.onNotYet,
+        onAccount = links.onAccount,
         bottomInset = bottomInset,
         modifier = modifier,
         isLocked = state.isOn,
@@ -142,7 +142,7 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
 ) {
     entry<SettingsPageKey> { key ->
         when (key.page) {
-            SettingsPage.ACCOUNT -> GuestAccountPage(onBack = onBack, onNotYet = links.onNotYet)
+            SettingsPage.ACCOUNT -> GuestAccountPage(onBack = onBack, onAccount = links.onAccount)
 
             SettingsPage.APPEARANCE -> {
                 val model = viewModel { AppearanceViewModel(store) }
@@ -169,10 +169,10 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
                 val context = LocalContext.current.applicationContext
                 val documents = remember(context) { Documents.of(context.contentResolver) }
                 val model = viewModel { DataViewModel(store, documents, clock) }
-                DataScreen(viewModel = model, onBack = onBack, onNotYet = links.onNotYet, onToast = links.onToast)
+                DataScreen(viewModel = model, onBack = onBack, onAccount = links.onAccount, onToast = links.onToast)
             }
 
-            SettingsPage.AI -> GuestAiPage(onBack = onBack, onNotYet = links.onNotYet)
+            SettingsPage.AI -> GuestAiPage(onBack = onBack, onAccount = links.onAccount)
 
             SettingsPage.ABOUT -> AboutScreen(
                 version = appVersion(),

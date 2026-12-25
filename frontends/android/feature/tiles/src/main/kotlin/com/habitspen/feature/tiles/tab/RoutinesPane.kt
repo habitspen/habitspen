@@ -44,6 +44,9 @@ import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.RoutineTime
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.model.minuteOfDay
+import com.habitspen.core.ui.download.DownloadPlaceholder
+import com.habitspen.core.ui.download.DownloadShape
+import com.habitspen.core.ui.download.LocalSyncNews
 import com.habitspen.core.ui.ringDaysText
 import com.habitspen.feature.tiles.R
 
@@ -54,6 +57,10 @@ private const val DONE_EDGE_LIGHT = 0.28f
 /** The Routines segment: every Routine in day order, then **New routine**. */
 @Composable
 internal fun RoutinesPane(state: TilesUiState, actions: TilesActions) {
+    if (state.routines.isEmpty() && LocalSyncNews.current.arrivingRows != null) {
+        DownloadPlaceholder(DownloadShape.TILES_ROUTINES)
+        return
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         val rowHeight = rowGuess()
         NearColumn(

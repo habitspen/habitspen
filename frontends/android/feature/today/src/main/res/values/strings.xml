@@ -69,4 +69,7 @@
     <string name="today_create_habit_row">Habit</string>
     <string name="today_create_habit_sub">Something to do or avoid</string>
     <string name="today_create_row_cd">%1$s, %2$s</string>
+
+    <string name="today_update_title">Update required</string>
+    <string name="today_update_body">Install the latest version of Habits Pen to keep syncing.</string>
 </resources>

@@ -48,10 +48,11 @@ import com.habitspen.core.designsystem.motion.rememberHpMotion
 import com.habitspen.core.designsystem.theme.HpBackdrop
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.security.LockState
+import com.habitspen.core.ui.download.LocalSyncNews
 import com.habitspen.core.ui.refusalText
 import com.habitspen.core.ui.saveFailedText
 import com.habitspen.feature.auth.navigation.LockScreen
-import com.habitspen.feature.auth.navigation.Welcome
+import com.habitspen.feature.auth.navigation.WelcomeBack
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 import com.habitspen.feature.tiles.navigation.TilesMessage
 import com.habitspen.feature.today.navigation.TodayMessage
@@ -104,30 +105,32 @@ internal fun AppRoot(
     ) {
         Box(modifier = modifier.fillMaxSize()) {
             CoveredByLock(isLocked = state.lock.isLocked) {
-                ThemeCrossDissolve(theme = state.theme, accent = state.accent) { activeTheme, activeAccent ->
-                    HpTheme(
-                        theme = activeTheme,
-                        accent = activeAccent,
-                        motion = motion,
-                        haptics = haptics,
-                        celebrations = state.celebrations,
-                    ) {
-                        HpBackdrop {
-                            AppModeBody(
-                                state = state,
-                                onEvent = onEvent,
-                                features = features,
-                                revealProvider = { revealProgress },
-                                onBarShown = { barShown = it },
-                            )
+                GreetedBody(state = state, onEvent = onEvent, features = features) {
+                    ThemeCrossDissolve(theme = state.theme, accent = state.accent) { activeTheme, activeAccent ->
+                        HpTheme(
+                            theme = activeTheme,
+                            accent = activeAccent,
+                            motion = motion,
+                            haptics = haptics,
+                            celebrations = state.celebrations,
+                        ) {
+                            HpBackdrop {
+                                AppModeBody(
+                                    state = state,
+                                    onEvent = onEvent,
+                                    features = features,
+                                    revealProvider = { revealProgress },
+                                    onBarShown = { barShown = it },
+                                )
+                            }
                         }
                     }
-                }
 
-                HpToastHost(
-                    state = toastState,
-                    hasBottomBar = state.screenMode is AppScreenMode.Home && barShown,
-                )
+                    HpToastHost(
+                        state = toastState,
+                        hasBottomBar = state.screenMode is AppScreenMode.Home && barShown,
+                    )
+                }
             }
 
             LockLayer(lock = state.lock, onUnlock = { onEvent(AppEvent.Unlock) })
@@ -143,6 +146,28 @@ internal fun AppRoot(
                 )
             }
         }
+    }
+}
+
+/**
+ * [body] with the greeting after a log-in over it, while there is one. Only the greeting is read out
+ * then.
+ */
+@Composable
+private fun GreetedBody(
+    state: AppUiState,
+    onEvent: (AppEvent) -> Unit,
+    features: Features,
+    body: @Composable () -> Unit,
+) {
+    val greeted = if (state.welcomeBack != null) Modifier.clearAndSetSemantics {} else Modifier
+    Box(modifier = Modifier.fillMaxSize().then(greeted)) { body() }
+    state.welcomeBack?.let { isMoving ->
+        WelcomeBack(
+            factory = features.account.welcomeBack,
+            isMoving = isMoving,
+            onDone = { onEvent(AppEvent.WelcomeBackDone) },
+        )
     }
 }
 
@@ -288,26 +313,29 @@ private fun AppModeBody(
                 onTryAgain = { onEvent(AppEvent.TryAgain) },
             )
 
-            AppScreenMode.Welcome -> Welcome(
-                factory = features.welcome,
-                onLogIn = { onEvent(AppEvent.ShowNotYetToast) },
-            )
-
-            AppScreenMode.Home -> HomeNavHost(
+            AppScreenMode.Welcome -> SignedOutNavHost(
+                welcomeSeen = state.welcomeSeen,
                 onEvent = onEvent,
                 features = features,
-                onBarShown = onBarShown,
-                // A tapped notification waits until the app is open.
-                link = state.link.takeIf { !state.lock.isLocked },
-                linkHabit = state.linkHabit,
             )
+
+            AppScreenMode.Home -> CompositionLocalProvider(LocalSyncNews provides state.syncNews) {
+                HomeNavHost(
+                    onEvent = onEvent,
+                    features = features,
+                    onBarShown = onBarShown,
+                    // A tapped notification waits until the app is open.
+                    link = state.link.takeIf { !state.lock.isLocked },
+                    linkHabit = state.linkHabit,
+                    logIns = state.logIns,
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun toastText(kind: AppToastKind): String = when (kind) {
-    AppToastKind.NotYet -> stringResource(R.string.app_not_yet_body)
     is AppToastKind.Today -> todayToastText(kind.message)
     is AppToastKind.Tiles -> tilesToastText(kind.message)
     is AppToastKind.Editor -> editorToastText(kind.outcome)

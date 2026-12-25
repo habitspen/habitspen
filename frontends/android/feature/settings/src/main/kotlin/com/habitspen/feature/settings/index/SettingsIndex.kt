@@ -58,7 +58,7 @@ private const val TITLE_SHARE = 0.62f
 internal fun SettingsIndex(
     version: String,
     onOpen: (SettingsPage) -> Unit,
-    onNotYet: () -> Unit,
+    onAccount: (signUp: Boolean) -> Unit,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
     isLocked: Boolean = false,
@@ -73,14 +73,14 @@ internal fun SettingsIndex(
     ) {
         HpTabHeader(title = { HpPageTitle(title = stringResource(R.string.settings_title)) })
         Spacer(Modifier.height(11.dp))
-        ProfileCard(onOpen = { onOpen(SettingsPage.ACCOUNT) }, onNotYet = onNotYet)
+        ProfileCard(onOpen = { onOpen(SettingsPage.ACCOUNT) }, onAccount = onAccount)
         Spacer(Modifier.height(HpSpace.L))
         Rows(version = version, isLocked = isLocked, onOpen = onOpen)
     }
 }
 
 @Composable
-private fun ProfileCard(onOpen: () -> Unit, onNotYet: () -> Unit) {
+private fun ProfileCard(onOpen: () -> Unit, onAccount: (signUp: Boolean) -> Unit) {
     val colors = HpTheme.colors
     val name = stringResource(R.string.settings_guest_name)
     val line = stringResource(R.string.settings_guest_line)
@@ -116,7 +116,11 @@ private fun ProfileCard(onOpen: () -> Unit, onNotYet: () -> Unit) {
             }
             HpIcon(icon = HpUiIcons.CR, size = 18.dp, tint = colors.offSurface)
         }
-        GuestButtons(onLogIn = onNotYet, onCreateAccount = onNotYet, modifier = Modifier.padding(top = HpSpace.L))
+        GuestButtons(
+            onLogIn = { onAccount(false) },
+            onCreateAccount = { onAccount(true) },
+            modifier = Modifier.padding(top = HpSpace.L),
+        )
     }
 }
 

@@ -33,6 +33,12 @@ internal class PageStack(private val backStack: MutableList<NavKey>) {
         if (habitDeleted && top is HabitPageKey) close()
     }
 
+    /** Closes what lies over the last page that [isIt]; with no such page, nothing. */
+    fun closeDownTo(isIt: (NavKey) -> Boolean) {
+        if (backStack.none(isIt)) return
+        while (backStack.size > 1 && !isIt(backStack.last())) backStack.removeLastOrNull()
+    }
+
     /** Closes everything down to Home. */
     fun closeAll() {
         while (backStack.size > 1) backStack.removeLastOrNull()

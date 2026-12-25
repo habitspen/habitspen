@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.habitspen.android.feature)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {

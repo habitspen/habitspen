@@ -16,6 +16,9 @@ import com.habitspen.core.designsystem.controls.HpSheet
 import com.habitspen.core.ui.LocalSheetGuard
 import com.habitspen.core.ui.SheetGuard
 import com.habitspen.core.ui.TALL_SHEET_METADATA
+import com.habitspen.feature.auth.navigation.ForgotPasswordKey
+import com.habitspen.feature.auth.navigation.LogInKey
+import com.habitspen.feature.auth.navigation.ResetCodeKey
 import com.habitspen.feature.journal.navigation.JournalWriterKey
 import com.habitspen.feature.settings.navigation.LicenceKey
 import com.habitspen.feature.settings.navigation.LicencesKey
@@ -35,6 +38,10 @@ import kotlinx.serialization.serializer
 @Serializable
 public data object HomeKey : NavKey
 
+/** The first screen of a fresh install, under the page that logs in (stage-e.md §3.3). */
+@Serializable
+public data object WelcomeKey : NavKey
+
 /**
  * Explicit [SerializersModule] registering every [NavKey] subclass without runtime reflection
  * (ADR 0005, F22).
@@ -42,6 +49,10 @@ public data object HomeKey : NavKey
 public val appNavSerializersModule: SerializersModule = SerializersModule {
     polymorphic(NavKey::class) {
         subclass(HomeKey::class, serializer<HomeKey>())
+        subclass(WelcomeKey::class, serializer<WelcomeKey>())
+        subclass(LogInKey::class, serializer<LogInKey>())
+        subclass(ForgotPasswordKey::class, serializer<ForgotPasswordKey>())
+        subclass(ResetCodeKey::class, serializer<ResetCodeKey>())
         subclass(HabitEditorKey::class, serializer<HabitEditorKey>())
         subclass(RoutineEditorKey::class, serializer<RoutineEditorKey>())
         subclass(HabitPageKey::class, serializer<HabitPageKey>())

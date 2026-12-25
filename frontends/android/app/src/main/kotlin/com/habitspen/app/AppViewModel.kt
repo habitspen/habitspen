@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.data.Mode
 import com.habitspen.core.data.StoreState
+import com.habitspen.core.data.SyncStatus
 import com.habitspen.core.data.WriteResult
 import com.habitspen.core.database.OpenProblem
 import com.habitspen.core.domain.limits.WriteProblem
@@ -15,12 +16,16 @@ import com.habitspen.core.model.ThemeId
 import com.habitspen.core.security.AppLock
 import com.habitspen.core.security.LockState
 import com.habitspen.core.ui.ToastWords
+import com.habitspen.core.ui.download.SyncNews
+import com.habitspen.feature.auth.navigation.AccountMoment
 import com.habitspen.feature.tiles.navigation.EditorOutcome
 import com.habitspen.feature.tiles.navigation.TilesMessage
 import com.habitspen.feature.today.navigation.TodayMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -39,8 +44,8 @@ public sealed interface AppScreenMode {
     ) : AppScreenMode
 
     /**
-     * Nobody uses the phone yet: Welcome. From Stage E a phone that has been past it, with
-     * `welcome_seen`, opens logging in instead.
+     * Nobody is signed in and the phone is no guest's: Welcome, or logging in once the phone has been
+     * past it ([AppUiState.welcomeSeen]).
      */
     public data object Welcome : AppScreenMode
 
@@ -62,9 +67,6 @@ public data class AppToastRequest(
 /** Standard app-level toast kinds. */
 @Immutable
 public sealed interface AppToastKind {
-    /** Placeholder notice for screens arriving in a later stage. */
-    public data object NotYet : AppToastKind
-
     /** Something Today did or couldn't do. */
     public data class Today(
         /** What. */
@@ -127,6 +129,14 @@ public data class AppUiState(
     val link: AppLink.Reminder? = null,
     /** The habit whose page [link] opens: it is one, and it is still there, archived ones too. */
     val linkHabit: String? = null,
+    /** The phone has been past Welcome, so signed out it opens logging in. */
+    val welcomeSeen: Boolean = false,
+    /** The greeting over the app after a log-in: null for none, true while a guest's data moves. */
+    val welcomeBack: Boolean? = null,
+    /** What the tabs say about the sync. */
+    val syncNews: SyncNews = SyncNews(),
+    /** Grows with each log-in: Home then shows Today, with nothing over it. */
+    val logIns: Int = 0,
 )
 
 /**
@@ -154,8 +164,14 @@ public sealed interface AppEvent {
     /** Retries opening `habits.db` from `CannotOpenScreen`. */
     public data object TryAgain : AppEvent
 
-    /** Shows the "Comes in a later stage of the new app." toast. */
-    public data object ShowNotYetToast : AppEvent
+    /** The account pages have something the app has to know. */
+    public data class Account(
+        /** What. */
+        val moment: AccountMoment,
+    ) : AppEvent
+
+    /** The greeting after a log-in is over. */
+    public data object WelcomeBackDone : AppEvent
 
     /** A screen has something to say, in its own words. */
     public data class Say(
@@ -212,6 +228,11 @@ internal class AppViewModel(private val store: HabitStore, private val lock: App
         viewModelScope.launch {
             lock.state.collect { showLock() }
         }
+        viewModelScope.launch {
+            store.sync.status.map(::syncNewsOf).distinctUntilChanged().collect { news ->
+                mutableState.update { it.copy(syncNews = news) }
+            }
+        }
     }
 
     fun onEvent(event: AppEvent) {
@@ -232,7 +253,9 @@ internal class AppViewModel(private val store: HabitStore, private val lock: App
 
             AppEvent.TryAgain -> store.open()
 
-            AppEvent.ShowNotYetToast -> queueToast(AppToastKind.NotYet)
+            is AppEvent.Account -> onAccount(event.moment)
+
+            AppEvent.WelcomeBackDone -> mutableState.update { it.copy(welcomeBack = null) }
 
             is AppEvent.Say -> queueToast(AppToastKind.Words(event.words))
 
@@ -248,6 +271,16 @@ internal class AppViewModel(private val store: HabitStore, private val lock: App
 
             is AppEvent.ConsumeToast -> mutableState.update { current ->
                 if (current.toast?.id == event.id) current.copy(toast = null) else current
+            }
+        }
+    }
+
+    private fun onAccount(moment: AccountMoment) {
+        when (moment) {
+            AccountMoment.LoggingIn -> lock.onLogInStarted()
+
+            is AccountMoment.LoggedIn -> mutableState.update {
+                it.copy(welcomeBack = moment.moving, logIns = it.logIns + 1)
             }
         }
     }
@@ -283,6 +316,7 @@ internal class AppViewModel(private val store: HabitStore, private val lock: App
                 mutableState.update { current ->
                     current.copy(
                         screenMode = if (isFresh) AppScreenMode.Welcome else AppScreenMode.Home,
+                        welcomeSeen = snap.meta.welcomeSeen,
                         theme = appearance.theme,
                         accent = appearance.accent,
                         celebrations = appearance.celebrations,
@@ -315,3 +349,8 @@ internal class AppViewModel(private val store: HabitStore, private val lock: App
         mutableState.update { it.copy(toast = request) }
     }
 }
+
+private fun syncNewsOf(status: SyncStatus): SyncNews = SyncNews(
+    arrivingRows = status.downloadedRows.takeIf { status.firstDownload },
+    updateRequired = status.updateRequired,
+)

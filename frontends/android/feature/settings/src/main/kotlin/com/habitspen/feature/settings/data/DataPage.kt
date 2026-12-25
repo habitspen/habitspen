@@ -52,7 +52,7 @@ private val OPENABLE = arrayOf(
 internal fun DataScreen(
     viewModel: DataViewModel,
     onBack: () -> Unit,
-    onNotYet: () -> Unit,
+    onAccount: (signUp: Boolean) -> Unit,
     onToast: (ToastWords) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -72,7 +72,7 @@ internal fun DataScreen(
         state = state,
         onEvent = viewModel::onEvent,
         onBack = onBack,
-        onNotYet = onNotYet,
+        onAccount = onAccount,
         modifier = modifier,
     )
 }
@@ -111,7 +111,7 @@ internal fun DataContent(
     state: DataUiState,
     onEvent: (DataEvent) -> Unit,
     onBack: () -> Unit,
-    onNotYet: () -> Unit,
+    onAccount: (signUp: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
@@ -122,7 +122,7 @@ internal fun DataContent(
                 title = stringResource(R.string.settings_sync_heading),
                 description = stringResource(R.string.settings_sync_line),
             ) {
-                GuestButtons(onLogIn = onNotYet, onCreateAccount = onNotYet)
+                GuestButtons(onLogIn = { onAccount(false) }, onCreateAccount = { onAccount(true) })
             }
             Spacer(Modifier.height(SECTION_GAP))
             SettingsSection(

@@ -35,6 +35,11 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.dayMonthYearLong
+import com.habitspen.core.ui.download.DownloadBanner
+import com.habitspen.core.ui.download.DownloadPlaceholder
+import com.habitspen.core.ui.download.DownloadShape
+import com.habitspen.core.ui.download.DownloadTitle
+import com.habitspen.core.ui.download.LocalSyncNews
 import com.habitspen.feature.stats.calendar.StatsCalendarCard
 import com.habitspen.feature.stats.completion.AllArchived
 import com.habitspen.feature.stats.completion.CompletionHeading
@@ -52,6 +57,7 @@ import java.time.LocalDate
 internal fun StatsContent(state: StatsUiState, actions: StatsActions, bottomInset: Dp, modifier: Modifier = Modifier) {
     // The day read on the chart, let go by a tap anywhere else.
     var read by remember((state as? StatsUiState.Shown)?.range) { mutableStateOf<Int?>(null) }
+    val arriving = LocalSyncNews.current.arrivingRows
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -71,10 +77,12 @@ internal fun StatsContent(state: StatsUiState, actions: StatsActions, bottomInse
 
             is StatsUiState.Empty -> {
                 item(key = "header") { Header(state.through) }
-                item(key = "empty") { NothingYet() }
+                // Figures of an account that isn't here yet would read as none at all.
+                item(key = "empty") { if (arriving == null) NothingYet() else StatsArriving(arriving) }
             }
 
-            is StatsUiState.Shown -> cards(state, actions, read = { read }, onRead = { read = it })
+            is StatsUiState.Shown ->
+                cards(state, actions, read = { read }, onRead = { read = it }, arriving = arriving)
         }
     }
 }
@@ -84,8 +92,14 @@ private fun LazyListScope.cards(
     actions: StatsActions,
     read: () -> Int?,
     onRead: (Int?) -> Unit,
+    arriving: Int?,
 ) {
     item(key = "header") { Header(state.through) }
+    if (arriving != null) {
+        item(key = "arriving") {
+            DownloadBanner(title = DownloadTitle.HISTORY, rows = arriving, modifier = Modifier.padding(top = HpSpace.L))
+        }
+    }
     item(key = "tiles") { StatTiles(state.tiles, Modifier.padding(top = HpSpace.L)) }
     item(key = "calendar") {
         StatsCalendarCard(
@@ -110,6 +124,14 @@ private fun LazyListScope.cards(
     completion(state, actions)
     state.moods?.let { moods ->
         item(key = "mood") { MoodCard(moods, state.range.days, Modifier.padding(top = HpSpace.L)) }
+    }
+}
+
+@Composable
+private fun StatsArriving(rows: Int) {
+    Column(modifier = Modifier.padding(top = HpSpace.L)) {
+        DownloadBanner(title = DownloadTitle.STATS, rows = rows, modifier = Modifier.padding(bottom = HpSpace.L))
+        DownloadPlaceholder(DownloadShape.STATS)
     }
 }
 
