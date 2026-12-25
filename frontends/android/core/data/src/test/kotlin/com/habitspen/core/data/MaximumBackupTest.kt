@@ -19,6 +19,7 @@ import com.habitspen.core.model.WeekdayMask
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Order
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
@@ -50,7 +51,9 @@ private fun id(kind: Int, number: Int): String =
 /**
  * A full phone, and one over the limits, comes back whole (04b §6, choice C5). The module's tests
  * run with a 64 MB heap, so a restore that keeps the file in memory fails here.
+ * It runs before all others, so that nothing they left behind is counted.
  */
+@Order(1)
 public class MaximumBackupTest {
 
     @Test

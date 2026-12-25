@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "id": "a4000000-0000-4000-8000-000000000006",
+      "journal_id": "a4000000-0000-4000-8000-000000000001",
+      "day": "2026-12-25",
+      "entry_at": 1798169065730,
+      "title": "A day",
+      "body": "**Long** walk",
+      "mood": "good",
+      "tags": [
+        "walk"
+      ],
+      "habit_id": "a1000000-0000-4000-8000-000000000001",
+      "category_id": null,
+      "prompt_text": "What went well?",
+      "source_label": "",
+      "updated_at": 1798169065730,
+      "deleted": false
+    }
+  ],
+  "total": 1,
+  "has_more": false,
+  "tags": [
+    "walk"
+  ]
+}

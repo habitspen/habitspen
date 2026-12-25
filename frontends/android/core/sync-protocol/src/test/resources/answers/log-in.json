@@ -1,0 +1,10 @@
+{
+  "user": {
+    "id": 1,
+    "email": "live-test@example.com",
+    "display_name": "",
+    "sign_in_emails": false
+  },
+  "session_id": "5fbf0cb7-2a00-4c0b-92d6-3d11d85e8c13",
+  "token": "recorded-token"
+}

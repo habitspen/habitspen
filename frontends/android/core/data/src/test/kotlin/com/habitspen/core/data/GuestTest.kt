@@ -32,12 +32,13 @@ public class GuestTest {
     }
 
     @Test
-    public fun `no code of the app can reach the network yet`() {
+    public fun `only the network module can reach a network`() {
         val android = File(System.getProperty("user.dir")).resolve("../..").canonicalFile
         val sources = listOf("core", "feature", "app")
             .flatMap { android.resolve(it).walkTopDown().toList() }
             .filter { it.extension == "kt" || it.name == "AndroidManifest.xml" }
             .filter { file -> file.invariantSeparatorsPath.contains("/src/main/") }
+            .filter { file -> ALLOWED.none(file.invariantSeparatorsPath::contains) }
         assertTrue(sources.size > 100, "only ${sources.size} files found under $android")
         // `android.net.Uri` only names things, such as an alarm or a sound.
         val network = Regex(
@@ -48,5 +49,10 @@ public class GuestTest {
         val reaching = sources.filter { network.containsMatchIn(it.readText()) }.map { it.name }
 
         assertEquals(emptyList<String>(), reaching)
+    }
+
+    private companion object {
+        /** The network module, its stand-in in tests, the permission, and the names in the list of licences. */
+        val ALLOWED = listOf("/core/network/", "/core/testing/", "/app/src/main/AndroidManifest.xml", "/Licences.kt")
     }
 }

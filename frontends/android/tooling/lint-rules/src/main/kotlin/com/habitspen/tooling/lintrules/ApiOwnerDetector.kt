@@ -101,9 +101,19 @@ public class ApiOwnerDetector :
             UiApiMatchers.isReminderImport(imported) && !loc.isReminders && !loc.isTest ->
                 "`$imported` is owned by `:core:reminders` (02b §4 / HP10)"
 
-            else -> null
+            else -> networkImportProblem(imported, loc)
         }
         if (message != null) report(context, node, message)
+    }
+
+    private fun networkImportProblem(imported: String, loc: ApiFileLocation): String? = when {
+        ApiOwnerMatchers.isOkHttpReference(imported) && !loc.allowsOkHttp ->
+            "`$imported` is owned by `:core:network` and `AppGraph.kt` (02b §4 / HP10)"
+
+        imported == ApiOwnerMatchers.JSON_FQN && !loc.allowsJson ->
+            "`Json` is for the server's shapes, what the database keeps and a ViewModel's draft (02b §4 / HP10)"
+
+        else -> null
     }
 
     private fun checkCall(

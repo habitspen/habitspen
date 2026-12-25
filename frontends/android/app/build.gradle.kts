@@ -1,3 +1,5 @@
+import com.android.build.api.artifact.SingleArtifact
+
 plugins {
     alias(libs.plugins.habitspen.android.application)
     alias(libs.plugins.kotlin.serialization)
@@ -12,6 +14,7 @@ dependencies {
     implementation(projects.core.domain)
     implementation(projects.core.database)
     implementation(projects.core.data)
+    implementation(projects.core.network)
     implementation(projects.core.reminders)
     implementation(projects.core.designsystem)
     implementation(projects.core.ui)
@@ -34,6 +37,7 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
 
     testImplementation(projects.core.testing)
     testImplementation(projects.core.testingAndroid)
@@ -51,4 +55,27 @@ dependencies {
     testRuntimeOnly(libs.androidx.sqlite.jvm)
     testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(libs.junit.vintage.engine)
+}
+
+/** Tells `MergedManifestTest` where the finished manifest of [build] is. */
+abstract class MergedManifestArgument : CommandLineArgumentProvider {
+    @get:Input
+    abstract val build: Property<String>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val manifest: RegularFileProperty
+
+    override fun asArguments(): Iterable<String> =
+        listOf("-Dhabitspen.manifest.${build.get()}=${manifest.get().asFile.absolutePath}")
+}
+
+androidComponents {
+    onVariants { variant ->
+        if (variant.name != "debug" && variant.name != "preview") return@onVariants
+        val argument = objects.newInstance<MergedManifestArgument>()
+        argument.build = variant.name
+        argument.manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
+        tasks.withType<Test>().configureEach { jvmArgumentProviders.add(argument) }
+    }
 }

@@ -17,7 +17,8 @@ import kotlinx.serialization.json.put
 private const val MIN_SCHEDULE_BITS = 1
 private const val MAX_SCHEDULE_BITS = 127
 
-internal fun encodeStringListJson(values: List<String>): String = Json.encodeToString(
+/** A list of IDs or tags as its column holds it. */
+public fun encodeStringListJson(values: List<String>): String = Json.encodeToString(
     JsonArray.serializer(),
     buildJsonArray {
         for (value in values) {
@@ -26,7 +27,8 @@ internal fun encodeStringListJson(values: List<String>): String = Json.encodeToS
     },
 )
 
-internal fun decodeStringListJson(raw: String): List<String> {
+/** Reads such a column. */
+public fun decodeStringListJson(raw: String): List<String> {
     val parsed = parseJsonElementOrNull(raw) as? JsonArray ?: return emptyList()
     val out = ArrayList<String>(parsed.size)
     for (element in parsed) {
@@ -38,7 +40,8 @@ internal fun decodeStringListJson(raw: String): List<String> {
     return out.toList()
 }
 
-internal fun encodeScheduleJson(segments: List<ScheduleSegment>): String = Json.encodeToString(
+/** A habit's days as their column holds them. */
+public fun encodeScheduleJson(segments: List<ScheduleSegment>): String = Json.encodeToString(
     JsonArray.serializer(),
     buildJsonArray {
         for (segment in segments) {
@@ -52,7 +55,8 @@ internal fun encodeScheduleJson(segments: List<ScheduleSegment>): String = Json.
     },
 )
 
-internal fun decodeScheduleJson(raw: String): List<ScheduleSegment> {
+/** Reads such a column. */
+public fun decodeScheduleJson(raw: String): List<ScheduleSegment> {
     val parsed = parseJsonElementOrNull(raw) as? JsonArray ?: return emptyList()
     val out = ArrayList<ScheduleSegment>(parsed.size)
     for (element in parsed) {

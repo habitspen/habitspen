@@ -41,6 +41,13 @@ internal val licenceRows: List<LicenceRow> = listOf(
         licence = LicenceText.APACHE,
         covers = listOf("org.jetbrains.kotlinx:kotlinx-serialization"),
     ),
+    // With Okio, which it is built on.
+    LicenceRow(
+        name = R.string.library_okhttp,
+        maker = R.string.maker_square,
+        licence = LicenceText.APACHE,
+        covers = listOf("com.squareup.okhttp3:", "com.squareup.okio:"),
+    ),
     LicenceRow(
         name = R.string.library_guava,
         maker = R.string.maker_google,

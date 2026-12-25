@@ -9,6 +9,7 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **System architecture & module allowlist:** [../../docs/plans/kotlin-android-rebuild/02-system-architecture.md](../../docs/plans/kotlin-android-rebuild/02-system-architecture.md)
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Stage C's plan:** [stage-c.md](../../docs/plans/kotlin-android-rebuild/stage-c.md) (who builds what, shared names, slices), [stage-c-journal.md](../../docs/plans/kotlin-android-rebuild/stage-c-journal.md) and [stage-c-screens.md](../../docs/plans/kotlin-android-rebuild/stage-c-screens.md) (each screen)
+- **Stage E's plan, its first chat is built:** [stage-e.md](../../docs/plans/kotlin-android-rebuild/stage-e.md) (the names screens call, slices), [stage-e-sync.md](../../docs/plans/kotlin-android-rebuild/stage-e-sync.md) (requests, one sync round, a guest's move) and [stage-e-screens.md](../../docs/plans/kotlin-android-rebuild/stage-e-screens.md)
 - **Current stage plan:** [stage-d.md](../../docs/plans/kotlin-android-rebuild/stage-d.md) (App Lock, slices) and [stage-d-reminders.md](../../docs/plans/kotlin-android-rebuild/stage-d-reminders.md)
 - **Stage B's plan, whose rules for look, movement and speed still hold:** [stage-b.md](../../docs/plans/kotlin-android-rebuild/stage-b.md) (look, frame, slices) and [stage-b-screens.md](../../docs/plans/kotlin-android-rebuild/stage-b-screens.md) (each screen)
 - **Stage A's plan and the project's setup:** [stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md), [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
@@ -26,6 +27,8 @@ Each of these was wrong once and is now covered by a test:
 - **Swipes go through `detectHpSlide`:** a slow phone delivers a quick flick in one piece, and it reads that too. It also reads right on a row that its own drag moves. A row in a tab that runs out of its own pages hands the rest of the drag to the tabs through `LocalHpTabSwipe`.
 - **12 or 24 hours** comes from `HpTheme.is24Hour`, never from `DateFormat` directly: it follows the phone's setting while the app is open.
 - **A list that can hold hundreds of rows** inside a page that scrolls as a whole is a `NearColumn` (`:feature:tiles`). Never compose all rows in one frame.
+- **Every write from the server compares session and `epoch` first** (`RoundTurns`): a late answer never lands in another account's data.
+- **A deletion keeps the row's kind:** the server refuses a habit whose kind changes, deleted or not.
 - **What someone opened or picked** outlives a turned phone: `rememberSaveable`, not `remember`.
 
 ## Modules
@@ -37,10 +40,12 @@ Each of these was wrong once and is now covered by a test:
 | `:core:model` | JVM | Pure records, IDs, colour/icon keys, `WeekdayMask`, days & `SystemZoneClock`, `DateText`, Dart-compatible text rules (`clampTypedText`), journal tags, 24 built-in prompts |
 | `:core:domain` | JVM | Pure scoring engine (`Plan`, `HabitLog`, `StreakTable`, scores, streaks, rates, perfect runs, schedule shortening), routine timeline & Current rules, Groups rules/reorder/joins, and server-matched limits, checks, stamps, positions & typing caps |
 | `:core:database` | JVM | Bundled SQLite `HabitsDb` (writer + reader connections, WAL, open inspection & `OpenProblem`), schema v1 & Flutter's SQL (`*Sql`, `*Row`, mappers), `WriteGate`, `WriteTx`, `ChangeSet`, `MetaKey` |
-| `:core:data` | JVM | Single-writer `HabitStore`, `DeviceSettings` (`store.settings`), `StoreState`, immutable `Snapshot` with copy-on-write patching, writes by subject (`store.habits`, `store.routines`, `store.groups`), bounded LRU `Figures` cache (`trimMemory`), `WriteResult`, `NewHabit`, `WipeReason`, guest start & wipe maintenance, backup save and restore, imports and CSV exports (`store.backups`) |
+| `:core:data` | JVM | Single-writer `HabitStore`, `DeviceSettings` (`store.settings`), `StoreState`, immutable `Snapshot` with copy-on-write patching, writes by subject (`store.habits`, `store.routines`, `store.groups`), bounded LRU `Figures` cache (`trimMemory`), `WriteResult`, `NewHabit`, `WipeReason`, guest start & wipe maintenance, backup save and restore, imports and CSV exports (`store.backups`); accounts (`store.account`: log in, a guest's move, sign out, `actions` for Settings), sync (`store.sync`, one `SyncEngine` in the store's scope), `SessionStore` |
 | `:core:importer` | JVM | Reads and writes the files a person picks or saves: the backup format, checked row by row, with Flutter's exact bytes, the two CSV exports, and imports (Habits Pen JSON, habits and journal CSV, Loop CSV and ZIP). Sees `model` and `domain` only, never the database |
 | `:core:designsystem` | Android library | 4 themes, 4 accents, 9 habit colours, Outfit/Urbanist typography, spacing/shadows, the phone's 12/24-hour setting (`HpTheme.is24Hour`), Liquid Glass backdrop, motion/haptics, `HpIcon` + 144 generated icons (`tool/icons_from_flutter.py`) + brand marks, all shared controls, `HpSheet`, `HpToastHost`, `HpSlidePager` |
 | `:core:ui` | Android library | Words shared by screens (refusals, days, log types, weights, sounds, vibrations, a Routine's times), `SheetGuard`, the habit Tile (`tile/`), the week strip and month calendar (`week/`), `ScaleDown` |
+| `:core:sync-protocol` | JVM | The shapes of the server's requests and answers, `UploadChunks` (500 rows, 512 KB), `SyncRules` (what an answer means). Tested against answers recorded from the real server |
+| `:core:network` | JVM | `HabitsApi` with its five parts (OkHttp), `ApiResult`, `ApiFailure`. HTTPS only, no redirects, nothing logged. Only `:core:data` calls it |
 | `:core:reminders` | Android library | Everything that rings: `Reminders` (follows the store, sets only the alarms that differ), its two receivers, notification channels, the Routine sounds, the permission question, `RingPreview` (trying a sound or vibration). Works in one worker, without the store when an alarm comes |
 | `:feature:tiles` | Android library | The Tiles tab (habits, Groups, Reorder, Archived, Routines, Today's timeline), both editors (they ask for the notification permission after saving), their keys, `TilesTab` and `tilesEntries` |
 | `:feature:today` | Android library | The Today tab: header, week strip and month calendar, Routine cards, the grid of Tiles with Groups and Completed, Edit layout, the + menu, the celebration; `TodayTab` |
@@ -48,7 +53,7 @@ Each of these was wrong once and is now covered by a test:
 | `:feature:journal` | Android library | The Journal tab (list, search, filters, scroll button, Journals sheet, journal editor), an entry's sheet with its day picker, and the writer: rich text field, toolbar, panels, prompts; `JournalTab`, `JournalOverlay`, `journalEntries` |
 | `:feature:stats` | Android library | The Stats tab (tiles, month calendar, trend chart, completion and mood cards) and the Habit page (`habitPageEntries`) |
 | `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, Notifications, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data** |
-| `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, and `TempHabitStore` |
+| `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, `TempHabitStore`, `FakeServer` (accounts, rows and cursors, answers like the real one, can lose any answer), `NoServer`, `SessionStoreContract` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, and `sampleSnapshot` |
 | `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out |
 
@@ -75,6 +80,9 @@ python tool\icons_from_flutter.py
 # 6. Make the sample backup both apps load (small or heavy)
 python tool\make_sample_backup.py --size small --today 2026-12-23
 
-# 7. Build and install Habits Pen (new) on a connected test phone
+# 7. The 15 live tests of sync against the real server (Docker Desktop running; from the repository's root, not part of check)
+backend\.venv\Scripts\python scripts\test_live_sync.py --kotlin
+
+# 8. Build and install Habits Pen (new) on a connected test phone
 powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 -Serial <serial>
 ```

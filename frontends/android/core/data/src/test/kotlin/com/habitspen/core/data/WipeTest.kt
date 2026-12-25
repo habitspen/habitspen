@@ -17,6 +17,7 @@ import com.habitspen.core.model.Routine
 import com.habitspen.core.model.RoutineId
 import com.habitspen.core.model.ThemeId
 import com.habitspen.core.testing.TempHabitsDb
+import com.habitspen.core.testing.noServer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -65,6 +66,7 @@ public class WipeTest {
                     writer = dispatcher,
                     figureBudgetBytes = DEFAULT_TEST_BUDGET_BYTES,
                     backupFiles = testBackupFiles(dispatcher),
+                    server = noServer(dispatcher),
                 )
                 try {
                     store.open()
@@ -216,7 +218,7 @@ public class WipeTest {
         assertFalse(snap.meta.appearance.celebrations)
         assertTrue(snap.meta.appearance.reduceMotion)
         assertFalse(snap.meta.appearance.haptics)
-        assertEquals("https://example.test", snap.meta.serverUrl)
+        assertEquals("https://example.test", snap.meta.server)
         assertTrue(snap.meta.welcomeSeen)
         assertTrue(snap.meta.todayCompletedFolded)
         assertEquals(setOf(GroupId("g1")), snap.meta.todayFoldedGroups)

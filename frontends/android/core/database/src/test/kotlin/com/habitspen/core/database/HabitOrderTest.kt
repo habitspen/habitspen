@@ -62,7 +62,7 @@ public class HabitOrderTest {
                 habits.put(habit(id = "h-a", name = "Alpha", position = 1), dirty = true)
                 habits.put(habit(id = "h-emoji", name = emoji, position = 0), dirty = true)
                 habits.put(habit(id = "h-fw", name = fullwidth, position = 0), dirty = true)
-                habits.put(HabitRow.deletion(HabitId("h-del"), day, updatedAt = 5L), dirty = true)
+                habits.put(HabitRow.deletion(HabitId("h-del"), HabitKind.CHECK, day, updatedAt = 5L), dirty = true)
 
                 // Routines with tie on position and name.
                 routines.put(Routine(id = RoutineId("r-2"), name = "Same", position = 0), dirty = true)
@@ -197,7 +197,7 @@ public class HabitOrderTest {
             updatedAt = 88L,
         )
         assertEquals(fullHabit, fullHabit.toRow().toHabit())
-        assertNull(HabitRow.deletion(fullHabit.id, day, 89L).toHabit())
+        assertNull(HabitRow.deletion(fullHabit.id, fullHabit.kind, day, 89L).toHabit())
     }
 
     @Test

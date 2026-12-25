@@ -39,7 +39,7 @@ Address: `<server>/api<path>`. `<server>` is `normalizeUrl`'s: trimmed, every `/
 | **ImportApi** `import` 🔑 | `POST /import` | `mode` and the eight lists | — | import into an account |
 
 - **Exact shapes:** the `fromJson` and `toJson` of `core/models.dart` and `data/api_client.dart`. Unknown fields are ignored; a missing one takes the default named there (`permissions`: writing habits and logging allowed, the other three not; see `McpPermissions.fromJson`).
-- **Reading:** `Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }`, streamed on `io`.
+- **Reading:** `WireJson`, that is `Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }`, streamed on `io`.
 - **Where *Comes back* says `detail`,** the function returns that sentence, or *"Done."* without one.
 - **May be missing on older servers:** `groups` in `changes` and `rejected`. It counts as empty.
 
@@ -65,7 +65,7 @@ One table, `FailureMap`; the words are today's. *Where the server sends a `detai
 | `5xx` | `Server(status)` | *"The server had a problem. Try again."* |
 | an answer that can't be read | `BadReply` | *"This address doesn't look like a Habits Pen server."* |
 
-**Codes the app looks at:** `account_deleted`, `email_unverified`, `email_taken`, `weak_password`, `code_wrong`, `link_gone`, `app_outdated`. Every other code only carries its text. The order in which Flutter decides is in `_send` and `_failure` of `api_client.dart`; where this table and that code differ, the code wins and the table is corrected.
+**Codes the app looks at:** `account_deleted`, `email_unverified`, `email_taken`, `weak_password`, `code_wrong`, `link_gone`, `app_outdated`. Every other code only carries its text. The order in which Flutter decides is in `_send` and `_failure` of `api_client.dart`; where this table and that code differ, the code wins and the table is corrected. **The server's `detail` wins for every status,** `413` and `5xx` too; the sentences above stand in when there is none.
 
 **A `401` is only the end of a session on 🔑 requests.** On `logIn` it is a wrong password. A wrong password on `changePassword`, `changeEmail` and `delete` is a `400`, so `Refused`, never the end of the session; `AccountActionsTest` holds that.
 
@@ -73,7 +73,7 @@ One table, `FailureMap`; the words are today's. *Where the server sends a `detai
 
 ## 3. When It Syncs (SY-02)
 
-`SyncEngine` in `:core:data`, one coroutine for the whole process. It gets a scope from `AppGraph`, `clock` and `HabitsApi`, and makes no scope of its own.
+`SyncEngine` in `:core:data`, one coroutine for the whole process. It runs in `HabitStore`'s own scope, which ends with the store, and makes none of its own.
 
 | Starts a round | Detail |
 |---|---|
@@ -87,7 +87,7 @@ One table, `FailureMap`; the words are today's. *Where the server sends a `detai
 - **One at a time.** Asked for during a round: one more afterwards, 0.8 s later, and only if this one succeeded.
 - **After a `429`** nothing goes out before the time the server gave (30 s if it gave none); then a round starts by itself. Meanwhile **Sync now** answers *"The server asked to wait. Syncing again in 40 seconds."* (`_inWords`: *"1 second"*, *"40 seconds"*, *"1 minute"*, *"3 minutes"*, rounded up).
 - **After a `426`:** `updateRequired`; no timer, no round after changes. The phone goes on offline. **Sync now** and the next start of the app try again; a success brings the timer back.
-- **Every other failure** is shown and tried again at the next occasion. `offline` is true for `Offline` and `Timeout`. Something unforeseen: *"Sync failed unexpectedly."*, logged as a constant line.
+- **Every other failure** is shown and tried again at the next occasion. `offline` is true for `Offline` and `Timeout`. Something unforeseen: *"Sync failed unexpectedly."*, and nothing in the log.
 - **Signed out or a guest: no engine runs,** and no `StoredSession` exists to ask with.
 
 ---
@@ -97,7 +97,7 @@ One table, `FailureMap`; the words are today's. *Where the server sends a `detai
 A round remembers `epoch` and `StoredSession` ([04c §4.4](04c-accounts-writes-and-privacy.md#44-the-epoch)). **Each gate turn below compares both first and ends the round without writing when one differs.** The network is never inside the gate.
 
 0. `guest_move` is set → §7 first.
-1. **Turn:** read what waits (`dirty = 1`) and cut it with `UploadChunks`: tables in the order Routines (`categories`), Groups, habits, entries, day notes, journals, prompts, journal entries; at most **500 rows** and **512 KB** a chunk; one row bigger than that goes alone. A row with `known > 0` carries `"known": true`. Habits over 60 parts are shortened or held back here ([03b §2.3](03b-domain-rules-spec.md#23-schedules-normalize-change-shorten)). Rows held back for room (§6) are left out.
+1. **Read** what waits (`dirty = 1`) on the reader connection, one chunk at a time, so that 100,000 rows never stand in memory together. `UploadChunks` cuts: tables in the order Routines (`categories`), Groups, habits, entries, day notes, journals, prompts, journal entries; at most **500 rows** and **512 KB** a chunk; one row bigger than that goes alone. A row with `known > 0` carries `"known": true`. Habits over 60 parts are shortened or held back here ([03b §2.3](03b-domain-rules-spec.md#23-schedules-normalize-change-shorten)). Rows held back for room (§6) are left out.
 2. **Request:** `cursor` (0 if none), the next chunk, or an empty one when all are sent, `today` in the phone's time zone.
 3. **The answer** `{database {id, after_restore}, restart, rejected[], changes {…}, cursor, more}`:
    1. `database.id` differs from `database_id` → **the server's data was exchanged** (§5), start again at 1. Twice in one round: failed.
@@ -111,9 +111,9 @@ A round remembers `epoch` and `StoredSession` ([04c §4.4](04c-accounts-writes-a
 4. Again from 2 until all chunks are sent **and** `more` is not true. After **400** requests the round stops and counts as done; the next one goes on.
 5. **Turn:** `initial_sync` removed. `lastSyncedAt` = now, `problem` = null.
 
-**Nothing new → nothing published.** Confirmations and `cursor` are bookkeeping ([04 §8.2](04-persistence-and-upgrade.md#82-what-a-write-changes-changeset-and-how-the-next-snapshot-is-made)); they change `pendingChanges`, which is its own `StateFlow` source, but no screen's list (`QuietRoundTest`, from `test/quiet_sync_test.dart`).
+**Nothing new → nothing published.** Confirmations and `cursor` are bookkeeping ([04 §8.2](04-persistence-and-upgrade.md#82-what-a-write-changes-changeset-and-how-the-next-snapshot-is-made)); they change `sync.pendingChanges`, a `Flow` of its own, but no screen's list (`QuietRoundTest`, from `test/quiet_sync_test.dart`).
 
-**A page of the first download is one turn:** at most 1,000 rows. On the A01 no turn may hold the gate longer than 200 ms, so that a tick stays instant; if a page takes longer, it is applied in parts of 250 rows in one transaction each, and `cursor` moves only with the last. *Publishing* during `firstDownload` happens at most once a second.
+**A page of the first download is one turn:** at most 1,000 rows. On the A01 no turn may hold the gate longer than 200 ms, so that a tick stays instant; so every page is applied in parts of 250 rows, one transaction each, and `cursor` moves only with the last. A stop in between loads the page again, which changes nothing. *Publishing* during `firstDownload` happens at most once a second.
 
 ---
 
@@ -125,7 +125,7 @@ A round remembers `epoch` and `StoredSession` ([04c §4.4](04c-accounts-writes-a
 | another `database.id`, anything else | every row gets `dirty = 1, known = 0`: the phone sends all it has |
 | both | `database_id` stored, `cursor` and `fresh_start` removed, in the same turn |
 | `restart = "purged"` | clean rows get `known = 2`, `cursor` removed, `fresh_start = 1`. All is downloaded again, and what doesn't come back was deleted elsewhere |
-| `401` | the engine stops, the session is removed, reminders and lock go quiet, **every row stays**; Log in shows *"You were signed out. Log in again to keep syncing."* |
+| `401` | in a job of its own, because it ends the engine: the engine stops, the session is removed, reminders and lock go quiet, **every row stays**; Log in shows *"You were signed out. Log in again to keep syncing."* |
 | `401 account_deleted` | the same, then `wipe(AccountDeleted)`; *"This account was deleted, so its data was removed from this phone."* During a guest's move the guest's rows stay ([04c §2.3](04c-accounts-writes-and-privacy.md#23-recovery-guest_move--1-and-no-usable-session)) |
 
 The first sync of an account has no `database_id` either. It takes the second row of this table, which on an empty phone does nothing, and starts again at 1: **two requests before the first page**, as today.
@@ -138,7 +138,8 @@ The first sync of an account has no `database_id` either. It takes the second ro
 
 - **A row that was changed again since it was sent** is left alone.
 - `server` given → it replaces the phone's. None → the row is deleted. For a habit, its entries and journal links as [04](04-persistence-and-upgrade.md) deletes them.
-- **`reason = "quota"`** → the row is kept as [03 §7.5](03-domain-core-spec.md#75-limits-by-operation) says, with what depends on it. Which rows are held back is known in memory only; a restart tries them again.
+- **`reason = "quota"`** → the row is kept as [03 §7.5](03-domain-core-spec.md#75-limits-by-operation) says, with what depends on it. Which rows are held back is known in memory only, row by row; a restart tries them again. A deletion on the server's side that makes room lets them go up in the same round.
+- **A deletion says which kind of habit it was:** the server refuses a kind that changes, for a deleted habit too. Found by the live test.
 - **Told or not:** a deletion refused with `purged` is not told, for it is what the person wanted. All others count.
 - `refused`: *"N change(s) couldn't be saved on the server: <the first message>."* It stays until dismissed, or until **Sync now** ends without a new one.
 
@@ -180,11 +181,11 @@ With the last page, in one turn: `adoptAccountMainJournal` (another main journal
 
 | Option | Does |
 |---|---|
-| `--kotlin` | runs `./gradlew :core:data:liveSyncTest` in place of Flutter. The same six values go in as system properties: `habits.test.api`, `email`, `password`, `python`, `script`, `database` |
+| `--kotlin` | runs `./gradlew :core:data:liveSyncTest` in place of Flutter. The same six values go in as environment variables, so that Gradle prints and stores none of them: `HABITS_TEST_API`, `_EMAIL`, `_PASSWORD`, `_PYTHON`, `_SCRIPT`, `_DATABASE` |
 | `--kotlin --record` | also writes the server's answers for `ShapesTest`, with IDs and times as they came |
 | `--serve` | starts the server, prints port, email and password, and waits for Ctrl+C |
 
-- `liveSyncTest` is a `Test` task of its own over the classes named `*LiveTest`; `test` and `check` leave them out, so `check` needs neither Docker nor Python. The build fails if a `*LiveTest` is found by `test`.
+- `liveSyncTest` is a `Test` task of its own over the classes named `*LiveTest`; `test` and `check` leave them out, so `check` needs neither Docker nor Python. The one that moves the server 91 days ahead runs last.
 - **The 15 tests of `sync_live_test.dart`** are carried over by name, each against `HabitStore` with a temporary `habits.db`: two phones are two stores. They call the script's `--simulate` for a restore (`resend`, `discard`), housekeeping, a scan of the database, an emailed token and more, as the Dart file does. The one about an older app that leaves fields out belongs to the old app and becomes *"an answer with fields left out wipes nothing"*.
 - **In the pipeline** it doesn't run yet: the server's jobs would have to install Android tools. BUILD chat 1 runs it by hand after E2 and E3, CHECK + FIX again; Stage F decides on a job.
 - Docker must be running. laptopB: [two-laptops.md §8](two-laptops.md#8-setting-up-laptopb).

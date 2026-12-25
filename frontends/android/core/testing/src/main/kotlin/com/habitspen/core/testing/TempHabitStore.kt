@@ -2,6 +2,7 @@ package com.habitspen.core.testing
 
 import com.habitspen.core.data.BackupFiles
 import com.habitspen.core.data.HabitStore
+import com.habitspen.core.data.ServerAccess
 import kotlinx.coroutines.CoroutineDispatcher
 import java.io.File
 import java.time.Clock
@@ -30,6 +31,7 @@ public class TempHabitStore private constructor(
             clock: Clock,
             dispatcher: CoroutineDispatcher,
             budgetBytes: Long = DEFAULT_TEST_BUDGET_BYTES,
+            server: ServerAccess = noServer(dispatcher),
         ): TempHabitStore {
             val tempDb = TempHabitsDb.create(io = dispatcher)
             val store = HabitStore(
@@ -42,6 +44,7 @@ public class TempHabitStore private constructor(
                     freeBytes = { Long.MAX_VALUE },
                     io = dispatcher,
                 ),
+                server = server,
             )
             return TempHabitStore(tempDb = tempDb, store = store)
         }

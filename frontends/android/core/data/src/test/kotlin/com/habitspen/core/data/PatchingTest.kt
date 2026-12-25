@@ -220,7 +220,7 @@ public class PatchingTest {
                 store.logEntry(h2.id, PATCH_TODAY, 100)
 
                 store.applyTurn {
-                    habits.put(HabitRow.deletion(h1.id, h1.startDate, updatedAt = 100L), dirty = true)
+                    habits.put(HabitRow.deletion(h1.id, h1.kind, h1.startDate, updatedAt = 100L), dirty = true)
                     entries.put(EntryRow.deletion(h1.id, PATCH_TODAY, updatedAt = 100L), dirty = true)
                     entries.put(EntryRow.deletion(h1.id, PATCH_TODAY.minusDays(1), updatedAt = 100L), dirty = true)
                     journalEntries.put(linkedEntry.copy(link = null, updatedAt = 100L), dirty = true)

@@ -1,0 +1,24 @@
+{
+  "server_url": "http://localhost:3000/mcp",
+  "max_connections": 20,
+  "connections": [
+    {
+      "id": "43c4f62f-0f8b-4c9b-9b0c-829daf918a4e",
+      "kind": "key",
+      "name": "Desk",
+      "client_id": null,
+      "token_prefix": "hp_pat_1KYu",
+      "permissions": {
+        "can_log_habits": true,
+        "can_write_habits": false,
+        "can_read_journal": true,
+        "can_write_journal": true,
+        "can_archive_habits": false
+      },
+      "created_at": 1798169066615,
+      "last_used_at": null,
+      "last_ip": "",
+      "expires_at": null
+    }
+  ]
+}

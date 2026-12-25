@@ -45,6 +45,9 @@ public enum class Mode {
 
     /** Local-only guest mode; nothing is uploaded to a server. */
     GUEST,
+
+    /** An account's phone, which syncs. */
+    SIGNED_IN,
 }
 
 /**
@@ -90,12 +93,17 @@ public data class StoreMeta(
     /** Account display name if associated with a server account. */
     val userName: String? = null,
     /** Normalized server URL if configured. */
-    val serverUrl: String? = null,
-    /** Whether sign-in alert emails are enabled (default true). */
-    val signInEmails: Boolean = true,
+    val server: String? = null,
+    /** Whether a new sign-in is told by email; null until the server said it. */
+    val signInEmails: Boolean? = null,
     /** Email address for an unconfirmed guest sign-up, if any. */
     val guestPendingEmail: String? = null,
+    /** Why the phone isn't signed in any more, until the next log-in. Not kept when the app closes. */
+    val sessionEnded: SessionEnd? = null,
 )
+
+/** What the settings on disk don't say: whether there is a sign-in, and why the last one ended. */
+internal class SignIn(val isThere: Boolean, val ended: SessionEnd?)
 
 /**
  * Diagnostics collected while loading [Snapshot] from `habits.db` (04 §4).
@@ -105,8 +113,12 @@ public data class StoreDiagnostics(
     val skippedRows: Int = 0,
 )
 
-internal fun parseStoreMeta(raw: Map<String, String>): StoreMeta {
-    val mode = if (raw[MetaKey.MODE.wire] == MODE_GUEST) Mode.GUEST else Mode.SIGNED_OUT
+internal fun parseStoreMeta(raw: Map<String, String>, signIn: SignIn): StoreMeta {
+    val mode = when {
+        raw[MetaKey.MODE.wire] == MODE_GUEST -> Mode.GUEST
+        signIn.isThere -> Mode.SIGNED_IN
+        else -> Mode.SIGNED_OUT
+    }
     val appearance = Appearance(
         theme = ThemeId.fromWire(raw[MetaKey.THEME.wire]),
         accent = AccentId.fromWire(raw[MetaKey.HP_ACCENT.wire]),
@@ -126,9 +138,14 @@ internal fun parseStoreMeta(raw: Map<String, String>): StoreMeta {
         userId = raw[MetaKey.USER_ID.wire]?.takeIf { it.isNotEmpty() },
         userEmail = raw[MetaKey.USER_EMAIL.wire]?.takeIf { it.isNotEmpty() },
         userName = raw[MetaKey.USER_NAME.wire]?.takeIf { it.isNotEmpty() },
-        serverUrl = raw[MetaKey.SERVER_URL.wire]?.takeIf { it.isNotEmpty() },
-        signInEmails = raw[MetaKey.SIGN_IN_EMAILS.wire] != META_OFF,
+        server = raw[MetaKey.SERVER_URL.wire]?.takeIf { it.isNotEmpty() },
+        signInEmails = when (raw[MetaKey.SIGN_IN_EMAILS.wire]) {
+            META_ON -> true
+            META_OFF -> false
+            else -> null
+        },
         guestPendingEmail = raw[MetaKey.GUEST_PENDING_EMAIL.wire]?.takeIf { it.isNotEmpty() },
+        sessionEnded = signIn.ended,
     )
 }
 

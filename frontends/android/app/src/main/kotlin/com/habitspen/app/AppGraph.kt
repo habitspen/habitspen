@@ -3,8 +3,11 @@ package com.habitspen.app
 import android.content.Context
 import com.habitspen.core.data.BackupFiles
 import com.habitspen.core.data.HabitStore
+import com.habitspen.core.data.MemorySessionStore
+import com.habitspen.core.data.ServerAccess
 import com.habitspen.core.database.HabitsDb
 import com.habitspen.core.model.SystemZoneClock
+import com.habitspen.core.network.HabitsApi
 import com.habitspen.core.reminders.Reminders
 import com.habitspen.core.reminders.RingPreview
 import kotlinx.coroutines.CoroutineDispatcher
@@ -31,6 +34,8 @@ class AppGraph(
     freeBytes: () -> Long,
     memoryClassMb: Int,
     importDir: File,
+    clientName: String,
+    allowPlainHttp: Boolean,
     val clock: Clock = SystemZoneClock,
     val io: CoroutineDispatcher = Dispatchers.IO,
     val default: CoroutineDispatcher = Dispatchers.Default,
@@ -49,6 +54,17 @@ class AppGraph(
         writer = writer,
         figureBudgetBytes = figureBudgetBytes,
         backupFiles = BackupFiles(folder = importDir, freeBytes = freeBytes, io = io),
+        server = ServerAccess(
+            api = HabitsApi(
+                // Made at the first request, so a guest's phone never makes one.
+                client = lazy { HabitsApi.httpClient(allowPlainHttp) },
+                clientName = clientName,
+                allowPlainHttp = allowPlainHttp,
+                io = io,
+            ),
+            // Stage E4 puts Android's encrypted store here; until then a sign-in lasts as long as the process.
+            sessions = MemorySessionStore(),
+        ),
     )
 
     /** Lives as long as the process: for the reminders and the receivers that wake it. */

@@ -41,6 +41,11 @@ class HabitspenJvmLibraryPlugin : Plugin<Project> {
         CoverageFloors.floorFor(target.path)?.let { floor ->
             target.extensions.configure(KoverProjectExtension::class.java) { kover ->
                 kover.reports { reports ->
+                    // The shapes of requests and answers hold no decisions: nearly every branch in them
+                    // is written by the serialization plugin. What works on them is measured.
+                    reports.filters { filters ->
+                        filters.excludes { it.annotatedBy("kotlinx.serialization.Serializable") }
+                    }
                     reports.verify { verify ->
                         verify.rule("Minimum line and branch coverage (02b §3.8 / G7)") { rule ->
                             rule.minBound(

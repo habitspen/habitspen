@@ -193,7 +193,7 @@ internal fun readLiveRoutines(cache: StatementCache): List<Routine> =
         out.toList()
     }
 
-private fun readRoutineRow(stmt: SQLiteStatement): RoutineRow = RoutineRow(
+internal fun readRoutineRow(stmt: SQLiteStatement): RoutineRow = RoutineRow(
     id = stmt.getText(COL_ID),
     name = stmt.getText(COL_NAME),
     color = stmt.getText(COL_COLOR),

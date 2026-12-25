@@ -117,7 +117,8 @@ public class HabitWrites internal constructor(
     public suspend fun delete(id: HabitId): WriteResult<Habit> = gate.tryTurn {
         val stored = liveHabit(id) ?: return@tryTurn WriteResult.Gone
         val stamp = nextStamp(nowMs = clock.millis(), previous = stored.updatedAt)
-        habits.put(row = HabitRow.deletion(id = id, startDate = stored.startDate, updatedAt = stamp), dirty = true)
+        val marker = HabitRow.deletion(id = id, kind = stored.kind, startDate = stored.startDate, updatedAt = stamp)
+        habits.put(row = marker, dirty = true)
         entries.deleteLog(id)
         for (row in journalEntries.linkedTo(id)) {
             val unlinked = row.copy(

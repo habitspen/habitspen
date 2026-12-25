@@ -1,0 +1,11 @@
+[
+  {
+    "id": "5fbf0cb7-2a00-4c0b-92d6-3d11d85e8c13",
+    "device_name": "Android phone",
+    "platform": "android",
+    "ip": "127.0.0.1",
+    "created_at": 1798169066153,
+    "last_used_at": 1798169066153,
+    "current": true
+  }
+]

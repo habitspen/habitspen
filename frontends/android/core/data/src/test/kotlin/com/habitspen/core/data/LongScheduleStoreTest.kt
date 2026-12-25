@@ -47,6 +47,45 @@ public class LongScheduleStoreTest {
         }
     }
 
+    /** The server takes 60 parts: longer days go up shortened, or stay here and the person is told. */
+    @Test
+    public fun `long schedules are shortened before they go up, or held back`() {
+        val root = Json.parseToJsonElement(SharedFiles.readSharedText("scoring-cases.json")).jsonObject
+        var heldBack = 0
+        for (element in root.getValue("long_schedules").jsonArray) {
+            val fixture = element.jsonObject.getValue("habit").jsonObject
+            val habit = parseHabit(fixture, parseRawSchedule(fixture.getValue("schedule").jsonArray))
+            val expected = shortenSchedule(habit.schedule, habit.startDate)
+            if (expected == null) heldBack++
+            syncTest { sendLongSchedule(habit.copy(id = HabitId(uuid(1))), expected) }
+        }
+        assertTrue(heldBack > 0, "no case that can't be shortened")
+    }
+
+    private suspend fun SyncWorld.sendLongSchedule(habit: Habit, expected: List<ScheduleSegment>?) {
+        val phone = signedInPhone()
+        phone.store.applyTurn { habits.put(habit = habit, dirty = true) }
+        phone.store.logEntry(habit.id, habit.startDate, value = 100).saved()
+        moment()
+        assertTrue(phone.store.sync.syncNow(), "${phone.status}")
+
+        if (expected == null) {
+            assertEquals(emptyList<String>(), account.habitNames)
+            assertTrue(account.entries.isEmpty())
+            val told = listOf("${habit.name} can't sync: its days changed too many times.")
+            assertEquals(told, phone.status.onlyOnThisPhone)
+            assertEquals(habit.schedule, phone.snapshot.habits.single().schedule)
+        } else {
+            val sent = account.habits.single().schedule.map {
+                ScheduleSegment(start = requireDay(it.start), weekdays = WeekdayMask(it.weekdays))
+            }
+            assertEquals(expected, sent)
+            assertEquals(1, account.entries.size)
+            assertEquals(emptyList<String>(), phone.status.onlyOnThisPhone)
+            assertEquals(expected, phone.snapshot.habits.single().schedule)
+        }
+    }
+
     private suspend fun verifyLongScheduleCase(obj: JsonObject, dispatcher: CoroutineDispatcher) {
         val caseName = obj.getValue("name").jsonPrimitive.content
         val habitObj = obj.getValue("habit").jsonObject

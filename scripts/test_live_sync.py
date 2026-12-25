@@ -21,6 +21,17 @@ runs the phone app as it was at that commit, with its own tests, against
 today's server: what a phone that hasn't updated will do (CI: "Older phone
 apps against the new server").
 
+    ... scripts/test_live_sync.py --kotlin [--record]
+
+runs the live tests of the Kotlin app (frontends/android) in place of
+Flutter's. --record first writes the server's answers into its test files
+(live_answers.py).
+
+    ... scripts/test_live_sync.py --serve
+
+only starts the server, prints its port and the test account, and waits for
+Ctrl+C.
+
 The phone tests simulate a restore from a backup through two commands of this
 script, which they run themselves against the temporary database:
 
@@ -48,6 +59,7 @@ and read a confirmation link for a sign-up made in a test:
         EMAIL. Emails go to a temporary folder (HABITS_MAIL_FOLDER), never out.
 """
 
+import contextlib
 import email
 import email.policy
 import io
@@ -61,11 +73,13 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
 MOBILE = ROOT / "frontends" / "mobile"
+ANDROID = ROOT / "frontends" / "android"
 
 sys.path.insert(0, str(BACKEND))
 import devdb  # noqa: E402
@@ -231,6 +245,9 @@ def unpack_app(commit: str, folder: Path) -> Path:
 def main() -> int:
     if sys.argv[1:2] == ["--simulate"]:
         return simulate(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+    options = sys.argv[1:]
+    if options in (["--kotlin"], ["--kotlin", "--record"], ["--serve"]):
+        return with_throwaway_server(lambda env: run_new_app(options, env))
     flutter = shutil.which("flutter")
     if flutter is None:
         sys.exit("flutter was not found on PATH.")
@@ -238,17 +255,17 @@ def main() -> int:
     commit = None
     if sys.argv[1:]:
         if len(sys.argv) != 3 or sys.argv[1] != "--app-at":
-            sys.exit("usage: test_live_sync.py [--app-at <commit>]")
+            sys.exit("usage: test_live_sync.py [--app-at <commit> | --kotlin [--record] | --serve]")
         commit = sys.argv[2]
     with tempfile.TemporaryDirectory(prefix="habits-old-app-", ignore_cleanup_errors=True) as folder:
         app = MOBILE
         if commit is not None:
             app = unpack_app(commit, Path(folder))
             subprocess.run([flutter, "pub", "get"], cwd=app, check=True)
-        return run_against_throwaway_server(flutter, app)
+        return with_throwaway_server(lambda env: run(flutter, app, env))
 
 
-def run_against_throwaway_server(flutter: str, app: Path) -> int:
+def with_throwaway_server(job: Callable[[dict], int]) -> int:
     with (
         devdb.temporary_database("livesync", migrated=True) as database,
         tempfile.TemporaryDirectory(prefix="habits-livesync-mail-") as mail_folder,
@@ -256,10 +273,12 @@ def run_against_throwaway_server(flutter: str, app: Path) -> int:
         # Emails (a guest's sign-up confirmation, say) are written to a
         # temporary folder that is removed afterwards; nothing is sent.
         mail = {"HABITS_MAIL_PROVIDER": "folder", "HABITS_MAIL_FOLDER": mail_folder}
-        return run(flutter, app, {**os.environ, **database.env, **mail})
+        return job({**os.environ, **database.env, **mail})
 
 
-def run(flutter: str, app: Path, env: dict) -> int:
+@contextlib.contextmanager
+def running_server(env: dict) -> Iterator[str]:
+    """The real server on a free port, with the test account in it."""
     url = f"http://127.0.0.1:{free_port()}"
     server = None
     try:
@@ -276,24 +295,7 @@ def run(flutter: str, app: Path, env: dict) -> int:
             env=env,
         )
         wait_until_up(url, server)
-        print(f"Backend running at {url}; running the live sync tests...\n", flush=True)
-
-        tests = subprocess.run(
-            [
-                flutter, "test", "test/sync_live_test.dart",
-                f"--dart-define=HABITS_TEST_API={url}",
-                f"--dart-define=HABITS_TEST_EMAIL={EMAIL}",
-                f"--dart-define=HABITS_TEST_PASSWORD={PASSWORD}",
-                # For the restore simulation (see the top of this file).
-                f"--dart-define=HABITS_TEST_PYTHON={sys.executable}",
-                f"--dart-define=HABITS_TEST_SCRIPT={Path(__file__).resolve()}",
-                f"--dart-define=HABITS_TEST_DATABASE={env['HABITS_DATABASE_URL']}",
-            ],
-            cwd=app,
-            # The simulations it starts (simulate() above) need the other logins too.
-            env=env,
-        )
-        return tests.returncode
+        yield url
     finally:
         if server is not None:
             server.terminate()
@@ -301,6 +303,59 @@ def run(flutter: str, app: Path, env: dict) -> int:
                 server.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 server.kill()
+
+
+def values_for_tests(url: str, env: dict) -> dict[str, str]:
+    """What the tests of either app need to know."""
+    return {
+        "API": url,
+        "EMAIL": EMAIL,
+        "PASSWORD": PASSWORD,
+        # For the restore simulation (see the top of this file).
+        "PYTHON": sys.executable,
+        "SCRIPT": str(Path(__file__).resolve()),
+        "DATABASE": env["HABITS_DATABASE_URL"],
+    }
+
+
+def run(flutter: str, app: Path, env: dict) -> int:
+    with running_server(env) as url:
+        print(f"Backend running at {url}; running the live sync tests...\n", flush=True)
+        values = values_for_tests(url, env)
+        tests = subprocess.run(
+            [
+                flutter, "test", "test/sync_live_test.dart",
+                *(f"--dart-define=HABITS_TEST_{name}={value}" for name, value in values.items()),
+            ],
+            cwd=app,
+            # The simulations it starts (simulate() above) need the other logins too.
+            env=env,
+        )
+        return tests.returncode
+
+
+def run_new_app(options: list[str], env: dict) -> int:
+    """The Kotlin app (frontends/android) against the same server, or the server alone."""
+    with running_server(env) as url:
+        if options == ["--serve"]:
+            print(f"port {url.rsplit(':', 1)[1]}\nemail {EMAIL}\npassword {PASSWORD}\nCtrl+C ends it.", flush=True)
+            with contextlib.suppress(KeyboardInterrupt):
+                while True:
+                    time.sleep(1)
+            return 0
+        if "--record" in options:
+            import live_answers
+
+            live_answers.record(url, EMAIL, PASSWORD, ANDROID / "core/sync-protocol/src/test/resources/answers")
+        print(f"Backend running at {url}; running the Kotlin app's live tests...\n", flush=True)
+        gradle = ANDROID / ("gradlew.bat" if os.name == "nt" else "gradlew")
+        values = values_for_tests(url, env)
+        tests = subprocess.run(
+            [str(gradle), ":core:data:liveSyncTest"],
+            cwd=ANDROID,
+            env={**env, **{f"HABITS_TEST_{name}": value for name, value in values.items()}},
+        )
+        return tests.returncode
 
 
 if __name__ == "__main__":

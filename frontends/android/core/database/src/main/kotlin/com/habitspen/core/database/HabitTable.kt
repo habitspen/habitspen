@@ -147,15 +147,18 @@ public data class HabitRow(
 ) {
     /** Factory helpers for [HabitRow]. */
     public companion object {
-        /** Builds a blanked deletion marker matching Flutter's `_blankDeleted` shape. */
-        public fun deletion(id: HabitId, startDate: LocalDate, updatedAt: Long): HabitRow = HabitRow(
+        /**
+         * Builds a deletion marker as Flutter's `Habit.deletion` does: it keeps the ID, the [kind] and
+         * the start, nothing else. The server refuses a deletion with another kind.
+         */
+        public fun deletion(id: HabitId, kind: HabitKind, startDate: LocalDate, updatedAt: Long): HabitRow = HabitRow(
             id = id.value,
             categoryId = null,
             categoryIds = "[]",
             groupId = null,
             name = "",
             description = "",
-            kind = HabitKind.CHECK.wire,
+            kind = kind.wire,
             weight = Importance.MEDIUM.wire,
             schedule = encodeScheduleJson(listOf(ScheduleSegment(startDate, WeekdayMask.EVERY_DAY))),
             reminderTime = null,

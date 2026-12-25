@@ -148,7 +148,7 @@ private fun bindGroupUpsert(stmt: SQLiteStatement, row: GroupRow, dirty: Boolean
     stmt.bindBool(PARAM_KNOWN, known)
 }
 
-private fun readGroupRow(stmt: SQLiteStatement): GroupRow = GroupRow(
+internal fun readGroupRow(stmt: SQLiteStatement): GroupRow = GroupRow(
     id = stmt.getText(COL_ID),
     name = stmt.getText(COL_NAME),
     position = stmt.getInt(COL_POSITION),

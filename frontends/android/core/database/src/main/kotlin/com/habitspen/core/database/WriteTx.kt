@@ -105,6 +105,12 @@ public class WriteTx internal constructor(
     /** `meta` key-value reads and writes. */
     public val meta: MetaWriter = MetaWriter(cache, changes, onStatement)
 
+    /** What a sync does with rows of every table: acknowledge, send again, forget. */
+    public val sync: SyncWriter = SyncWriter(cache, changes, onStatement)
+
+    /** The steps of a guest's move into an account. */
+    public val guestMove: GuestMoveWriter = GuestMoveWriter(cache, changes, sync, onStatement)
+
     /** Snapshot reads on the same writer connection inside this transaction. */
     public val reads: SnapshotReads = SnapshotReads(cache)
 

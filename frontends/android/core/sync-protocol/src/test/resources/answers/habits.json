@@ -1,0 +1,54 @@
+[
+  {
+    "id": "a1000000-0000-4000-8000-000000000002",
+    "category_id": null,
+    "category_ids": [],
+    "group_id": null,
+    "name": "Walk",
+    "description": "",
+    "kind": "check",
+    "weight": 2,
+    "schedule": [
+      {
+        "start": "2026-12-25",
+        "weekdays": 127
+      }
+    ],
+    "reminder_time": null,
+    "color": "blue",
+    "icon": "",
+    "tile_size": "compact",
+    "position": 0,
+    "start_date": "2026-12-25",
+    "archived_on": null,
+    "updated_at": 1798169065730,
+    "deleted": false
+  },
+  {
+    "id": "a1000000-0000-4000-8000-000000000001",
+    "category_id": "a2000000-0000-4000-8000-000000000001",
+    "category_ids": [
+      "a2000000-0000-4000-8000-000000000001"
+    ],
+    "group_id": "a3000000-0000-4000-8000-000000000001",
+    "name": "Read",
+    "description": "Ten pages",
+    "kind": "percent",
+    "weight": 3,
+    "schedule": [
+      {
+        "start": "2026-12-25",
+        "weekdays": 127
+      }
+    ],
+    "reminder_time": "21:15",
+    "color": "teal",
+    "icon": "",
+    "tile_size": "wide",
+    "position": 4,
+    "start_date": "2026-12-25",
+    "archived_on": null,
+    "updated_at": 1798169065730,
+    "deleted": false
+  }
+]

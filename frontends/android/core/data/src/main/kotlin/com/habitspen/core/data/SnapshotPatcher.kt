@@ -24,16 +24,22 @@ internal fun SnapshotReads.prepareNextSnapshot(
     changeSet: ChangeSet,
     figures: Figures,
     clock: Clock,
+    signIn: SignIn,
 ): PreparedSnapshot? {
     if (changeSet.isEmpty && previous != null) return null
     val recountSkipped = changeSet.habitsChanged && (previous?.diagnostics?.skippedRows ?: 0) > 0
     if (previous == null || changeSet.reload || recountSkipped) {
-        return loadFullSnapshot(previous = previous, figures = figures, clock = clock)
+        return loadFullSnapshot(previous = previous, figures = figures, clock = clock, signIn = signIn)
     }
-    return patchSnapshot(previous = previous, changeSet = changeSet, figures = figures, clock = clock)
+    return patchSnapshot(previous = previous, changeSet = changeSet, figures = figures, clock = clock, signIn = signIn)
 }
 
-private fun SnapshotReads.loadFullSnapshot(previous: Snapshot?, figures: Figures, clock: Clock): PreparedSnapshot {
+private fun SnapshotReads.loadFullSnapshot(
+    previous: Snapshot?,
+    figures: Figures,
+    clock: Clock,
+    signIn: SignIn,
+): PreparedSnapshot {
     val loadedHabits = habits()
     // In a function of its own, so the rows are let go before anything else is read.
     val loadedLogs = loadLogs()
@@ -48,7 +54,7 @@ private fun SnapshotReads.loadFullSnapshot(previous: Snapshot?, figures: Figures
             journals = journals(),
             prompts = prompts(),
             logs = loadedLogs.byHabit,
-            meta = parseStoreMeta(allMeta()),
+            meta = parseStoreMeta(allMeta(), signIn),
             diagnostics = StoreDiagnostics(skippedRows = loadedHabits.skippedRows + loadedLogs.skippedRows),
             notedDays = notedEntries(),
         ),
@@ -70,8 +76,9 @@ private fun SnapshotReads.patchSnapshot(
     changeSet: ChangeSet,
     figures: Figures,
     clock: Clock,
+    signIn: SignIn,
 ): PreparedSnapshot {
-    val nextSnapshot = buildPatchedSnapshot(previous, changeSet, figures, clock)
+    val nextSnapshot = buildPatchedSnapshot(previous, changeSet, figures, clock, signIn)
     val dropAllFigures = requiresFullFigureDrop(changeSet)
     val patchedStats = if (dropAllFigures || changeSet.valueChanges.isEmpty()) {
         emptyMap()
@@ -95,6 +102,7 @@ private fun SnapshotReads.buildPatchedSnapshot(
     changeSet: ChangeSet,
     figures: Figures,
     clock: Clock,
+    signIn: SignIn,
 ): Snapshot {
     val loadedHabits = if (changeSet.habitsChanged) habits() else null
     val nextLogs = updateLogs(previous.logs, changeSet)
@@ -115,7 +123,7 @@ private fun SnapshotReads.buildPatchedSnapshot(
             journals = if (changeSet.journalsChanged) journals() else previous.journals,
             prompts = if (changeSet.promptsChanged) prompts() else previous.prompts,
             logs = nextLogs,
-            meta = if (changeSet.metaChanges.isNotEmpty()) parseStoreMeta(allMeta()) else previous.meta,
+            meta = if (changeSet.metaChanges.isNotEmpty()) parseStoreMeta(allMeta(), signIn) else previous.meta,
             diagnostics = StoreDiagnostics(skippedRows = loadedHabits?.skippedRows ?: previous.diagnostics.skippedRows),
             notedDays = nextNotedDays,
         ),

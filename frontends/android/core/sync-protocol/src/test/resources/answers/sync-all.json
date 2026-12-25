@@ -1,0 +1,158 @@
+{
+  "cursor": 10,
+  "more": false,
+  "database": {
+    "id": "46b522f9-3016-4894-b838-b51437874cc7",
+    "after_restore": "resend"
+  },
+  "changes": {
+    "categories": [
+      {
+        "id": "a2000000-0000-4000-8000-000000000001",
+        "name": "Morning",
+        "color": "green",
+        "position": 1,
+        "start_time": "07:00",
+        "end_time": "08:30",
+        "icon": "",
+        "weekdays": 31,
+        "sound": "soft_bell",
+        "vibration": "heartbeat",
+        "updated_at": 1798169065730,
+        "deleted": false
+      }
+    ],
+    "groups": [
+      {
+        "id": "a3000000-0000-4000-8000-000000000001",
+        "name": "Health",
+        "position": 2,
+        "updated_at": 1798169065730,
+        "deleted": false
+      }
+    ],
+    "habits": [
+      {
+        "id": "a1000000-0000-4000-8000-000000000001",
+        "category_id": "a2000000-0000-4000-8000-000000000001",
+        "category_ids": [
+          "a2000000-0000-4000-8000-000000000001"
+        ],
+        "group_id": "a3000000-0000-4000-8000-000000000001",
+        "name": "Read",
+        "description": "Ten pages",
+        "kind": "percent",
+        "weight": 3,
+        "schedule": [
+          {
+            "start": "2026-12-25",
+            "weekdays": 127
+          }
+        ],
+        "reminder_time": "21:15",
+        "color": "teal",
+        "icon": "",
+        "tile_size": "wide",
+        "position": 4,
+        "start_date": "2026-12-25",
+        "archived_on": null,
+        "updated_at": 1798169065730,
+        "deleted": false
+      },
+      {
+        "id": "a1000000-0000-4000-8000-000000000002",
+        "category_id": null,
+        "category_ids": [],
+        "group_id": null,
+        "name": "Walk",
+        "description": "",
+        "kind": "check",
+        "weight": 2,
+        "schedule": [
+          {
+            "start": "2026-12-25",
+            "weekdays": 127
+          }
+        ],
+        "reminder_time": null,
+        "color": "blue",
+        "icon": "",
+        "tile_size": "compact",
+        "position": 0,
+        "start_date": "2026-12-25",
+        "archived_on": null,
+        "updated_at": 1798169065730,
+        "deleted": false
+      }
+    ],
+    "entries": [
+      {
+        "habit_id": "a1000000-0000-4000-8000-000000000001",
+        "day": "2026-12-25",
+        "value": 40,
+        "note": "Good ☕",
+        "updated_at": 1798169065730,
+        "deleted": false
+      }
+    ],
+    "day_notes": [
+      {
+        "day": "2026-12-25",
+        "note": "Rain",
+        "updated_at": 1798169065730,
+        "deleted": false
+      }
+    ],
+    "journals": [
+      {
+        "id": "31b9e7fb-7be2-49d0-8bb1-7cafcbd73787",
+        "name": "Journal",
+        "color": "orange",
+        "is_main": true,
+        "position": 0,
+        "updated_at": 1798169058972,
+        "deleted": false
+      },
+      {
+        "id": "a4000000-0000-4000-8000-000000000001",
+        "name": "Ideas",
+        "color": "blue",
+        "is_main": false,
+        "position": 1,
+        "updated_at": 1798169065730,
+        "deleted": false
+      }
+    ],
+    "journal_prompts": [
+      {
+        "id": "a4000000-0000-4000-8000-000000000005",
+        "text": "What went well?",
+        "position": 0,
+        "updated_at": 1798169065730,
+        "deleted": false
+      }
+    ],
+    "journal_entries": [
+      {
+        "id": "a4000000-0000-4000-8000-000000000006",
+        "journal_id": "a4000000-0000-4000-8000-000000000001",
+        "day": "2026-12-25",
+        "entry_at": 1798169065730,
+        "title": "A day",
+        "body": "**Long** walk",
+        "mood": "good",
+        "tags": [
+          "walk"
+        ],
+        "habit_id": "a1000000-0000-4000-8000-000000000001",
+        "category_id": null,
+        "prompt_text": "What went well?",
+        "source_label": "",
+        "updated_at": 1798169065730,
+        "deleted": false
+      }
+    ]
+  },
+  "rejected": [],
+  "restart": null
+}

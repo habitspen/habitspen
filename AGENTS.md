@@ -84,7 +84,7 @@ Run everything you touched before reporting done. Detailed runner docs & baselin
 | **Web E2E** (221 Edge checks; `--built` for prod build, `--serve` for `design.mjs`) | `backend/.venv/Scripts/python scripts/test_web_e2e.py --built` |
 | **Mobile** (analyze + 603 unit/widget tests; 15 live sync skipped) | `cd frontends/mobile && flutter analyze && flutter test` |
 | **Kotlin app** (format, rules, lint, unit/UI tests; how many: `frontends/android/config/test-counts.properties`) | `cd frontends/android && ./gradlew check` (PowerShell: `.\gradlew.bat check`; Java: `$env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'`) |
-| **Mobile live sync** (15 tests vs. real server) | `backend/.venv/Scripts/python scripts/test_live_sync.py` |
+| **Mobile live sync** (15 tests vs. real server) | `backend/.venv/Scripts/python scripts/test_live_sync.py` (the Kotlin app's 15: `--kotlin`) |
 | **Deploy / backups / migrations** (10–20 min) | `backend/.venv/Scripts/python scripts/test_production_stack.py` |
 | **nginx & headers** (~1 min) | `backend/.venv/Scripts/python scripts/test_nginx.py` |
 | **Rate limits & floods** (~15 min) | `backend/.venv/Scripts/python scripts/test_flood.py` |

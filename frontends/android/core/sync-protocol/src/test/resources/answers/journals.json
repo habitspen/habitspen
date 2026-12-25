@@ -1,0 +1,20 @@
+[
+  {
+    "id": "31b9e7fb-7be2-49d0-8bb1-7cafcbd73787",
+    "name": "Journal",
+    "color": "orange",
+    "is_main": true,
+    "position": 0,
+    "updated_at": 1798169058972,
+    "deleted": false
+  },
+  {
+    "id": "a4000000-0000-4000-8000-000000000001",
+    "name": "Ideas",
+    "color": "blue",
+    "is_main": false,
+    "position": 1,
+    "updated_at": 1798169065730,
+    "deleted": false
+  }
+]

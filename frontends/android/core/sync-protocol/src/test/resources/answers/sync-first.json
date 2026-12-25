@@ -1,0 +1,30 @@
+{
+  "cursor": 1,
+  "more": false,
+  "database": {
+    "id": "46b522f9-3016-4894-b838-b51437874cc7",
+    "after_restore": "resend"
+  },
+  "changes": {
+    "categories": [],
+    "groups": [],
+    "habits": [],
+    "entries": [],
+    "day_notes": [],
+    "journals": [
+      {
+        "id": "31b9e7fb-7be2-49d0-8bb1-7cafcbd73787",
+        "name": "Journal",
+        "color": "orange",
+        "is_main": true,
+        "position": 0,
+        "updated_at": 1798169058972,
+        "deleted": false
+      }
+    ],
+    "journal_prompts": [],
+    "journal_entries": []
+  },
+  "rejected": [],
+  "restart": null
+}

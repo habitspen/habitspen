@@ -3,10 +3,8 @@ package com.habitspen.core.data
 import com.habitspen.core.database.ChangeSet
 import com.habitspen.core.database.DayNoteRow
 import com.habitspen.core.database.EntryRow
-import com.habitspen.core.database.ExclusiveTurn
 import com.habitspen.core.database.GateResult
 import com.habitspen.core.database.HabitsDb
-import com.habitspen.core.database.MetaKey
 import com.habitspen.core.database.OpenProblem
 import com.habitspen.core.database.OpenResult
 import com.habitspen.core.database.SnapshotReads
@@ -27,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
@@ -48,8 +47,8 @@ public class HabitStore internal constructor(
     writer: CoroutineDispatcher,
     figureBudgetBytes: Long,
     backupFiles: BackupFiles,
-    private val idGenerator: () -> String,
-    private val hooks: StoreHooks,
+    server: ServerAccess,
+    inside: StoreInside,
 ) {
     /** Creates the process-wide [HabitStore] over [db]. */
     public constructor(
@@ -58,17 +57,20 @@ public class HabitStore internal constructor(
         writer: CoroutineDispatcher,
         figureBudgetBytes: Long,
         backupFiles: BackupFiles,
+        server: ServerAccess,
     ) : this(
         db = db,
         clock = clock,
         writer = writer,
         figureBudgetBytes = figureBudgetBytes,
         backupFiles = backupFiles,
-        idGenerator = { UUID.randomUUID().toString() },
-        hooks = StoreHooks(),
+        server = server,
+        inside = StoreInside(),
     )
 
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + writer)
+    private val hooks = inside.hooks
+    private val idGenerator = inside.idGenerator
     private val openingInFlight = AtomicBoolean(false)
     private val mutableState = MutableStateFlow<StoreState>(StoreState.Opening)
 
@@ -77,9 +79,43 @@ public class HabitStore internal constructor(
 
     internal val figures: Figures = Figures(budgetBytes = figureBudgetBytes, hooks = hooks.figures)
 
+    private val commits = MutableStateFlow(0L)
+    private val publishing = Publishing(clock)
+    private val sessions = Sessions(server.sessions)
+
     internal val gate: WriteGate = WriteGate(db = db, writer = writer) { changeSet ->
         preparePublication(changeSet)
     }
+
+    // Reason: modes is only used once the store is made.
+    @Suppress("PropertyUsedBeforeDeclaration")
+    private val engine = SyncEngine(
+        scope = scope,
+        parts = RoundParts(
+            db = db,
+            gate = gate,
+            api = server.api,
+            sessions = sessions,
+            publishing = publishing,
+            clock = clock,
+        ),
+        onRefused = { session, accountDeleted -> modes.refused(session, accountDeleted) },
+    )
+
+    // Reason: backups is only used once the store is made.
+    @Suppress("PropertyUsedBeforeDeclaration")
+    private val modes: ModeChanges = ModeChanges(
+        gate = gate,
+        sessions = sessions,
+        engine = engine,
+        parts = ModeParts(
+            clock = clock,
+            newId = idGenerator,
+            steps = hooks.steps,
+            cleanUp = { backups.cleanUp() },
+            onBroken = { mutableState.value = StoreState.CannotOpen(it) },
+        ),
+    )
 
     /** Live lifecycle state and latest immutable [Snapshot]. */
     public val state: StateFlow<StoreState> = mutableState.asStateFlow()
@@ -110,7 +146,16 @@ public class HabitStore internal constructor(
         files = backupFiles,
         idGenerator = idGenerator,
         hooks = hooks.backup,
+        account = AccountImport(api = server.api, sessions = sessions, modes = modes, engine = engine),
     )
+
+    /** Logging in and out, and what a server is asked about an account (`stage-e.md §3.1`). */
+    public val account: AccountDoor = AccountDoor(
+        AccountParts(api = server.api, sessions = sessions, modes = modes, db = db, scope = scope),
+    )
+
+    /** The sync of an account's phone (`stage-e.md §3.1`). */
+    public val sync: SyncDoor = SyncDoor(engine = engine, scope = scope, db = db, commits = commits)
 
     internal val epoch: Long
         get() = gate.epoch
@@ -135,18 +180,14 @@ public class HabitStore internal constructor(
     /**
      * Switches a signed-out phone into guest mode: wipes old rows while keeping device settings,
      * and in the same transaction sets `welcome_seen = 1`, `mode = guest`, and creates the main
-     * journal (stage-a.md §2.4). Does nothing unless currently signed out.
+     * journal (stage-a.md §2.4). Does nothing on a guest's phone.
+     *
+     * [WriteResult.Gone] is the answer, and nothing changes, when the phone still holds a guest's
+     * data on its way into an account: ask with [AccountDoor.unfinishedMove] first, and come back
+     * with [evenIfMoveUnfinished] when the person chose to delete it (choice C14).
      */
-    public suspend fun startGuest(): WriteResult<Unit> = changeMode {
-        if (read { meta(MetaKey.MODE) } == MODE_GUEST) {
-            skipPublish()
-            return@changeMode WriteResult.Saved(Unit)
-        }
-        if (!hasValidRecoveryState()) return@changeMode WriteResult.Failed(OpenProblem.Corrupt)
-        performStartGuest(clock = clock, idGenerator = idGenerator, stepHooks = hooks.steps)
-        markReload()
-        WriteResult.Saved(Unit)
-    }
+    public suspend fun startGuest(evenIfMoveUnfinished: Boolean = false): WriteResult<Unit> =
+        modes.startGuest(evenIfMoveUnfinished)
 
     /**
      * Logs [value] (clamped to `0..100`; check-off and avoid store `100` for `>= 100`, else `0`)
@@ -215,13 +256,7 @@ public class HabitStore internal constructor(
      * Wipes all 9 tables in Flutter's order while keeping device settings, checkpoints and vacuums
      * `habits.db`, and publishes an empty snapshot (04 §7, 04c §3, stage-a.md §2.4).
      */
-    public suspend fun wipe(reason: WipeReason): WriteResult<Unit> = changeMode {
-        verifyWipeAllowed(reason)
-        performWipe(reason, hooks.steps)
-        backups.cleanUp()
-        markReload()
-        WriteResult.Saved(Unit)
-    }
+    public suspend fun wipe(reason: WipeReason): WriteResult<Unit> = modes.wipe(reason)
 
     /**
      * Drops derived [Figures] and shrinks SQLite page caches without publishing a new snapshot or
@@ -250,14 +285,6 @@ public class HabitStore internal constructor(
 
     internal suspend fun <T> applyTurn(block: WriteTx.() -> T): GateResult<T> = gate.tryTurn(block)
 
-    private suspend fun changeMode(block: suspend ExclusiveTurn.() -> WriteResult<Unit>): WriteResult<Unit> {
-        val result = gate.tryExclusive(block).toWriteResult()
-        if (result is WriteResult.Failed) {
-            mutableState.value = StoreState.CannotOpen(result.problem)
-        }
-        return result
-    }
-
     private suspend fun openInternal() {
         val result = gate.tryExclusive {
             when (val opened = open()) {
@@ -277,7 +304,9 @@ public class HabitStore internal constructor(
             finishPendingWipeOrVacuum()
             backups.cleanUp()
             ensureGuestDefaults(clock = clock, idGenerator = idGenerator)
+            sessions.recover(this)
             markReload()
+            engine.resume()
         }
         if (result is GateResult.Failed) {
             mutableState.value = StoreState.CannotOpen(result.problem)
@@ -289,25 +318,46 @@ public class HabitStore internal constructor(
         HabitKind.CHECK, HabitKind.AVOID -> if (clamped >= MAX_ENTRY_VALUE) MAX_ENTRY_VALUE else 0
     }
 
-    private fun SnapshotReads.preparePublication(changeSet: ChangeSet): (() -> Unit)? {
-        val prepared = prepareNextSnapshot(
-            previous = currentSnapshot,
-            changeSet = changeSet,
-            figures = figures,
-            clock = clock,
-        ) ?: return null
+    // Reason: the engine, which writes through the gate, is only used once the store is made.
+    @Suppress("PropertyUsedBeforeDeclaration")
+    private fun SnapshotReads.preparePublication(changeSet: ChangeSet): () -> Unit {
+        val writer = publishing.takeWriter()
+        val due = publishing.due(writer, changeSet)
+        val prepared = due?.let {
+            prepareNextSnapshot(
+                previous = currentSnapshot,
+                changeSet = it,
+                figures = figures,
+                clock = clock,
+                signIn = SignIn(isThere = sessions.current != null, ended = sessions.ended),
+            )
+        }
         return {
-            if (prepared.dropAllFigures) {
-                figures.onReload(prepared.snapshot.revision)
-            } else {
-                figures.applyPatch(
-                    nextRevision = prepared.snapshot.revision,
-                    changeSet = changeSet,
-                    patchedHabitStats = prepared.patchedHabitStats,
-                )
-            }
-            currentSnapshot = prepared.snapshot
-            mutableState.value = StoreState.Ready(prepared.snapshot)
+            if (due == null) publishing.keep(changeSet)
+            if (due != null && prepared != null) publish(prepared, due)
+            commits.update { it + 1 }
+            if (writer == Writing.PERSON && changeSet.holdsRecords()) engine.changed()
         }
     }
+
+    private fun publish(prepared: PreparedSnapshot, changeSet: ChangeSet) {
+        if (prepared.dropAllFigures) {
+            figures.onReload(prepared.snapshot.revision)
+        } else {
+            figures.applyPatch(
+                nextRevision = prepared.snapshot.revision,
+                changeSet = changeSet,
+                patchedHabitStats = prepared.patchedHabitStats,
+            )
+        }
+        publishing.published()
+        currentSnapshot = prepared.snapshot
+        mutableState.value = StoreState.Ready(prepared.snapshot)
+    }
 }
+
+/** What only tests set differently. */
+internal class StoreInside(
+    val idGenerator: () -> String = { UUID.randomUUID().toString() },
+    val hooks: StoreHooks = StoreHooks(),
+)

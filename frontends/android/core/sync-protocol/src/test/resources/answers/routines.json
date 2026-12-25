@@ -1,0 +1,16 @@
+[
+  {
+    "id": "a2000000-0000-4000-8000-000000000001",
+    "name": "Morning",
+    "color": "green",
+    "position": 1,
+    "start_time": "07:00",
+    "end_time": "08:30",
+    "icon": "",
+    "weekdays": 31,
+    "sound": "soft_bell",
+    "vibration": "heartbeat",
+    "updated_at": 1798169065730,
+    "deleted": false
+  }
+]

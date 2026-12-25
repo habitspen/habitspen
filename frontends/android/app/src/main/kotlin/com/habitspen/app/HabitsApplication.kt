@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.StatFs
 import android.os.StrictMode
 import android.os.storage.StorageManager
+import android.os.strictmode.UntaggedSocketViolation
 import com.habitspen.core.reminders.ReminderDependencies
 import com.habitspen.core.reminders.Reminders
 import java.io.File
@@ -33,6 +34,9 @@ class HabitsApplication :
     Application(),
     ReminderDependencies {
 
+    private val isDebuggable: Boolean
+        get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
     val graph: AppGraph by lazy {
         val dbFile = File(File(applicationInfo.dataDir, DB_DIR_NAME), DB_FILE_NAME)
         val activityManager = getSystemService(ActivityManager::class.java)
@@ -44,6 +48,9 @@ class HabitsApplication :
             memoryClassMb = memoryClassMb,
             // `cacheDir/import/`, named without asking Android for the folder on the main thread.
             importDir = File(applicationInfo.dataDir, IMPORT_DIR),
+            clientName = "android/${packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()}",
+            // A server on the PC, for the debug build only. The network security config says the same.
+            allowPlainHttp = isDebuggable,
         )
     }
 
@@ -52,7 +59,7 @@ class HabitsApplication :
 
     override fun onCreate() {
         super.onCreate()
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+        if (isDebuggable) {
             enableStrictMode()
         }
         graph.store.open()
@@ -78,13 +85,20 @@ class HabitsApplication :
             threadPolicy.penaltyDeath()
         }
         StrictMode.setThreadPolicy(threadPolicy.build())
-        StrictMode.setVmPolicy(
-            StrictMode.VmPolicy.Builder()
-                .detectAll()
-                .penaltyLog()
-                .penaltyDeath()
-                .build(),
-        )
+        StrictMode.setVmPolicy(vmPolicy())
+    }
+
+    /** Ends the app at any finding but one: OkHttp doesn't label its connections for Android's traffic figures. */
+    private fun vmPolicy(): StrictMode.VmPolicy {
+        val policy = StrictMode.VmPolicy.Builder().detectAll().penaltyLog()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            policy.penaltyListener(mainExecutor) { violation ->
+                if (violation !is UntaggedSocketViolation) {
+                    throw IllegalStateException("StrictMode VmPolicy violation", violation)
+                }
+            }
+        }
+        return policy.build()
     }
 
     override fun onTrimMemory(level: Int) {

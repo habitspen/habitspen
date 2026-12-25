@@ -160,7 +160,7 @@ private fun bindJournalUpsert(stmt: SQLiteStatement, row: JournalRow, dirty: Boo
     stmt.bindBool(PARAM_KNOWN, known)
 }
 
-private fun readJournalRow(stmt: SQLiteStatement): JournalRow = JournalRow(
+internal fun readJournalRow(stmt: SQLiteStatement): JournalRow = JournalRow(
     id = stmt.getText(COL_ID),
     name = stmt.getText(COL_NAME),
     color = stmt.getText(COL_COLOR),

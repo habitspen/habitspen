@@ -24,15 +24,15 @@ Written 25 Dec 2026 from the [brief](stages.md#stage-e--accounts-and-sync). This
 
 | Module | Slice | Made by | Holds |
 |---|---|---|---|
-| `:core:sync-protocol` | E1 | B | `@Serializable` shapes, shape ↔ record, `UploadChunks`, `SyncRules` (what an answer means); JVM; floor 90 / 85 |
-| `:core:network` | E1 | B | `HabitsApi` with its five parts, `ApiResult`, `ApiFailure`, `ServerAddress`; JVM; floor 85 / 75 |
+| `:core:sync-protocol` | E1 | B | `@Serializable` shapes, `UploadChunks`, `SyncRules` (what an answer means); JVM; floor 90 / 85 |
+| `:core:network` | E1 | B | `HabitsApi` with its five parts, `ApiResult`, `ApiFailure`; JVM; floor 85 / 75. The address rule, `normalizeServerAddress`, is in `:core:model`; shape ↔ row is in `:core:data` (`WireRows.kt`), the only module that sees both |
 | `:core:security` | E4 | A | gets `KeystoreSessionStore` ([04 §6](04-persistence-and-upgrade.md#6-where-the-sign-in-is-kept-keystoresessionstore--sessionstore)); the module itself comes from Stage D |
 
 - **Libraries**, versions looked up on the day, all from [ADR 0003](adr/0003-networking-and-serialization.md): OkHttp 5 (`okhttp`, `okhttp-coroutines`), kotlinx.serialization (`json`, `json-okio`) with its compiler plugin; for tests `mockwebserver3`. Locks and checksums as in [stage-a-setup.md §5](stage-a-setup.md#5-locking-and-checksums), rows in `Licences.kt`.
 - **The manifest** gets `INTERNET`. The network security config refuses `http://`; the one of the **debug** build allows `localhost`, `127.0.0.1` and `10.0.2.2`. The `preview` build is like the release: HTTPS only. A test reads both merged manifests.
-- **`GuestTest`'s sentence** *"no code of the app can reach the network yet"* becomes a stronger test: a guest's whole day (start, ticks, entries, backup, settings, 5 minutes of virtual time) against a client that fails the test at any request (GU-01).
-- **HP10:** `okhttp3.*` only in `:core:network` and `AppGraph.kt`; `Json` of kotlinx.serialization only in `:core:sync-protocol` and `:core:network`.
-- **HP07** already guards logs. **Nothing about a request is logged** but its path without IDs, its status and its duration. No body, header, email, server name or token, in no build.
+- **`GuestTest`'s sentence** *"no code of the app can reach the network yet"* becomes a stronger test: a guest's whole day (start, ticks, entries, backup, settings, 5 minutes of virtual time) against a client that fails the test at any request (GU-01): `GuestDayTest`.
+- **HP10:** `okhttp3.*` only in `:core:network` and `AppGraph.kt`; `Json` of kotlinx.serialization only where [02b §4](02b-coding-standards-and-slop-ban.md#4-project-lint-checks-toolinglint-rules) lists it (the database and a ViewModel's draft used it before).
+- **HP07** already guards logs. **Nothing about a request is logged,** not even its path or status, for HP07 lets only constant sentences through; no body, header, email, server name or token, in no build.
 - **Size:** note the APK before and after E1 in the log ([size-budget](stage-a-setup.md)); R8 needs no keep rule for generated serializers.
 
 ---
@@ -41,7 +41,7 @@ Written 25 Dec 2026 from the [brief](stages.md#stage-e--accounts-and-sync). This
 
 ### 3.1 What chat 1 hands over: `:core:data`
 
-These names are fixed. Chats 2 and 3 call nothing else, and never `HabitsApi`.
+**As built by chat 1;** these names are fixed. Chats 2 and 3 call nothing else, and never `HabitsApi`. The doors are classes, not interfaces (HP05); a test makes a real `HabitStore` against `FakeServer`.
 
 ```kotlin
 // ports and construction
@@ -52,11 +52,12 @@ class MemorySessionStore : SessionStore            // lasts until the app closes
 val account: AccountDoor
 val sync: SyncDoor
 
-interface AccountDoor {
-    suspend fun features(server: String): ServerFeatures?                       // null: couldn't be asked
+class AccountDoor {
+    suspend fun features(server: String): Answer<ServerFeatures>                // No: couldn't be asked, with the reason
     suspend fun logIn(server: String, email: String, password: String): LogInResult
     suspend fun finishGuestLogIn(choice: GuestChoice, addPhoneData: Boolean): LogInResult
-    suspend fun cancelGuestLogIn(choice: GuestChoice)
+    fun cancelGuestLogIn(choice: GuestChoice)                                   // best effort, in the store's own time
+    suspend fun unfinishedMove(): String?                                       // C14: the address, before Start without an account
     suspend fun signUp(server: String, email: String, password: String, name: String): Answer<String>   // a guest's sends its main journal and keeps the address
     suspend fun resendConfirmation(server: String, email: String): Answer<String>
     suspend fun sendResetCode(server: String, email: String): Answer<String>
@@ -78,8 +79,9 @@ sealed interface LogInResult {
 sealed interface Answer<out T> { data class Ok<T>(val value: T); data class No(val problem: Problem) }
 data class Problem(val message: String, val code: String?, val retryAfter: Duration?, val offline: Boolean)
 
-interface SyncDoor {
+class SyncDoor {
     val status: StateFlow<SyncStatus>
+    val pendingChanges: Flow<Int>                                               // counted only while somebody looks
     suspend fun syncNow(): Boolean                                              // "Sync now"
     fun appOpened(); fun appLeft()                                              // from MainActivity
     fun dismissRefused()
@@ -87,22 +89,24 @@ interface SyncDoor {
 data class SyncStatus(
     val running: Boolean, val firstDownload: Boolean, val downloading: Boolean, val downloadedRows: Int,
     val lastSyncedAt: Long?, val problem: String?, val offline: Boolean, val updateRequired: Boolean,
-    val refused: String?, val onlyOnThisPhone: Int,                             // C17
+    val refused: String?, val onlyOnThisPhone: List<String>,                    // C17: ready lines, "3 habits: …"
 )
 ```
 
 - `Problem.message` is ready to show, in today's words ([stage-e-sync.md §2](stage-e-sync.md#2-when-a-request-fails)). Screens look at `code` only for the few cases named in [stage-e-screens.md](stage-e-screens.md).
-- **In the snapshot:** `Mode.SIGNED_IN`; `StoreMeta` gets `server`, `userName`, `pendingChanges: Int`, `sessionEnded: SessionEnd?` (`SIGNED_OUT`, `ACCOUNT_DELETED`, `DELETED_HERE`, `FINISH_MOVE`) and `signInEmails: Boolean?` (today `Boolean`; null until the server said it).
+- **In the snapshot:** `Mode.SIGNED_IN`; `StoreMeta` gets `server`, `userName`, `sessionEnded: SessionEnd?` (`SIGNED_OUT`, `ACCOUNT_DELETED`, `DELETED_HERE`, `FINISH_MOVE`) and `signInEmails: Boolean?` (today `Boolean`; null until the server said it).
 - `sessionEnded` lives in memory only. It is what Log in shows as its first note, and is gone after the next log-in or **Start without an account**.
 - `Moving` and `LoggedIn` differ only in Welcome back's words.
+- **A `GuestChoice` stays open** after `DoesNotFit` or `Failed`: it can be answered again, or cancelled.
+- **`store.startGuest(evenIfMoveUnfinished = false)`** answers `WriteResult.Gone`, and changes nothing, while a guest's move is unfinished (C14). Ask with `account.unfinishedMove()`, then call it again with `true`.
 
 ### 3.2 `AccountActions`, for chat 3
 
 Each asks the server and changes nothing on the phone but the four values that `meta` holds.
 
-`rename(name)`, `setSignInEmails(on)`, `changePassword(current, new)`, `changeEmail(email, password)`, `deleteAccount(password)`, `devices()`, `signOutDevice(id)`, `signOutOthers()`, `activity(offset, limit)`, `connections()`, `createKey(name, permissions)`, `setPermission(id, permission, on)`, `revoke(id)`: all `suspend`, all return `Answer`. A `401` in any of them ends the session exactly as in a sync round. `deleteAccount` wipes afterwards (`AccountDeleted`).
+`rename(name)`, `setSignInEmails(on)`, `changePassword(current, new)`, `changeEmail(email, password)`, `deleteAccount(password)`, `devices()`, `signOutDevice(id)`, `signOutOthers()`, `activity(offset, limit)`, `connections()`, `createKey(name, permissions)`, `setPermission(id, right, on)`, `revoke(id)`: all `suspend`, all return `Answer`. Their types (`SignedInDevice`, `AccountEvents`, `AiConnections`, `AiRight`, `NewAiKey`) are in `AccountPages.kt`. A `401` in any of them ends the session exactly as in a sync round. `deleteAccount` wipes afterwards (`AccountDeleted`).
 
-`HabitStore.importInto(mode)` of Stage C gets its signed-in half: `ImportOutcome` has `Imported`, `Refused(message)`, `Unknown` ([04c §6](04c-accounts-writes-and-privacy.md#6-imports-into-an-account-three-outcomes)).
+`store.backups.applyToAccount(picked, mode)` is the signed-in half of Stage C's `apply`: `ImportOutcome` has `Imported`, `OverLimit`, `Refused(message)`, `Unknown`, `Gone`. After `OverLimit` and `Refused` the file still waits, so that the other way can be tried ([04c §6](04c-accounts-writes-and-privacy.md#6-imports-into-an-account-three-outcomes)).
 
 ### 3.3 Who writes where
 

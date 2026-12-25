@@ -152,7 +152,7 @@ internal sealed interface TodayEvent { data class Tick(val habit: HabitId) : Tod
 1. **Real objects first:** pure functions directly; `HabitStore` over a temporary `habits.db` file (`TempHabitsDb`) on the JVM's bundled SQLite, because WAL, the second connection and reopening don't exist for an in-memory database (single-connection tests of one query may use one), with MockWebServer driven by `:core:testing`'s `FakeHabitsServer` (the twin of Flutter's `test/support/guest_server.dart`); fakes only for §5 seams (F18).
 2. **Shared cases** are read in place from `shared/`, and the server's limits from `backend/app/`, through system properties that `habitspen.quality` sets, with the files declared as inputs of the test task so a changed case always runs again ([stage-a.md §2.7](stage-a.md#27-reading-the-shared-files)); never copied ([01 §1](01-charter-and-parity.md#1-charter) parity rule 4).
 3. **Where tests run:** JVM for pure modules, `:core:network`, `:core:database` and `:core:data` (no Robolectric); Robolectric for Android core modules and features; devices for the Keystore and Macrobenchmarks. Robolectric test tasks run one fork at a time to keep the PC's memory free.
-4. **Coverage floors** (Kover, lines / branches): pure rule modules 90% / 85%; `:core:data`, `:core:database`, `:core:network` 80% / 70%. Floors live in `build-logic` and only rise (G7).
+4. **Coverage floors** (Kover, lines / branches): pure rule modules 90% / 85%; `:core:data`, `:core:database`, `:core:network` 80% / 70%. Floors live in `build-logic` and only rise (G7). Classes with `@Serializable` aren't counted: their branches are written by the serialization plugin.
 5. **Test-count ratchet:** `config/test-counts.properties` records each module's test count; fewer tests fail G7; `-PupdateTestCounts` rewrites the file, so a drop shows in review.
 6. Each test of a parity row names its ID from [01 §6](01-charter-and-parity.md#6-parity-inventory) in its KDoc (`T-14`); the parity gate counts them (testing document).
 
@@ -186,7 +186,9 @@ Android Lint checks written for this project (official Lint API, type-aware, run
 | `androidx.sqlite` (connections, statements, `BundledSQLiteDriver`) | `:core:database`, `AppGraph.kt` (makes the driver) |
 | `HabitsDb` | `:core:database`, `:core:data`, `AppGraph.kt` |
 | `android.database.sqlite`, `AndroidSQLiteDriver` (the phone's own SQLite) | test sources only ([ADR 0002](adr/0002-sqlite-persistence-engine.md), [ADR 0007](adr/0007-sql-ported-from-flutter.md)) |
-| `HabitsApi` and its parts, `okhttp3` | `:core:network`, `:core:data`, `AppGraph.kt` |
+| `HabitsApi` and its parts | `:core:network`, `:core:data`, `AppGraph.kt` |
+| `okhttp3` | `:core:network`, `AppGraph.kt`, `:core:testing` |
+| `Json` of kotlinx.serialization | `:core:sync-protocol`, `:core:network`, `:core:database`, `:core:data`, a ViewModel's saved draft |
 | `java.security.KeyStore`, `javax.crypto`, `androidx.biometric`, `android.content.SharedPreferences` | `:core:security` |
 | `AlarmManager`, `NotificationManager(Compat)`, `Notification.Builder`, `NotificationChannel`, `MediaPlayer`, `Vibrator` | `:core:reminders` (haptic ticks: `:core:designsystem`); alarms and notifications also in tests, which set what the phone allows |
 | `HabitStore`, `AccountActions`, `AppLock` as a composable's parameter or inside a composable | nowhere |

@@ -1,9 +1,13 @@
 package com.habitspen.core.data
 
 import com.habitspen.core.database.ExclusiveTurn
+import com.habitspen.core.database.GateResult
 import com.habitspen.core.database.HabitsDb
 import com.habitspen.core.database.MetaKey
+import com.habitspen.core.database.StageDb
 import com.habitspen.core.database.WriteGate
+import com.habitspen.core.database.unlessSqliteFails
+import com.habitspen.core.database.unsent
 import com.habitspen.core.database.withStage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
@@ -22,6 +26,12 @@ import java.time.Clock
 import java.time.ZoneOffset
 
 private const val SPARE_BYTES = 20L * 1024L * 1024L
+private const val REQUEST_NAME = "request"
+
+/** The most the server takes in one request. */
+private const val MAX_REQUEST_BYTES = 16L * 1024L * 1024L
+private const val TOO_BIG = "This file is too big to import into an account."
+private const val UNREADABLE = "Couldn't read this file. Try again."
 
 /** Where files that are being read wait, and how much room there is (ADR 0011). */
 public class BackupFiles(
@@ -54,6 +64,7 @@ public class Backups internal constructor(
     private val files: BackupFiles,
     private val idGenerator: () -> String,
     private val hooks: BackupHooks,
+    private val account: AccountImport,
 ) {
     // Reading a file never suspends, so one thread at a time is one file at a time.
     private val oneAtATime = files.io.limitedParallelism(1)
@@ -114,8 +125,61 @@ public class Backups internal constructor(
         }
     }
 
-    private suspend fun letGo(waiting: Picked, isKept: Boolean) {
+    /**
+     * Sends [picked] to the account, once (04c §6). The file keeps waiting when nothing was
+     * imported, so that the other way can be tried.
+     */
+    public suspend fun applyToAccount(picked: Staged, mode: ImportMode): ImportOutcome {
+        val waiting = withContext(oneAtATime) { staging.claim(picked, isImport = true) } ?: return ImportOutcome.Gone
+        var isKept = false
+        val request = File(files.folder, "$REQUEST_NAME-${picked.id}.json")
+        return try {
+            val outcome = overLimit(waiting, mode) ?: writeRequest(waiting, mode, request) ?: account.send(request)
+            isKept = outcome is ImportOutcome.OverLimit || outcome is ImportOutcome.Refused
+            outcome
+        } finally {
+            withContext(NonCancellable) { letGo(waiting, isKept, request) }
+        }
+    }
+
+    private suspend fun overLimit(waiting: Picked, mode: ImportMode): ImportOutcome? {
+        val looked = gate.tryExclusive {
+            skipPublish()
+            withStage(staging.stageFile(waiting.staged.id)) { tx { importRefusal(waiting.counts, mode) } }
+        }
+        return when (looked) {
+            is GateResult.Ok -> looked.value?.let(ImportOutcome::OverLimit)
+            is GateResult.Failed -> ImportOutcome.Refused(UNREADABLE)
+        }
+    }
+
+    /** Null when the request is written and small enough. */
+    private suspend fun writeRequest(waiting: Picked, mode: ImportMode, request: File): ImportOutcome? =
         withContext(oneAtATime) {
+            val context = currentCoroutineContext()
+            try {
+                val stage = staging.stageFile(waiting.staged.id)
+                val isWritten = unlessSqliteFails {
+                    request.bufferedWriter().use { out ->
+                        StageDb.readBack(stage) { ImportRequest(out) { context.ensureActive() }.write(unsent, mode) }
+                    }
+                    true
+                }
+                when {
+                    isWritten == null -> ImportOutcome.Refused(UNREADABLE)
+                    request.length() > MAX_REQUEST_BYTES -> ImportOutcome.Refused(TOO_BIG)
+                    else -> null
+                }
+            } catch (broken: TooManyParts) {
+                ImportOutcome.Refused("${broken.message.orEmpty()} can't be imported: its days changed too many times.")
+            } catch (_: IOException) {
+                ImportOutcome.Refused(UNREADABLE)
+            }
+        }
+
+    private suspend fun letGo(waiting: Picked, isKept: Boolean, request: File? = null) {
+        withContext(oneAtATime) {
+            request?.delete()
             if (isKept) staging.putBack(waiting) else staging.stageFile(waiting.staged.id).delete()
         }
     }
@@ -185,7 +249,9 @@ public class Backups internal constructor(
 }
 
 private suspend fun ExclusiveTurn.requireGuest() {
-    check(read { meta(MetaKey.MODE) } == MODE_GUEST) { "Only a guest takes a file in; an account's import is Stage E" }
+    check(
+        read { meta(MetaKey.MODE) } == MODE_GUEST,
+    ) { "Only a guest takes a file in; an account sends it to its server" }
 }
 
 // UTC to the second, as `2026-12-24T09:30:00+00:00`.

@@ -81,7 +81,8 @@ internal fun <T> GateResult<WriteResult<T>>.toWriteResult(): WriteResult<T> = wh
 }
 
 /**
- * Authorised reasons for [HabitStore.wipe] in Stage A (04 §7, 04c §3, stage-a.md §2.4).
+ * Why the data on the phone may be deleted (04 §7, 04c §3). [HabitStore.wipe] takes the first; the
+ * others come from [HabitStore.startGuest] and [HabitStore.account].
  */
 public enum class WipeReason(
     /** Wire marker written to `meta.wipe_pending` while the wipe runs. */
@@ -92,4 +93,16 @@ public enum class WipeReason(
 
     /** Starting fresh without an account from the signed-out state. */
     START_WITHOUT_ACCOUNT("start_without_account"),
+
+    /** The person logged out. */
+    LOG_OUT("log_out"),
+
+    /** The server said that the account is gone, or the person deleted it here. */
+    ACCOUNT_DELETED("account_deleted"),
+
+    /** Another account logged in. */
+    OTHER_ACCOUNT("other_account"),
+
+    /** A guest logged in and chose the account's data instead of the phone's. */
+    USE_ONLY_MY_ACCOUNT("use_only_my_account"),
 }

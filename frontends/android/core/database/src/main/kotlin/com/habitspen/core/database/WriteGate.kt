@@ -263,6 +263,11 @@ public class ExclusiveTurn internal constructor(
         changeSet = changeSet.plus(ChangeSet.RELOAD)
     }
 
+    /** Marks the settings as changed: whose phone this is isn't kept in `habits.db` alone. */
+    public fun markMetaChanged() {
+        changeSet = changeSet.plus(ChangeSet(metaChanges = setOf(MetaKey.MODE)))
+    }
+
     /** Suppresses snapshot publication at the end of this turn (e.g. after [OpenResult.CannotOpen]). */
     public fun skipPublish() {
         publishSkipped = true

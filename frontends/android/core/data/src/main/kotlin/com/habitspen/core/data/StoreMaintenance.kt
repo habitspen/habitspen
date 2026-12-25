@@ -2,6 +2,7 @@ package com.habitspen.core.data
 
 import com.habitspen.core.database.ExclusiveTurn
 import com.habitspen.core.database.MetaKey
+import com.habitspen.core.database.WriteTx
 import com.habitspen.core.domain.limits.nextStamp
 import com.habitspen.core.model.Journal
 import com.habitspen.core.model.JournalId
@@ -9,6 +10,11 @@ import com.habitspen.core.model.PaletteColor
 import java.time.Clock
 
 private const val MAIN_JOURNAL_NAME = "Journal"
+
+// Whose data each pending wipe may find; anything else contradicts itself, and nothing is deleted.
+private val OF_NOBODY = setOf(WipeReason.START_WITHOUT_ACCOUNT.wire, WipeReason.OTHER_ACCOUNT.wire)
+private val OF_AN_ACCOUNT = setOf(WipeReason.LOG_OUT.wire, WipeReason.ACCOUNT_DELETED.wire)
+private val OF_A_GUEST = setOf(WipeReason.DELETE_GUEST_DATA.wire, WipeReason.USE_ONLY_MY_ACCOUNT.wire)
 
 // What a test can step into, in one holder.
 internal class StoreHooks(
@@ -26,14 +32,16 @@ internal class StoreStepHooks(
     val afterStartGuestPending: () -> Unit = {},
     val afterStartGuestCommit: () -> Unit = {},
     val afterStartGuestVacuum: () -> Unit = {},
+    val afterSessionSaved: () -> Unit = {},
+    val afterMovePrepared: () -> Unit = {},
 )
 
 internal suspend fun ExclusiveTurn.hasValidRecoveryState(): Boolean = read {
     val mode = meta(MetaKey.MODE)
     val pending = meta(MetaKey.WIPE_PENDING)
     when (mode) {
-        null -> pending == null || pending == WipeReason.START_WITHOUT_ACCOUNT.wire
-        MODE_GUEST -> pending == null || pending == WipeReason.DELETE_GUEST_DATA.wire
+        null -> pending == null || pending in OF_NOBODY || (pending in OF_AN_ACCOUNT && meta(MetaKey.USER_ID) != null)
+        MODE_GUEST -> pending == null || pending in OF_A_GUEST
         else -> false
     }
 }
@@ -79,17 +87,28 @@ internal suspend fun ExclusiveTurn.verifyWipeAllowed(reason: WipeReason) {
         WipeReason.START_WITHOUT_ACCOUNT -> check(storedMode == null) {
             "WipeReason.START_WITHOUT_ACCOUNT is allowed only when signed out"
         }
+
+        WipeReason.LOG_OUT, WipeReason.ACCOUNT_DELETED, WipeReason.OTHER_ACCOUNT, WipeReason.USE_ONLY_MY_ACCOUNT ->
+            error("$reason comes only from HabitStore.account")
     }
 }
 
-internal suspend fun ExclusiveTurn.performWipe(reason: WipeReason, stepHooks: StoreStepHooks) {
+/** Empties the phone. [then] is written in the transaction that deletes, so neither is there alone. */
+internal suspend fun ExclusiveTurn.performWipe(
+    reason: WipeReason,
+    stepHooks: StoreStepHooks,
+    endSession: suspend () -> Unit,
+    then: WriteTx.() -> Unit,
+) {
     bumpEpoch()
     stepHooks.beforeWipePending()
     tx { meta.set(MetaKey.WIPE_PENDING, reason.wire) }
     stepHooks.afterWipePending()
+    endSession()
     tx {
         wipeKeepingSettings()
         meta.set(MetaKey.VACUUM_AFTER_WIPE, META_TRUE_ONE)
+        then()
     }
     stepHooks.afterWipeDelete()
     val vacuumProblem = checkpointAndVacuum()

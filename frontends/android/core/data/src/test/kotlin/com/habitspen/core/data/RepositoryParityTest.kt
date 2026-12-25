@@ -12,6 +12,7 @@ import com.habitspen.core.model.Importance
 import com.habitspen.core.model.ScheduleSegment
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.testing.TempHabitsDb
+import com.habitspen.core.testing.noServer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -222,7 +223,7 @@ public class RepositoryParityTest {
             try {
                 val h = store.addTestHabit("Temp", startDate = day)
                 store.applyTurn {
-                    habits.put(HabitRow.deletion(h.id, h.startDate, updatedAt = 99L), dirty = true)
+                    habits.put(HabitRow.deletion(h.id, h.kind, h.startDate, updatedAt = 99L), dirty = true)
                 }
                 val snapBefore = store.requireSnapshot()
                 assertEquals(WriteResult.Gone, store.logEntry(h.id, day, 100))
@@ -255,6 +256,7 @@ public class RepositoryParityTest {
                 writer = dispatcher,
                 figureBudgetBytes = DEFAULT_TEST_BUDGET_BYTES,
                 backupFiles = testBackupFiles(dispatcher),
+                server = noServer(dispatcher),
             )
             try {
                 store.open()

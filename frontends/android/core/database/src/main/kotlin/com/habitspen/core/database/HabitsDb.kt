@@ -30,7 +30,7 @@ private val SQLITE_HEADER_BYTES: ByteArray = "SQLite format 3\u0000".toByteArray
  * Construction stores only parameters and touches no disk (stage-a.md §2.2). Opening and writing
  * happen through [WriteGate]; on-demand reads run on [io] behind the reader's [Mutex].
  */
-public class HabitsDb(private val file: File, private val io: CoroutineDispatcher, private val freeBytes: () -> Long) {
+public class HabitsDb(private val file: File, internal val io: CoroutineDispatcher, private val freeBytes: () -> Long) {
     private val driver = BundledSQLiteDriver()
     private val readerMutex = Mutex()
     private var writerCache: StatementCache? = null
@@ -242,6 +242,14 @@ public class HabitsDb(private val file: File, private val io: CoroutineDispatche
 }
 
 // SQLite signals a busy checkpoint through column zero, even if stepping the statement succeeded.
+
+/** [HabitsDb.readOnReader], with a failure of SQLite, or a file that isn't open, as an answer. */
+public suspend fun <T> HabitsDb.tryReadOnReader(block: SnapshotReads.() -> T): GateResult<T> = try {
+    if (isOpen) GateResult.Ok(readOnReader(block)) else GateResult.Failed(OpenProblem.Corrupt)
+} catch (_: SQLiteException) {
+    GateResult.Failed(withContext(io) { classifyFailure() })
+}
+
 private fun StatementCache.truncateWal(): OpenProblem? {
     val busy = singleIntOrNull(
         key = ConnectionSql.PRAGMA_WAL_CHECKPOINT_TRUNCATE,

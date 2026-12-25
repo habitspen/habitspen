@@ -78,6 +78,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         SteadyRefreshRate.apply(this)
         (application as HabitsApplication).reminders.refresh()
+        (application as HabitsApplication).graph.store.sync.appOpened()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        (application as HabitsApplication).graph.store.sync.appLeft()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

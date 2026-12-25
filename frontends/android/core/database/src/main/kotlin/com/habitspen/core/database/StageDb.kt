@@ -130,8 +130,18 @@ public class StageDb private constructor(private val cache: StatementCache) : Au
     private fun number(prepare: (SQLiteConnection) -> SQLiteStatement): Int =
         cache.oneShot(prepare) { if (it.step() && !it.isNull(0)) it.getInt(0) else 0 }
 
-    /** Makes an empty stage. */
+    /** Makes an empty stage, or reads one back. */
     public companion object {
+        /** Reads what a finished stage in [file] holds; every row of it counts as unsent. */
+        public fun <T> readBack(file: File, block: SnapshotReads.() -> T): T {
+            val cache = StatementCache(BundledSQLiteDriver().open(file.path, SQLITE_OPEN_READWRITE))
+            try {
+                return SnapshotReads(cache).block()
+            } finally {
+                cache.close()
+            }
+        }
+
         /** A new, empty stage in [file]; what was there goes. */
         public fun create(file: File): StageDb {
             file.delete()

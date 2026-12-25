@@ -176,12 +176,14 @@
     <string name="library_kotlin" translatable="false">Kotlin</string>
     <string name="library_coroutines" translatable="false">kotlinx.coroutines</string>
     <string name="library_serialization" translatable="false">kotlinx.serialization</string>
+    <string name="library_okhttp" translatable="false">OkHttp &amp; Okio</string>
     <string name="library_guava" translatable="false">Guava ListenableFuture</string>
     <string name="library_jspecify" translatable="false">JSpecify</string>
     <string name="library_sqlite" translatable="false">SQLite</string>
     <string name="library_fonts" translatable="false">Outfit &amp; Urbanist</string>
     <string name="maker_android" translatable="false">The Android Open Source Project</string>
     <string name="maker_jetbrains" translatable="false">JetBrains</string>
+    <string name="maker_square" translatable="false">Square, Inc.</string>
     <string name="maker_google" translatable="false">Google</string>
     <string name="maker_jspecify" translatable="false">The JSpecify Authors</string>
     <string name="maker_sqlite" translatable="false">D. Richard Hipp and contributors</string>

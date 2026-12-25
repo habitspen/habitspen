@@ -29,11 +29,26 @@ internal data class ApiFileLocation(
     val isApp: Boolean
         get() = pkg == APP_PKG || pkg.startsWith("$APP_PKG.") || (pkg.isEmpty() && normalizedPath.contains("/app/"))
 
+    val isFeature: Boolean
+        get() = pkg.startsWith("$FEATURE_PKG.") || normalizedPath.contains("/feature/")
+
     val isAppGraph: Boolean
         get() = fileName == "AppGraph.kt"
 
     val isAnyGraph: Boolean
         get() = fileName.endsWith("Graph.kt")
+
+    val isNetwork: Boolean
+        get() = isInModule(packagePrefix = NETWORK_PKG, pathSegment = "/core/network/")
+
+    val isSyncProtocol: Boolean
+        get() = isInModule(packagePrefix = SYNC_PROTOCOL_PKG, pathSegment = "/core/sync-protocol/")
+
+    val allowsOkHttp: Boolean
+        get() = isNetwork || isTesting || isAppGraph || isTest
+
+    val allowsJson: Boolean
+        get() = isSyncProtocol || isNetwork || isData || isDatabase || isTesting || isTest || isFeature
 
     val allowsAndroidxSqlite: Boolean
         get() = isDatabase || isAppGraph
@@ -57,6 +72,9 @@ internal data class ApiFileLocation(
         private const val TESTING_PKG = "com.habitspen.core.testing"
         private const val DESIGN_SYSTEM_PKG = "com.habitspen.core.designsystem"
         private const val REMINDERS_PKG = "com.habitspen.core.reminders"
+        private const val NETWORK_PKG = "com.habitspen.core.network"
+        private const val SYNC_PROTOCOL_PKG = "com.habitspen.core.syncprotocol"
+        private const val FEATURE_PKG = "com.habitspen.feature"
         private const val APP_PKG = "com.habitspen.app"
 
         fun from(context: JavaContext): ApiFileLocation {
@@ -75,6 +93,7 @@ internal data class ApiFileLocation(
 internal object ApiOwnerMatchers {
     const val HABITS_DB_FQN: String = "com.habitspen.core.database.HabitsDb"
     const val ANDROID_SQLITE_DRIVER_FQN: String = "androidx.sqlite.driver.AndroidSQLiteDriver"
+    const val JSON_FQN: String = "kotlinx.serialization.json.Json"
     const val COMPOSABLE_ANNOTATION_FQN: String = "androidx.compose.runtime.Composable"
 
     val FORBIDDEN_COMPOSABLE_TYPES: Set<String> = setOf(
@@ -87,6 +106,8 @@ internal object ApiOwnerMatchers {
         "com.habitspen.core.data.StoreReads",
         "com.habitspen.core.data.Backups",
         "com.habitspen.core.data.AccountActions",
+        "com.habitspen.core.data.AccountDoor",
+        "com.habitspen.core.data.SyncDoor",
         "com.habitspen.core.security.AppLock",
         "com.habitspen.core.reminders.Reminders",
         "HabitStore",
@@ -98,6 +119,8 @@ internal object ApiOwnerMatchers {
         "StoreReads",
         "Backups",
         "AccountActions",
+        "AccountDoor",
+        "SyncDoor",
         "AppLock",
         "Reminders",
     )
@@ -108,6 +131,8 @@ internal object ApiOwnerMatchers {
 
     fun isAndroidxSqliteReference(imported: String): Boolean =
         imported == "androidx.sqlite" || imported.startsWith("androidx.sqlite.")
+
+    fun isOkHttpReference(imported: String): Boolean = imported == "okhttp3" || imported.startsWith("okhttp3.")
 
     fun isPlatformSqliteCall(methodName: String, resolvedFqn: String?): Boolean = methodName == "AndroidSQLiteDriver" ||
         resolvedFqn?.startsWith("android.database.sqlite.") == true ||

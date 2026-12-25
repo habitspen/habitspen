@@ -8,6 +8,7 @@ import com.habitspen.core.model.Importance
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.testing.MutableClock
 import com.habitspen.core.testing.TempHabitsDb
+import com.habitspen.core.testing.noServer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -38,6 +39,7 @@ internal suspend fun openStore(
     stepHooks: StoreStepHooks = StoreStepHooks(),
     backupFiles: BackupFiles = testBackupFiles(writer),
     backupHooks: BackupHooks = BackupHooks(),
+    server: ServerAccess = noServer(writer),
     idGenerator: () -> String = { java.util.UUID.randomUUID().toString() },
 ): HabitStore {
     val store = HabitStore(
@@ -46,8 +48,11 @@ internal suspend fun openStore(
         writer = writer,
         figureBudgetBytes = budgetBytes,
         backupFiles = backupFiles,
-        idGenerator = idGenerator,
-        hooks = StoreHooks(figures = figuresHooks, steps = stepHooks, backup = backupHooks),
+        server = server,
+        inside = StoreInside(
+            idGenerator = idGenerator,
+            hooks = StoreHooks(figures = figuresHooks, steps = stepHooks, backup = backupHooks),
+        ),
     )
     store.open()
     val state = store.state.first { it !is StoreState.Opening }

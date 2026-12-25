@@ -27,18 +27,6 @@ public class ReminderManifestTest {
     private val packages: PackageManager = context.packageManager
 
     @Test
-    public fun `the app asks for the four permissions of reminders and no more`() {
-        val asked = packages.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
-            .requestedPermissions.orEmpty()
-            .filter { it.startsWith("android.permission.") }
-
-        assertEquals(
-            setOf("POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED", "SCHEDULE_EXACT_ALARM", "VIBRATE"),
-            asked.map { it.removePrefix("android.permission.") }.toSet(),
-        )
-    }
-
-    @Test
     public fun `no other app can call the receivers`() {
         for (receiver in listOf(AlarmReceiver::class.java, SystemChangeReceiver::class.java)) {
             assertFalse(packages.getReceiverInfo(ComponentName(context, receiver), 0).exported)

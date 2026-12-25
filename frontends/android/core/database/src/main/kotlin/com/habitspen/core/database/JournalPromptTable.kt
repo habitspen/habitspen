@@ -144,7 +144,7 @@ private fun bindJournalPromptUpsert(stmt: SQLiteStatement, row: JournalPromptRow
     stmt.bindBool(PARAM_KNOWN, known)
 }
 
-private fun readJournalPromptRow(stmt: SQLiteStatement): JournalPromptRow = JournalPromptRow(
+internal fun readJournalPromptRow(stmt: SQLiteStatement): JournalPromptRow = JournalPromptRow(
     id = stmt.getText(COL_ID),
     text = stmt.getText(COL_TEXT),
     position = stmt.getInt(COL_POSITION),
