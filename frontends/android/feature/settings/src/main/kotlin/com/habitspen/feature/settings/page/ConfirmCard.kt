@@ -1,11 +1,13 @@
-package com.habitspen.feature.settings.data
+package com.habitspen.feature.settings.page
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -23,11 +25,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.habitspen.core.designsystem.controls.HpSpinner
 import com.habitspen.core.designsystem.controls.LocalHpCovered
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.theme.HpRadii
@@ -38,19 +42,29 @@ private val MARGIN = 18.dp
 private val MAX_WIDTH = 480.dp
 private const val WAITING = 0.45f
 
-/** What the card's first answer is called, and whether it takes something away for good. */
-internal class ConfirmAnswer(val label: String, val isDestructive: Boolean = false, val isEnabled: Boolean = true)
+/**
+ * What the card's first answer is called and whether it takes something away for good. While it
+ * [isBusy] a ring turns beside it and neither answer takes a tap. A [isCancelQuiet] way out is grey.
+ */
+internal class ConfirmAnswer(
+    val label: String,
+    val isDestructive: Boolean = false,
+    val isEnabled: Boolean = true,
+    val isBusy: Boolean = false,
+    val isCancelQuiet: Boolean = false,
+)
 
 /**
- * A guest's confirmation at the bottom of the screen (`_confirmGuestAction`): the question, what
- * [extra] adds, the answer, and a quiet way out. Back or a tap beside it takes the way out.
+ * A confirmation at the bottom of the screen (`_confirmGuestAction`, `_SignOutDialog`): the
+ * question, what [extra] adds, the answer, and a quiet way out. Back or a tap beside it takes the
+ * way out.
  */
 // Reason: the card's words, its two answers and its extra button are one contract.
 @Suppress("LongParameterList")
 @Composable
-internal fun GuestConfirmCard(
+internal fun ConfirmCard(
     title: String,
-    body: String,
+    body: AnnotatedString,
     answer: ConfirmAnswer,
     cancel: String,
     onConfirm: () -> Unit,
@@ -59,11 +73,12 @@ internal fun GuestConfirmCard(
 ) {
     // A window of its own would lie above the lock (stage-d.md §4.5).
     if (LocalHpCovered.current) return
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val wayOut: () -> Unit = { if (!answer.isBusy) onCancel() }
+    Dialog(onDismissRequest = wayOut, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(onCancel) { detectTapGestures { onCancel() } }
+                .pointerInput(wayOut) { detectTapGestures { wayOut() } }
                 .navigationBarsPadding()
                 .padding(MARGIN),
             contentAlignment = Alignment.BottomCenter,
@@ -80,7 +95,12 @@ internal fun GuestConfirmCard(
                 )
                 extra()
                 AnswerButton(answer = answer, onClick = onConfirm, modifier = Modifier.padding(top = 18.dp))
-                WayOut(label = cancel, onClick = onCancel, modifier = Modifier.padding(top = 6.dp))
+                WayOut(
+                    label = cancel,
+                    isQuiet = answer.isCancelQuiet,
+                    onClick = wayOut,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
         }
     }
@@ -116,11 +136,12 @@ private fun AnswerButton(answer: ConfirmAnswer, onClick: () -> Unit, modifier: M
         colors.isDark -> colors.switchKnob
         else -> colors.sheetBackground
     }
+    val takesTaps = answer.isEnabled && !answer.isBusy
     Box(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (answer.isEnabled) 1f else WAITING)
-            .hpPress(onClick = onClick, enabled = answer.isEnabled)
+            .hpPress(onClick = onClick, enabled = takesTaps)
             .background(color = fill, shape = shape)
             .then(
                 if (colors.isGlass && !answer.isDestructive) {
@@ -133,15 +154,22 @@ private fun AnswerButton(answer: ConfirmAnswer, onClick: () -> Unit, modifier: M
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            text = answer.label,
-            style = HpType.body(sizeSp = 16f, weight = FontWeight.Bold, color = ink, textAlign = TextAlign.Center),
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (answer.isBusy) HpSpinner(size = 18.dp, strokeWidth = 2.dp, color = ink)
+            BasicText(
+                text = answer.label,
+                style = HpType.body(sizeSp = 16f, weight = FontWeight.Bold, color = ink, textAlign = TextAlign.Center),
+            )
+        }
     }
 }
 
 @Composable
-private fun WayOut(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun WayOut(label: String, isQuiet: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = HpTheme.colors
     Box(
         modifier = modifier.fillMaxWidth().hpPress(onClick = onClick).heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
@@ -151,7 +179,7 @@ private fun WayOut(label: String, onClick: () -> Unit, modifier: Modifier = Modi
             style = HpType.body(
                 sizeSp = 16f,
                 weight = FontWeight.Bold,
-                color = HpTheme.colors.ink,
+                color = if (isQuiet) colors.muted else colors.ink,
                 textAlign = TextAlign.Center,
             ),
         )

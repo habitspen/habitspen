@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -23,19 +24,31 @@ import com.habitspen.feature.settings.about.AboutScreen
 import com.habitspen.feature.settings.about.LicenceText
 import com.habitspen.feature.settings.about.LicenceTextPage
 import com.habitspen.feature.settings.about.LicencesPage
+import com.habitspen.feature.settings.account.AccountScreen
+import com.habitspen.feature.settings.account.AccountSheetViewModel
+import com.habitspen.feature.settings.account.AccountViewModel
+import com.habitspen.feature.settings.ai.AiLinks
+import com.habitspen.feature.settings.ai.AiScreen
+import com.habitspen.feature.settings.ai.AiViewModel
+import com.habitspen.feature.settings.ai.NewKeyViewModel
 import com.habitspen.feature.settings.appearance.AppearanceScreen
 import com.habitspen.feature.settings.appearance.AppearanceViewModel
 import com.habitspen.feature.settings.data.DataScreen
 import com.habitspen.feature.settings.data.DataViewModel
 import com.habitspen.feature.settings.data.Documents
+import com.habitspen.feature.settings.data.SyncViewModel
 import com.habitspen.feature.settings.guest.GuestAccountPage
 import com.habitspen.feature.settings.guest.GuestAiPage
 import com.habitspen.feature.settings.guest.GuestPrivacyPage
+import com.habitspen.feature.settings.index.IndexViewModel
 import com.habitspen.feature.settings.index.SettingsIndex
 import com.habitspen.feature.settings.lock.LockSectionScreen
 import com.habitspen.feature.settings.lock.LockViewModel
 import com.habitspen.feature.settings.notifications.NotificationsScreen
 import com.habitspen.feature.settings.notifications.NotificationsViewModel
+import com.habitspen.feature.settings.privacy.ActivityViewModel
+import com.habitspen.feature.settings.privacy.PrivacyScreen
+import com.habitspen.feature.settings.privacy.SecurityViewModel
 import kotlinx.serialization.Serializable
 import java.time.Clock
 
@@ -94,6 +107,8 @@ public data class SettingsLinks(
     val onToast: (ToastWords) -> Unit,
     /** Where the page **Notifications** leads. */
     val notifications: NotificationsLinks,
+    /** True while a new access key is on the screen, which stays out of the recent apps (C45). */
+    val onSecretShown: (Boolean) -> Unit = {},
 )
 
 /** Where **What rings** leads. */
@@ -109,6 +124,7 @@ public data class NotificationsLinks(
 /** Makes the Settings tab's state holder. */
 public fun settingsViewModelFactory(store: HabitStore, lock: AppLock): ViewModelProvider.Factory = viewModelFactory {
     initializer { LockViewModel(store, lock) }
+    initializer { IndexViewModel(store) }
 }
 
 /** The Settings tab, with the factory of [settingsViewModelFactory]. */
@@ -121,6 +137,8 @@ public fun SettingsTab(
 ) {
     val model: LockViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
+    val indexModel: IndexViewModel = viewModel(factory = factory)
+    val index by indexModel.state.collectAsStateWithLifecycle()
     SettingsIndex(
         version = appVersion(),
         onOpen = { links.onOpen(SettingsPageKey(it)) },
@@ -128,6 +146,7 @@ public fun SettingsTab(
         bottomInset = bottomInset,
         modifier = modifier,
         isLocked = state.isOn,
+        index = index,
     )
 }
 
@@ -141,44 +160,62 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
     onBack: () -> Unit,
 ) {
     entry<SettingsPageKey> { key ->
+        // Who uses the phone decides what four of the pages show.
+        val indexModel = viewModel { IndexViewModel(store) }
+        val index by indexModel.state.collectAsStateWithLifecycle()
+        val isAccount = index.account != null
         when (key.page) {
-            SettingsPage.ACCOUNT -> GuestAccountPage(onBack = onBack, onNotYet = links.onNotYet)
-
-            SettingsPage.APPEARANCE -> {
-                val model = viewModel { AppearanceViewModel(store) }
-                AppearanceScreen(viewModel = model, onBack = onBack, onToast = links.onToast)
+            SettingsPage.ACCOUNT -> if (isAccount) {
+                AccountScreen(
+                    viewModel = viewModel { AccountViewModel(store) },
+                    sheets = viewModel { AccountSheetViewModel(store) },
+                    onBack = onBack,
+                    onToast = links.onToast,
+                )
+            } else {
+                GuestAccountPage(onBack = onBack, onNotYet = links.onNotYet)
             }
+
+            SettingsPage.APPEARANCE ->
+                AppearanceScreen(viewModel { AppearanceViewModel(store) }, onBack = onBack, onToast = links.onToast)
 
             SettingsPage.NOTIFICATIONS -> {
                 val model = viewModel { NotificationsViewModel(store, reminders) }
                 NotificationsScreen(viewModel = model, links = links.notifications, onBack = onBack)
             }
 
-            SettingsPage.PRIVACY -> {
-                val model = viewModel { LockViewModel(store, lock) }
-                GuestPrivacyPage(onBack = onBack) {
-                    LockSectionScreen(
-                        viewModel = model,
-                        onToast = links.onToast,
-                        modifier = Modifier.padding(bottom = 26.dp),
-                    )
-                }
-            }
+            SettingsPage.PRIVACY -> PrivacyEntry(
+                lock = viewModel { LockViewModel(store, lock) },
+                security = accountViewModel(isAccount) { SecurityViewModel(store, clock) },
+                activity = accountViewModel(isAccount) { ActivityViewModel(store, clock) },
+                links = links,
+                onBack = onBack,
+            )
 
             SettingsPage.DATA -> {
-                val context = LocalContext.current.applicationContext
-                val documents = remember(context) { Documents.of(context.contentResolver) }
-                val model = viewModel { DataViewModel(store, documents, clock) }
-                DataScreen(viewModel = model, onBack = onBack, onNotYet = links.onNotYet, onToast = links.onToast)
+                val documents = rememberDocuments()
+                DataScreen(
+                    viewModel = viewModel { DataViewModel(store, documents, clock) },
+                    onBack = onBack,
+                    onNotYet = links.onNotYet,
+                    onToast = links.onToast,
+                    sync = accountViewModel(isAccount) { SyncViewModel(store, clock) },
+                )
             }
 
-            SettingsPage.AI -> GuestAiPage(onBack = onBack, onNotYet = links.onNotYet)
+            SettingsPage.AI -> AiEntry(
+                ai = accountViewModel(isAccount) { AiViewModel(store, clock) },
+                newKey = accountViewModel(isAccount) { NewKeyViewModel(store) },
+                links = links,
+                onBack = onBack,
+            )
 
             SettingsPage.ABOUT -> AboutScreen(
                 version = appVersion(),
                 onBack = onBack,
                 onLicences = { links.onOpen(LicencesKey) },
                 onToast = links.onToast,
+                server = index.server,
             )
         }
     }
@@ -186,6 +223,54 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
         LicencesPage(onBack = onBack, onOpen = { licence -> links.onOpen(LicenceKey(licence.name)) })
     }
     entry<LicenceKey> { key -> LicenceTextPage(licence = LicenceText.valueOf(key.licence), onBack = onBack) }
+}
+
+/** A state holder that only an account has; a guest gets none. */
+@Composable
+private inline fun <reified T : ViewModel> accountViewModel(isAccount: Boolean, crossinline make: () -> T): T? =
+    if (isAccount) viewModel { make() } else null
+
+/** **AI & MCP**: a guest's page only says that it needs an account. */
+@Composable
+private fun AiEntry(ai: AiViewModel?, newKey: NewKeyViewModel?, links: SettingsLinks, onBack: () -> Unit) {
+    if (ai != null && newKey != null) {
+        val own = AiLinks(onBack = onBack, onToast = links.onToast, onSecretShown = links.onSecretShown)
+        AiScreen(ai = ai, newKey = newKey, links = own)
+    } else {
+        GuestAiPage(onBack = onBack, onNotYet = links.onNotYet)
+    }
+}
+
+/** **Privacy & security**: an account's has devices and activity below the lock, a guest's a note. */
+@Composable
+private fun PrivacyEntry(
+    lock: LockViewModel,
+    security: SecurityViewModel?,
+    activity: ActivityViewModel?,
+    links: SettingsLinks,
+    onBack: () -> Unit,
+) {
+    val section: @Composable () -> Unit = {
+        LockSectionScreen(viewModel = lock, onToast = links.onToast, modifier = Modifier.padding(bottom = 26.dp))
+    }
+    if (security != null && activity != null) {
+        PrivacyScreen(
+            security = security,
+            activity = activity,
+            onBack = onBack,
+            onToast = links.onToast,
+            lock = section,
+        )
+    } else {
+        GuestPrivacyPage(onBack = onBack, lock = section)
+    }
+}
+
+/** The phone's files, as the backup buttons reach them. */
+@Composable
+private fun rememberDocuments(): Documents {
+    val context = LocalContext.current.applicationContext
+    return remember(context) { Documents.of(context.contentResolver) }
 }
 
 /** The version a person knows the app by, without a build number. */

@@ -1,18 +1,26 @@
 package com.habitspen.core.testing
 
+import com.habitspen.core.data.AccountEvent
+import com.habitspen.core.data.AiConnection
+import com.habitspen.core.data.AiRight
+import com.habitspen.core.syncprotocol.ActivityWire
 import com.habitspen.core.syncprotocol.CategoryWire
+import com.habitspen.core.syncprotocol.ConnectionWire
 import com.habitspen.core.syncprotocol.DayNoteWire
+import com.habitspen.core.syncprotocol.DeviceWire
 import com.habitspen.core.syncprotocol.EntryWire
 import com.habitspen.core.syncprotocol.GroupWire
 import com.habitspen.core.syncprotocol.HabitWire
 import com.habitspen.core.syncprotocol.JournalEntryWire
 import com.habitspen.core.syncprotocol.JournalWire
+import com.habitspen.core.syncprotocol.PermissionsWire
 import com.habitspen.core.syncprotocol.PromptWire
 import com.habitspen.core.syncprotocol.SegmentWire
 import com.habitspen.core.syncprotocol.SyncRows
 import com.habitspen.core.syncprotocol.SyncTable
 import com.habitspen.core.syncprotocol.WireRow
 import com.habitspen.core.syncprotocol.tableOf
+import java.time.Instant
 
 /** Where a row is kept: its table and its key in it. */
 internal data class RowKey(val table: SyncTable, val key: String)
@@ -38,6 +46,92 @@ public class FakeAccount internal constructor(
 
     /** Whether log-ins on new devices are told by email. */
     public var signInEmails: Boolean = false
+
+    private val signIns = mutableListOf<DeviceWire>()
+    private val events = mutableListOf<ActivityWire>()
+    private val apps = mutableListOf<ConnectionWire>()
+    internal val devices: List<DeviceWire>
+        get() = signIns
+    internal val activity: List<ActivityWire>
+        get() = events
+    internal val connections: List<ConnectionWire>
+        get() = apps
+
+    /** The signed-in devices the server lists, by their IDs. */
+    public val deviceIds: List<String>
+        get() = devices.map { it.id }
+
+    /** Lists a signed-in device; [isThisPhone] marks the one that asks. */
+    public fun signedIn(id: String, name: String, platform: String, lastUsedAt: Instant, isThisPhone: Boolean = false) {
+        signIns += DeviceWire(
+            id = id,
+            deviceName = name,
+            platform = platform,
+            lastUsedAt = lastUsedAt.toEpochMilli(),
+            current = isThisPhone,
+        )
+    }
+
+    /** Puts an event into Recent activity, after the ones already there: newest first. */
+    public fun happened(event: AccountEvent) {
+        events += ActivityWire(
+            id = event.id,
+            at = event.at.toEpochMilli(),
+            kind = event.kind,
+            title = event.title,
+            device = event.device,
+            ip = event.ip,
+            current = event.isThisPhone,
+        )
+    }
+
+    /** What each connected app or key may do, by its name. */
+    public val rights: Map<String, Set<AiRight>>
+        get() = apps.associate { it.name to rightsOf(it.permissions) }
+
+    /** Connects an app that signed in, or an access key. */
+    public fun connected(connection: AiConnection) {
+        val last = connection.lastUsedAt
+        connect(
+            ConnectionWire(
+                id = connection.id,
+                kind = if (connection.isApp) "oauth" else "key",
+                name = connection.name,
+                tokenPrefix = connection.keyStart,
+                permissions = PermissionsWire(
+                    canLogHabits = AiRight.LOG_HABITS in connection.rights,
+                    canWriteHabits = AiRight.WRITE_HABITS in connection.rights,
+                    canReadJournal = AiRight.READ_JOURNAL in connection.rights,
+                    canWriteJournal = AiRight.WRITE_JOURNAL in connection.rights,
+                    canArchiveHabits = AiRight.ARCHIVE_HABITS in connection.rights,
+                ),
+                createdAt = connection.createdAt.toEpochMilli(),
+                lastUsedAt = last?.toEpochMilli(),
+            ),
+        )
+    }
+
+    private fun rightsOf(permissions: PermissionsWire): Set<AiRight> = setOfNotNull(
+        AiRight.LOG_HABITS.takeIf { permissions.canLogHabits },
+        AiRight.WRITE_HABITS.takeIf { permissions.canWriteHabits },
+        AiRight.READ_JOURNAL.takeIf { permissions.canReadJournal },
+        AiRight.WRITE_JOURNAL.takeIf { permissions.canWriteJournal },
+        AiRight.ARCHIVE_HABITS.takeIf { permissions.canArchiveHabits },
+    )
+
+    internal fun signOut(which: (DeviceWire) -> Boolean) {
+        signIns.removeAll(which)
+    }
+
+    internal fun disconnect(id: String) {
+        apps.removeAll { it.id == id }
+    }
+
+    /** Lists [connection], in place of the one with its ID. */
+    internal fun connect(connection: ConnectionWire) {
+        val at = apps.indexOfFirst { it.id == connection.id }
+        if (at < 0) apps += connection else apps[at] = connection
+    }
 
     private val stored = LinkedHashMap<RowKey, StoredRow>()
     internal val rows: Map<RowKey, StoredRow>

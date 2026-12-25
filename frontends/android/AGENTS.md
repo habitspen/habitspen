@@ -32,6 +32,8 @@ Each of these was wrong once and is now covered by a test:
 - **What someone opened or picked** outlives a turned phone: `rememberSaveable`, not `remember`.
 - **A window of its own** (`Dialog`, `Popup`, a menu) lies over App Lock: it draws nothing while `LocalHpCovered` is true. A test searches for any that doesn't ask.
 - **Android logs notification tags and intent addresses.** Use `reminderLabel` there and keep record IDs in extras. A delivery already on its way must respect a later edit.
+- **A secret on the screen** (a new access key) keeps the window secure the whole time: an Android 12 phone takes the recent-apps picture before `onPause` can protect it.
+- **Password fields hand accessibility services dots** (`PasswordField` in `:feature:settings`): Compose's `BasicSecureTextField` hands them the text.
 - **What the app asks a screen to do** (today again, close your sheets) is a number that grows, met once with `OnNewNumber`; a plain `LaunchedEffect` would run again after every page.
 
 ## Modules
@@ -56,8 +58,8 @@ Each of these was wrong once and is now covered by a test:
 | `:feature:auth` | Android library | Welcome with its playing preview, and the lock page `LockScreen` (logging in and signing up come in Stage E) |
 | `:feature:journal` | Android library | The Journal tab (list, search, filters, scroll button, Journals sheet, journal editor), an entry's sheet with its day picker, and the writer: rich text field, toolbar, panels, prompts; `JournalTab`, `JournalOverlay`, `journalEntries` |
 | `:feature:stats` | Android library | The Stats tab (tiles, month calendar, trend chart, completion and mood cards) and the Habit page (`habitPageEntries`) |
-| `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, Notifications, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data**, the **Fingerprint lock** switch |
-| `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, `TempHabitStore`, `FakeServer` (accounts, rows and cursors, answers like the real one, can lose any answer), `NoServer`, `SessionStoreContract` |
+| `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, Notifications, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data**, the **Fingerprint lock** switch; for an account: `account/` (name, email, password, sign out, delete), the sync card and import into the account, `privacy/` (sign-in emails, devices, Recent activity), `ai/` (AI & MCP, access keys) |
+| `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, `TempHabitStore`, `FakeServer` (accounts, rows and cursors, answers like the real one, can lose any answer; devices, Recent activity and AI keys through `FakeAccount` and `FakeSettingsRoutes`), `NoServer`, `SessionStoreContract` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, `sampleSnapshot` and `FakeAuthenticator` |
 | `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out, the lock's layer in `AppRoot`, `RecentsPrivacy`, `AppLink` (a tapped reminder) |
 

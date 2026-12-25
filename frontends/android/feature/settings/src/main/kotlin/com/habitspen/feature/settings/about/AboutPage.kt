@@ -44,23 +44,25 @@ internal fun AboutScreen(
     onLicences: () -> Unit,
     onToast: (ToastWords) -> Unit,
     modifier: Modifier = Modifier,
+    server: String? = null,
 ) {
     val context = LocalContext.current
     val failures = AboutLink.entries.associateWith { link ->
-        stringResource(R.string.settings_no_browser, stringResource(link.sayAs()), link.address)
+        stringResource(R.string.settings_no_browser, stringResource(link.sayAs()), link.addressOn(server))
     }
     AboutContent(
         version = version,
+        server = server,
         onBack = onBack,
         onLicences = onLicences,
         onLink = { link ->
-            if (!openLink(context, link)) onToast(ToastWords(failures.getValue(link), isLong = true))
+            if (!openLink(context, link, server)) onToast(ToastWords(failures.getValue(link), isLong = true))
         },
         modifier = modifier,
     )
 }
 
-/** Privacy, terms, help, the licences and the version (ST-08). */
+/** Privacy, terms, help, the licences and the version, and [server] when it isn't the usual one (ST-08). */
 @Composable
 internal fun AboutContent(
     version: String,
@@ -68,6 +70,7 @@ internal fun AboutContent(
     onLicences: () -> Unit,
     onLink: (AboutLink) -> Unit,
     modifier: Modifier = Modifier,
+    server: String? = null,
 ) {
     SettingsPageFrame(title = stringResource(R.string.settings_about), onBack = onBack, modifier = modifier) {
         Column(modifier = Modifier.fillMaxWidth().settingsCard(HpTheme.colors).padding(6.dp)) {
@@ -110,6 +113,16 @@ internal fun AboutContent(
                 trailing = null,
                 onClick = null,
             )
+            if (server != null) {
+                AboutLine()
+                AboutRow(
+                    icon = HpHabitIcons.GLOBE,
+                    title = stringResource(R.string.settings_server),
+                    line = server,
+                    trailing = null,
+                    onClick = null,
+                )
+            }
         }
         Brand(modifier = Modifier.fillMaxWidth().padding(top = 28.dp))
     }
