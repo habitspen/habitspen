@@ -67,7 +67,7 @@ Small settings and bookkeeping, one text value each, with Flutter's names and va
 | `mode` | `guest`, or absent (an account, or signed out) | no |
 | `user_id`, `user_email`, `user_name` | the account whose data this is | no |
 | `server_url` | the server the data belongs to | **yes** |
-| `cursor`, `database_id`, `fresh_start` (`1`), `initial_sync` (`1`) | sync bookkeeping (Stage E's document) | no |
+| `cursor`, `database_id`, `fresh_start` (`1`), `initial_sync` (`1`) | sync bookkeeping ([stage-e-sync.md](stage-e-sync.md)) | no |
 | `guest_move` (`1`), `guest_pending_email` | a guest's move into an account in progress | no |
 | `sign_in_emails` | `on` / `off` | no |
 | `theme` | `light` (default), `dark`, `black`, `glass` | **yes** |
