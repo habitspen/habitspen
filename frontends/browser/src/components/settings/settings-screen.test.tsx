@@ -188,6 +188,7 @@ describe("Prompt 09 Settings IA, forms & Auth chrome", () => {
     vi.unstubAllGlobals();
     document.body.innerHTML = "";
     document.documentElement.removeAttribute("data-theme");
+    document.documentElement.removeAttribute("data-accent");
     document.documentElement.removeAttribute("data-motion");
     resetAppearanceMemory();
     try {
@@ -293,6 +294,52 @@ describe("Prompt 09 Settings IA, forms & Auth chrome", () => {
 
     page.unmount();
     expect(document.documentElement.getAttribute("data-theme")).toBe("glass");
+  });
+
+  it("Appearance offers the Android app's four accent colours", async () => {
+    stubSettingsServer([]);
+    mockSegment = "appearance";
+    const page = mountTree(
+      <SettingsShell>
+        <SettingsGroupPanel group="appearance" />
+      </SettingsShell>,
+    );
+    await flush();
+
+    const group = page.container.querySelector(
+      '[role="radiogroup"][aria-label="Accent colour"]',
+    )!;
+    const options = Array.from(
+      group.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+    );
+    expect(options.map((o) => o.textContent)).toEqual([
+      "Orange",
+      "Blue",
+      "Green",
+      "Magenta",
+    ]);
+    expect(options.map((o) => o.getAttribute("aria-label"))).toEqual([
+      "Orange accent colour",
+      "Blue accent colour",
+      "Green accent colour",
+      "Magenta accent colour",
+    ]);
+    const picked = () => options.map((o) => o.getAttribute("aria-checked"));
+    expect(picked()).toEqual(["true", "false", "false", "false"]);
+
+    await act(async () => {
+      options[1].click();
+    });
+    expect(picked()).toEqual(["false", "true", "false", "false"]);
+    expect(document.documentElement.getAttribute("data-accent")).toBe("blue");
+    expect(localStorage.getItem("hp-accent")).toBe("blue");
+
+    await act(async () => {
+      options[0].click();
+    });
+    expect(document.documentElement.hasAttribute("data-accent")).toBe(false);
+    expect(localStorage.getItem("hp-accent")).toBeNull();
+    page.unmount();
   });
 
   it("Auth ModeToggle uses semantic theme tokens instead of hardcoded #fff", () => {

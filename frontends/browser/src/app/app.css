@@ -1373,7 +1373,7 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
   min-height: 36px;
   padding: 0 14px;
   background: #27272a;
-  color: #fdba74;
+  color: var(--accent-toast-action);
   border-radius: 999px;
   position: relative;
 }
@@ -2896,17 +2896,17 @@ html:not([data-theme="light"]) .hp-pick-mark.is-on {
   background:
     radial-gradient(
       75% 65% at 15% 15%,
-      rgba(234, 88, 12, 0.55),
+      rgb(var(--accent-glow-1) / 0.55),
       transparent 70%
     ),
     radial-gradient(
       70% 60% at 90% 35%,
-      rgba(59, 130, 246, 0.45),
+      rgb(var(--accent-glow-2) / 0.45),
       transparent 70%
     ),
     radial-gradient(
       75% 65% at 30% 90%,
-      rgba(124, 58, 237, 0.45),
+      rgb(var(--accent-glow-3) / 0.45),
       transparent 70%
     ),
     #0b0b10;
@@ -2922,30 +2922,33 @@ html:not([data-theme="light"]) .hp-pick-mark.is-on {
   background: #f4f4f5;
 }
 .hp-thm__pv-card.is-accent {
-  background: rgba(234, 88, 12, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(234, 88, 12, 0.35);
+  background: color-mix(in srgb, var(--accent-lt) 20%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--accent-lt) 35%, transparent);
 }
 .hp-thm__pv[data-preview="dark"] .hp-thm__pv-card {
   background: #19191c;
 }
 .hp-thm__pv[data-preview="dark"] .hp-thm__pv-card.is-accent {
-  background: rgba(251, 146, 60, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.4);
+  background: color-mix(in srgb, var(--accent-dk) 22%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--accent-dk) 40%, transparent);
 }
 .hp-thm__pv[data-preview="black"] .hp-thm__pv-card {
   background: #0e0e10;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 .hp-thm__pv[data-preview="black"] .hp-thm__pv-card.is-accent {
-  background: rgba(251, 146, 60, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.45);
+  background: color-mix(in srgb, var(--accent-dk) 20%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--accent-dk) 45%, transparent);
 }
 .hp-thm__pv[data-preview="glass"] .hp-thm__pv-card {
   background: rgba(255, 255, 255, 0.1);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
 .hp-thm__pv[data-preview="glass"] .hp-thm__pv-card.is-accent {
-  background: rgba(251, 146, 60, 0.24);
+  background: color-mix(in srgb, var(--accent-dk) 24%, transparent);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
 }
 .hp-thm__pv-bar {
@@ -2988,7 +2991,7 @@ html:not([data-theme="light"]) .hp-pick-mark.is-on {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #ea580c;
+  background: var(--accent-lt);
 }
 .hp-thm__pv[data-preview="dark"] .hp-thm__pv-pill {
   background: #2e2e33;
@@ -3002,7 +3005,7 @@ html:not([data-theme="light"]) .hp-pick-mark.is-on {
 .hp-thm__pv[data-preview="dark"] .hp-thm__pv-pill::after,
 .hp-thm__pv[data-preview="black"] .hp-thm__pv-pill::after,
 .hp-thm__pv[data-preview="glass"] .hp-thm__pv-pill::after {
-  background: #fb923c;
+  background: var(--accent-dk);
 }
 .hp-thm__pv-dot {
   width: 6px;
@@ -3025,6 +3028,66 @@ html:not([data-theme="light"]) .hp-pick-mark.is-on {
   font-weight: 500;
   color: var(--mute);
   line-height: 1.3;
+}
+/* Appearance accent colour: four swatches, as in the Android app. */
+.hp-accent-box {
+  padding: 12px 10px;
+}
+.hp-accents {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.hp-accent {
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  padding: 6px 4px;
+  font: inherit;
+  color: var(--mute);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hp-accent__ring {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  padding: 3px;
+  display: flex;
+}
+.hp-accent__dot {
+  flex: 1;
+  border-radius: 50%;
+  background: var(--accent-lt);
+  color: var(--sxk);
+  display: grid;
+  place-items: center;
+}
+.hp-accent__name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.hp-accent[aria-checked="true"] {
+  color: var(--ink);
+}
+.hp-accent[aria-checked="true"] .hp-accent__ring {
+  border-color: var(--accent-lt);
+}
+.hp-accent[aria-checked="true"] .hp-accent__name {
+  font-weight: 700;
+}
+html:not([data-theme="light"]) .hp-accent__dot {
+  background: var(--accent-dk);
+}
+html:not([data-theme="light"])
+  .hp-accent[aria-checked="true"]
+  .hp-accent__ring {
+  border-color: var(--accent-dk);
 }
 /* Appearance Motion and feel box */
 .hp-motion-box {
@@ -4455,6 +4518,32 @@ html[data-theme="glass"] .hp-mood {
 }
 .hp-fw__acc-grow {
   flex: 1 1 auto;
+}
+/* Bold, Italic, Underline, as in the phone's writer. */
+.hp-fw__fmts {
+  display: flex;
+  gap: 4px;
+}
+.hp-fw__fmt {
+  width: 44px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 10px;
+}
+.hp-fw__fmt[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--acc) 14%, transparent);
+  color: var(--acct);
+}
+html[data-theme="dark"] .hp-fw__fmt[aria-pressed="true"],
+html[data-theme="black"] .hp-fw__fmt[aria-pressed="true"],
+html[data-theme="glass"] .hp-fw__fmt[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--acc) 22%, transparent);
+}
+@media (max-width: 520px) {
+  /* A row of their own, so the other options keep theirs. */
+  .hp-fw__fmts {
+    flex-basis: 100%;
+  }
 }
 .hp-fw__counter {
   font-size: 14px;

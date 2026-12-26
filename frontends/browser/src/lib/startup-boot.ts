@@ -16,6 +16,10 @@ export interface StartupSettings {
   themeKey: string;
   /** Allowed theme values for <html data-theme>. */
   validThemes: string[];
+  /** localStorage: the accent colour, when it isn't the default Orange. */
+  accentKey: string;
+  /** Accent values that go on <html data-accent>. */
+  validAccents: string[];
   /** Browser chrome theme-color <meta> hex per theme. */
   themeColors: Record<string, string>;
   /** Routes that always stay light (marketing site & public legal/info pages, U4). */
@@ -35,6 +39,8 @@ export const STARTUP: StartupSettings = {
   motionKey: "motion",
   themeKey: "hp-theme",
   validThemes: ["light", "dark", "black", "glass"],
+  accentKey: "hp-accent",
+  validAccents: ["blue", "green", "magenta"],
   themeColors: {
     light: "#ffffff",
     dark: "#0a0a0a",
@@ -53,8 +59,8 @@ export const STARTUP: StartupSettings = {
 };
 
 /**
- * Runs once per page load, before anything is drawn: sets <html data-theme>,
- * syncs <meta name="theme-color">, and marks <html data-motion="reduce"> when
+ * Runs once per page load, before anything is drawn: sets <html data-theme>
+ * and data-accent, syncs <meta name="theme-color">, and marks <html data-motion="reduce"> when
  * this browser asked for less motion, so not even the first frame flashes or
  * moves (globals.css).
  */
@@ -80,6 +86,10 @@ export function boot(settings: StartupSettings) {
       if (!forcedLight) {
         const raw = store.getItem(settings.themeKey);
         if (raw && settings.validThemes.indexOf(raw) !== -1) theme = raw;
+        const accent = store.getItem(settings.accentKey);
+        if (accent && settings.validAccents.indexOf(accent) !== -1) {
+          document.documentElement.setAttribute("data-accent", accent);
+        }
       }
       if (store.getItem(settings.motionKey) === "reduce") {
         document.documentElement.setAttribute("data-motion", "reduce");

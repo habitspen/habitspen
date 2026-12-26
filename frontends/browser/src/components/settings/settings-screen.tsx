@@ -31,11 +31,14 @@ import { type ActivityItem, ApiError, api, type User } from "@/lib/api";
 import { broadcastAuthEvent } from "@/lib/auth-sync";
 import { formatCountdown, useRateLimitCooldown } from "@/lib/cooldown";
 import {
+  ACCENTS,
   type MotionChoice,
   motionReduced,
   selectTheme,
+  setAccentChoice,
   setCelebrations,
   setMotionChoice,
+  useAccentChoice,
   useActiveTheme,
   useCelebrations,
   useMotionChoice,
@@ -151,7 +154,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
               height: 52,
               fontSize: 20,
               fontWeight: 700,
-              background: "#ea580c",
+              background: "var(--accent-avatar)",
               color: "#ffffff",
             }}
           >
@@ -620,14 +623,14 @@ function Row({
   children,
 }: {
   name: string;
-  desc: ReactNode;
+  desc?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="hp-set">
       <div className="hp-set__text">
         <h3 className="hp-set__name">{name}</h3>
-        <p className="hp-set__desc">{desc}</p>
+        {desc && <p className="hp-set__desc">{desc}</p>}
       </div>
       <div className="hp-set__ctl">{children}</div>
     </section>
@@ -880,7 +883,7 @@ function Profile({
             height: 52,
             fontSize: 20,
             fontWeight: 700,
-            background: "#ea580c",
+            background: "var(--accent-avatar)",
             color: "#ffffff",
           }}
         >
@@ -1395,6 +1398,7 @@ const MOTION_OPTIONS: readonly { value: MotionChoice; label: string }[] = [
 
 function Appearance() {
   const activeTheme = useActiveTheme();
+  const accent = useAccentChoice();
   const celebrate = useCelebrations();
   const motion = useMotionChoice();
 
@@ -1442,6 +1446,40 @@ function Appearance() {
               </button>
             );
           })}
+        </div>
+      </Row>
+      <Row name="Accent colour">
+        <div className="hp-scard hp-accent-box">
+          <div
+            role="radiogroup"
+            aria-label="Accent colour"
+            className="hp-accents"
+            onKeyDown={radioKeyHandler()}
+          >
+            {ACCENTS.map((a) => {
+              const on = accent === a.id;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={`${a.name} accent colour`}
+                  tabIndex={on ? 0 : -1}
+                  data-accent={a.id}
+                  className="hp-accent hp-press"
+                  onClick={() => setAccentChoice(a.id)}
+                >
+                  <span className="hp-accent__ring" aria-hidden="true">
+                    <span className="hp-accent__dot">
+                      {on && <Icon name="check" size={18} width={2.4} />}
+                    </span>
+                  </span>
+                  <span className="hp-accent__name">{a.name}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </Row>
       <Row name="Motion and feel" desc="Celebrations, animations and haptics.">
@@ -2414,7 +2452,7 @@ function Glance() {
             height: 52,
             fontSize: 20,
             fontWeight: 700,
-            background: "#ea580c",
+            background: "var(--accent-avatar)",
             color: "#ffffff",
           }}
         >

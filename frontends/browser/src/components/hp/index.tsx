@@ -363,7 +363,7 @@ export function HpToaster({ barHidden = false }: { barHidden?: boolean }) {
           name={toast.tone === "problem" ? "info" : "check"}
           size={18}
           width={2.4}
-          color="#FB923C"
+          color="var(--accent-dk)"
           style={{ flex: "0 0 auto" }}
         />
         <span style={{ display: "flex", flexDirection: "column" }}>

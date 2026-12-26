@@ -4,15 +4,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MarkdownBody } from "@/components/journal/markdown-body";
 import {
+  activeMarks,
   applyBold,
   applyBullet,
   applyItalic,
+  applyUnderline,
+  breakLine,
   extractInlineTags,
   type InlineToken,
   insertHashTag,
   mergeEntryTags,
   parseInline,
   parseMarkdown,
+  typedWith,
+  type WaitingMarks,
+  waitForTyping,
 } from "./markdown";
 
 /**
@@ -173,6 +179,268 @@ describe("markdown parser", () => {
   });
 });
 
+describe("pressing I on words that are italic", () => {
+  /** Presses I with the part in [brackets] selected; answers the same way. */
+  function pressI(marked: string): string {
+    const start = marked.indexOf("[");
+    const end = marked.indexOf("]") - 1;
+    const next = applyItalic(marked.replace(/[[\]]/g, ""), start, end);
+    const { value, selectionStart: from, selectionEnd: to } = next;
+    return `${value.slice(0, from)}[${value.slice(from, to)}]${value.slice(to)}`;
+  }
+
+  it.each([
+    ["bold italic words", "***[Wow]***", "**[Wow]**"],
+    [
+      "bold italic words in a sentence",
+      "I said ***[very good]*** today",
+      "I said **[very good]** today",
+    ],
+    ["a selection that takes the marks along", "[***Wow***]", "**[Wow]**"],
+    ["bold, italic and underline", "***__[Wow]__***", "**__[Wow]__**"],
+    ["italic and underline", "*__[Wow]__*", "__[Wow]__"],
+    [
+      "one word inside a bold italic stretch",
+      "***very [good] day***",
+      "***very*** **[good]** ***day***",
+    ],
+    ["a list line", "- ***[Wow]***", "- **[Wow]**"],
+    ["two lines", "***[one***\n***two]***", "**[one**\n**two]**"],
+  ])("takes only the italic off %s", (_, before, after) => {
+    expect(pressI(before)).toBe(after);
+  });
+
+  it.each([
+    ["plain words", "[Wow]", "*[Wow]*"],
+    ["bold words", "**[Wow]**", "***[Wow]***"],
+    ["italic words", "*[Wow]*", "[Wow]"],
+    ["nothing selected", "Wow[]", "Wow[]"],
+  ])("still works on %s", (_, before, after) => {
+    expect(pressI(before)).toBe(after);
+  });
+
+  it("leaves every other mark alone, in every mix a phone can store", () => {
+    const words = ["one", ".", "\u00e9", "two"];
+    const shown = (mask: number) =>
+      (mask & 1 ? "b" : "") + (mask & 2 ? "i" : "") + (mask & 4 ? "u" : "");
+    for (let n = 0; n < 4096; n += 1) {
+      const masks = words.map((_, i) => (n >> (3 * i)) & 7);
+      const text = stored(words.map((word, i) => [word, masks[i]]));
+      // Every unbroken run of italic words, as a selection.
+      for (let from = 0; from < words.length; from += 1) {
+        for (let to = from; to < words.length && masks[to] & 2; to += 1) {
+          const start = text.indexOf(words[from]);
+          const end = text.indexOf(words[to]) + words[to].length;
+          const next = applyItalic(text, start, end);
+          const expected = words.map((word, i): [string, string] => [
+            word,
+            shown(i >= from && i <= to ? masks[i] & ~2 : masks[i]),
+          ]);
+          expect(
+            spansOf(pieces(parseInline(next.value))),
+            `${text}: ${words.slice(from, to + 1).join("")}`,
+          ).toEqual(spansOf(expected));
+        }
+      }
+    }
+  });
+});
+
+describe("the writer's Bold, Italic and Underline buttons", () => {
+  const BUTTONS = { B: applyBold, I: applyItalic, U: applyUnderline } as const;
+
+  /** `[words]` is a selection, `|` a cursor; answers in the same way. */
+  function read(marked: string): [string, number, number] {
+    const caret = marked.indexOf("|");
+    if (caret !== -1) return [marked.replace("|", ""), caret, caret];
+    const start = marked.indexOf("[");
+    return [marked.replace(/[[\]]/g, ""), start, marked.indexOf("]") - 1];
+  }
+
+  function show(value: string, from: number, to: number): string {
+    if (from === to) return `${value.slice(0, from)}|${value.slice(from)}`;
+    return `${value.slice(0, from)}[${value.slice(from, to)}]${value.slice(to)}`;
+  }
+
+  function press(button: keyof typeof BUTTONS, marked: string): string {
+    const next = BUTTONS[button](...read(marked));
+    return show(next.value, next.selectionStart, next.selectionEnd);
+  }
+
+  const MARKS = { B: "bold", I: "italic", U: "underline" } as const;
+
+  /** Presses buttons, types and presses Enter, as the text box does. */
+  function write(start: string, steps: readonly string[]): string {
+    let [value, from, to] = read(start);
+    let waiting: WaitingMarks | null = null;
+    for (const step of steps) {
+      if (step === "B" || step === "I" || step === "U") {
+        waiting = waitForTyping(value, from, MARKS[step], waiting);
+        continue;
+      }
+      const enter = step === "\n" ? breakLine(value, from, to) : null;
+      if (enter) {
+        [value, from, to, waiting] = [
+          enter.value,
+          enter.selectionStart,
+          enter.selectionEnd,
+          null,
+        ];
+        continue;
+      }
+      value = value.slice(0, from) + step + value.slice(to);
+      from = to = from + step.length;
+      if (!waiting) continue;
+      const after = typedWith(waiting, value);
+      if (after.edit) {
+        value = after.edit.value;
+        from = to = after.edit.selectionStart;
+      }
+      waiting = after.waiting;
+    }
+    return show(value, from, to);
+  }
+
+  it.each([
+    ["the last word of bold words", "**one [two]**", "**one** [two]"],
+    ["the first word of bold words", "**[one] two**", "[one] **two**"],
+    ["underlined bold words", "**__[Wow]__**", "__[Wow]__"],
+    ["underlined words", "__[Wow]__", "**__[Wow]__**"],
+    ["a word after bold words", "**one** [two]", "**one** **[two]**"],
+    ["a word touching bold words", "**one**[two]", "**one[two]**"],
+    ["bold words with the space after", "**[Wow** ]", "[Wow ]"],
+    ["a list line", "- **one [two]**", "- **one** [two]"],
+  ])("B leaves no stray asterisks on %s", (_, before, after) => {
+    expect(press("B", before)).toBe(after);
+  });
+
+  it("U adds and removes underline alone", () => {
+    expect(press("U", "[Wow]")).toBe("__[Wow]__");
+    expect(press("U", "***__[Wow]__***")).toBe("***[Wow]***");
+  });
+
+  it("changes only the pressed mark, in every mix a phone can store", () => {
+    const words = ["one", ".", "\u00e9", "two"];
+    const shown = (mask: number) =>
+      (mask & 1 ? "b" : "") + (mask & 2 ? "i" : "") + (mask & 4 ? "u" : "");
+    const buttons = [
+      ["B", 1],
+      ["I", 2],
+      ["U", 4],
+    ] as const;
+    for (let n = 0; n < 4096; n += 1) {
+      const masks = words.map((_, i) => (n >> (3 * i)) & 7);
+      const text = stored(words.map((word, i) => [word, masks[i]]));
+      for (let from = 0; from < words.length; from += 1) {
+        for (let to = from; to < words.length; to += 1) {
+          const start = text.indexOf(words[from]);
+          const end = text.indexOf(words[to]) + words[to].length;
+          for (const [button, bit] of buttons) {
+            const off = masks.slice(from, to + 1).every((m) => m & bit);
+            const next = BUTTONS[button](text, start, end);
+            const expected = words.map((word, i): [string, string] => {
+              const inside = i >= from && i <= to;
+              const mask = off ? masks[i] & ~bit : masks[i] | bit;
+              return [word, shown(inside ? mask : masks[i])];
+            });
+            expect(
+              spansOf(pieces(parseInline(next.value))),
+              `${button} on ${words.slice(from, to + 1).join("")} of ${text}`,
+            ).toEqual(spansOf(expected));
+          }
+        }
+      }
+    }
+  }, 60_000);
+
+  it.each([
+    [["B", "Wow"], "**Wow|**"],
+    [["B", "Wow", "B", " and more"], "**Wow** and more|"],
+    [["B", "one", " ", "two"], "**one two|**"],
+    [["B", "one", " ", "B", "two"], "**one** two|"],
+    // A word and its space arriving together leave the space outside.
+    [["B", "one ", "two"], "**one** **two|**"],
+    [["B", " ", "two"], " **two|**"],
+    [["B", "B", "x"], "x|"],
+    [["I", "a", "B", "b", "B", "c"], "*a****b****c|*"],
+    [["B", "I", "U", "x"], "***__x|__***"],
+    [["B", "Title", "\n", "text"], "**Title**\ntext|"],
+    [["B", "\n", "x"], "\nx|"],
+    [["plain", "\n", "x"], "plain\nx|"],
+    [["I", " ", "x"], " *x|*"],
+  ])("typing %j", (steps, after) => {
+    expect(write("|", steps)).toBe(after);
+  });
+
+  it.each([
+    ["stops bold at the end of bold words", "**Wow|**", "**Wow**x|"],
+    ["carries on after bold words", "**Wow**|", "**Wowx|**"],
+    ["types plain inside bold words", "**Wo|w**", "**Wo**x|**w**"],
+    ["starts bold inside plain words", "Wo|w", "Wo**x|**w"],
+    ["works on a list line", "- |item", "- **x|**item"],
+  ])("B %s", (_, start, after) => {
+    expect(write(start, ["B", "x"])).toBe(after);
+  });
+
+  it("changes nothing until something is typed", () => {
+    for (const text of ["", "abc", "**Wow**"]) {
+      for (const at of [0, text.length]) {
+        expect(applyBold(text, at, at).value).toBe(text);
+        expect(waitForTyping(text, at, "bold", null)?.text ?? text).toBe(text);
+      }
+    }
+    expect(write("Wow|", ["B", "B"])).toBe("Wow|");
+  });
+
+  it("forgets a waiting style when something else is done to the text", () => {
+    const waiting = waitForTyping("abc", 3, "bold", null)!;
+    // A letter deleted, and words put in somewhere else.
+    expect(typedWith(waiting, "ab")).toEqual({ edit: null, waiting: null });
+    expect(typedWith(waiting, "xabc")).toEqual({ edit: null, waiting: null });
+  });
+
+  it("keeps bold on both halves when Enter splits bold words", () => {
+    expect(write("**Wo|w**", ["\n"])).toBe("**Wo**\n|**w**");
+  });
+
+  it("never leaves stray marks, however the buttons and keys are mixed", () => {
+    let seed = 7;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let run = 0; run < 2000; run += 1) {
+      // A word ends every session, so no style is left waiting.
+      const steps = Array.from({ length: 10 }, (_, i) =>
+        random(2) ? "BIU"[random(3)] : [`w${i}`, " ", "\n"][random(3)],
+      ).concat("end");
+      const value = write("|", steps).replace("|", "");
+      const seen = parseMarkdown(value)
+        .flatMap((b) => (b.type === "list" ? b.items : b.lines))
+        .map((line) => pieces(line).map(([text]) => text))
+        .join("");
+      expect(seen, `${JSON.stringify(steps)} wrote ${value}`).not.toMatch(
+        /[*_]/,
+      );
+    }
+  });
+
+  it("says which buttons are on", () => {
+    const off = { bold: false, italic: false, underline: false };
+    expect(activeMarks("**Wow**", 5, 5)).toEqual({ ...off, bold: true });
+    expect(activeMarks("**Wow**", 7, 7)).toEqual(off);
+    expect(activeMarks("***Wow***", 3, 6)).toEqual({
+      ...off,
+      bold: true,
+      italic: true,
+    });
+    expect(activeMarks("**one** two", 2, 11)).toEqual(off);
+    expect(activeMarks("__one__ __two__", 2, 13)).toEqual({
+      ...off,
+      underline: true,
+    });
+    const waiting = waitForTyping("abc", 3, "italic", null);
+    expect(activeMarks("abc", 3, 3, waiting)).toEqual({ ...off, italic: true });
+  });
+});
+
 describe("composer toolbar helpers", () => {
   it("applies and unwraps bold and italic while preserving cursor", () => {
     expect(applyBold("hello world", 6, 11)).toEqual({
@@ -190,10 +458,11 @@ describe("composer toolbar helpers", () => {
       selectionStart: 1,
       selectionEnd: 6,
     });
+    // With nothing selected the text stays as it is (see `waitForTyping`).
     expect(applyBold("abc", 3, 3)).toEqual({
-      value: "abc****",
-      selectionStart: 5,
-      selectionEnd: 5,
+      value: "abc",
+      selectionStart: 3,
+      selectionEnd: 3,
     });
   });
 

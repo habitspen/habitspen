@@ -16,6 +16,8 @@ import {
   followMotionChoice,
   followThemeChoice,
   isForcedLightPath,
+  syncDocumentAccent,
+  useAccentChoice,
   useActiveTheme,
 } from "@/lib/appearance";
 import { safeRedirect } from "@/lib/redirect";
@@ -63,6 +65,7 @@ function isAppearanceRoute(pathname: string): boolean {
 function ThemeSync() {
   const pathname = usePathname() ?? "/";
   const activeTheme = useActiveTheme();
+  const accent = useAccentChoice();
 
   useEffect(() => {
     if (!isAppearanceRoute(pathname)) {
@@ -76,6 +79,10 @@ function ThemeSync() {
     const effective = isForcedLightPath(pathname, host) ? "light" : activeTheme;
     applyThemeToDocument(effective);
   }, [pathname, activeTheme]);
+
+  useEffect(() => {
+    syncDocumentAccent(pathname);
+  }, [pathname, accent]);
 
   useEffect(() => {
     const stopTheme = followThemeChoice(() => pathname);

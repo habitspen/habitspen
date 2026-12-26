@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  ACCENT_KEY,
+  accentChoice,
   activeTheme,
   celebrationsOn,
   clearPreviewTheme,
@@ -13,9 +15,11 @@ import {
   resetAppearanceMemory,
   resolveActiveTheme,
   selectTheme,
+  setAccentChoice,
   setCelebrations,
   setMotionChoice,
   setThemeChoice,
+  syncDocumentAccent,
   THEME_KEY,
   themeChoice,
 } from "./appearance";
@@ -100,6 +104,42 @@ describe("Settings › Appearance: 4-theme engine (all unlocked)", () => {
     expect(browser.themeColor).toBe("#0a0a0a");
     setThemeChoice("light");
     expect(browser.attributes.get("data-theme")).toBe("light");
+    stop();
+  });
+});
+
+describe("Settings › Appearance: accent colour", () => {
+  it("is Orange until another is picked, and remembered in this browser", () => {
+    const browser = fakeBrowser();
+    expect(accentChoice()).toBe("orange");
+    for (const accent of ["blue", "green", "magenta"] as const) {
+      setAccentChoice(accent);
+      expect(accentChoice()).toBe(accent);
+      expect(browser.storage.get(ACCENT_KEY)).toBe(accent);
+      expect(browser.attributes.get("data-accent")).toBe(accent);
+    }
+    setAccentChoice("orange");
+    expect(accentChoice()).toBe("orange");
+    expect(browser.storage.has(ACCENT_KEY)).toBe(false);
+    expect(browser.attributes.has("data-accent")).toBe(false);
+  });
+
+  it("leaves public pages Orange, and colours again on return", () => {
+    const browser = fakeBrowser({ storage: { [ACCENT_KEY]: "green" } });
+    syncDocumentAccent("/settings/appearance");
+    expect(browser.attributes.get("data-accent")).toBe("green");
+    syncDocumentAccent("/privacy");
+    expect(browser.attributes.has("data-accent")).toBe(false);
+    syncDocumentAccent("/");
+    expect(browser.attributes.get("data-accent")).toBe("green");
+  });
+
+  it("follows a change made in another tab", () => {
+    const browser = fakeBrowser({ path: "/" });
+    const stop = followThemeChoice(() => "/");
+    browser.storage.set(ACCENT_KEY, "magenta");
+    window.dispatchEvent(new Event("storage"));
+    expect(browser.attributes.get("data-accent")).toBe("magenta");
     stop();
   });
 });
