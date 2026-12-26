@@ -7,7 +7,9 @@ Never against the live site: scripts/launch_stack.py makes the copy on this
 PC (the production compose file and nginx files on a throwaway server held to
 two CPU cores and 8 GB, like the VPS, with 1,000 seeded accounts), and k6
 (scripts/load/visits.js, a pinned image from scripts/images/Dockerfile) visits
-it from 500 addresses, outside the server's cores.
+it from 500 addresses, outside the server's cores. On a PC with fewer than 12
+CPUs the visitors have fewer cores (launch_stack.py), so compare figures only
+with runs on the same PC.
 
 The mix (one visit = one person opening an app): phone syncs 55%, web app
 opened with two habits logged 35%, the phone's Settings 6%, a new phone's
@@ -87,7 +89,7 @@ def k6(rate: float, seconds: int, mode: str) -> dict:
     name = f"k6-{mode}-{rate}.json"
     ranges = ",".join(f"10.77.{block}.1-10.77.{block}.250" for block in (1, 2))
     result = stack.run(
-        "docker", "run", "--rm", "--network", f"container:{stack.LOADGEN}", "--cpuset-cpus", stack.CLIENT_CPUS,
+        "docker", "run", "--rm", "--network", f"container:{stack.LOADGEN}", "--cpuset-cpus", stack.client_cpus(),
         "-v", f"{stack.SCRATCH}:/load", "-v", f"{ROOT / 'scripts' / 'load'}:/k6:ro",
         "-e", f"RATE={rate}", "-e", f"DURATION={seconds}s", "-e", f"SERVER={stack.SERVER_IP}", "-e", f"MODE={mode}",
         "-e", f"PHONE_VERSION={stack.PHONE_VERSION}", "-e", f"WEB_VERSION={stack.WEB_VERSION}",

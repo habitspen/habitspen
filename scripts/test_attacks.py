@@ -29,7 +29,10 @@ Sections (each check is printed as ok, or as a finding with a severity):
   review       every finding "Backend review.md" marked "tested", again
 
 Saves the results to habits-launch/attack-report.json in the temp folder.
-Takes about 15 minutes. --keep leaves the stack running (remove it with:
+A section that stops early (usually a script that has fallen behind the server)
+checked only part of what it is for, so the run then ends with exit code 1. A
+finding alone does not: read the list at the end.
+Takes about 5 minutes. --keep leaves the stack running (remove it with:
 launch_stack.py down); --no-start uses one left running.
 """
 
@@ -139,7 +142,8 @@ import launch_stack as stack  # noqa: E402 (not needed inside the container)
 WEB, PHONE = stack.WEB_VERSION, stack.PHONE_VERSION
 SECURITY = {"strict-transport-security": "max-age=31536000", "x-content-type-options": "nosniff",
             "x-frame-options": "DENY", "referrer-policy": "same-origin"}
-SEVERITIES = ("high", "medium", "low", "info")
+# "stopped": not a finding about the server; a section that did not finish.
+SEVERITIES = ("stopped", "high", "medium", "low", "info")
 results: list[dict] = []
 seen_replies: list[tuple[str, "Reply"]] = []
 _job = 0
@@ -267,7 +271,12 @@ def account_rows(email: str) -> str:
       UNION ALL SELECT 'h' || h::text FROM habits h WHERE user_id = (SELECT id FROM u)
       UNION ALL SELECT 'c' || c::text FROM categories c WHERE user_id = (SELECT id FROM u)
       UNION ALL SELECT 'e' || e::text FROM entries e WHERE user_id = (SELECT id FROM u)
-      UNION ALL SELECT 'n' || n::text FROM day_notes n WHERE user_id = (SELECT id FROM u)) t(x)""")
+      UNION ALL SELECT 'n' || n::text FROM day_notes n WHERE user_id = (SELECT id FROM u)
+      UNION ALL SELECT 'g' || g::text FROM groups g WHERE user_id = (SELECT id FROM u)
+      UNION ALL SELECT 'j' || j::text FROM journals j WHERE user_id = (SELECT id FROM u)
+      UNION ALL SELECT 'i' || i::text FROM journal_entries i WHERE user_id = (SELECT id FROM u)
+      UNION ALL SELECT 'p' || p::text FROM journal_prompts p WHERE user_id = (SELECT id FROM u)
+      UNION ALL SELECT 'm' || m::text FROM mcp_connections m WHERE user_id = (SELECT id FROM u)) t(x)""")
 
 
 def emails_to(address: str) -> list[str]:
@@ -408,7 +417,11 @@ PUBLIC = {("POST", "/api/auth/login"), ("GET", "/api/auth/features"), ("POST", "
           ("POST", "/api/auth/links/check"),
           ("POST", "/api/auth/password/forgot"), ("POST", "/api/auth/password/reset"),
           ("POST", "/api/auth/delete/request"), ("POST", "/api/auth/delete/confirm"), ("POST", "/api/auth/not-me"),
-          ("POST", "/api/auth/email/confirm"), ("GET", "/api/health")}
+          ("POST", "/api/auth/email/confirm"), ("GET", "/api/health"), ("POST", "/api/auth/password/code"),
+          # AI connections (OAuth and the MCP address, which takes only POST with its own token).
+          ("GET", "/.well-known/oauth-protected-resource/mcp"), ("GET", "/.well-known/oauth-protected-resource"),
+          ("GET", "/.well-known/oauth-authorization-server"), ("GET", "/mcp"), ("DELETE", "/mcp"),
+          ("POST", "/api/oauth/register"), ("POST", "/api/oauth/token"), ("POST", "/api/oauth/revoke")}
 
 
 def routes() -> list[tuple[str, str]]:
@@ -432,8 +445,21 @@ def section_isolation(a: dict, b: dict) -> None:
     a_owned = owned(a)
     a_sessions = one("GET", "/api/auth/sessions", a).json
     a_session = a_sessions[0]["id"]
+    group, journal, jentry, prompt = (str(uuid.uuid4()) for _ in range(4))
+    more = send([req("POST", "/api/groups", a, body={"id": group, "name": "A-only group"}),
+                 req("POST", "/api/journals", a, body={"id": journal, "name": "A-only journal"}),
+                 req("POST", "/api/journal/prompts", a, body={"id": prompt, "text": "A-only prompt"}),
+                 req("POST", "/api/mcp/keys", a, body={"name": "A-only AI key"})])
+    written = one("POST", "/api/journal", a, body={"id": jentry, "journal_id": journal, "day": YESTERDAY,
+                                                   "body": "A-only journal text"})
+    assert [r.status for r in [*more, written]] == [201] * 5, (more, written)
+    connection = more[3].json["connection"]["id"]
+    a_ids = (habit, category, a_session, group, journal, jentry, prompt, connection)
     before = account_rows(a["email"])
-    ids = {"habit_id": habit, "category_id": category, "session_id": a_session, "day": YESTERDAY}
+    ids = {"habit_id": habit, "category_id": category, "session_id": a_session, "day": YESTERDAY,
+           "group_id": group, "journal_id": journal, "entry_id": jentry, "prompt_id": prompt,
+           "connection_id": connection,
+           "client_id": str(uuid.uuid4())}  # an AI app's registration belongs to no account
     bodies = {
         ("POST", "/api/auth/login"): {"email": a["email"], "password": "not A's password", "platform": "android"},
         ("PATCH", "/api/auth/me"): {"display_name": "B was here"},
@@ -455,6 +481,28 @@ def section_isolation(a: dict, b: dict) -> None:
         ("PATCH", "/api/categories/{category_id}"): {"name": "renamed by B"},
         ("POST", "/api/habits"): {"id": habit, "name": "taken by B", "kind": "check", "start_date": TODAY},
         ("POST", "/api/habits/reorder"): {"ids": [habit]},
+        ("POST", "/api/groups"): {"id": group, "name": "taken by B", "habit_ids": [habit]},
+        ("POST", "/api/groups/reorder"): {"ids": [group]},
+        ("POST", "/api/groups/move"): {"habit_ids": [habit], "group_id": group},
+        ("PATCH", "/api/groups/{group_id}"): {"name": "renamed by B"},
+        ("POST", "/api/journals"): {"id": journal, "name": "taken by B"},
+        ("PATCH", "/api/journals/{journal_id}"): {"name": "renamed by B"},
+        ("POST", "/api/journal"): {"id": jentry, "journal_id": journal, "day": YESTERDAY, "body": "B"},
+        ("PATCH", "/api/journal/{entry_id}"): {"body": "B was here"},
+        ("POST", "/api/journal/prompts"): {"id": prompt, "text": "taken by B"},
+        ("PATCH", "/api/journal/prompts/{prompt_id}"): {"text": "renamed by B"},
+        ("POST", "/api/mcp/keys"): {"name": "B's AI key"},
+        ("PATCH", "/api/mcp/connections/{connection_id}"): {"name": "renamed by B"},
+        ("POST", "/api/import"): {
+            "mode": "merge",
+            "categories": [{"id": category, "name": "imported by B"}],
+            "habits": [{"id": habit, "name": "imported by B", "kind": "check", "start_date": YESTERDAY,
+                        "category_ids": [category], "schedule": [{"start": YESTERDAY, "weekdays": 127}]}],
+            "entries": [{"habit_id": habit, "day": YESTERDAY, "value": 0, "note": "B"}],
+            "day_notes": [{"day": YESTERDAY, "note": "B"}],
+            "journals": [{"id": journal, "name": "imported by B"}],
+            "journal_entries": [{"id": jentry, "journal_id": journal, "habit_id": habit, "category_id": category,
+                                 "day": YESTERDAY, "entry_at": int(time.time() * 1000), "body": "B"}]},
         ("PATCH", "/api/habits/{habit_id}"): {"name": "renamed by B", "archived_on": TODAY},
         ("PUT", "/api/entries/{habit_id}/{day}"): {"value": 0, "note": "B's note on A's habit"},
         ("PUT", "/api/days/{day}/note"): {"note": "B's note"},
@@ -481,22 +529,25 @@ def section_isolation(a: dict, b: dict) -> None:
     leaks = []
     for spec, reply in zip(as_b, b_replies):
         text = reply.body
-        for secret in (habit, category, a_session, a["email"], "A's private note", "A-only habit", "A-only category",
-                       "A's private entry note"):
-            if secret in text and not (spec["path"].startswith(("/api/categories", "/api/habits", "/api/entries",
-                                                                 "/api/auth/sessions/")) and secret in spec["path"]):
+        for secret in (*a_ids, a["email"], "A's private note", "A-only habit", "A-only category",
+                       "A's private entry note", "A-only group", "A-only journal", "A-only prompt",
+                       "A-only AI key"):
+            if secret in text and secret not in spec["path"]:  # an id B typed into the address may come back
                 leaks.append(f"{spec['method']} {spec['path']} -> {reply.status} shows {secret[:20]!r}")
         if reply.status >= 500:
             leaks.append(f"{spec['method']} {spec['path']} -> {reply.status}")
     succeeded_on_a = [f"{s['method']} {s['path']} -> {r.status}" for s, r in zip(as_b, b_replies)
-                      if r.status < 300 and any(i in s["path"] for i in (habit, category, a_session))]
+                      if r.status < 300 and any(i in s["path"] for i in a_ids)]
     finding("isolation", not leaks, f"{len(as_b)} routes as account B aimed at A's ids: nothing of A's in any reply",
             "high", "; ".join(leaks))
     finding("isolation", not succeeded_on_a, "no route acting on A's ids succeeded for B", "high",
             "; ".join(succeeded_on_a))
     after = account_rows(a["email"])
-    finding("isolation", after == before, "A's account, habits, categories, entries and notes are unchanged", "high",
-            f"{before} -> {after}")
+    finding("isolation", after == before, "A's account, habits, categories, groups, entries, notes, journals, prompts"
+            " and AI connections are unchanged", "high", f"{before} -> {after}")
+    imported = [r for s, r in zip(as_b, b_replies) if s["path"] == "/api/import"]
+    finding("isolation", [r.status for r in imported] == [200], "B's import naming A's ids is taken as B's own rows",
+            "high", str([(r.status, r.body[:200]) for r in imported]))
     for spec, reply in zip(as_b, b_replies):
         if spec["path"].startswith("/api/auth/sessions/") and spec["method"] == "DELETE":
             still = one("GET", "/api/auth/me", a)
@@ -585,7 +636,7 @@ def section_properties(a: dict, b: dict) -> None:
                 for key in ("password_hash", "token_hash", "device_key", "argon2") if key in reply.body]
     finding("properties", not revealed, "no reply carries a password hash, a token hash or a device key", "high",
             "; ".join(revealed))
-    finding("properties", me.json and set(me.json) <= {"id", "email", "display_name", "created_at", "email_verified"},
+    finding("properties", me.json and set(me.json) <= {"id", "email", "display_name", "sign_in_emails"},
             "/auth/me holds only the account's own basics", "low", str(sorted(me.json or {})))
 
 
@@ -1054,16 +1105,20 @@ def section_logs() -> None:
     planted = {**SECRETS, "email address": email, "phone token": person["android_token"],
                "browser cookie": person["web_token"], "emailed link": secret_link}
     time.sleep(3)
-    logs = {name: stack.compose(f"logs --no-log-prefix {name} 2>&1", check=False).stdout
+    read = {name: stack.compose(f"logs --no-log-prefix {name} 2>&1", check=False)
             for name in ("api-blue", "web-blue", "watchdog", "backup", "postgres")}
-    logs["nginx"] = stack.as_root("docker logs nginx 2>&1", check=False).stdout
+    read["nginx"] = stack.as_root("docker logs nginx 2>&1", check=False)
+    # A renamed service would otherwise give an error text that holds no secret.
+    unread = [name for name, result in read.items() if result.returncode != 0]
+    assert not unread, f"no log for {unread}: {read[unread[0]].stdout.strip()[:200]}"
+    logs = {name: result.stdout for name, result in read.items()}
     for what, secret in planted.items():
         found = [name for name, text in logs.items() if secret in text]
         if what == "phone token":
             # Sent on purpose in a URL above: nginx's access log records URLs.
             found = [name for name in found if name != "nginx"]
         finding("logs", not found, f"the {what} appears in no log", "high", ", ".join(found))
-    lines = logs["api"].splitlines()
+    lines = logs["api-blue"].splitlines()
     finding("logs", lines and all(line.startswith("{") for line in lines if line.strip()),
             "the api's log is JSON lines", "low", f"{len(lines)} lines")
     assert signup.status in (200, 202), signup
@@ -1196,8 +1251,8 @@ def main() -> int:
             if only is None or name in only:
                 try:
                     function(*arguments)
-                except (AssertionError, KeyError, TypeError, StopIteration, IndexError) as error:
-                    finding(name, False, f"the section stopped early: {type(error).__name__}: {error}"[:300], "info")
+                except Exception as error:  # the other sections still run; the run fails at the end
+                    finding(name, False, f"the section stopped early: {type(error).__name__}: {error}"[:300], "stopped")
     finally:
         if not options.keep:
             stack.down()
@@ -1209,7 +1264,10 @@ def main() -> int:
     for severity in SEVERITIES:
         for r in (r for r in found if r["severity"] == severity):
             print(f"  {severity.upper():7} [{r['section']}] {r['what']}" + (f"\n          {r['detail']}" if r["detail"] else ""))
-    return 0
+    stopped = [r["section"] for r in found if r["severity"] == "stopped"]
+    if stopped:
+        print(f"\nFAILED: stopped early, so not everything was checked: {', '.join(stopped)}")
+    return 1 if stopped else 0
 
 
 if __name__ == "__main__":
