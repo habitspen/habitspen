@@ -29,9 +29,9 @@ Sections (each check is printed as ok, or as a finding with a severity):
   review       every finding "Backend review.md" marked "tested", again
 
 Saves the results to habits-launch/attack-report.json in the temp folder.
-A section that stops early (usually a script that has fallen behind the server)
-checked only part of what it is for, so the run then ends with exit code 1. A
-finding alone does not: read the list at the end.
+The run ends with exit code 1 for a finding of high or medium severity, and for
+a section that stops early (usually a script that has fallen behind the server):
+it checked only part of what it is for. Low and info findings are only listed.
 Takes about 5 minutes. --keep leaves the stack running (remove it with:
 launch_stack.py down); --no-start uses one left running.
 """
@@ -144,6 +144,7 @@ SECURITY = {"strict-transport-security": "max-age=31536000", "x-content-type-opt
             "x-frame-options": "DENY", "referrer-policy": "same-origin"}
 # "stopped": not a finding about the server; a section that did not finish.
 SEVERITIES = ("stopped", "high", "medium", "low", "info")
+SERIOUS = ("high", "medium")  # these fail the run
 results: list[dict] = []
 seen_replies: list[tuple[str, "Reply"]] = []
 _job = 0
@@ -180,6 +181,13 @@ class Reply:
 
     def __repr__(self) -> str:
         return f"{self.status} {self.body[:160]!r}"
+
+
+def busy(reply: Reply) -> bool:
+    """The server's own "try again in a moment" (503, backend/app/main.py): its
+    designed answer when more arrives at once than it takes, not a failure."""
+    return (reply.status == 503 and reply.header("retry-after") is not None
+            and (reply.json or {}).get("detail") == "The server is busy. Try again in a moment.")
 
 
 def next_source() -> str:
@@ -923,10 +931,12 @@ def section_limits(owner: dict) -> None:
                       owner, source=flood_source) for _ in range(150)], parallel=120, together=True)
     statuses = [r.status for r in flood]
     bystander = one("GET", "/api/auth/me", target)
-    finding("limits", statuses.count(429) > 0 and 0 not in statuses and not any(s >= 500 for s in statuses),
+    told_busy = sum(busy(r) for r in flood)
+    broke = sorted({r.status for r in flood if r.status not in (200, 429) and not busy(r)})
+    finding("limits", statuses.count(429) > 0 and 0 not in statuses and not any(s >= 500 for s in broke),
             "150 requests at once from one address: nginx refuses what's over its limits, nothing breaks", "medium",
-            f"{statuses.count(200)} answered, {statuses.count(429)} refused,"
-            f" others {sorted({s for s in statuses if s not in (200, 429)})}")
+            f"{statuses.count(200)} answered, {statuses.count(429)} refused, {told_busy} told the server is busy,"
+            f" others {broke}")
     finding("limits", bystander.status == 200 and bystander.seconds < 2, "another user is answered meanwhile",
             "high", f"{bystander.status} in {bystander.seconds} s")
     # Sign-up and email floods (API6).
@@ -1264,10 +1274,13 @@ def main() -> int:
     for severity in SEVERITIES:
         for r in (r for r in found if r["severity"] == severity):
             print(f"  {severity.upper():7} [{r['section']}] {r['what']}" + (f"\n          {r['detail']}" if r["detail"] else ""))
+    serious = sum(r["severity"] in SERIOUS for r in found)
     stopped = [r["section"] for r in found if r["severity"] == "stopped"]
+    if serious:
+        print(f"\nFAILED: {serious} finding(s) of high or medium severity")
     if stopped:
         print(f"\nFAILED: stopped early, so not everything was checked: {', '.join(stopped)}")
-    return 1 if stopped else 0
+    return 1 if serious or stopped else 0
 
 
 if __name__ == "__main__":
