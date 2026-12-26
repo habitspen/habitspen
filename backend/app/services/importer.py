@@ -2,6 +2,7 @@
 
 import uuid
 from collections import Counter
+from collections.abc import Iterator
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -149,10 +150,7 @@ def _precheck_ceilings(
 
 
 def _wipe_for_replace(db: Session, user_id: int, now: int) -> None:
-    for je in db.scalars(
-        select(JournalEntry).where(JournalEntry.user_id == user_id, JournalEntry.deleted.is_(False))
-    ).all():
-        store.apply_journal_entry(db, user_id, {"id": je.id, "updated_at": now, "deleted": True})
+    store.delete_all_live(db, user_id, JournalEntry, now)
     for jp in db.scalars(
         select(JournalPrompt).where(JournalPrompt.user_id == user_id, JournalPrompt.deleted.is_(False))
     ).all():
@@ -161,14 +159,8 @@ def _wipe_for_replace(db: Session, user_id: int, now: int) -> None:
         select(Journal).where(Journal.user_id == user_id, Journal.deleted.is_(False), Journal.is_main.is_(False))
     ).all():
         store.apply_journal(db, user_id, {"id": j.id, "updated_at": now, "deleted": True})
-    for e in db.scalars(
-        select(Entry).where(Entry.user_id == user_id, Entry.deleted.is_(False))
-    ).all():
-        store.apply_entry(db, user_id, {"habit_id": e.habit_id, "day": e.day.isoformat(), "updated_at": now, "deleted": True})
-    for n in db.scalars(
-        select(DayNote).where(DayNote.user_id == user_id, DayNote.deleted.is_(False))
-    ).all():
-        store.apply_day_note(db, user_id, {"day": n.day.isoformat(), "updated_at": now, "deleted": True})
+    store.delete_all_live(db, user_id, Entry, now)
+    store.delete_all_live(db, user_id, DayNote, now)
     for h in db.scalars(
         select(Habit).where(Habit.user_id == user_id, Habit.deleted.is_(False))
     ).all():
@@ -252,31 +244,21 @@ def run_import(
         store.apply_habit(db, user_id, fields)
         imported.habits += 1
 
-    for raw in payload.entries:
-        old_hid = str(raw.get("habit_id") or "")
-        new_hid = habit_map.get(old_hid)
-        if not new_hid:
-            continue
-        fields = {
-            **raw,
-            "habit_id": new_hid,
-            "updated_at": now,
-            "deleted": False,
-        }
-        store.apply_entry(db, user_id, fields)
-        imported.entries += 1
+    def entries() -> Iterator[dict[str, Any]]:
+        for raw in payload.entries:
+            new_hid = habit_map.get(str(raw.get("habit_id") or ""))
+            if new_hid:
+                yield {**raw, "habit_id": new_hid, "updated_at": now, "deleted": False}
 
-    for raw in payload.day_notes:
-        note = str(raw.get("note") or "")
-        if payload.mode == "merge" and not note.strip():
-            continue
-        fields = {
-            **raw,
-            "updated_at": now,
-            "deleted": False,
-        }
-        store.apply_day_note(db, user_id, fields)
-        imported.day_notes += 1
+    imported.entries = store.add_entries(db, user_id, entries())
+
+    def day_notes() -> Iterator[dict[str, Any]]:
+        for raw in payload.day_notes:
+            if payload.mode == "merge" and not str(raw.get("note") or "").strip():
+                continue
+            yield {**raw, "updated_at": now, "deleted": False}
+
+    imported.day_notes = store.add_day_notes(db, user_id, day_notes())
 
     for raw in payload.journals:
         old_id = str(raw.get("id") or "")
@@ -311,24 +293,22 @@ def run_import(
         store.apply_journal(db, user_id, fields)
         imported.journals += 1
 
-    for raw in payload.journal_entries:
-        old_jid = str(raw.get("journal_id") or "")
-        old_hid = str(raw.get("habit_id") or "")
-        old_cid = str(raw.get("category_id") or "")
-        new_jid = journal_map.get(old_jid, main_journal.id)
-        new_hid = habit_map.get(old_hid) if old_hid else None
-        new_cid = cat_map.get(old_cid) if (old_cid and new_hid is None) else None
-        fields = {
-            **raw,
-            "id": str(uuid.uuid4()),
-            "journal_id": new_jid,
-            "habit_id": new_hid,
-            "category_id": new_cid,
-            "updated_at": now,
-            "deleted": False,
-        }
-        store.apply_journal_entry(db, user_id, fields)
-        imported.journal_entries += 1
+    def journal_entries() -> Iterator[dict[str, Any]]:
+        for raw in payload.journal_entries:
+            old_hid = str(raw.get("habit_id") or "")
+            old_cid = str(raw.get("category_id") or "")
+            new_hid = habit_map.get(old_hid) if old_hid else None
+            yield {
+                **raw,
+                "id": str(uuid.uuid4()),
+                "journal_id": journal_map.get(str(raw.get("journal_id") or ""), main_journal.id),
+                "habit_id": new_hid,
+                "category_id": cat_map.get(old_cid) if (old_cid and new_hid is None) else None,
+                "updated_at": now,
+                "deleted": False,
+            }
+
+    imported.journal_entries = store.add_journal_entries(db, user_id, journal_entries())
 
     for raw in payload.journal_prompts:
         fields = {

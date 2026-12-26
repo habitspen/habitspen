@@ -17,6 +17,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 - `app/mcp/`: Hosted stateless Streamable HTTP JSON-RPC 2.0 `/mcp` server (`auth.py`, `schemas.py`, `tools.py`, `server.py`) with 15 tools, live per-connection permissions, hard batch caps, append-only journal (`source_label`), and zero delete tools.
 - `app/services/`:
   - `scoring.py` — scoring single source of truth (must stay identical to Android `scoring.dart` and web `habits.ts`; validated by `shared/scoring-cases.json`). Day view and score range both use `counts_on` and `day_totals`.
+  - `importer.py` — `POST /api/import`; saves its many rows through the batch functions at the end of `store.py`, whose result must equal the one-by-one way.
   - `store.py` — **the only layer that writes user data**; enforces identical business rules and per-account limits (from `app/config.py`, the same for every account, no paid tiers) for REST and sync under the account lock.
 - `app/config.py`, `app/schemas.py`, `app/models.py`, `app/deps.py`, `app/db.py`, `app/db_roles.py`, `app/gate.py`.
 - `app/security.py`, `app/passwords.py` (at least 8 characters, not the email address; no common-password list since 15 Dec 2026), `app/versions.py`, `app/limits.py`, `app/email_guard.py`, `app/mail.py`, `app/emails.py`.
@@ -58,7 +59,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 ```powershell
 cd backend
 uv sync --locked
-.venv\Scripts\python -m pytest                    # 532 tests on temp PG as habits_app
+.venv\Scripts\python -m pytest                    # 541 tests on temp PG as habits_app
 .venv\Scripts\python devdb.py check-migrations    # fails if models.py drifted from Alembic
 ```
 

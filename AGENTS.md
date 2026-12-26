@@ -79,7 +79,7 @@ Run everything you touched before reporting done. Detailed runner docs & baselin
 
 | Area | Command |
 |---|---|
-| **Backend** (532 tests + migration check) | `cd backend && uv sync --locked && .venv/Scripts/python -m pytest && .venv/Scripts/python devdb.py check-migrations` |
+| **Backend** (541 tests + migration check) | `cd backend && uv sync --locked && .venv/Scripts/python -m pytest && .venv/Scripts/python devdb.py check-migrations` |
 | **Web checks** (lint + 518 unit tests + build) | `cd frontends/browser && pnpm lint && pnpm test && pnpm build` |
 | **Web E2E** (221 Edge checks; `--built` for prod build, `--serve` for `design.mjs`) | `backend/.venv/Scripts/python scripts/test_web_e2e.py --built` |
 | **Mobile** (analyze + 603 unit/widget tests; 15 live sync skipped) | `cd frontends/mobile && flutter analyze && flutter test` |

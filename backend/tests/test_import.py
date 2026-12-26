@@ -4,8 +4,14 @@ import json
 from datetime import date, timedelta
 from pathlib import Path
 
-from app.models import ACTIVITY_KINDS
+import pytest
+from sqlalchemy import event, select
 
+from app.db import engine
+from app.models import ACTIVITY_KINDS, DayNote, Entry, Habit, JournalEntry, User
+from app.services import store
+
+from .conftest import EMAIL, OwnerSession
 
 SHARED_CASES = Path(__file__).resolve().parents[2] / "shared" / "import-cases"
 
@@ -103,3 +109,159 @@ def test_import_shortens_a_schedule_where_no_day_changes(web):
     assert resp.status_code == 200, resp.text
     [stored] = web.get("/api/habits").json()
     assert stored["schedule"] == habit["schedule"][1:]
+
+
+# ---------------------------------------------------------------- many rows at once (store.py)
+
+DAY = date(2026, 12, 1)
+FIRST_HABIT = "00000000-0000-4000-8000-000000000001"
+SECOND_HABIT = "00000000-0000-4000-8000-000000000002"
+
+
+def _backup(days, *, value=100):
+    """Two habits logged on each of ``days`` days, a day note and a journal entry on each."""
+    def day(i):
+        return (DAY - timedelta(days=i)).isoformat()
+
+    habits = [
+        {"id": key, "name": name, "kind": kind, "start_date": day(days), "schedule": [{"start": day(days), "weekdays": 127}]}
+        for key, name, kind in ((FIRST_HABIT, "Read", "check"), (SECOND_HABIT, "Water", "percent"))
+    ]
+    return {
+        "habits": habits,
+        "entries": [{"habit_id": h["id"], "day": day(i), "value": value, "note": f"n{i}"} for i in range(days) for h in habits],
+        "day_notes": [{"day": day(i), "note": f"day {i}"} for i in range(days)],
+        "journal_entries": [
+            {"day": day(i), "entry_at": 1_764_590_400_000 + i, "body": f"entry {i}", "tags": ["a"],
+             "habit_id": FIRST_HABIT if i % 2 else "gone", "source_label": "forged"}
+            for i in range(days)
+        ],
+    }
+
+
+def _stored():
+    """Everything an import of ``_backup`` wrote, without the ids (new each time)."""
+    with OwnerSession() as db:
+        names = {habit.id: habit.name for habit in db.scalars(select(Habit))}
+        return (
+            db.scalar(select(User.rev).where(User.email == EMAIL)),
+            sorted((names[e.habit_id], e.day, e.value, e.note, e.updated_at, e.rev, e.deleted) for e in db.scalars(select(Entry))),
+            sorted((n.day, n.note, n.updated_at, n.rev, n.deleted) for n in db.scalars(select(DayNote))),
+            sorted(
+                (j.rev, j.day, j.entry_at, j.title, j.body, j.mood, j.tags, names.get(j.habit_id), j.category_id,
+                 j.source_label, j.updated_at, j.deleted)
+                for j in db.scalars(select(JournalEntry))
+            ),
+        )
+
+
+def _one_by_one(apply):
+    def add(db, user_id, rows):
+        rows = list(rows)
+        for fields in rows:
+            apply(db, user_id, fields)
+        return len(rows)
+
+    return add
+
+
+def _odd_backup():
+    """Rows the batches can't take: said twice (the first wins), another way of
+    writing a day, a day note where one is."""
+    odd = _backup(7)
+    odd["entries"].insert(5, {**odd["entries"][0], "value": 0, "note": "second"})
+    odd["entries"].insert(8, {**odd["entries"][13], "day": odd["entries"][13]["day"] + "T00:00:00", "note": "first"})
+    odd["day_notes"].insert(3, {**odd["day_notes"][0], "note": "second"})
+    return odd
+
+
+def test_import_in_batches_stores_what_row_by_row_stores(web, monkeypatch):
+    now = store.now_ms()
+    monkeypatch.setattr(store, "now_ms", lambda: now)
+    monkeypatch.setattr(store, "BATCH_ROWS", 3)
+    answers, stored = [], []
+    for row_by_row in (False, True):
+        with OwnerSession() as db:
+            for model in (Entry, DayNote, JournalEntry, Habit):
+                db.query(model).delete()
+            db.query(User).update({"rev": 1})
+            db.commit()
+        if row_by_row:
+            monkeypatch.setattr(store, "add_entries", _one_by_one(store.apply_entry))
+            monkeypatch.setattr(store, "add_day_notes", _one_by_one(store.apply_day_note))
+            monkeypatch.setattr(store, "add_journal_entries", _one_by_one(store.apply_journal_entry))
+        resp = web.post("/api/import", json={"mode": "merge", **_odd_backup()})
+        assert resp.status_code == 200, resp.text
+        answers.append(resp.json())
+        stored.append(_stored())
+    assert answers[0] == answers[1]
+    assert stored[0] == stored[1]
+    assert len(stored[0][1]) == 14 and len(stored[0][2]) == 7 and len(stored[0][3]) == 7
+
+
+def test_replace_blanks_all_that_was_logged_with_a_revision_each(web, monkeypatch):
+    monkeypatch.setattr(store, "DELETE_ROWS", 4)
+    assert web.post("/api/import", json={"mode": "merge", **_backup(7)}).status_code == 200
+    with OwnerSession() as db:
+        before = db.scalar(select(User.rev).where(User.email == EMAIL))
+        # A phone whose clock runs a little ahead: its later change stays.
+        ahead = db.scalars(select(JournalEntry).where(JournalEntry.body == "entry 3")).one()
+        ahead.updated_at = store.now_ms() + 120_000
+        db.commit()
+    assert web.post("/api/import", json={"mode": "replace"}).status_code == 200
+    revisions = []
+    with OwnerSession() as db:
+        for model, count in ((Entry, 14), (DayNote, 7), (JournalEntry, 6)):
+            gone = db.scalars(select(model).where(model.deleted)).all()
+            assert len(gone) == count
+            for row in gone:
+                assert all(getattr(row, name) == value for name, value in store.blanked(model, {}).items())
+            revisions += [row.rev for row in gone]
+        assert [e.body for e in db.scalars(select(JournalEntry).where(~JournalEntry.deleted))] == ["entry 3"]
+        after = db.scalar(select(User.rev).where(User.email == EMAIL))
+    assert len(set(revisions)) == len(revisions) == 27
+    assert before < min(revisions) and max(revisions) <= after
+
+
+@pytest.mark.parametrize(
+    ("table", "change", "message"),
+    [
+        ("entries", {"value": 50}, "This habit only accepts 0 or 100"),
+        ("entries", {"day": "2099-01-01"}, "That day is in the future"),
+        ("entries", {"known": True}, "It was deleted on another device"),
+        ("day_notes", {"day": "2099-01-01"}, "That day is in the future"),
+        ("journal_entries", {"body": " "}, "body: Journal entry body must not be empty"),
+        ("journal_entries", {"day": "2099-01-01"}, "That day is in the future"),
+    ],
+)
+def test_one_refused_row_after_saved_batches_imports_nothing(web, monkeypatch, table, change, message):
+    monkeypatch.setattr(store, "BATCH_ROWS", 2)
+    assert web.post("/api/import", json={"mode": "merge", **_backup(2)}).status_code == 200
+    before = _stored()
+    file = _backup(6)
+    file[table][4].update(change)
+    for mode in ("merge", "replace"):
+        resp = web.post("/api/import", json={"mode": mode, **file})
+        assert (resp.status_code, resp.json()["detail"]) == (422, message)
+        assert _stored() == before
+
+
+def test_import_asks_the_database_little_however_long_the_log(web):
+    asked = []
+
+    def count(*_):
+        asked.append(1)
+
+    counts = []
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        for days in (5, 200):
+            for mode in ("merge", "replace"):
+                asked.clear()
+                assert web.post("/api/import", json={"mode": mode, **_backup(days)}).status_code == 200
+                counts.append(len(asked))
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    merge_short, _, merge_long, replace_long = counts
+    # 800 rows: a question for each would be hundreds more.
+    assert merge_long < merge_short + 60 and replace_long < 200, counts
