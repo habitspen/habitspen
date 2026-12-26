@@ -41,7 +41,7 @@ Server code of the import and its docs. No app, website, workflow, deploy file o
 ## Follow-up
 
 - **Replace all loses day notes (old problem, not changed here).** If the account already has a day note on a day, *Replace all* deletes it and then doesn't save the file's note for that day, but counts it as imported. Tried on the old and the new code: 3 notes before, 3 "imported", 0 left. Cause: the deletion and the new note carry the same time, and the newer change wins. Check-ins and journal entries aren't affected, because they get new ids. The owner asked for an identical result, so it needs their yes. **Repaired the same day** on the owner's yes: [2026-12-26-replace-all-day-notes.md](2026-12-26-replace-all-day-notes.md).
-- **An import row with an unreadable day (such as `garbage`) answers with a server error instead of a sentence.** Also as before; nothing is saved then. The apps' own files never hold one.
+- **An import row with an unreadable day (such as `garbage`) answers with a server error instead of a sentence.** Also as before; nothing is saved then. The apps' own files never hold one. **Repaired the same day** on the owner's yes: [2026-12-26-import-unreadable-day.md](2026-12-26-import-unreadable-day.md).
 
 ## Files changed
 

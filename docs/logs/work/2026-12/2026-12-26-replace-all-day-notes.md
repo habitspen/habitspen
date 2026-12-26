@@ -39,7 +39,7 @@ Server code of the import and its docs. No app, website, workflow, deploy file o
 
 ## Follow-up
 
-- **An import row with an unreadable day answers with a server error instead of a sentence.** Old, not changed here; nothing is saved then.
+- **An import row with an unreadable day answers with a server error instead of a sentence.** Old, not changed here; nothing is saved then. **Repaired the same day** on the owner's yes: [2026-12-26-import-unreadable-day.md](2026-12-26-import-unreadable-day.md).
 
 ## Files changed
 

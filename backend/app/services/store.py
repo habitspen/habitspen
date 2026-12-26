@@ -74,8 +74,9 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import exists, func, select, text, update
+from sqlalchemy import Date, exists, func, literal, select, text, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import DataError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -1354,6 +1355,24 @@ def _plain_day(value: Any) -> date | None:
         return None
 
 
+def _readable_day(db: Session, fields: dict[str, Any], what: str) -> None:
+    """Refuse a row of a file whose day is missing or unreadable.
+
+    apply_entry and apply_day_note look their record up by its day before any
+    rule sees it. The database reads more ways of writing a day than the rules
+    do, so it is asked, and only what would fail there is refused here."""
+    try:
+        if "day" in fields:
+            db.scalar(select(literal(fields["day"], Date).is_(None)))
+            return
+    except (DataError, ProgrammingError):
+        pass
+    raise Rejected(
+        "invalid",
+        f"A {what} in this file has no day, or one that can't be read. A day looks like 2026-12-26.",
+    )
+
+
 class _NewRows:
     """Checked new rows of one table, inserted together (rules 2 and 3).
     With ``changing`` (its columns), a row may also replace an older one."""
@@ -1405,6 +1424,8 @@ def add_entries(db: Session, user_id: int, rows: Iterable[dict[str, Any]]) -> in
         day = _plain_day(fields.get("day"))
         if habit is None or day is None or (habit.id, day) in seen:
             new.save()
+            if day is None:
+                _readable_day(db, fields, "check-in")
             saved, _ = apply_entry(db, user_id, fields)
             seen.add((saved.habit_id, saved.day))
             continue
@@ -1439,6 +1460,8 @@ def add_day_notes(db: Session, user_id: int, rows: Iterable[dict[str, Any]]) -> 
             continue  # the server's is as new: it stays, as in ``_merged``
         if day is None or (day in taken and "note" not in fields):
             new.save()
+            if day is None:
+                _readable_day(db, fields, "day note")
             saved, _ = apply_day_note(db, user_id, fields)
             taken[saved.day] = saved.updated_at
             continue

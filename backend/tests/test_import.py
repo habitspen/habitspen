@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import event, select
 
+from app import limits
 from app.db import engine
 from app.models import ACTIVITY_KINDS, DayNote, Entry, Habit, JournalEntry, User
 from app.services import store
@@ -248,6 +249,40 @@ def test_one_refused_row_after_saved_batches_imports_nothing(web, monkeypatch, t
         resp = web.post("/api/import", json={"mode": mode, **file})
         assert (resp.status_code, resp.json()["detail"]) == (422, message)
         assert _stored() == before
+
+
+# Days that neither the rules nor the database can read; None stands for no day at all.
+UNREADABLE_DAYS = ("garbage", "", "2026-02-30", "26/12/2026", "2026\x00", 5, True, {"a": 1}, None)
+
+
+@pytest.mark.parametrize(("table", "what"), [("entries", "check-in"), ("day_notes", "day note")])
+def test_a_row_without_a_readable_day_is_refused_with_a_sentence(web, monkeypatch, table, what):
+    monkeypatch.setattr(store, "BATCH_ROWS", 2)
+    monkeypatch.setattr(limits, "count_request", lambda *_, **__: None)  # more imports than a minute allows
+    assert web.post("/api/import", json={"mode": "merge", **_backup(2)}).status_code == 200
+    before = _stored()
+    for day in UNREADABLE_DAYS:
+        file = _backup(6)
+        file[table][4]["day"] = day
+        if day is None:
+            del file[table][4]["day"]
+        for mode in ("merge", "replace"):
+            resp = web.post("/api/import", json={"mode": mode, **file})
+            message = f"A {what} in this file has no day, or one that can't be read. A day looks like 2026-12-26."
+            assert (resp.status_code, resp.json()["detail"]) == (422, message), day
+            assert _stored() == before
+
+
+@pytest.mark.parametrize("table", ["entries", "day_notes"])
+def test_a_day_written_another_way_is_still_read(web, monkeypatch, table):
+    monkeypatch.setattr(limits, "count_request", lambda *_, **__: None)
+    # The day is in the file already, so what is said about it again is left out.
+    for day in (f"{DAY}T00:00:00", f"{DAY}T10:00:00", f" {DAY} ", DAY.strftime("%b %d %Y")):
+        file = _backup(3)
+        file[table].append({**file[table][0], "day": day, "note": "again"})
+        resp = web.post("/api/import", json={"mode": "replace", **file})
+        assert resp.status_code == 200, (day, resp.text)
+        assert "again" not in {row["note"] for row in web.get("/api/export").json()[table]}
 
 
 def test_import_asks_the_database_little_however_long_the_log(web):
