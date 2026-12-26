@@ -177,7 +177,8 @@ def _odd_backup():
 
 def test_import_in_batches_stores_what_row_by_row_stores(web, monkeypatch):
     now = store.now_ms()
-    monkeypatch.setattr(store, "now_ms", lambda: now)
+    clock = [now]
+    monkeypatch.setattr(store, "now_ms", lambda: clock[0])
     monkeypatch.setattr(store, "BATCH_ROWS", 3)
     answers, stored = [], []
     for row_by_row in (False, True):
@@ -190,13 +191,16 @@ def test_import_in_batches_stores_what_row_by_row_stores(web, monkeypatch):
             monkeypatch.setattr(store, "add_entries", _one_by_one(store.apply_entry))
             monkeypatch.setattr(store, "add_day_notes", _one_by_one(store.apply_day_note))
             monkeypatch.setattr(store, "add_journal_entries", _one_by_one(store.apply_journal_entry))
-        resp = web.post("/api/import", json={"mode": "merge", **_odd_backup()})
-        assert resp.status_code == 200, resp.text
-        answers.append(resp.json())
+        # The second time every day has a note already: they are changed, not new.
+        for clock[0], mode in ((now, "merge"), (now + 10, "merge"), (now + 20, "replace")):
+            resp = web.post("/api/import", json={"mode": mode, **_odd_backup()})
+            assert resp.status_code == 200, resp.text
+            answers.append(resp.json())
         stored.append(_stored())
-    assert answers[0] == answers[1]
+    assert answers[:3] == answers[3:]
     assert stored[0] == stored[1]
-    assert len(stored[0][1]) == 14 and len(stored[0][2]) == 7 and len(stored[0][3]) == 7
+    # Twice merged and deleted, then once from the file; a day has only one note.
+    assert len(stored[0][1]) == 3 * 14 and len(stored[0][2]) == 7 and len(stored[0][3]) == 3 * 7
 
 
 def test_replace_blanks_all_that_was_logged_with_a_revision_each(web, monkeypatch):
@@ -265,3 +269,44 @@ def test_import_asks_the_database_little_however_long_the_log(web):
     merge_short, _, merge_long, replace_long = counts
     # 800 rows: a question for each would be hundreds more.
     assert merge_long < merge_short + 60 and replace_long < 200, counts
+
+
+# ---------------------------------------------------------------- Replace all and day notes
+
+
+def _notes(client):
+    return {note["day"]: note["note"] for note in client.get("/api/export").json()["day_notes"]}
+
+
+def test_replace_keeps_the_files_day_notes_on_days_that_had_one(web, phone):
+    assert web.post("/api/import", json={"mode": "merge", **_backup(3)}).status_code == 200
+    cursor = phone.post("/api/sync", json={"cursor": 0, "changes": {}}).json()["cursor"]
+    first, second, third = [(DAY - timedelta(days=i)).isoformat() for i in range(3)]
+    new = (DAY - timedelta(days=9)).isoformat()
+    file = {
+        "day_notes": [
+            {"day": first, "note": "from the file"},
+            {"day": first, "note": "said twice: the first wins"},
+            {"day": second + "T00:00:00", "note": "written another way"},
+            {"day": new, "note": "a day without one"},
+        ]
+    }
+    expected = {first: "from the file", second: "written another way", new: "a day without one"}
+    for _ in range(2):  # the same file again changes nothing
+        resp = web.post("/api/import", json={"mode": "replace", **file})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["imported"]["day_notes"] == 4
+        assert _notes(web) == expected
+    # A phone that had the old notes gets the file's, and the deletion of the third.
+    rows = phone.post("/api/sync", json={"cursor": cursor, "changes": {}}).json()["changes"]["day_notes"]
+    assert {row["day"]: row["note"] for row in rows if not row["deleted"]} == expected
+    assert [row["day"] for row in rows if row["deleted"]] == [third]
+
+
+def test_replace_beats_a_day_note_from_a_phone_whose_clock_is_ahead(web, phone):
+    day = DAY.isoformat()
+    note = {"day": day, "note": "from the phone", "updated_at": store.now_ms() + 120_000}
+    assert phone.post("/api/sync", json={"cursor": 0, "changes": {"day_notes": [note]}}).json()["rejected"] == []
+    file = {"day_notes": [{"day": day, "note": "from the file"}]}
+    assert web.post("/api/import", json={"mode": "replace", **file}).status_code == 200
+    assert _notes(web) == {day: "from the file"}

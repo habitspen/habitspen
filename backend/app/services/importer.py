@@ -252,11 +252,14 @@ def run_import(
 
     imported.entries = store.add_entries(db, user_id, entries())
 
+    # What the days held was just deleted at ``now``; the file's notes come after it.
+    notes_at = store.after_day_notes(db, user_id, now) if payload.mode == "replace" else now
+
     def day_notes() -> Iterator[dict[str, Any]]:
         for raw in payload.day_notes:
             if payload.mode == "merge" and not str(raw.get("note") or "").strip():
                 continue
-            yield {**raw, "updated_at": now, "deleted": False}
+            yield {**raw, "updated_at": notes_at, "deleted": False}
 
     imported.day_notes = store.add_day_notes(db, user_id, day_notes())
 

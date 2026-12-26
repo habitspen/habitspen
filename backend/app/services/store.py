@@ -182,18 +182,23 @@ def _save(
     if only_new or not existed:
         statement = statement.on_conflict_do_nothing(index_elements=key)
     else:
-        unchanged = {*key, "user_id", "kind", "is_main"}  # a habit's kind and journal's is_main are fixed at creation
-        statement = statement.on_conflict_do_update(
-            index_elements=key,
-            set_={name: statement.excluded[name] for name in [*values, "rev"] if name not in unchanged},
-            where=(model.user_id == user_id) & (model.updated_at < statement.excluded.updated_at),
-        )
+        statement = _or_change(statement, model, user_id, key, [*values, "rev"])
     saved = db.scalars(
         statement.returning(model), execution_options={"populate_existing": True}
     ).one_or_none()
     if saved is not None:
         db.execute(update(User).where(User.id == user_id).values(rev=rev))
     return saved
+
+
+def _or_change(statement, model, user_id: int, key: list[str], names: Iterable[str]):
+    """The insert, changing the account's own row instead if there is an older one."""
+    unchanged = {*key, "user_id", "kind", "is_main"}  # a habit's kind and journal's is_main are fixed at creation
+    return statement.on_conflict_do_update(
+        index_elements=key,
+        set_={name: statement.excluded[name] for name in names if name not in unchanged},
+        where=(model.user_id == user_id) & (model.updated_at < statement.excluded.updated_at),
+    )
 
 
 def _clamp(updated_at: int) -> int:
@@ -1328,9 +1333,10 @@ def apply_journal_prompt(
 # For an import (services/importer.py). The result is exactly what the apply_*
 # functions would leave, row after row: the same rules (the same code checks
 # them), quotas, refusals and one revision per row, in order. Only what is
-# certain to be a new record is collected and inserted together. Any other row
-# (a day that is already there, a day written unusually, a row that will be
-# refused) goes through its apply_* function, after the rows before it.
+# certain to be a new record (or a whole new day note for a day that has an
+# older one) is collected and saved together. Any other row (a check-in that is
+# already there, a day written unusually, a row that will be refused) goes
+# through its apply_* function, after the rows before it.
 
 # Rows in one insert or deletion, so that none comes near the statement time limit.
 BATCH_ROWS = 1000
@@ -1349,11 +1355,18 @@ def _plain_day(value: Any) -> date | None:
 
 
 class _NewRows:
-    """Checked new rows of one table, inserted together (rules 2 and 3)."""
+    """Checked new rows of one table, inserted together (rules 2 and 3).
+    With ``changing`` (its columns), a row may also replace an older one."""
 
-    def __init__(self, db: Session, model, user_id: int, key: list[str], what: str) -> None:
+    def __init__(
+        self, db: Session, model, user_id: int, key: list[str], what: str, *, changing: tuple[str, ...] = ()
+    ) -> None:
         self.db, self.model, self.user_id, self.what = db, model, user_id, what
-        self.statement = insert(model.__table__).on_conflict_do_nothing(index_elements=key)
+        statement = insert(model.__table__)
+        if changing:
+            self.statement = _or_change(statement, model, user_id, key, [*changing, "rev"])
+        else:
+            self.statement = statement.on_conflict_do_nothing(index_elements=key)
         self.rows: list[dict[str, Any]] = []
 
     def add(self, values: dict[str, Any]) -> None:
@@ -1404,23 +1417,33 @@ def add_entries(db: Session, user_id: int, rows: Iterable[dict[str, Any]]) -> in
     return n
 
 
+def after_day_notes(db: Session, user_id: int, now: int) -> int:
+    """``now``, or just after the newest change of any of the account's day
+    notes: a time at which a day note beats what its day holds, a deletion made
+    at ``now`` included. (A day has one note, so a new one can't have a new id.)"""
+    newest = db.scalar(select(func.max(DayNote.updated_at)).where(DayNote.user_id == user_id))
+    return max(now, (newest or 0) + 1)
+
+
 def add_day_notes(db: Session, user_id: int, rows: Iterable[dict[str, Any]]) -> int:
     """``apply_day_note`` for each of ``rows``. Returns how many there were."""
     lock_user(db, user_id)
     # The days that have a note (or its deletion marker), and when it changed.
     changed = db.execute(select(DayNote.day, DayNote.updated_at).where(DayNote.user_id == user_id))
     taken: dict[date, int] = {day: updated_at for day, updated_at in changed}
-    new = _NewRows(db, DayNote, user_id, ["user_id", "day"], "Day note")
+    new = _NewRows(db, DayNote, user_id, ["user_id", "day"], "Day note", changing=_DAY_NOTE)
     n = 0
     for n, fields in enumerate(rows, start=1):
         day = _plain_day(fields.get("day"))
         if day in taken and _clamp(fields["updated_at"]) <= taken[day]:
             continue  # the server's is as new: it stays, as in ``_merged``
-        if day is None or day in taken:
+        if day is None or (day in taken and "note" not in fields):
             new.save()
             saved, _ = apply_day_note(db, user_id, fields)
             taken[saved.day] = saved.updated_at
             continue
+        if day in taken:  # ``known`` only matters where nothing is
+            fields = {name: value for name, value in fields.items() if name != "known"}
         values = _day_note_values(user_id, _merged(None, fields, **_DAY_NOTE_RULES))
         taken[day] = values["updated_at"]
         new.add(values)

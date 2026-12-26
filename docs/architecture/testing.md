@@ -10,7 +10,7 @@ All backend tests and `scripts/` runners create and drop their own temporary Pos
 
 | Suite / Runner | Command (from repo root) | Requirements & Notes |
 |---|---|---|
-| **Backend unit/integration** (541 tests) | `cd backend; .venv\Scripts\python -m pytest` | Docker Desktop running. Runs as `habits_app` / `habits_housekeeping`. |
+| **Backend unit/integration** (543 tests) | `cd backend; .venv\Scripts\python -m pytest` | Docker Desktop running. Runs as `habits_app` / `habits_housekeeping`. |
 | **Migration drift check** | `cd backend; .venv\Scripts\python devdb.py check-migrations` | Docker Desktop. Migrates empty DB and fails if `models.py` lacks a migration. |
 | **Backend long fuzz run** (~15 min) | `cd backend; $env:HABITS_FUZZ_EXAMPLES=1000; .venv\Scripts\python -m pytest tests\test_random_input.py; Remove-Item Env:HABITS_FUZZ_EXAMPLES` | Docker Desktop. 1,000 Schemathesis random inputs per route (normal run uses 25). |
 | **Web static & unit tests** (518 tests / 53 files) | `cd frontends\browser; pnpm lint; pnpm test; pnpm build` | Nothing running. Includes shared scoring, timeline, contrast, a11y, marketing, stats. |
