@@ -105,9 +105,10 @@ internal class ModeChanges(
     }
 
     /** Someone made an account on this phone; a guest's data will follow once they log in to it. */
-    suspend fun signedUp(email: String) {
+    suspend fun signedUp(server: String, email: String) {
         gate.tryTurn {
             if (meta.get(MetaKey.MODE) == MODE_GUEST) {
+                meta.set(MetaKey.SERVER_URL, server)
                 meta.set(MetaKey.GUEST_PENDING_EMAIL, email)
             } else {
                 meta.set(MetaKey.WELCOME_SEEN, META_TRUE_ONE)

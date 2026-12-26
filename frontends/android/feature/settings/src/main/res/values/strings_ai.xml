@@ -14,35 +14,35 @@
     <string name="settings_ai_claude_line" tools:ignore="Typos">One-click OAuth sign-in in Claude Desktop or claude.ai.</string>
     <string-array name="settings_ai_claude_steps">
         <item>Open Claude Settings › Connectors (or Integrations) and choose Add custom connector.</item>
-        <item>Paste the Server URL above (https://web.habitspen.com/mcp).</item>
+        <item>Paste the Server URL above ({url}).</item>
         <item>Click Connect and choose Log in with Habits Pen to approve permissions.</item>
     </string-array>
     <string name="settings_ai_chatgpt">ChatGPT</string>
     <string name="settings_ai_chatgpt_line">Connect via ChatGPT MCP / Developer mode with OAuth.</string>
     <string-array name="settings_ai_chatgpt_steps">
         <item>Open ChatGPT Settings › Connectors and add a new MCP server.</item>
-        <item>Enter https://web.habitspen.com/mcp as the server URL.</item>
+        <item>Enter {url} as the server URL.</item>
         <item>Sign in with your Habits Pen account when prompted, or pass a Personal Access Key as a Bearer token.</item>
     </string-array>
     <string name="settings_ai_cursor">Cursor</string>
     <string name="settings_ai_cursor_line">Add Habits Pen to Cursor MCP settings using OAuth or an Access key.</string>
     <string-array name="settings_ai_cursor_steps">
         <item>Open Cursor Settings › Tools &amp; MCP and add a new remote HTTP server.</item>
-        <item>Set the server URL to https://web.habitspen.com/mcp.</item>
+        <item>Set the server URL to {url}.</item>
         <item>Complete Log in with Habits Pen OAuth, or set Authorization: Bearer &lt;your key>.</item>
     </string-array>
     <string name="settings_ai_antigravity">Antigravity</string>
     <string name="settings_ai_antigravity_line">Connect Antigravity to your Habits Pen remote MCP server.</string>
     <string-array name="settings_ai_antigravity_steps">
         <item>Open Antigravity MCP configuration and add a Streamable HTTP server named habitspen.</item>
-        <item>Point it to https://web.habitspen.com/mcp.</item>
+        <item>Point it to {url}.</item>
         <item>Approve access with Log in with Habits Pen OAuth, or paste a Personal Access Key header.</item>
     </string-array>
     <string name="settings_ai_other">Other MCP apps</string>
     <string name="settings_ai_other_line">Works with any Streamable HTTP MCP client.</string>
     <!-- The three dots stand in an example of a key, as the server writes it. -->
     <string-array name="settings_ai_other_steps" tools:ignore="TypographyEllipsis">
-        <item>Use https://web.habitspen.com/mcp as the Streamable HTTP endpoint.</item>
+        <item>Use {url} as the Streamable HTTP endpoint.</item>
         <item>If your app supports OAuth 2.1 + PKCE, sign in directly with Habits Pen.</item>
         <item>Otherwise create a Personal Access Key below and send it as Authorization: Bearer hp_pat_...</item>
     </string-array>

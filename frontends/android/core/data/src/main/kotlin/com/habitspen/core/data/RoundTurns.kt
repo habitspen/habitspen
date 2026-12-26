@@ -32,6 +32,7 @@ internal class RoundParts(
     val sessions: Sessions,
     val publishing: Publishing,
     val clock: Clock,
+    val newId: () -> String,
 )
 
 /** What a request of a round led to. */
@@ -63,6 +64,7 @@ internal class RoundTurns(private val parts: RoundParts, private val session: St
     private val epoch = parts.gate.epoch
 
     val clock: Clock = parts.clock
+    val newId: () -> String = parts.newId
 
     /** Null when [block] ran and was committed. */
     suspend fun write(writing: Writing, block: WriteTx.() -> Unit): RoundEnd? {

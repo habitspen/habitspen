@@ -64,6 +64,7 @@ internal fun DataScreen(
     onToast: (ToastWords) -> Unit,
     modifier: Modifier = Modifier,
     sync: SyncViewModel? = null,
+    pendingEmail: String? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     FilePickers(request = state.pick, onEvent = viewModel::onEvent)
@@ -83,6 +84,7 @@ internal fun DataScreen(
             onEvent = viewModel::onEvent,
             onBack = onBack,
             onAccount = onAccount,
+            pendingEmail = pendingEmail,
             modifier = modifier,
         )
     } else {
@@ -199,6 +201,7 @@ internal fun DataContent(
     onBack: () -> Unit,
     onAccount: (signUp: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    pendingEmail: String? = null,
 ) {
     Box(modifier = modifier) {
         SettingsPageFrame(title = stringResource(R.string.settings_data), onBack = onBack) {
@@ -208,7 +211,11 @@ internal fun DataContent(
                 title = stringResource(R.string.settings_sync_heading),
                 description = stringResource(R.string.settings_sync_line),
             ) {
-                GuestButtons(onLogIn = { onAccount(false) }, onCreateAccount = { onAccount(true) })
+                GuestButtons(
+                    pendingEmail = pendingEmail,
+                    onLogIn = { onAccount(false) },
+                    onCreateAccount = { onAccount(true) },
+                )
             }
             Spacer(Modifier.height(SECTION_GAP))
             SettingsSection(

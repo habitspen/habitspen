@@ -103,7 +103,7 @@ public class AccountDoor internal constructor(private val parts: AccountParts) {
             )
             val answer = auth.signUp(address, body).toAnswer { it }
             when {
-                answer is Answer.Ok -> modes.signedUp(typed)
+                answer is Answer.Ok -> modes.signedUp(server = address, email = typed)
 
                 mainJournal != null && answer is Answer.No && answer.problem.code == EMAIL_TAKEN ->
                     return@at Answer.No(answer.problem.copy(message = ACCOUNT_EXISTS))
@@ -168,9 +168,9 @@ public class AccountDoor internal constructor(private val parts: AccountParts) {
         val session = StoredSession(server = address, userId = reply.user.id, token = reply.token)
         val phone = guestPhone()
         return when {
-            phone == null || (phone.isEmpty && !phone.isFor(typed)) -> enter(session, reply.user)
+            phone == null || (phone.isEmpty && !phone.isFor(address, typed)) -> enter(session, reply.user)
 
-            phone.isFor(typed) -> move(session, reply.user, phone).also {
+            phone.isFor(address, typed) -> move(session, reply.user, phone).also {
                 if (it != LogInResult.Moving) sayGoodbye(session)
             }
 
@@ -191,8 +191,8 @@ public class AccountDoor internal constructor(private val parts: AccountParts) {
     private suspend fun guestPhone(): GuestPhone? = readOrNull { guestPhone() }
 
     /** Whether the account was made on this phone, for this data. */
-    private fun GuestPhone.isFor(email: String): Boolean =
-        pendingEmail?.trimWhiteSpace()?.foldCase() == email.foldCase()
+    private fun GuestPhone.isFor(address: String, email: String): Boolean =
+        pendingServer == address && pendingEmail?.trimWhiteSpace()?.foldCase() == email.foldCase()
 
     private fun SnapshotReads.isGuest(): Boolean = meta(MetaKey.MODE) == MODE_GUEST
 

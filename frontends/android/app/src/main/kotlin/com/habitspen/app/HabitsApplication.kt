@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.StatFs
 import android.os.StrictMode
 import android.os.storage.StorageManager
+import android.os.strictmode.DiskReadViolation
 import android.os.strictmode.UntaggedSocketViolation
 import com.habitspen.core.reminders.ReminderDependencies
 import com.habitspen.core.reminders.Reminders
@@ -26,6 +27,14 @@ internal const val TRIM_LEVEL_RUNNING_CRITICAL = 15
 internal fun shouldTrimMemory(level: Int): Boolean = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
     level == TRIM_LEVEL_RUNNING_LOW ||
     level == TRIM_LEVEL_RUNNING_CRITICAL
+
+/** Android reads its profile, wakes the file picker or checks whether to restore the keyboard. */
+internal fun isSystemRead(frame: StackTraceElement): Boolean = when (frame.className) {
+    "android.app.ActivityThread" -> frame.methodName == "getProfileSizeOfApp"
+    "com.android.server.am.FreecessController" -> frame.methodName == "getAllRunningPackagePids"
+    "com.android.server.wm.TaskSnapshotLoader" -> frame.methodName == "loadTask"
+    else -> false
+}
 
 /**
  * Process entry point owning the single [AppGraph] instance (02 §5.4, 04 §9).
@@ -80,7 +89,8 @@ class HabitsApplication :
                 // Samsung checks the package from inside the system's own process whenever another
                 // app's page is asked for, as for saving a backup. Its read comes back to this thread.
                 val isSamsungPackageCheck = frames.any { it.className.startsWith(SAMSUNG_PACKAGE_CHECK) }
-                if (!isSamsungPackageCheck && (isAppFrame || !isSamsungOemFrame)) {
+                val systemRead = violation is DiskReadViolation && frames.any { isSystemRead(it) }
+                if (!isSamsungPackageCheck && (isAppFrame || !(isSamsungOemFrame || systemRead))) {
                     throw IllegalStateException("StrictMode ThreadPolicy violation", violation)
                 }
             }

@@ -82,14 +82,13 @@ public class MergedManifestTest {
     }
 
     @Test
-    public fun `only the debug build has the test log-in`() {
+    public fun `no build has the temporary test log-in`() {
         val having = manifests.filterValues { manifest ->
             manifest.all("activity").any { it.android("name").endsWith("TestLogInActivity") }
         }
 
-        assertEquals(expected = setOf("debug"), actual = having.keys)
-        assertTrue(File("src/debug/kotlin/com/habitspen/app/TestLogInActivity.kt").exists())
-        assertTrue(File("src").walkTopDown().count { it.name == "TestLogInActivity.kt" } == 1)
+        assertTrue(having.isEmpty())
+        assertTrue(File("src").walkTopDown().none { it.name == "TestLogInActivity.kt" })
     }
 
     @Test

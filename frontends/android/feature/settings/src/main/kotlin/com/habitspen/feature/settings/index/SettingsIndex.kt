@@ -82,7 +82,11 @@ internal fun SettingsIndex(
         if (account != null) {
             AccountProfile(account = account, onOpen = { onOpen(SettingsPage.ACCOUNT) })
         } else {
-            GuestProfile(onOpen = { onOpen(SettingsPage.ACCOUNT) }, onAccount = onAccount)
+            GuestProfile(
+                pendingEmail = index.pendingEmail,
+                onOpen = { onOpen(SettingsPage.ACCOUNT) },
+                onAccount = onAccount,
+            )
         }
         Spacer(Modifier.height(HpSpace.L))
         Rows(version = version, isLocked = isLocked, sync = index.sync.takeIf { account != null }, onOpen = onOpen)
@@ -90,15 +94,17 @@ internal fun SettingsIndex(
 }
 
 @Composable
-private fun GuestProfile(onOpen: () -> Unit, onAccount: (signUp: Boolean) -> Unit) {
+private fun GuestProfile(pendingEmail: String?, onOpen: () -> Unit, onAccount: (signUp: Boolean) -> Unit) {
     val colors = HpTheme.colors
     val name = stringResource(R.string.settings_guest_name)
-    val line = stringResource(R.string.settings_guest_line)
+    val line = pendingEmail?.let { stringResource(R.string.settings_guest_waiting, it) }
+        ?: stringResource(R.string.settings_guest_line)
     Column(modifier = Modifier.fillMaxWidth().settingsCard(colors).padding(18.dp)) {
         ProfileRow(name = name, line = line, onOpen = onOpen) {
             HpIcon(icon = HpHabitIcons.PHONE, size = 22.dp, tint = HpColors.PureWhite, strokeWidth = 2.1f)
         }
         GuestButtons(
+            pendingEmail = pendingEmail,
             onLogIn = { onAccount(false) },
             onCreateAccount = { onAccount(true) },
             modifier = Modifier.padding(top = HpSpace.L),

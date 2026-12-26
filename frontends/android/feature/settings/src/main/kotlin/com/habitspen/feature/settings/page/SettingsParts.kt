@@ -224,7 +224,21 @@ internal fun TonalPill(label: String, onClick: () -> Unit, modifier: Modifier = 
 
 /** **Log in** and **Create account**, side by side as everywhere a guest meets them (GU-06). */
 @Composable
-internal fun GuestButtons(onLogIn: () -> Unit, onCreateAccount: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GuestButtons(
+    onLogIn: () -> Unit,
+    onCreateAccount: () -> Unit,
+    pendingEmail: String?,
+    modifier: Modifier = Modifier,
+) {
+    if (pendingEmail != null) {
+        GuestButton(
+            label = stringResource(R.string.settings_guest_finish),
+            isReversed = true,
+            onClick = onLogIn,
+            modifier = modifier.fillMaxWidth(),
+        )
+        return
+    }
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GuestButton(
             label = stringResource(R.string.settings_log_in),

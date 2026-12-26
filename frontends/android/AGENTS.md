@@ -9,7 +9,7 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **System architecture & module allowlist:** [../../docs/plans/kotlin-android-rebuild/02-system-architecture.md](../../docs/plans/kotlin-android-rebuild/02-system-architecture.md)
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Stage C's plan:** [stage-c.md](../../docs/plans/kotlin-android-rebuild/stage-c.md) (who builds what, shared names, slices), [stage-c-journal.md](../../docs/plans/kotlin-android-rebuild/stage-c-journal.md) and [stage-c-screens.md](../../docs/plans/kotlin-android-rebuild/stage-c-screens.md) (each screen)
-- **Stage E's plan, its first chat is built:** [stage-e.md](../../docs/plans/kotlin-android-rebuild/stage-e.md) (the names screens call, slices), [stage-e-sync.md](../../docs/plans/kotlin-android-rebuild/stage-e-sync.md) (requests, one sync round, a guest's move) and [stage-e-screens.md](../../docs/plans/kotlin-android-rebuild/stage-e-screens.md)
+- **Stage E's plan and [check](../../docs/plans/kotlin-android-rebuild/stage-e-check.md):** [stage-e.md](../../docs/plans/kotlin-android-rebuild/stage-e.md) (the names screens call, slices), [stage-e-sync.md](../../docs/plans/kotlin-android-rebuild/stage-e-sync.md) (requests, one sync round, a guest's move) and [stage-e-screens.md](../../docs/plans/kotlin-android-rebuild/stage-e-screens.md)
 - **Stage D:** [stage-d.md](../../docs/plans/kotlin-android-rebuild/stage-d.md) (App Lock, slices), [stage-d-reminders.md](../../docs/plans/kotlin-android-rebuild/stage-d-reminders.md) and [the check on both phones](../../docs/plans/kotlin-android-rebuild/stage-d-check.md)
 - **Stage B's plan, whose rules for look, movement and speed still hold:** [stage-b.md](../../docs/plans/kotlin-android-rebuild/stage-b.md) (look, frame, slices) and [stage-b-screens.md](../../docs/plans/kotlin-android-rebuild/stage-b-screens.md) (each screen)
 - **Stage A's plan and the project's setup:** [stage-a.md](../../docs/plans/kotlin-android-rebuild/stage-a.md), [stage-a-setup.md](../../docs/plans/kotlin-android-rebuild/stage-a-setup.md)
@@ -29,6 +29,7 @@ Each of these was wrong once and is now covered by a test:
 - **12 or 24 hours** comes from `HpTheme.is24Hour`, never from `DateFormat` directly: it follows the phone's setting while the app is open.
 - **A list that can hold hundreds of rows** inside a page that scrolls as a whole is a `NearColumn` (`:feature:tiles`). Never compose all rows in one frame.
 - **Every write from the server compares session and `epoch` first** (`RoundTurns`): a late answer never lands in another account's data.
+- **A restored copy may have an ID that another account holds.** On a definite collision, change that ID and all links together. Never change IDs after a lost answer.
 - **A deletion keeps the row's kind:** the server refuses a habit whose kind changes, deleted or not.
 - **What someone opened or picked** outlives a turned phone: `rememberSaveable`, not `remember`.
 - **A window of its own** (`Dialog`, `Popup`, a menu) lies over App Lock: it draws nothing while `LocalHpCovered` is true. A test searches for any that doesn't ask.
@@ -87,7 +88,7 @@ python tool\icons_from_flutter.py
 # 6. Make the sample backup both apps load (small or heavy)
 python tool\make_sample_backup.py --size small --today 2026-12-23
 
-# 7. The 15 live tests of sync against the real server (Docker Desktop running; from the repository's root, not part of check)
+# 7. The live tests of sync against the real server (Docker Desktop running; from the repository's root, not part of check)
 backend\.venv\Scripts\python scripts\test_live_sync.py --kotlin
 
 # 8. Build and install Habits Pen (new) on a connected test phone

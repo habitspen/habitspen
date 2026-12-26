@@ -102,7 +102,7 @@ internal fun ServerSection(url: String, onCopy: () -> Unit, modifier: Modifier =
 // Reason: FlowRow lets the pieces wrap at large text, and is still marked experimental.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SetupSection(modifier: Modifier = Modifier) {
+internal fun SetupSection(url: String, modifier: Modifier = Modifier) {
     val colors = HpTheme.colors
     var picked by rememberSaveable { mutableIntStateOf(0) }
     val guide = guides[picked]
@@ -136,7 +136,11 @@ internal fun SetupSection(modifier: Modifier = Modifier) {
                         text = stringResource(R.string.settings_ai_step, index + 1),
                         style = step.copy(fontWeight = FontWeight.Bold),
                     )
-                    BasicText(text = text, style = step, modifier = Modifier.weight(1f))
+                    BasicText(
+                        text = text.replace(oldValue = "{url}", newValue = url),
+                        style = step,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }

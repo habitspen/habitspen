@@ -146,7 +146,7 @@ public class RefusedRowsTest {
     public fun `a habit keeps the Routine and Group that had no room`(): Unit = syncTest {
         val phone = signedInPhone()
         var isFull = true
-        server.answerInstead = { request -> if (isFull) withoutRoomForRoutines(request) else null }
+        server.answerInstead = { request -> if (isFull) refusingRoutine(request) else null }
         phone.store.applyTurn {
             val at = clock.millis()
             putServerRow(routineWire(id = uuid(1), name = "Morning", at = at))
@@ -175,8 +175,48 @@ public class RefusedRowsTest {
         assertEquals(expected = false, actual = phone.state(SyncKey(SyncedTable.HABITS, uuid(2)))?.unsent)
     }
 
+    @Test
+    public fun `a new habit keeps the link when only its copied Routine has a taken ID`(): Unit = syncTest {
+        val phone = signedInPhone()
+        var first = true
+        server.answerInstead = { request ->
+            if (first) refusingRoutine(request, reason = "not_found")?.also { first = false } else null
+        }
+        val routine = phone.store.routines.add(NewRoutine(name = "Morning"), emptySet()).saved()
+        val habit = phone.addHabit("Read")
+        phone.store.applyTurn {
+            habits.put(habit = habit.copy(routineIds = listOf(routine.id)), dirty = true)
+        }
+        moment()
+
+        val newId = phone.snapshot.routines.single().id
+        assertTrue(newId != routine.id)
+        assertEquals(expected = listOf(newId), actual = phone.snapshot.habits.single().routineIds)
+        assertEquals(expected = listOf(newId.value), actual = account.habits.single().categoryIds)
+        assertEquals(expected = 0, actual = phone.waiting())
+        assertNull(phone.status.refused)
+    }
+
+    @Test
+    public fun `if the fresh ID is refused too, stop with the copy still on the phone`(): Unit = syncTest {
+        val phone = signedInPhone()
+        var replies = 0
+        server.answerInstead = { request -> refusingRoutine(request, reason = "not_found")?.also { replies++ } }
+
+        phone.store.routines.add(NewRoutine(name = "Morning"), emptySet()).saved()
+        moment()
+
+        assertEquals(expected = 2, actual = replies)
+        assertEquals(expected = "Morning", actual = phone.snapshot.routines.single().name)
+        assertEquals(expected = 1, actual = phone.waiting())
+        assertNotNull(phone.status.problem)
+        server.answerInstead = { null }
+        assertTrue(phone.store.sync.syncNow())
+        assertEquals(expected = 0, actual = phone.waiting())
+    }
+
     /** As the real server: the Routine is refused, the habit saved without it and sent back so. */
-    private fun SyncWorld.withoutRoomForRoutines(request: FakeRequest): FakeAnswer? {
+    private fun SyncWorld.refusingRoutine(request: FakeRequest, reason: String = "quota"): FakeAnswer? {
         if (request.asked != "POST /sync") return null
         val asked = WireJson.reading.decodeFromString(SyncRequest.serializer(), request.body)
         if (asked.changes.routines.isEmpty()) return null
@@ -187,7 +227,7 @@ public class RefusedRowsTest {
             database = DatabaseWire(id = server.databaseId, afterRestore = "resend"),
             changes = asked.changes.copy(routines = emptyList(), habits = habits),
             rejected = listOf(
-                RejectionWire(table = "categories", index = 0, reason = "quota", message = "Full", server = null),
+                RejectionWire(table = "categories", index = 0, reason = reason, message = "Full", server = null),
             ),
         )
         return FakeAnswer(status = 200, body = WireJson.writing.encodeToString(SyncReply.serializer(), reply))

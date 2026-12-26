@@ -61,7 +61,7 @@ After **Create account**. The burst with an envelope (780 ms), *"Check your emai
 
 **Back to log in** fills in the address. **Send it again**: *"Sending…"*, *"Send it again in 45s"*; 60 s from the start.
 
-The guest's address is now `guest_pending_email`: the index of Settings shows *"Waiting for you to confirm <email>"*, and Log in says *"Log in to finish."*
+The guest's address is now `guest_pending_email`: the index of Settings shows *"Waiting for you to confirm <email>"*, and Log in says *"Log in to finish."* The guest card and the Account, Data & sync and AI & MCP pages now have the single **Log in to finish** button. The Account page explains the emailed link. Log in reopens on the server where the guest signed up.
 
 ---
 
@@ -178,7 +178,7 @@ Second line: while downloading *"1,234 items loaded so far"* or *"Downloading fr
 ## 11. Settings › AI & MCP (ST-07) · `settings_ai.dart`
 
 1. **Server URL:** the address the server names, first `https://web.habitspen.com/mcp`; **Copy URL** → *"Server URL copied"*.
-2. **Quick setup:** five tabs, Claude, ChatGPT, Cursor, Antigravity, Other MCP apps; line and three steps each (`_mcpGuides`, lines 24 to 86, word for word).
+2. **Quick setup:** five tabs, Claude, ChatGPT, Cursor, Antigravity, Other MCP apps; line and three steps each (`_mcpGuides`, lines 24 to 86, with the address from **Copy URL** in each guide).
 3. **Connected apps & keys:** *"2 of 20 active"*, **New access key**. Card: name, *"OAuth app"* or *"Access key"*, *"hp_pat_ab… · Created Dec 25, 14:05 · Last used 2 hours ago"* / *"Never used"*; *"Read habits, routines & stats"* — *"Always on"*; the five switches (`_mcpPermMetas`); *"Permanent deletion is never allowed."*; **Revoke**.
    - A switch changes at once and sends **only itself**; refused → it goes back, with the text as a toast; else *"Permissions updated"*. Two quick changes of one connection go one after the other.
    - None: *"No AI apps or access keys connected yet. …"* Offline: *"Connect to the internet to manage AI & MCP connections."* with **Try again**.

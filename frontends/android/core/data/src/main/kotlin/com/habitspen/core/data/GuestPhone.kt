@@ -11,6 +11,7 @@ import com.habitspen.core.domain.scoring.shortenSchedule
 /** What a guest's phone holds, for *"Bring this phone's data?"* and the room check. */
 internal data class GuestPhone(
     val pendingEmail: String?,
+    val pendingServer: String? = null,
     val habits: Int,
     val activeHabits: Int,
     val routines: Int,
@@ -58,6 +59,7 @@ internal fun SnapshotReads.guestPhone(): GuestPhone? {
     val habits = habits().items
     return GuestPhone(
         pendingEmail = meta(MetaKey.GUEST_PENDING_EMAIL),
+        pendingServer = meta(MetaKey.SERVER_URL),
         habits = habits.size,
         activeHabits = habits.count { it.archivedOn == null },
         routines = routines().size,

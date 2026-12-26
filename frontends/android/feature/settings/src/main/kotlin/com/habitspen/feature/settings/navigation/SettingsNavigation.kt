@@ -173,7 +173,7 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
                     onToast = links.onToast,
                 )
             } else {
-                GuestAccountPage(onBack = onBack, onAccount = links.onAccount)
+                GuestAccountPage(onBack = onBack, onAccount = links.onAccount, pendingEmail = index.pendingEmail)
             }
 
             SettingsPage.APPEARANCE ->
@@ -199,11 +199,13 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
                     onBack = onBack,
                     onAccount = links.onAccount,
                     onToast = links.onToast,
+                    pendingEmail = index.pendingEmail,
                     sync = accountViewModel(isAccount) { SyncViewModel(store, clock) },
                 )
             }
 
             SettingsPage.AI -> AiEntry(
+                pendingEmail = index.pendingEmail,
                 ai = accountViewModel(isAccount) { AiViewModel(store, clock) },
                 newKey = accountViewModel(isAccount) { NewKeyViewModel(store) },
                 links = links,
@@ -219,6 +221,10 @@ public fun EntryProviderScope<NavKey>.settingsEntries(
             )
         }
     }
+    licenceEntries(links, onBack)
+}
+
+private fun EntryProviderScope<NavKey>.licenceEntries(links: SettingsLinks, onBack: () -> Unit) {
     entry<LicencesKey> {
         LicencesPage(onBack = onBack, onOpen = { licence -> links.onOpen(LicenceKey(licence.name)) })
     }
@@ -232,12 +238,18 @@ private inline fun <reified T : ViewModel> accountViewModel(isAccount: Boolean, 
 
 /** **AI & MCP**: a guest's page only says that it needs an account. */
 @Composable
-private fun AiEntry(ai: AiViewModel?, newKey: NewKeyViewModel?, links: SettingsLinks, onBack: () -> Unit) {
+private fun AiEntry(
+    ai: AiViewModel?,
+    newKey: NewKeyViewModel?,
+    links: SettingsLinks,
+    onBack: () -> Unit,
+    pendingEmail: String?,
+) {
     if (ai != null && newKey != null) {
         val own = AiLinks(onBack = onBack, onToast = links.onToast, onSecretShown = links.onSecretShown)
         AiScreen(ai = ai, newKey = newKey, links = own)
     } else {
-        GuestAiPage(onBack = onBack, onAccount = links.onAccount)
+        GuestAiPage(onBack = onBack, onAccount = links.onAccount, pendingEmail = pendingEmail)
     }
 }
 

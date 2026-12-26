@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.feature.settings.index.IndexUiState
 import com.habitspen.feature.settings.index.SettingsIndex
 import com.habitspen.feature.settings.navigation.SettingsPage
 import org.junit.Assert.assertEquals
@@ -29,17 +30,30 @@ public class SettingsIndexTest {
     private val opened = mutableListOf<SettingsPage>()
     private val asked = mutableListOf<Boolean>()
 
-    private fun show() {
+    private fun show(index: IndexUiState = IndexUiState()) {
         rule.compose.setContent {
             HpTheme {
                 SettingsIndex(
                     version = "5.0.0",
+                    index = index,
                     onOpen = { opened += it },
                     onAccount = { asked += it },
                     bottomInset = 0.dp,
                 )
             }
         }
+    }
+
+    @Test
+    public fun `a guest who signed up can finish from the profile card`() {
+        show(IndexUiState(pendingEmail = "guest@example.org"))
+
+        rule.compose.onNodeWithText("Waiting for you to confirm guest@example.org").assertExists()
+        rule.compose.onNodeWithText("Create account").assertDoesNotExist()
+        rule.compose.onNodeWithText("Log in").assertDoesNotExist()
+        tap("Log in to finish")
+
+        assertEquals(listOf(false), asked)
     }
 
     private fun tap(words: String) {

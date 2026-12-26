@@ -98,6 +98,7 @@ public class HabitStore internal constructor(
             sessions = sessions,
             publishing = publishing,
             clock = clock,
+            newId = idGenerator,
         ),
         onRefused = { session, accountDeleted -> modes.refused(session, accountDeleted) },
     )

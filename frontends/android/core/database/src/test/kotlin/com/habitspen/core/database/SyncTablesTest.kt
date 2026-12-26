@@ -48,6 +48,30 @@ private val KEYS = listOf(
 public class SyncTablesTest {
 
     @Test
+    public fun `a copy gets new IDs together with its links but only before confirmation`(): Unit = tables {
+        gate.turn {
+            putOne(dirty = true, known = false)
+            meta.set(MetaKey.LAST_JOURNAL_ID, "j1")
+            meta.set(MetaKey.TODAY_FOLDED_GROUPS, """["g1","g10"]""")
+            for (key in KEYS) {
+                val hasId = key.table != SyncedTable.ENTRIES && key.table != SyncedTable.DAY_NOTES
+                assertEquals(hasId, sync.changeCopyId(key, key.id + "x"))
+            }
+            val habit = reads.habits().items.single()
+            assertEquals(HabitId("h1x"), habit.id)
+            assertEquals(listOf(RoutineId("r1x")), habit.routineIds)
+            assertEquals(GroupId("g1x"), habit.groupId)
+            assertEquals("""["g1x","g10"]""", reads.meta(MetaKey.TODAY_FOLDED_GROUPS))
+            assertEquals("j1x", reads.meta(MetaKey.LAST_JOURNAL_ID))
+            assertEquals(JournalId("j1x"), reads.journalEntry(JournalEntryId("e1x"))?.journalId)
+            assertEquals(1, reads.entryValuesForHabit(habit.id).items.size)
+            val prompt = SyncKey(SyncedTable.PROMPTS, "p1x")
+            sync.confirm(prompt, WRITTEN_AT)
+            assertFalse(sync.changeCopyId(prompt, "again"))
+        }
+    }
+
+    @Test
     public fun `a changed row of every table waits, is confirmed and waits no more`(): Unit = tables {
         gate.turn { putOne(dirty = true, known = false) }
 

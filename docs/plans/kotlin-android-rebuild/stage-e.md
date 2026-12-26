@@ -10,7 +10,7 @@ Written 25 Dec 2026 from the [brief](stages.md#stage-e--accounts-and-sync). This
 
 | Chat | Laptop | Branch | Slices | What the owner sees at the end |
 |---|---|---|---|---|
-| **1 · Under the screens** | B | `feat/kotlin-e1-sync` | E1 requests · E2 log in, sync, sign out · E3 a guest's move, imports into an account | nothing new in the app itself. The report shows a test account's habits arriving on the phone, through a test door that only the debug build has (§3.4) |
+| **1 · Under the screens** | B | `feat/kotlin-e1-sync` | E1 requests · E2 log in, sync, sign out · E3 a guest's move, imports into an account | the first sync, originally through a temporary debug activity (§3.4) |
 | **2 · Getting in** | A | `feat/kotlin-e2-log-in` | E4 log in and sign up, Welcome back · E5 password reset, the guest's question, the first download on every tab | log in, sign up, reset a password, move a guest |
 | **3 · The account's pages** | B | `feat/kotlin-e3-account-pages` | E6 Account, Data & sync · E7 devices, sign-in emails, Recent activity · E8 AI & MCP | every page of Settings is real |
 
@@ -128,24 +128,19 @@ Each asks the server and changes nothing on the phone but the four values that `
 
 **Two exceptions told in advance.** Chat 2 may put one line and one placeholder into `:feature:stats`, laptopB's: chat 3 has nothing to do there. **Chat 1 changes a file in `scripts/`,** so its report begins with the warning of README §4 rule 11: the jobs *Live sync* and *Older phone app* both run this script, and a red one of these stops a deploy. Without `--kotlin` the script does exactly what it does today, and the chat runs it both ways.
 
-### 3.4 The test door of the debug build
+### 3.4 Testing the debug build
 
-Chats 1 and 3 have no Log in screen. `app/src/debug/` gets `TestLogInActivity`, which exists in no other build:
+The temporary sign-in activity used in chats 1 and 3 was removed at the join. Use the normal Log in screen, including in debug. `MergedManifestTest` checks the shortcut stays gone.
 
-```powershell
-adb reverse tcp:<port> tcp:<port>
-adb shell am start -n com.habitspen.app.next/com.habitspen.app.TestLogInActivity --es server http://localhost:<port> --es email live-test@example.com --es password <the script's>
-```
-
-It calls `account.logIn`, and shows the result as one line of text. **Only for the throwaway account of a local server,** never for a real or a `test-accounts.local.md` account: what is typed after `am start` can be read in the phone's log. The second one to finish (§3.5) deletes it, and `MergedManifestTest` proves that `preview` never had it; for the release Stage F's `check_release.py` does ([stage-f-release.md §3](stage-f-release.md#3-what-may-be-in-the-file-check_releasepy)).
-
-`python scripts/test_live_sync.py --serve` keeps the throwaway server running and prints port, email and password; it is part of the same change to the script.
+Run `backend\.venv\Scripts\python scripts\test_live_sync.py --serve` on the PC. It prints the local port and a disposable account. Use `adb -s <serial> reverse tcp:<port> tcp:<port>` and set **Self-hosted server** to `http://127.0.0.1:<port>`. Preview and release require HTTPS. Remove the reverse mapping afterwards.
 
 ### 3.5 What the second one of chats 2 and 3 does
 
 1. Deletes `TestLogInActivity` and `MemorySessionStore`'s use in `AppGraph`.
 2. On the phone: log in on the real screen, then every page of chat 3; sign out from Settings and arrive at Log in; log in again to the same account.
 3. Searches for `notyet`: nothing may be left.
+
+Completed on laptopA, 26 December. The guest status and **Log in to finish** are on Settings and its account pages. See [the check](stage-e-check.md).
 
 ---
 
@@ -161,14 +156,14 @@ Every slice ends with `./gradlew check` green, its tests in place and the app st
 - *On the phone:* nothing to see; the app starts, a guest makes no request (`adb shell dumpsys netstats detail`, before and after).
 
 **E2 · Log in, sync, sign out.** *Read:* [stage-e-sync.md](stage-e-sync.md) §3 to §6, [04c §1, §3 and §4](04c-accounts-writes-and-privacy.md#1-sessions-and-whose-data-this-is).
-- *Owns:* `SessionStore`, `AccountDoor` without the guest's half, `SyncDoor`, `SyncEngine`, the new states of `Mode`, `StoreMeta`, `WipeReason`; `hasValidRecoveryState` learns the new reasons; the test door; the live test.
-- *Tests:* `IdentityMatrixTest`, `LogInTest`, `SyncTimesTest` (virtual time: 0.8 s, 60 s, on return, wait of a `429`), `SyncRoundTest` (each step, each special answer), `LostAnswerTest` (every request of a round lost before and after the server saved it), `RefusedRowsTest` with C17, `SignOutTest`, `WipeResumeTest`, `QuietRoundTest` (nothing new → nothing published), the real round in `WriteGateTest`; `LongScheduleStoreTest`'s last part; **the 15 live tests** ([stage-e-sync.md §8](stage-e-sync.md#8-the-live-test)).
-- *On the phone:* the test door. A habit ticked on the phone is on the local website after about a second, one ticked there arrives within a minute or on returning to the app. Flight mode, ticks, flight mode off.
+- *Owns:* `SessionStore`, `AccountDoor` without the guest's half, `SyncDoor`, `SyncEngine`, the new states of `Mode`, `StoreMeta`, `WipeReason`; `hasValidRecoveryState` learns the new reasons; the live test.
+- *Tests:* `IdentityMatrixTest`, `LogInTest`, `SyncTimesTest` (virtual time: 0.8 s, 60 s, on return, wait of a `429`), `SyncRoundTest` (each step, each special answer), `LostAnswerTest` (every request of a round lost before and after the server saved it), `RefusedRowsTest` with C17, `SignOutTest`, `WipeResumeTest`, `QuietRoundTest` (nothing new → nothing published), the real round in `WriteGateTest`; `LongScheduleStoreTest`'s last part; **the live tests** ([stage-e-sync.md §8](stage-e-sync.md#8-the-live-test)).
+- *On the phone:* Log in. A habit ticked on the phone is on the local website after about a second, one ticked there arrives within a minute or on returning to the app. Flight mode, ticks, flight mode off.
 
 **E3 · A guest's move, and imports.** *Read:* [04c §2 and §6](04c-accounts-writes-and-privacy.md#2-a-guests-move-into-an-account), [stage-e-sync.md §7](stage-e-sync.md#7-a-guests-move), [03 §7.5](03-domain-core-spec.md#75-limits-by-operation).
 - *Owns:* the guest's half of `AccountDoor`, `RoomCheck`, `AccountActions`, the import into an account.
 - *Tests:* `RoomCheckTest` (each limit, just fits and one too many), `GuestMoveTest`, `GuestMoveCrashTest` (every stop of 04c §2.4), `JoinDayNotesTest`, `UnfinishedMoveTest` (C14), `AccountDeletedDuringMoveTest`, `ImportOutcomeTest`, `AccountActionsTest`.
-- *On the phone:* a guest with a restored sample moves into the throwaway account through the test door; all of it is on the local website. The app closed in the middle of the move and opened again.
+- *On the phone:* a guest with a restored sample moves into the throwaway account through Log in; all of it is on the local website. The app closed in the middle of the move and opened again.
 - *Measured on the A01, in the log:* the first download of an account with a year of data; ticking while it runs; memory at its highest.
 
 ### Chat 2, laptopA
@@ -188,7 +183,7 @@ Every slice ends with `./gradlew check` green, its tests in place and the app st
 **E6 · Account, and Data & sync.** *Read:* [stage-e-screens.md](stage-e-screens.md) §8 and §9, [stage-c-screens.md §2](stage-c-screens.md).
 - *Owns:* the signed-in index, Account with its three sheets and the sign-out card, the sync card, export and import for an account.
 - *Tests:* `SettingsIndexSignedInTest`, `AccountPageTest`, `ChangeEmailTest`, `ChangePasswordTest`, `DeleteAccountTest`, `SignOutCardTest`, `SyncCardTest` (each row of the table in §9 there), `ImportIntoAccountTest`, pictures.
-- *On the phone (A01):* through the test door against the local server: name, password, delete account; Sync now; flight mode; import with the connection cut.
+- *On the phone (A01):* through Log in against the local server: name, password, delete account; Sync now; flight mode; import with the connection cut.
 
 **E7 · Devices, sign-in emails, Recent activity.** *Read:* [stage-e-screens.md](stage-e-screens.md) §10.
 - *Owns:* the account's Privacy & security page (the lock's section of Stage D stands first on it), the activity sheet.

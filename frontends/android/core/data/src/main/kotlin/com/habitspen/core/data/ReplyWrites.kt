@@ -1,5 +1,6 @@
 package com.habitspen.core.data
 
+import com.habitspen.core.database.SyncKey
 import com.habitspen.core.database.SyncedTable
 import com.habitspen.core.database.WriteTx
 import com.habitspen.core.domain.limits.nextStamp
@@ -25,10 +26,20 @@ import java.time.Clock
 internal class Refused(val count: Int, val reason: String?)
 
 /** Writes what an answer says about the rows that were sent (stage-e-sync.md §4 and §6). */
-internal class ReplyWrites(private val held: HeldBack, private val clock: Clock) {
+internal class ReplyWrites(private val held: HeldBack, private val clock: Clock, private val newId: () -> String) {
+    private val assigned = mutableSetOf<SyncKey>()
+    private val changed = mutableSetOf<SyncKey>()
+
+    /** A log or journal entry already passed by the upload reader may need sending again. */
+    val needsRescan: Boolean get() = changed.isNotEmpty()
+
+    /** Stop rather than repeatedly renaming a row if a server refuses even the fresh ID. */
+    var refusedFreshId: Boolean = false
+        private set
 
     /** Confirms every row of [sent] but those in [rejected], which are settled one by one. */
     fun confirm(tx: WriteTx, sent: SyncRows, rejected: List<RejectionWire>): Refused {
+        changed.clear()
         val refusals = rejected.associateBy { it.table to it.index }
         val told = LinkedHashSet<RejectionWire>()
         for (table in SyncTable.entries) {
@@ -65,6 +76,7 @@ internal class ReplyWrites(private val held: HeldBack, private val clock: Clock)
 
     /** Answers whether the person is told. */
     private fun settle(tx: WriteTx, row: WireRow, rejection: RejectionWire): Boolean {
+        if (retryCopy(tx, row, rejection)) return false
         val refusal = SyncRules.settle(row, rejection, parentKeptHere = held.belongsToHeld(row))
         val key = row.key()
         if (refusal == Refusal.KeepHere) {
@@ -84,6 +96,31 @@ internal class ReplyWrites(private val held: HeldBack, private val clock: Clock)
             Refusal.KeepHere -> Unit
         }
         return refusal.told
+    }
+
+    /**
+     * A restored backup can name records already held by a different account. Only new IDs refused
+     * without a server copy are candidates. Parents precede children in confirm(), so a refused log
+     * or an entry whose journal just moved is already safe under its new parent.
+     */
+    private fun retryCopy(tx: WriteTx, row: WireRow, rejection: RejectionWire): Boolean {
+        if (rejection.server != null || row.deleted) return false
+        if (row is EntryWire) return SyncKey(SyncedTable.HABITS, row.habitId) in changed
+        if (row is JournalEntryWire && rejection.reason == "journal_deleted") {
+            return row.journalId?.let { SyncKey(SyncedTable.JOURNALS, it) in changed } == true
+        }
+        if (row.known || rejection.reason != "not_found" || row is DayNoteWire) return false
+        val key = row.key()
+        if (key in assigned) {
+            refusedFreshId = true
+        } else {
+            val id = newId()
+            if (tx.sync.changeCopyId(key, id)) {
+                changed.add(key)
+                assigned.add(key.copy(id = id))
+            }
+        }
+        return true
     }
 
     /** What was logged goes with the habit, and journal entries let go of it. */

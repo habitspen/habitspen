@@ -19,7 +19,7 @@ internal class SyncRound(
     private val held: HeldBack,
     private val tell: (RoundNews) -> Unit,
 ) {
-    private val replies = ReplyWrites(held, turns.clock)
+    private val replies = ReplyWrites(held, turns.clock, turns.newId)
     private var isFirstDownload = false
     private var isGuestMove = false
     private var rows = 0
@@ -73,7 +73,8 @@ internal class SyncRound(
         val end = if (meaning == ReplyMeaning.CHANGES) save(upload, reply) else startOver(meaning, reply)
         return when {
             end != null -> Step.Through(end)
-            meaning != ReplyMeaning.CHANGES || held.takeRoomMade() -> Step.FromTheStart
+            replies.refusedFreshId -> Step.Through(RoundEnd.Broken)
+            meaning != ReplyMeaning.CHANGES || held.takeRoomMade() || replies.needsRescan -> Step.FromTheStart
             upload.isLast && !reply.more -> Step.Through(null)
             else -> Step.Next
         }

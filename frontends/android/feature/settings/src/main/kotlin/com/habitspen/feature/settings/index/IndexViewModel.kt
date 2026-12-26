@@ -62,6 +62,7 @@ internal data class IndexUiState(
     val sync: SyncValue = SyncValue.UpToDate,
     /** The server's address when it isn't the usual one. */
     val server: String? = null,
+    val pendingEmail: String? = null,
 )
 
 /** What the Settings tab and its pages say about who uses the phone (ST-01, ST-02). */
@@ -80,6 +81,7 @@ internal class IndexViewModel(private val store: HabitStore) : ViewModel() {
     }
 
     private fun StoreMeta.shown(status: SyncStatus, waiting: Int): IndexUiState {
+        if (mode == Mode.GUEST) return IndexUiState(pendingEmail = guestPendingEmail)
         if (mode != Mode.SIGNED_IN) return IndexUiState()
         return IndexUiState(
             account = IndexAccount(name = userName.orEmpty(), email = userEmail.orEmpty()),

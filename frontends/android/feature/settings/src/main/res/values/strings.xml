@@ -10,6 +10,9 @@
     <string name="settings_back_licences_spoken">Back to the licences</string>
 
     <string name="settings_guest_name">Guest on this phone</string>
+    <string name="settings_guest_waiting">Waiting for you to confirm %1$s</string>
+    <string name="settings_guest_confirm">Waiting for you to confirm %1$s. Open the emailed link, then log in to move this phone\'s data into your account.</string>
+    <string name="settings_guest_finish">Log in to finish</string>
     <string name="settings_guest_line">No account · this phone only</string>
     <string name="settings_account_spoken">Account: %1$s, %2$s</string>
     <string name="settings_log_in">Log in</string>

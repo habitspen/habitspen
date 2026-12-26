@@ -17,6 +17,64 @@ import kotlin.test.assertTrue
 /** A guest's data on its way into an account of a real server (GU-03, GU-04). */
 public class GuestLiveTest {
     @Test
+    public fun `a backup from another account keeps its habit after the guest moves`(): Unit = liveTest {
+        val source = "backup.source@example.com"
+        val target = "backup.target@example.com"
+        simulate("account", source)
+        simulate("account", target)
+        val first = signedInPhone(address = source, secret = THROWAWAY)
+        val original = first.addHabit("Read", today)
+        first.store.routines.add(NewRoutine(name = "Morning"), setOf(original.id)).saved()
+        first.store.groups.add("Books", setOf(original.id)).saved()
+        first.store.logEntry(original.id, today, value = 100).saved()
+        val work = first.store.journal.addJournal("Work").saved()
+        first.store.journal.addPrompt("What did I learn?").saved()
+        first.store.journal.addEntry(
+            NewJournalEntry(
+                day = today,
+                body = "Chapter one",
+                link = JournalLink.ToHabit(original.id),
+                journal = work.id,
+            ),
+        ).saved()
+        first.sync()
+
+        val guest = phone()
+        guest.store.startGuest().saved()
+        guest.store.restore(first.store.savedText())
+        assertEquals(expected = listOf("Read"), actual = guest.snapshot.names())
+        val choice = guest.logIn(address = target, secret = THROWAWAY).become<LogInResult.Choose>().choice
+        val result = guest.store.account.finishGuestLogIn(choice, addPhoneData = true)
+        assertEquals<LogInResult>(expected = LogInResult.Moving, actual = result)
+        guest.sync()
+
+        assertEquals(expected = listOf("Read"), actual = guest.snapshot.names())
+        guest.assertMoved()
+        val exported = guest.get("/export").jsonObject
+        val copy = exported.rows("habits").single()
+        assertEquals(expected = "Read", actual = copy.text("name"))
+        assertTrue(copy.text("id") != original.id.value)
+        assertEquals(expected = exported.rows("groups").single().text("id"), actual = copy.text("group_id"))
+        assertEquals(expected = exported.rows("categories").single().text("id"), actual = copy.text("category_id"))
+        assertEquals(expected = copy.text("id"), actual = exported.rows("entries").single().text("habit_id"))
+        val entry = exported.rows("journal_entries").single()
+        assertEquals(expected = "Chapter one", actual = entry.text("body"))
+        assertEquals(expected = copy.text("id"), actual = entry.text("habit_id"))
+        val journal = exported.rows("journals").single { it.text("name") == "Work" }
+        assertEquals(expected = journal.text("id"), actual = entry.text("journal_id"))
+        assertEquals(expected = "What did I learn?", actual = exported.rows("journal_prompts").single().text("text"))
+        assertEquals(
+            expected = original.id.value,
+            actual = first.get("/export").jsonObject.rows("habits").single().text("id"),
+        )
+        guest.restart()
+        guest.sync()
+        assertEquals(expected = copy.text("id"), actual = guest.snapshot.habits.single().id.value)
+        assertEquals(expected = 1, actual = guest.snapshot.logs.size)
+        guest.assertMoved()
+    }
+
+    @Test
     public fun `a guest's data goes into a new account with nothing refused`(): Unit = liveTest {
         val mail = "guest.moved@example.com"
         val secret = "guest-moves-to-cloud"

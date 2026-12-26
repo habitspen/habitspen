@@ -15,6 +15,62 @@ import kotlin.time.Duration.Companion.seconds
 public class GuestMoveTest {
 
     @Test
+    public fun `a guest keeps a habit whose ID another account has already used`(): Unit = syncTest {
+        server.addAccount(EMAIL)
+        val phone = phone()
+        phone.store.startGuest().saved()
+        val habit = phone.addHabit("Read")
+        val other = server.addAccount("other@example.org")
+        other.put(habitWire(id = habit.id.value, name = "Private", at = 5))
+        phone.store.logEntry(habit.id, GUEST_DAY, value = 100).saved()
+
+        assertEquals(expected = LogInResult.Moving, actual = phone.moveIn())
+        moment()
+
+        assertEquals(expected = listOf("habits" to "not_found", "entries" to "unknown_habit"), actual = server.refusals)
+        assertEquals(expected = listOf("Read"), actual = phone.snapshot.names())
+        assertEquals(expected = listOf("Private"), actual = other.habitNames)
+        val copied = account.habits.single()
+        assertTrue(copied.id != habit.id.value)
+        assertEquals(expected = copied.id, actual = account.entries.single().habitId)
+        assertEquals(expected = 0, actual = phone.waiting())
+        assertNull(phone.status.refused)
+        phone.restart()
+        moment()
+        assertEquals(expected = copied.id, actual = phone.snapshot.habits.single().id.value)
+        phone.assertShowsItsFile()
+    }
+
+    @Test
+    public fun `a pending signup follows its own server after restart`(): Unit = syncTest {
+        val phone = phone()
+        phone.startAsGuest()
+        val door = phone.store.account
+        assertIs<Answer.Ok<String>>(
+            door.signUp(server = server.address, email = EMAIL, password = "right", name = "Sam"),
+        )
+        phone.restart()
+        assertEquals(expected = server.address, actual = phone.snapshot.meta.server)
+    }
+
+    @Test
+    public fun `the same email on another server still asks before moving the guest`(): Unit = syncTest {
+        val phone = phone()
+        phone.startAsGuest()
+        val door = phone.store.account
+        assertIs<Answer.Ok<String>>(
+            door.signUp(server = server.address, email = EMAIL, password = "right", name = "Sam"),
+        )
+        account.confirmed = true
+
+        assertIs<LogInResult.Choose>(
+            door.logIn(server = "https://elsewhere.example", email = EMAIL, password = "right"),
+        )
+        assertEquals(expected = Mode.GUEST, actual = phone.snapshot.meta.mode)
+        assertNull(phone.sessions.read())
+    }
+
+    @Test
     public fun `an account made on this phone takes everything without asking`(): Unit = syncTest {
         val phone = phone()
         val guest = phone.startAsGuest()

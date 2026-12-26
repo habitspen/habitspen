@@ -45,6 +45,16 @@ public class AiPageTest {
         }
     }
 
+    @Test
+    public fun `the quick setup steps use the same address as Copy URL`() {
+        val address = "https://example.org/custom/mcp"
+        show(AiUiState(serverUrl = address))
+
+        shows("Paste the Server URL above ($address).")
+        tap("Cursor")
+        shows("Set the server URL to $address.")
+    }
+
     private fun shows(words: String) {
         rule.compose.onNodeWithText(words).assertExists()
     }

@@ -16,6 +16,35 @@ public class LostAnswerTest {
         }
     }
 
+    @Test
+    public fun `a lost answer after an ID collision never creates a second copy`(): Unit = syncTest {
+        server.addAccount(EMAIL)
+        val phone = phone()
+        phone.store.startGuest().saved()
+        val habit = phone.addHabit("Read")
+        phone.store.logEntry(habit.id, GUEST_DAY, value = 100).saved()
+        server.addAccount("other@example.org").put(habitWire(id = habit.id.value, name = "Private", at = 5))
+        server.fate = {
+            if (server.refusals.isNotEmpty()) Fate.ANSWER_LOST else Fate.ANSWERED
+        }
+
+        assertEquals(expected = LogInResult.Moving, actual = phone.moveIn())
+        moment()
+        val copied = account.habits.single().id
+        assertTrue(copied != habit.id.value)
+        assertEquals(expected = copied, actual = phone.snapshot.habits.single().id.value)
+        assertEquals(expected = 2, actual = phone.waiting())
+
+        server.fate = { Fate.ANSWERED }
+        phone.restart()
+        moment()
+
+        assertEquals(expected = copied, actual = account.habits.single().id)
+        assertEquals(expected = copied, actual = account.entries.single().habitId)
+        assertEquals(expected = 0, actual = phone.waiting())
+        phone.assertShowsItsFile()
+    }
+
     private fun losing(number: Int, lost: Fate): Unit = syncTest {
         val label = "$lost, request $number"
         server.addAccount(EMAIL)

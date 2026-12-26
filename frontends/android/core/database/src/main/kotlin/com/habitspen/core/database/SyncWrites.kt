@@ -90,6 +90,22 @@ public class SyncWriter internal constructor(
         return removed
     }
 
+    /** Changes an unsent copy's ID and its links atomically. A known or deleted row stays put. */
+    public fun changeCopyId(key: SyncKey, newId: String): Boolean {
+        val statements = CopyIdSql.byTable[key.table] ?: return false
+        for ((index, statement) in statements.withIndex()) {
+            onStatement()
+            cache.use(key = statement.key, prepare = statement.make) { stmt ->
+                stmt.bindText(1, newId)
+                stmt.bindText(2, key.id)
+                stmt.step()
+            }
+            if (index == 0 && cache.changes() == 0) return false
+        }
+        if (key.table == SyncedTable.JOURNAL_ENTRIES) changes.markJournalEntriesChanged() else changes.markReload()
+        return true
+    }
+
     /** Everything on the phone waits to go up again, as new: the server lost some of it. */
     public fun resendEverything() {
         runAll(ResendSql.all)

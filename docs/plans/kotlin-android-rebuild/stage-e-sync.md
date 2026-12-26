@@ -137,10 +137,11 @@ The first sync of an account has no `database_id` either. It takes the second ro
 `rejected` holds `table`, `index` (in the chunk that was sent), `reason`, `message`, `server` (the server's copy, or null).
 
 - **A row that was changed again since it was sent** is left alone.
-- `server` given → it replaces the phone's. None → the row is deleted. For a habit, its entries and journal links as [04](04-persistence-and-upgrade.md) deletes them.
+- `server` given → it replaces the phone's. With no server copy the row goes unless it is held for space or has an ID collision.
+- **A copy with an ID already taken** — `not_found` for a new, live record with its own ID, no server copy. Give the local record a new ID and change all references in one transaction, including logs, journal links, group membership and Routine lists. Children accepted without their links get newer timestamps and go up again. Retry from the first unsent row. If the server refuses even the fresh ID the round stops with the data still on the phone. Known rows, deletion markers and `purged` keep their usual rules.
 - **`reason = "quota"`** → the row is kept as [03 §7.5](03-domain-core-spec.md#75-limits-by-operation) says, with what depends on it. Which rows are held back is known in memory only, row by row; a restart tries them again. A deletion on the server's side that makes room lets them go up in the same round.
 - **A deletion says which kind of habit it was:** the server refuses a kind that changes, for a deleted habit too. Found by the live test.
-- **Told or not:** a deletion refused with `purged` is not told, for it is what the person wanted. All others count.
+- **Told or not:** a deletion refused with `purged` is not told, for it is what the person wanted. Other refusals count unless a copy or its links are retried.
 - `refused`: *"N change(s) couldn't be saved on the server: <the first message>."* It stays until dismissed, or until **Sync now** ends without a new one.
 
 ---
@@ -153,7 +154,7 @@ The order, the crash points and C14 are in [04c §2](04c-accounts-writes-and-pri
 
 | The phone | Answer of `logIn` |
 |---|---|
-| `guest_pending_email` is the address, capitals and spaces aside | room check, then the move: `Moving` |
+| `guest_pending_email` is the address, capitals and spaces aside, **and** `server_url` matches the normalized sign-up server | room check, then the move: `Moving` |
 | holds nothing (`GuestPhoneData.isEmpty`; an empty main journal doesn't count) | wiped, `LoggedIn` |
 | anything else | `Choose`: the server session exists, the phone is still the guest's, nothing is stored |
 
@@ -169,11 +170,15 @@ The order, the crash points and C14 are in [04c §2](04c-accounts-writes-and-pri
 
 With the last page, in one turn: `adoptAccountMainJournal` (another main journal in the account: the phone's entries move there, the phone's own main journal is deleted), `joinSameNamedGroups` (capitals and outer spaces aside), `guest_move` removed. Then the normal round sends everything.
 
-**Every record keeps its ID,** so an answer that got lost only sends the same rows again.
+**A lost answer always retries the same IDs.** Only an explicit collision (§6) changes a copy's ID. The new ID is on disk before retrying. Restoring a guest backup by itself leaves all IDs alone.
+
+The server and pending address are stored together on guest sign-up. If the server is unknown or different, logging in with data on the phone asks first (§7, GU-05).
 
 ---
 
 ## 8. The Live Test
+
+There are 16 Kapp tests. The extra GuestLiveTest saves a backup in one account and moves it through a guest into a second account, checking both exports and a restart.
 
 `scripts/test_live_sync.py` starts the real server on a free port with a throwaway database and makes the account `live-test@example.com`. Today it then runs `flutter test test/sync_live_test.dart`.
 

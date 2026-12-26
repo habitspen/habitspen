@@ -83,7 +83,7 @@ internal fun AiContent(
 ) {
     SettingsPageFrame(title = stringResource(R.string.settings_ai), onBack = onBack, modifier = modifier) {
         ServerSection(url = state.serverUrl, onCopy = onCopyUrl, modifier = Modifier.padding(bottom = BETWEEN))
-        SetupSection(modifier = Modifier.padding(bottom = BETWEEN))
+        SetupSection(url = state.serverUrl, modifier = Modifier.padding(bottom = BETWEEN))
         ConnectionsSection(state = state, onEvent = onEvent, onNewKey = onNewKey)
     }
 }
