@@ -7,6 +7,7 @@ import {
   luminance,
   parseColor,
 } from "./contrast";
+import { ACCENTS } from "./appearance";
 import { HP_PALETTE } from "./hp-days";
 import { themeVar } from "./testing/css";
 
@@ -143,6 +144,64 @@ describe("WCAG AA across all 4 themes (Light, Dark, Black, Glass)", () => {
         `${theme} cor/hsrf`,
       ).toBeGreaterThanOrEqual(AA_TEXT);
     });
+  }
+
+  // Orange, Blue, Green, Magenta, each in all 4 themes.
+  for (const { id: accent } of ACCENTS) {
+    for (const theme of THEMES) {
+      it(`${theme} with the ${accent} accent meets WCAG AA`, () => {
+        const v = (name: string) => themeVar(theme, name, accent);
+        const bg = parseColor(v("--bg"));
+        const card = composite(v("--card"), bg);
+        const srf = composite(v("--srf"), bg);
+        const ratio = (fg: string, on: Parameters<typeof contrastRatio>[1]) =>
+          contrastRatio(fg, on);
+
+        // Accent text on the page and on cards.
+        expect(ratio(v("--acct"), bg), "acct/bg").toBeGreaterThanOrEqual(
+          AA_TEXT,
+        );
+        expect(ratio(v("--acct"), card), "acct/card").toBeGreaterThanOrEqual(
+          AA_TEXT,
+        );
+        // Accent marks, switches and focus rings.
+        expect(ratio(v("--acc"), bg), "acc/bg").toBeGreaterThanOrEqual(AA_UI);
+        expect(ratio(v("--focus-ring"), bg), "ring").toBeGreaterThanOrEqual(
+          AA_UI,
+        );
+        expect(ratio(v("--focus-ring"), srf), "ring").toBeGreaterThanOrEqual(
+          AA_UI,
+        );
+        // The tick on a swatch and the open + button's sign.
+        expect(ratio(v("--sxk"), v("--acc")), "sxk/acc").toBeGreaterThanOrEqual(
+          AA_UI,
+        );
+        // The tick in a picked row (white in Light, near-black otherwise).
+        const tick = theme === "light" ? "#ffffff" : "#0a0a0a";
+        expect(ratio(tick, v("--acct")), "pick").toBeGreaterThanOrEqual(
+          AA_TEXT,
+        );
+        // The initial on the avatar is large bold text.
+        expect(
+          ratio("#ffffff", v("--accent-avatar")),
+          "avatar",
+        ).toBeGreaterThanOrEqual(AA_UI);
+        // The toast: its icon on the black pill, Undo on its own pill.
+        expect(ratio(v("--accent-dk"), "#0a0a0a")).toBeGreaterThanOrEqual(
+          AA_UI,
+        );
+        expect(
+          ratio(v("--accent-toast-action"), "#27272a"),
+        ).toBeGreaterThanOrEqual(AA_TEXT);
+        // Day numbers on the calendar's five accent shades.
+        for (let shade = 1; shade <= 5; shade += 1) {
+          expect(
+            ratio(v(`--hp-cal-t${shade}`), v(`--hp-cal-s${shade}`)),
+            `calendar shade ${shade}`,
+          ).toBeGreaterThanOrEqual(AA_TEXT);
+        }
+      });
+    }
   }
 
   it("all 9 dual-palette habit colours pass AA in both Light and Dark/Black/Glass", () => {

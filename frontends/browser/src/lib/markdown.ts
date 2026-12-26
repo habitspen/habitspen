@@ -262,46 +262,297 @@ export interface TextEditResult {
   selectionEnd: number;
 }
 
-function applyWrap(
+// The writer's Bold, Italic and Underline buttons. The text box shows the marks
+// themselves, so a button reads the words and their marks, changes one mark and
+// writes the stretch again the way the phone apps store it. With nothing
+// selected the text stays as it is: as in the phone's writer, the button is
+// remembered and applied to what is typed next, so no empty marks are left.
+
+const MARK_BIT = { bold: 1, italic: 2, underline: 4 } as const;
+const MARKERS = [
+  [MARK_BIT.bold, "**"],
+  [MARK_BIT.italic, "*"],
+  [MARK_BIT.underline, "__"],
+] as const;
+
+export type Mark = keyof typeof MARK_BIT;
+
+/** A character that is shown (not part of a mark): where, and its marks. */
+interface ShownChar {
+  at: number;
+  mask: number;
+}
+
+/**
+ * Walks parsed tokens back over the text they were read from, adding every
+ * shown character to [out]. Answers where the tokens end.
+ */
+function findShown(
+  tokens: readonly InlineToken[],
+  at: number,
+  mask: number,
+  out: ShownChar[],
+): number {
+  for (const token of tokens) {
+    if (token.type === "text" || token.type === "tag") {
+      const text = token.type === "text" ? token.text : token.raw;
+      for (let k = 0; k < text.length; k += 1) out.push({ at: at + k, mask });
+      at += text.length;
+    } else {
+      const width = token.type === "italic" ? 1 : 2;
+      const inner = mask | MARK_BIT[token.type];
+      at = findShown(token.children, at + width, inner, out) + width;
+    }
+  }
+  return at;
+}
+
+/** One top-level stretch of a line: formatted, or plain between formatted. */
+interface Part {
+  start: number;
+  end: number;
+  chars: ShownChar[];
+  marked: boolean;
+}
+
+/** A line of the text, with its bullet (if any) set aside. */
+interface Line {
+  from: number;
+  text: string;
+  prefix: number;
+  body: string;
+  parts: Part[];
+}
+
+function readLine(text: string, from: number): Line {
+  const bullet = BULLET_LINE_RE.exec(text);
+  const prefix = bullet ? text.length - bullet[1].length : 0;
+  const body = text.slice(prefix);
+  let at = 0;
+  const parts = parseInline(body).map((token) => {
+    const chars: ShownChar[] = [];
+    const start = at;
+    at = findShown([token], at, 0, chars);
+    const marked = token.type !== "text" && token.type !== "tag";
+    return { start, end: at, chars, marked };
+  });
+  return { from, text, prefix, body, parts };
+}
+
+/** The line the position [at] is on. */
+function lineAround(value: string, at: number): Line {
+  const from = at === 0 ? 0 : value.lastIndexOf("\n", at - 1) + 1;
+  const end = value.indexOf("\n", at);
+  return readLine(value.slice(from, end === -1 ? value.length : end), from);
+}
+
+/**
+ * Writes characters with their marks the way the phone apps store them, with
+ * spaces at either end of a stretch left outside its marks. [at] says where
+ * each character landed.
+ */
+function writeMarked(chars: readonly { char: string; mask: number }[]): {
+  text: string;
+  at: number[];
+} {
+  let text = "";
+  const at: number[] = [];
+  let i = 0;
+  while (i < chars.length) {
+    const { mask } = chars[i];
+    let j = i + 1;
+    while (j < chars.length && chars[j].mask === mask) j += 1;
+    const run = chars
+      .slice(i, j)
+      .map((c) => c.char)
+      .join("");
+    const core = run.trim();
+    const lead = run.length - run.trimStart().length;
+    const marks = core ? MARKERS.filter(([bit]) => mask & bit) : [];
+    const open = marks.map(([, mark]) => mark).join("");
+    const close = marks
+      .map(([, mark]) => mark)
+      .reverse()
+      .join("");
+    for (let k = 0; k < run.length; k += 1) {
+      const opened = k >= lead ? open.length : 0;
+      const closed = k >= lead + core.length ? close.length : 0;
+      at.push(text.length + k + opened + closed);
+    }
+    text += core
+      ? run.slice(0, lead) + open + core + close + run.slice(lead + core.length)
+      : run;
+    i = j;
+  }
+  return { text, at };
+}
+
+/** Widens a stretch over formatted neighbours, which may share asterisks. */
+function widen(
+  parts: readonly Part[],
+  first: number,
+  last: number,
+): [number, number] {
+  while (parts[first - 1]?.marked) first -= 1;
+  while (parts[last + 1]?.marked) last += 1;
+  return [first, last];
+}
+
+/** The marks a letter typed at [at] would get. */
+function marksAt(value: string, at: number): number {
+  const probe = value.slice(0, at) + "x" + value.slice(at);
+  const line = lineAround(probe, at);
+  const inBody = at - line.from - line.prefix;
+  const found = line.parts
+    .flatMap((part) => part.chars)
+    .find((c) => c.at === inBody);
+  return found ? found.mask : 0;
+}
+
+/**
+ * Puts [typed] with the marks [mask] at [at] and writes the stretch around it
+ * again. The answer's cursor stands right after what was typed.
+ */
+function typeAt(
+  value: string,
+  at: number,
+  typed: string,
+  mask: number,
+): TextEditResult {
+  const line = lineAround(value, at);
+  const inBody = at - line.from - line.prefix;
+  const caret = (to: number, text: string) => ({
+    value: text,
+    selectionStart: to,
+    selectionEnd: to,
+  });
+  if (inBody < 0) {
+    return caret(
+      at + typed.length,
+      value.slice(0, at) + typed + value.slice(at),
+    );
+  }
+  const touching = line.parts.flatMap((part, i) =>
+    part.start <= inBody && inBody <= part.end ? [i] : [],
+  );
+  let start = 0;
+  let end = 0;
+  let chars: ShownChar[] = [];
+  if (touching.length > 0) {
+    const [first, last] = widen(
+      line.parts,
+      touching[0],
+      touching[touching.length - 1],
+    );
+    start = line.parts[first].start;
+    end = line.parts[last].end;
+    chars = line.parts.slice(first, last + 1).flatMap((part) => part.chars);
+  }
+  const letters = chars.map((c) => ({ char: line.body[c.at], mask: c.mask }));
+  const index = chars.filter((c) => c.at < inBody).length;
+  letters.splice(
+    index,
+    0,
+    ...typed.split("").map((char) => ({
+      char,
+      mask: char === "\n" ? 0 : mask,
+    })),
+  );
+  const written = writeMarked(letters);
+  const bodyAt = line.from + line.prefix;
+  return caret(
+    bodyAt + start + written.at[index + typed.length - 1] + 1,
+    value.slice(0, bodyAt + start) + written.text + value.slice(bodyAt + end),
+  );
+}
+
+/** The shown characters between [start] and [end] that aren't spaces. */
+function pickedIn(line: Line, start: number, end: number): ShownChar[] {
+  const bodyAt = line.from + line.prefix;
+  return line.parts
+    .flatMap((part) => part.chars)
+    .filter(
+      (c) =>
+        bodyAt + c.at >= start &&
+        bodyAt + c.at < end &&
+        line.body[c.at].trim() !== "",
+    );
+}
+
+function linesOf(value: string): Line[] {
+  let from = 0;
+  return value.split("\n").map((text) => {
+    const line = readLine(text, from);
+    from += text.length + 1;
+    return line;
+  });
+}
+
+/**
+ * A button pressed with words selected. The mark comes off if all of them have
+ * it, and goes on all of them otherwise; every other mark stays.
+ */
+function toggleSelected(
   value: string,
   start: number,
   end: number,
-  marker: "**" | "*",
+  bit: number,
 ): TextEditResult {
-  const s = Math.max(0, Math.min(start, value.length));
-  const e = Math.max(s, Math.min(end, value.length));
-  const len = marker.length;
-  const before = value.slice(0, s);
-  const selected = value.slice(s, e);
-  const after = value.slice(e);
-
-  // Unwrap if selection is already wrapped with the marker.
-  if (
-    s >= len &&
-    before.endsWith(marker) &&
-    after.startsWith(marker) &&
-    !(marker === "*" && before.endsWith("**") && after.startsWith("**"))
-  ) {
-    return {
-      value: before.slice(0, -len) + selected + after.slice(len),
-      selectionStart: s - len,
-      selectionEnd: e - len,
-    };
+  const lines = linesOf(value);
+  const all = lines.flatMap((line) => pickedIn(line, start, end));
+  if (all.length === 0) {
+    return { value, selectionStart: start, selectionEnd: end };
   }
+  const off = all.every((c) => c.mask & bit);
 
-  if (s === e) {
-    return {
-      value: before + marker + marker + after,
-      selectionStart: s + len,
-      selectionEnd: s + len,
-    };
-  }
+  let out = "";
+  let from = -1;
+  let to = -1;
+  lines.forEach((line, n) => {
+    if (n > 0) out += "\n";
+    if (pickedIn(line, start, end).length === 0) {
+      out += line.text;
+      return;
+    }
+    const bodyAt = line.from + line.prefix;
+    const selected = (c: ShownChar) =>
+      bodyAt + c.at >= start && bodyAt + c.at < end;
+    const [first, last] = widen(
+      line.parts,
+      line.parts.findIndex((part) => part.chars.some(selected)),
+      line.parts.findLastIndex((part) => part.chars.some(selected)),
+    );
+    const chars = line.parts
+      .slice(first, last + 1)
+      .flatMap((part) => part.chars);
+    const written = writeMarked(
+      chars.map((c) => ({
+        char: line.body[c.at],
+        mask: !selected(c) ? c.mask : off ? c.mask & ~bit : c.mask | bit,
+      })),
+    );
+    out += line.text.slice(0, line.prefix + line.parts[first].start);
+    chars.forEach((c, i) => {
+      if (!selected(c)) return;
+      if (from === -1) from = out.length + written.at[i];
+      to = out.length + written.at[i] + 1;
+    });
+    out += written.text + line.body.slice(line.parts[last].end);
+  });
+  return { value: out, selectionStart: from, selectionEnd: to };
+}
 
-  return {
-    value: before + marker + selected + marker + after,
-    selectionStart: s + len,
-    selectionEnd: e + len,
-  };
+function toggleMark(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+  mark: Mark,
+): TextEditResult {
+  const s = Math.max(0, Math.min(selectionStart, value.length));
+  const e = Math.max(s, Math.min(selectionEnd, value.length));
+  return s === e
+    ? { value, selectionStart: s, selectionEnd: e }
+    : toggleSelected(value, s, e, MARK_BIT[mark]);
 }
 
 export function applyBold(
@@ -309,7 +560,7 @@ export function applyBold(
   selectionStart: number,
   selectionEnd: number,
 ): TextEditResult {
-  return applyWrap(value, selectionStart, selectionEnd, "**");
+  return toggleMark(value, selectionStart, selectionEnd, "bold");
 }
 
 export function applyItalic(
@@ -317,7 +568,102 @@ export function applyItalic(
   selectionStart: number,
   selectionEnd: number,
 ): TextEditResult {
-  return applyWrap(value, selectionStart, selectionEnd, "*");
+  return toggleMark(value, selectionStart, selectionEnd, "italic");
+}
+
+export function applyUnderline(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+): TextEditResult {
+  return toggleMark(value, selectionStart, selectionEnd, "underline");
+}
+
+/** A style picked with nothing selected, waiting for the words to be typed. */
+export interface WaitingMarks {
+  /** The text and cursor as they stood when the style was picked. */
+  text: string;
+  at: number;
+  mask: number;
+}
+
+/** A button pressed with nothing selected. Null when nothing needs to wait. */
+export function waitForTyping(
+  value: string,
+  at: number,
+  mark: Mark,
+  waiting: WaitingMarks | null,
+): WaitingMarks | null {
+  const here = marksAt(value, at);
+  const held = waiting && waiting.at === at ? waiting.mask : here;
+  const mask = held ^ MARK_BIT[mark];
+  return mask === here ? null : { text: value, at, mask };
+}
+
+/**
+ * The text box's new [value] after typing while a style was waiting: the typed
+ * words get the style. [edit] is null when the text box is already right.
+ */
+export function typedWith(
+  waiting: WaitingMarks,
+  value: string,
+): { edit: TextEditResult | null; waiting: WaitingMarks | null } {
+  const { text, at, mask } = waiting;
+  const length = value.length - text.length;
+  const typed = value.slice(at, at + Math.max(0, length));
+  if (length <= 0 || value !== text.slice(0, at) + typed + text.slice(at)) {
+    return { edit: null, waiting: null };
+  }
+  // Spaces never carry marks; the style waits for the next word.
+  const later = (next: string, to: number) => ({ text: next, at: to, mask });
+  if (typed.trim() === "") {
+    return {
+      edit: null,
+      waiting: typed.includes("\n") ? null : later(value, at + length),
+    };
+  }
+  const edit = typeAt(text, at, typed, mask);
+  return {
+    edit,
+    waiting: /\s$/.test(typed) ? later(edit.value, edit.selectionStart) : null,
+  };
+}
+
+/** Which of the three buttons show as on. */
+export function activeMarks(
+  value: string,
+  start: number,
+  end: number,
+  waiting: WaitingMarks | null = null,
+): Record<Mark, boolean> {
+  let mask = 0;
+  if (start === end) {
+    mask = waiting?.at === start ? waiting.mask : marksAt(value, start);
+  } else {
+    const picked = linesOf(value).flatMap((line) => pickedIn(line, start, end));
+    if (picked.length > 0) mask = picked.reduce((all, c) => all & c.mask, 7);
+  }
+  return {
+    bold: (mask & MARK_BIT.bold) !== 0,
+    italic: (mask & MARK_BIT.italic) !== 0,
+    underline: (mask & MARK_BIT.underline) !== 0,
+  };
+}
+
+/**
+ * Enter inside formatted words would leave the marks on two lines, where they
+ * read as asterisks. Answers the text with each half closed, or null when a
+ * plain Enter is right.
+ */
+export function breakLine(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+): TextEditResult | null {
+  if (selectionStart !== selectionEnd || !marksAt(value, selectionStart)) {
+    return null;
+  }
+  return typeAt(value, selectionStart, "\n", 0);
 }
 
 /** Extracts up to [limit] unique lowercase inline #tags from [body]. */

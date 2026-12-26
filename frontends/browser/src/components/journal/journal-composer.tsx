@@ -34,9 +34,19 @@ import {
   sortJournals,
 } from "@/lib/journal-view";
 import {
+  activeMarks,
+  applyBold,
+  applyItalic,
+  applyUnderline,
+  breakLine,
   extractInlineTags,
   insertHashTag,
+  type Mark,
   mergeEntryTags,
+  type TextEditResult,
+  typedWith,
+  type WaitingMarks,
+  waitForTyping,
 } from "@/lib/markdown";
 import {
   useCreateJournalEntry,
@@ -53,6 +63,13 @@ type LinkChoice =
   | { type: "category"; id: string };
 
 type PickerKind = "mood" | "link" | "prompt" | "journal" | null;
+
+/** The writer's style buttons, in the phone's order and words. */
+const STYLES: { mark: Mark; label: string; apply: typeof applyBold }[] = [
+  { mark: "bold", label: "Bold", apply: applyBold },
+  { mark: "italic", label: "Italic", apply: applyItalic },
+  { mark: "underline", label: "Underline", apply: applyUnderline },
+];
 
 function encodeLink(link: LinkChoice): string {
   if (link.type === "habit") return `habit:${link.id}`;
@@ -170,6 +187,22 @@ export function JournalComposer({
   const [error, setError] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [selection, setSelection] = useState<[number, number]>([0, 0]);
+  // A style picked with nothing selected. Kept in a ref too, for the text box's
+  // events that run before the next render.
+  const [waiting, setWaiting] = useState<WaitingMarks | null>(null);
+  const waitingRef = useRef<WaitingMarks | null>(null);
+  const holdStyle = (next: WaitingMarks | null) => {
+    waitingRef.current = next;
+    setWaiting(next);
+  };
+  // The text box counts a line break as one character.
+  const marksOn = activeMarks(
+    body.replace(/\r\n?/g, "\n"),
+    selection[0],
+    selection[1],
+    waiting,
+  );
 
   const activePrompt = useMemo(() => {
     if (promptPool.length === 0) return null;
@@ -248,6 +281,68 @@ export function JournalComposer({
       : null;
   const selectedMood = moodMeta(mood);
 
+  /** Puts an edit into the text box, with its cursor, at once. */
+  const writeBody = (el: HTMLTextAreaElement, next: TextEditResult) => {
+    if (next.value.length > JOURNAL_BODY_MAX) return;
+    el.value = next.value;
+    el.setSelectionRange(next.selectionStart, next.selectionEnd);
+    setBody(next.value);
+    setSelection([next.selectionStart, next.selectionEnd]);
+  };
+
+  /** Gives newly typed words the style that was waiting for them. */
+  const styleTyped = (el: HTMLTextAreaElement) => {
+    if (!waitingRef.current) return;
+    const after = typedWith(waitingRef.current, el.value);
+    if (after.edit) writeBody(el, after.edit);
+    holdStyle(after.waiting);
+  };
+
+  const pressStyle = ({ mark, apply }: (typeof STYLES)[number]) => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    const { value, selectionStart: s, selectionEnd: e } = el;
+    if (s === e) {
+      holdStyle(waitForTyping(value, s, mark, waitingRef.current));
+      setSelection([s, e]);
+    } else {
+      holdStyle(null);
+      writeBody(el, apply(value, s, e));
+    }
+  };
+
+  const handleSelect = (el: HTMLTextAreaElement) => {
+    const held = waitingRef.current;
+    // Moving the cursor drops the style; typing is left to `styleTyped`.
+    if (
+      held &&
+      el.value === held.text &&
+      (el.selectionStart !== held.at || el.selectionEnd !== held.at)
+    ) {
+      holdStyle(null);
+    }
+    setSelection([el.selectionStart, el.selectionEnd]);
+  };
+
+  const handleBodyKey = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key !== "Enter" ||
+      event.nativeEvent.isComposing ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const el = event.currentTarget;
+    const next = breakLine(el.value, el.selectionStart, el.selectionEnd);
+    if (!next) return;
+    event.preventDefault();
+    holdStyle(null);
+    writeBody(el, next);
+  };
+
   const handleInsertHash = () => {
     const el = textareaRef.current;
     const start = el?.selectionStart ?? body.length;
@@ -319,6 +414,7 @@ export function JournalComposer({
         if (mode === "inline") {
           setTitle("");
           setBody("");
+          holdStyle(null);
           setMood(null);
           setLegacyTags([]);
           setPromptText("");
@@ -479,7 +575,16 @@ export function JournalComposer({
           maxLength={JOURNAL_BODY_MAX}
           placeholder="What's on your mind?  Type #tag to tag it, - for a list."
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => {
+            const el = e.target;
+            setBody(el.value);
+            // Words still being composed are styled once they are finished.
+            if (!(e.nativeEvent as InputEvent).isComposing) styleTyped(el);
+            setSelection([el.selectionStart, el.selectionEnd]);
+          }}
+          onCompositionEnd={(e) => styleTyped(e.currentTarget)}
+          onSelect={(e) => handleSelect(e.currentTarget)}
+          onKeyDown={handleBodyKey}
           className="hp-fw__wr"
         />
 
@@ -726,6 +831,22 @@ export function JournalComposer({
       )}
 
       <div className="hp-fw__acc" role="toolbar" aria-label="Entry options">
+        <div className="hp-fw__fmts" role="group" aria-label="Text style">
+          {STYLES.map((style) => (
+            <button
+              key={style.mark}
+              type="button"
+              aria-label={style.label}
+              aria-pressed={marksOn[style.mark]}
+              // The text box keeps its cursor and the keyboard stays up.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pressStyle(style)}
+              className="hp-fw__acc-btn hp-fw__fmt"
+            >
+              <Icon name={style.mark} size={19} />
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           aria-pressed={activePicker === "mood"}

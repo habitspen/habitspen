@@ -129,6 +129,45 @@ describe("what the old dark look left in the browser", () => {
   });
 });
 
+describe("the accent colour before the first paint", () => {
+  it("is put on <html> for a saved Blue, Green or Magenta", () => {
+    for (const accent of ["blue", "green", "magenta"]) {
+      for (const path of ["/", "/login"]) {
+        const page = load({ path, storage: { "hp-accent": accent } });
+        expect(page.attributes.get("data-accent"), accent).toBe(accent);
+      }
+    }
+  });
+
+  it("stays Orange with nothing saved, Orange saved or an unknown value", () => {
+    for (const value of [undefined, "orange", "rose", "BLUE", ""]) {
+      const page = load({
+        path: "/",
+        storage: value === undefined ? {} : { "hp-accent": value },
+      });
+      expect(page.attributes.has("data-accent"), value).toBe(false);
+    }
+  });
+
+  it("never colours habitspen.com or the public info pages", () => {
+    const storage = { "hp-accent": "blue" };
+    for (const path of ["/site", "/privacy", "/terms", "/help", "/android"]) {
+      expect(load({ path, storage }).attributes.has("data-accent")).toBe(false);
+    }
+    const marketing = load({ path: "/", hostname: "habitspen.com", storage });
+    expect(marketing.attributes.has("data-accent")).toBe(false);
+  });
+
+  it("is applied by the inline script on its own", () => {
+    const browser = fakeBrowser({
+      path: "/stats",
+      storage: { "hp-accent": "magenta" },
+    });
+    new Function(bootScript)();
+    expect(browser.attributes.get("data-accent")).toBe("magenta");
+  });
+});
+
 describe("no startup animation (the owner's choice, 26 November 2026)", () => {
   it("never puts one up, even after a night away", () => {
     for (const path of ["/", "/login", "/stats", "/habits/abc-123"]) {
@@ -158,6 +197,6 @@ describe("the inline script", () => {
   });
 
   it("is small enough to sit in every page", () => {
-    expect(bootScript.length).toBeLessThan(2000);
+    expect(bootScript.length).toBeLessThan(2200);
   });
 });

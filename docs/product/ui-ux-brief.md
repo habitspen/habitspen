@@ -52,7 +52,7 @@ Habits Pen is free and open source: no paid tiers, prices, trials or purchases. 
 
 The current design system is called the **Habits Pen design**. A designer may propose changes, but the owner set these rules deliberately:
 
-- **Calm themes & 4 accents:** four themes (Light, Dark, Black, Liquid Glass) and four accent colours (Orange default `#EA580C`/`#C2410C` on Light, `#FB923C` on dark; plus Blue, Green, and Magenta on Android with web parity following). Routines and journals pick from 9 fixed colours. Gold is used only for perfect-day crowns.
+- **Calm themes & 4 accents:** four themes (Light, Dark, Black, Liquid Glass) and four accent colours (Orange default `#EA580C`/`#C2410C` on Light, `#FB923C` on dark; plus Blue, Green, and Magenta, on Android and the web). Routines and journals pick from 9 fixed colours. Gold is used only for perfect-day crowns.
 - **Type:** *Outfit* for headings and big numbers, *Urbanist* for everything else. Nothing smaller than 14 px, no extra-bold (800) weight. Page titles end with an accented full stop ("Today.", "Tiles.", "Stats.").
 - **Retired on purpose:** an older dark "glass" look and decorative gradients.
 - **Same app everywhere:** the Android app and the web app must have the same screens, behaviour, colours and wording. Dates always show the month (and the year when it isn't the current one). Weeks start on Monday.
@@ -117,7 +117,7 @@ Free writing, organised by day.
 - **Journal switcher row:** **All journals**, one coloured chip per journal, **Edit** (when one journal is selected) and **New journal**. Every account has a main journal called "Journal" that can be renamed and recoloured but never deleted. Deleting another journal asks *"Delete 'Work' and its 42 entries?"*.
 - **Search and filters:** a search box (*"Search entries, prompts, or tags…"*), **Jump to date** with a small month calendar, and filters for mood, tag, and habit or routine.
 - **Entry list:** grouped by day. Each day's header shows the date and that day's habit result, e.g. *"80% · 4 of 5 done"*. Each entry card shows its time, mood, the text (bold, italic and bullet lists are supported), tags as `#work`, the prompt it answered, its linked habit or routine, and (under All journals) a coloured journal badge. Entries added by an AI assistant carry a small *"Added via Claude"* badge. Each card has Edit and Delete.
-- **Composer** (sheet; also opens from Today's quick journal shortcut): journal picker, an optional **reflection prompt** (about 24 built-in prompts with **Shuffle**, plus the person's own **My prompts**), a text area (*"Write what's on your mind…"*) with Bold / Italic / Bullet buttons, mood (Great, Good, Okay, Low, Rough), tags with suggestions from past tags, and **Link to habit or routine**. Entries can be backdated, never more than a day ahead.
+- **Composer** (sheet; also opens from Today's quick journal shortcut): journal picker, an optional **reflection prompt** (about 24 built-in prompts with **Shuffle**, plus the person's own **My prompts**), a text area (*"Write what's on your mind…"*) with Bold / Italic / Underline buttons, mood (Great, Good, Okay, Low, Rough), tags with suggestions from past tags, and **Link to habit or routine**. Entries can be backdated, never more than a day ahead.
 - **My prompts** sheet: add, edit and delete custom prompts.
 - **Android:** the same screen, working offline. Multiple journals on Android are **(planned)**; today Android shows the main journal.
 

@@ -1540,6 +1540,128 @@ await page.getByRole("switch", { name: "Celebrate perfect days" }).waitFor();
   await shot("08c-forgot");
 }
 
+// 16b2. Accent colour: the Android app's four, remembered in this browser, in
+// all four themes, and on <html> before the first paint.
+await page.goto(BASE + "/settings/appearance");
+{
+  // Light, Light accent text, and Dark / Black / Liquid Glass.
+  const ACCENTS = {
+    Orange: ["#ea580c", "#c2410c", "#fb923c"],
+    Blue: ["#2563eb", "#1d4ed8", "#60a5fa"],
+    Green: ["#15803d", "#15803d", "#4ade80"],
+    Magenta: ["#db2777", "#be185d", "#f472b6"],
+  };
+  await page.getByRole("radiogroup", { name: "Accent colour" }).waitFor();
+  const pick = (name) =>
+    page
+      .getByRole("radio", { name: `${name} accent colour`, exact: true })
+      .click();
+  const paint = (p = page) =>
+    p.evaluate(() => {
+      const css = getComputedStyle(document.documentElement);
+      return {
+        accent: document.documentElement.dataset.accent ?? null,
+        stored: localStorage.getItem("hp-accent"),
+        acc: css.getPropertyValue("--acc").trim(),
+        acct: css.getPropertyValue("--acct").trim(),
+      };
+    });
+  const wrong = [];
+  for (const theme of ["light", "dark", "black", "glass"]) {
+    await page.locator(`button[data-theme-option="${theme}"]`).click();
+    for (const [name, [light, lightText, dark]] of Object.entries(ACCENTS)) {
+      await pick(name);
+      const now = await paint();
+      const id = name === "Orange" ? null : name.toLowerCase();
+      if (
+        now.accent !== id ||
+        now.stored !== id ||
+        now.acc !== (theme === "light" ? light : dark) ||
+        now.acct !== (theme === "light" ? lightText : dark)
+      ) {
+        wrong.push(`${theme} ${name}: ${JSON.stringify(now)}`);
+      }
+    }
+  }
+  check(
+    "each accent colours each theme and is remembered in this browser",
+    wrong.length === 0,
+    wrong.join("; "),
+  );
+  await page.locator('button[data-theme-option="light"]').click();
+
+  // Habits keep their own colours whatever the accent.
+  const habitColours = async (name) => {
+    await page.goto(BASE + "/settings/appearance");
+    await pick(name);
+    await page.goto(BASE + "/");
+    await page.locator(".hp-a-habits .hp-tinted").first().waitFor();
+    return page
+      .locator(".hp-a-habits .hp-tinted")
+      .evaluateAll((all) =>
+        all.map((el) => getComputedStyle(el).getPropertyValue("--c")),
+      );
+  };
+  const orange = await habitColours("Orange");
+  const blue = await habitColours("Blue");
+  check(
+    "habit colours don't follow the accent",
+    orange.length > 0 && JSON.stringify(orange) === JSON.stringify(blue),
+    JSON.stringify({ orange, blue }),
+  );
+
+  // Every colour the page ever has while loading is the saved one...
+  const loading = await context.newPage();
+  await loading.addInitScript(() => {
+    window.accentsSeen = [];
+    new MutationObserver(() => {
+      if (!document.body) return;
+      const css = getComputedStyle(document.documentElement);
+      window.accentsSeen.push(css.getPropertyValue("--acc").trim());
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
+  });
+  await loading.goto(BASE + "/");
+  await loading.locator("h1.hp-thd__month").waitFor();
+  await loading.waitForTimeout(1000);
+  const seen = await loading.evaluate(() => [
+    ...new Set(window.accentsSeen.filter(Boolean)),
+  ]);
+  await loading.close();
+  // ...also with the app's code blocked, when only the inline script runs.
+  const bare = await context.newPage();
+  await bare.route("**/_next/static/**/*.js", (route) => route.abort());
+  await bare.goto(BASE + "/");
+  const early = await paint(bare);
+  await bare.close();
+  check(
+    "a saved accent is there from the first paint, with no flash of orange",
+    JSON.stringify(seen) === '["#2563eb"]' && early.acc === "#2563eb",
+    JSON.stringify({ seen, early }),
+  );
+
+  // The public pages stay Orange; the app keeps the choice.
+  const publicPages = [];
+  for (const path of ["/privacy", "/site"]) {
+    await page.goto(BASE + path);
+    await page.locator("h1").first().waitFor();
+    publicPages.push(await paint());
+  }
+  await page.goto(BASE + "/settings/appearance");
+  await page.getByRole("radiogroup", { name: "Accent colour" }).waitFor();
+  const back = await paint();
+  check(
+    "public pages stay Orange and the app keeps the chosen accent",
+    publicPages.every((p) => p.accent === null && p.acc === "#ea580c") &&
+      back.accent === "blue",
+    JSON.stringify({ publicPages, back }),
+  );
+  await pick("Orange");
+}
+
 // 16c. The name box starts with the saved name, also when Settings is the
 // first page opened (it used to start empty, with "Save" ready to blank it).
 await page.goto(BASE + "/settings/account");
@@ -4289,6 +4411,72 @@ console.log("\n23. Journal, prompts, mood stats, and CSV export");
       path: path.join(SHOTS, "23-journal-desktop.png"),
       fullPage: false,
     });
+
+    // Bold, Italic and Underline, typed with a button on and put on a selection
+    await jTab
+      .getByRole("button", { name: /What's on your mind today\?/ })
+      .click();
+    await writer.waitFor();
+    const entryBox = writer.getByLabel("Journal entry");
+    const styleBtn = (name) =>
+      writer
+        .getByRole("group", { name: "Text style" })
+        .getByRole("button", { name, exact: true });
+    const pressed = (name) => styleBtn(name).getAttribute("aria-pressed");
+    const pick = (word) =>
+      entryBox.evaluate((el, text) => {
+        const start = el.value.indexOf(text);
+        el.focus();
+        el.setSelectionRange(start, start + text.length);
+      }, word);
+    await entryBox.click();
+    await styleBtn("Bold").click();
+    const waiting = [await pressed("Bold"), await entryBox.inputValue()];
+    check(
+      "writer: B lights up and writes nothing until words are typed",
+      waiting[0] === "true" && waiting[1] === "",
+      JSON.stringify(waiting),
+    );
+    await jTab.keyboard.type("Heading");
+    await jTab.keyboard.press("Enter");
+    await styleBtn("Italic").click();
+    await jTab.keyboard.type("calm day");
+    await styleBtn("Italic").click();
+    await jTab.keyboard.type(" done");
+    const typed = await entryBox.inputValue();
+    check(
+      "writer: typed words take the chosen styles, also across Enter",
+      typed === "**Heading**\n*calm day* done",
+      JSON.stringify(typed),
+    );
+    await pick("calm");
+    await styleBtn("Bold").click();
+    const both = [await entryBox.inputValue(), await pressed("Italic")];
+    await styleBtn("Italic").click();
+    const boldOnly = await entryBox.inputValue();
+    check(
+      "writer: I on bold italic words takes only the italic off",
+      both[0] === "**Heading**\n***calm*** *day* done" &&
+        both[1] === "true" &&
+        boldOnly === "**Heading**\n**calm** *day* done",
+      JSON.stringify({ both, boldOnly }),
+    );
+    await pick("done");
+    await styleBtn("Underline").click();
+    const underlined = await entryBox.inputValue();
+    check(
+      "writer: U underlines the selection",
+      underlined === "**Heading**\n**calm** *day* __done__" &&
+        (await pressed("Underline")) === "true",
+      JSON.stringify(underlined),
+    );
+    await jTab.screenshot({
+      path: path.join(SHOTS, "23b-journal-styles.png"),
+      fullPage: false,
+    });
+    await writer.getByRole("button", { name: "Cancel" }).click();
+    await jTab.getByRole("button", { name: "Discard" }).click();
+    await writer.waitFor({ state: "hidden" });
 
     // Search circle + Filter sheet
     await jTab.getByRole("button", { name: "Search", exact: true }).click();

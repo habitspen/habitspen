@@ -44,8 +44,8 @@ This repo is a public export of a private repo (`scripts/export_public_repo.py`)
 ## 3. Look and Feel
 
 - **Four themes**, all free: **Light** *Grey mist* (the default), **Dark** *Graphite*, **Black** *True black for OLED*, **Liquid Glass** *Frosted, see-through*. The marketing site and info pages always stay Light.
-- **One orange accent:** `#EA580C` (`#FB923C` on dark). Routines, habits and journals use 9 fixed colours: blue, orange, aqua, yellow, magenta, green, violet, red, gray. Gold is only for perfect-day crowns.
-- **Type:** *Outfit* for headings and big numbers, *Urbanist* for everything else. Nothing under 14 px, no 800 weight. Page titles end in an orange full stop ("Tiles.", "Stats."). Today's title is the short month ("Dec.").
+- **One accent colour at a time:** Orange by default (`#EA580C`, `#FB923C` on dark), or Blue, Green or Magenta, picked per device. Routines, habits and journals use 9 fixed colours: blue, orange, aqua, yellow, magenta, green, violet, red, gray. Gold is only for perfect-day crowns.
+- **Type:** *Outfit* for headings and big numbers, *Urbanist* for everything else. Nothing under 14 px, no 800 weight. Page titles end in an accent-coloured full stop ("Tiles.", "Stats."). Today's title is the short month ("Dec.").
 - **Navigation:** a floating frosted 5-tab bar: **Today · Tiles · Journal · Stats · Settings**. A white pill glides to the active tab. Desktop web uses a dark left rail instead.
 - **Accessibility:** WCAG AA contrast in all 4 themes, a **Reduce motion** setting, a **Celebrate perfect days** switch, and larger text sizes supported.
 - **Feedback:** saves are instant. A rejected change is undone and explained in a toast. Undo toasts follow archiving.
@@ -123,7 +123,7 @@ A back link (*"Today"*), **Edit**, the big name, *"Every day · Check-off · Hig
 
 The title *"Journal."* with a dropdown arrow (switch journals), *"All journals · 266 entries"*, **search** and **filter** buttons. Entries are grouped by day. Each day header shows the date and that day's habit result (*"Yesterday, 15 Dec · 100% · 10 of 10 done"*). Each entry shows its time, a mood dot, the prompt (orange), the text, then *"Rough · #work · #stress"* plus its linked habit or routine and journal. A floating pencil writes a new entry.
 - **Journal switcher** (sheet): **All journals** with a count, one row per journal (colour dot, count, edit pencil), **New journal**.
-- **Composer** (full-screen "focus writer"): **Cancel**, a journal picker, **Add**; the date and time (*"Today, 16 Dec · now"*, can be backdated); Title; *"What's on your mind? Type #tag to tag it. - for a list."*; a bottom toolbar: **Mood · Link · Prompt · #**.
+- **Composer** (full-screen "focus writer"): **Cancel**, a journal picker, **Add**; the date and time (*"Today, 16 Dec · now"*, can be backdated); Title; *"What's on your mind? Type #tag to tag it. - for a list."*; a bottom toolbar: **Bold · Italic · Underline**, then **Mood · Link · Prompt · #** (on Android behind **…**).
 - **Search:** *"Search entries, prompts, or #tags"*, with a result count.
 - **Empty:** centred, with no box: *"Your journal is empty"* plus **New entry** (or *"No matches"* plus **Clear filters** when filtered).
 
@@ -156,7 +156,7 @@ Facts from `1-new-user`, not decisions:
 6. Notification permission isn't asked during first run. Android asks the first time a reminder is turned on and saved in an editor. The fingerprint lock is found later in Settings › Privacy & security.
 7. A guest's data is only on the phone until they create an account or save a backup file.
 
-Redesign constraints: guests must still be able to use everything without an account. Keep the 4 themes, the orange accent, the fonts and the ≥ 14 px rule. Any new screen must also be built on the web app (parity).
+Redesign constraints: guests must still be able to use everything without an account. Keep the 4 themes, the 4 accent colours, the fonts and the ≥ 14 px rule. Any new screen must also be built on the web app (parity).
 
 ---
 
@@ -201,7 +201,7 @@ Python 3.14, FastAPI, synchronous SQLAlchemy on PostgreSQL 18 (psycopg 3), Alemb
 2. **Android and web stay in step:** same screens, wording, colours, and dates with the month.
 3. **Guests keep the full app offline**, and their data is never wiped without asking.
 4. **No advertising of unbuilt features** (widgets, iOS, watch, desktop app…).
-5. **Design system:** 4 themes, one orange accent, the 9 palette colours, Outfit + Urbanist, ≥ 14 px text, WCAG AA in every theme, Reduce motion respected.
+5. **Design system:** 4 themes, 4 accent colours, the 9 palette colours, Outfit + Urbanist, ≥ 14 px text, WCAG AA in every theme, Reduce motion respected.
 6. **Sync compatibility:** only add fields to the API; never rename or remove them.
 
 ## 12. Read Next

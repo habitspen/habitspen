@@ -84,3 +84,11 @@ The owner: *"ensure that pushing the code does some basic checks but does not br
 | ID | Question | Chosen | Status |
 |---|---|---|---|
 | **I1** | *Replace all* lost the file's day note on a day that already had one. Fix it, or leave it? | **Fix it**, as separate work: *"Replace all then keeps the file's day notes"* | Built 26 Dec 2026 ([log](../logs/work/2026-12/2026-12-26-replace-all-day-notes.md)) |
+
+## Website Accent Colours (26 December 2026)
+
+| ID | Question | Chosen | Status |
+|---|---|---|---|
+| **W1** | Bring the Android app's four accent colours to the web app? | **Yes**: the same names, colours, wording and behaviour in **Settings › Appearance**, saved on this device only, in all four themes, readable, no flash of orange while loading. habitspen.com stays as it is; habit, routine and journal colours don't change | Built 26 Dec 2026 ([log](../logs/work/2026-12/2026-12-26-web-accent-colours.md)); in force once merged and pushed |
+| **W2** | Pressing *I* on bold italic words in the website's journal writer adds asterisks. Fix it? | **Fix it**: it removes only the italic | Built 26 Dec 2026 ([log](../logs/work/2026-12/2026-12-26-web-accent-colours.md)). The website's writer has no *I* button yet, so nothing on screen changes |
+| **W3** | Which follow-ups after W1 and W2? | **Both offered**: Bold, Italic and Underline buttons in the website's journal writer (with bold's stray-asterisk fault), the privacy page sentence, and the outdated lines in `AGENTS.md` | Built 26 Dec 2026 ([log](../logs/work/2026-12/2026-12-26-web-accent-colours.md)); in force once merged and pushed |

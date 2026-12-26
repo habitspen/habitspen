@@ -1487,7 +1487,7 @@ function TrendChart({
             <span>
               Daily score {hx.score === null ? "nothing due" : `${hx.score}%`}
             </span>
-            <span style={{ color: "#FDBA74" }}>
+            <span style={{ color: "var(--accent-toast-action)" }}>
               7-day average {hx.avg7 === null ? "–" : `${hx.avg7}%`}
             </span>
           </div>

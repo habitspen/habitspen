@@ -13,6 +13,96 @@
 
 /* ------------------------------------------------------------------ tokens */
 
+/*
+ * Accent colour (Settings › Appearance, per browser): Orange unless <html> has
+ * data-accent (lib/appearance.ts). Every value is the Android app's
+ * (frontends/mobile/lib/ui/hp_theme.dart; lib/accent.test.ts compares them).
+ * lt/dk: the accent in Light and in Dark/Black/Glass; glow: Liquid Glass's
+ * three backdrop glows; cal: calendar shades 1–4 (shade 5 is lt-text / dk).
+ * The buttons in Settings carry data-accent too, for their own swatch.
+ * Habit, routine and journal colours never follow it (lib/hp-days.ts).
+ */
+:root,
+html[data-accent="orange"],
+.hp-accent[data-accent="orange"] {
+  --accent-lt: #ea580c;
+  --accent-lt-text: #c2410c;
+  --accent-dk: #fb923c;
+  --accent-avatar: #ea580c;
+  --accent-toast-action: #fdba74;
+  --accent-glow-1: 234 88 12;
+  --accent-glow-2: 59 130 246;
+  --accent-glow-3: 124 58 237;
+  --accent-cal-l1: #fce6db;
+  --accent-cal-l2: #f8c5aa;
+  --accent-cal-l3: #f3a379;
+  --accent-cal-l4: #ee7d40;
+  --accent-cal-d1: #3a2215;
+  --accent-cal-d2: #633116;
+  --accent-cal-d3: #9a4315;
+  --accent-cal-d4: #d96f26;
+}
+
+html[data-accent="blue"],
+.hp-accent[data-accent="blue"] {
+  --accent-lt: #2563eb;
+  --accent-lt-text: #1d4ed8;
+  --accent-dk: #60a5fa;
+  --accent-avatar: #2563eb;
+  --accent-toast-action: #93c5fd;
+  --accent-glow-1: 37 99 235;
+  --accent-glow-2: 6 182 212;
+  --accent-glow-3: 99 102 241;
+  --accent-cal-l1: #dbeafe;
+  --accent-cal-l2: #bfdbfe;
+  --accent-cal-l3: #93c5fd;
+  --accent-cal-l4: #60a5fa;
+  --accent-cal-d1: #172554;
+  --accent-cal-d2: #1e3a8a;
+  --accent-cal-d3: #1d4ed8;
+  --accent-cal-d4: #3b82f6;
+}
+
+html[data-accent="green"],
+.hp-accent[data-accent="green"] {
+  --accent-lt: #15803d;
+  --accent-lt-text: #15803d;
+  --accent-dk: #4ade80;
+  --accent-avatar: #15803d;
+  --accent-toast-action: #86efac;
+  --accent-glow-1: 22 163 74;
+  --accent-glow-2: 13 148 136;
+  --accent-glow-3: 37 99 235;
+  --accent-cal-l1: #dcfce7;
+  --accent-cal-l2: #bbf7d0;
+  --accent-cal-l3: #86efac;
+  --accent-cal-l4: #4ade80;
+  --accent-cal-d1: #0f2e1b;
+  --accent-cal-d2: #14532d;
+  --accent-cal-d3: #166534;
+  --accent-cal-d4: #22c55e;
+}
+
+html[data-accent="magenta"],
+.hp-accent[data-accent="magenta"] {
+  --accent-lt: #db2777;
+  --accent-lt-text: #be185d;
+  --accent-dk: #f472b6;
+  --accent-avatar: #be185d;
+  --accent-toast-action: #f9a8d4;
+  --accent-glow-1: 219 39 119;
+  --accent-glow-2: 139 92 246;
+  --accent-glow-3: 59 130 246;
+  --accent-cal-l1: #fce7f3;
+  --accent-cal-l2: #fbcfe8;
+  --accent-cal-l3: #f9a8d4;
+  --accent-cal-l4: #f472b6;
+  --accent-cal-d1: #3b1124;
+  --accent-cal-d2: #6b143b;
+  --accent-cal-d3: #9d174d;
+  --accent-cal-d4: #ec4899;
+}
+
 :root,
 html[data-theme="light"] {
   color-scheme: light;
@@ -29,9 +119,9 @@ html[data-theme="light"] {
   --line2: #bfc0c9;
 
   /* Accent & semantic */
-  --acc: #ea580c;
-  --acct: #c2410c;
-  --bacc: #ea580c;
+  --acc: var(--accent-lt);
+  --acct: var(--accent-lt-text);
+  --bacc: var(--accent-lt);
   --gold: #e0a100;
   --rev: #0a0a0a;
   --revi: #ffffff;
@@ -115,15 +205,15 @@ html[data-theme="light"] {
   /* 4-theme Stats & Habit Detail calendar/heatmap ramp (WCAG AA >= 4.5:1) */
   --hp-cal-s0: var(--line);
   --hp-cal-t0: #0a0a0a;
-  --hp-cal-s1: #fce6db;
+  --hp-cal-s1: var(--accent-cal-l1);
   --hp-cal-t1: #0a0a0a;
-  --hp-cal-s2: #f8c5aa;
+  --hp-cal-s2: var(--accent-cal-l2);
   --hp-cal-t2: #0a0a0a;
-  --hp-cal-s3: #f3a379;
+  --hp-cal-s3: var(--accent-cal-l3);
   --hp-cal-t3: #0a0a0a;
-  --hp-cal-s4: #ee7d40;
+  --hp-cal-s4: var(--accent-cal-l4);
   --hp-cal-t4: #0a0a0a;
-  --hp-cal-s5: #c2410c;
+  --hp-cal-s5: var(--accent-lt-text);
   --hp-cal-t5: #ffffff;
   --hp-trend-up: #15803d;
   --hp-trend-down: #b91c1c;
@@ -142,9 +232,9 @@ html[data-theme="dark"] {
   --line: #303036;
   --line2: #4b4b54;
 
-  --acc: #fb923c;
-  --acct: #fb923c;
-  --bacc: #fb923c;
+  --acc: var(--accent-dk);
+  --acct: var(--accent-dk);
+  --bacc: var(--accent-dk);
   --gold: #e0a100;
   --rev: #2e2e33;
   --revi: #f4f4f5;
@@ -167,7 +257,7 @@ html[data-theme="dark"] {
   --raisesh:
     0 2px 8px -2px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.15);
   --hair: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
-  --focus-ring: #fb923c;
+  --focus-ring: var(--accent-dk);
 
   --bar-shadow:
     0 10px 30px -10px rgba(0, 0, 0, 0.7),
@@ -182,7 +272,7 @@ html[data-theme="dark"] {
   --rail-bg: #111113;
   --rail-border: inset -1px 0 0 rgba(255, 255, 255, 0.06);
   --rail-logo-bg: #1c1c1f;
-  --rail-logo-fg: #fb923c;
+  --rail-logo-fg: var(--accent-dk);
   --rail-btn-off: #9c9ca6;
   --rail-btn-hov-bg: #1c1c1f;
   --rail-btn-hov-fg: #e4e4e7;
@@ -201,15 +291,15 @@ html[data-theme="dark"] {
   --hp-placeholder: #6f6f7d;
   --hp-cal-s0: var(--line);
   --hp-cal-t0: #f5f5f5;
-  --hp-cal-s1: #3a2215;
+  --hp-cal-s1: var(--accent-cal-d1);
   --hp-cal-t1: #f5f5f5;
-  --hp-cal-s2: #633116;
+  --hp-cal-s2: var(--accent-cal-d2);
   --hp-cal-t2: #f5f5f5;
-  --hp-cal-s3: #9a4315;
+  --hp-cal-s3: var(--accent-cal-d3);
   --hp-cal-t3: #ffffff;
-  --hp-cal-s4: #d96f26;
+  --hp-cal-s4: var(--accent-cal-d4);
   --hp-cal-t4: #0a0a0a;
-  --hp-cal-s5: #fb923c;
+  --hp-cal-s5: var(--accent-dk);
   --hp-cal-t5: #0a0a0a;
   --hp-trend-up: #4ade80;
   --hp-trend-down: #f87171;
@@ -234,9 +324,9 @@ html[data-theme="black"] {
   --line: #28282e;
   --line2: #43434c;
 
-  --acc: #fb923c;
-  --acct: #fb923c;
-  --bacc: #fb923c;
+  --acc: var(--accent-dk);
+  --acct: var(--accent-dk);
+  --bacc: var(--accent-dk);
   --gold: #e0a100;
   --rev: #18181b;
   --revi: #f4f4f5;
@@ -258,7 +348,7 @@ html[data-theme="black"] {
 
   --raisesh: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   --hair: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-  --focus-ring: #fb923c;
+  --focus-ring: var(--accent-dk);
 
   --bar-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   --bar-blur: none;
@@ -271,7 +361,7 @@ html[data-theme="black"] {
   --rail-bg: #000000;
   --rail-border: inset -1px 0 0 rgba(255, 255, 255, 0.1);
   --rail-logo-bg: #0e0e10;
-  --rail-logo-fg: #fb923c;
+  --rail-logo-fg: var(--accent-dk);
   --rail-btn-off: #9696a2;
   --rail-btn-hov-bg: #141416;
   --rail-btn-hov-fg: #e4e4e7;
@@ -290,15 +380,15 @@ html[data-theme="black"] {
   --hp-placeholder: #6b6b78;
   --hp-cal-s0: var(--line);
   --hp-cal-t0: #f5f5f5;
-  --hp-cal-s1: #3a2215;
+  --hp-cal-s1: var(--accent-cal-d1);
   --hp-cal-t1: #f5f5f5;
-  --hp-cal-s2: #633116;
+  --hp-cal-s2: var(--accent-cal-d2);
   --hp-cal-t2: #f5f5f5;
-  --hp-cal-s3: #9a4315;
+  --hp-cal-s3: var(--accent-cal-d3);
   --hp-cal-t3: #ffffff;
-  --hp-cal-s4: #d96f26;
+  --hp-cal-s4: var(--accent-cal-d4);
   --hp-cal-t4: #0a0a0a;
-  --hp-cal-s5: #fb923c;
+  --hp-cal-s5: var(--accent-dk);
   --hp-cal-t5: #0a0a0a;
   --hp-trend-up: #4ade80;
   --hp-trend-down: #f87171;
@@ -317,17 +407,17 @@ html[data-theme="glass"] {
   --bg-canvas:
     radial-gradient(
       60% 40% at 15% 10%,
-      rgba(234, 88, 12, 0.28),
+      rgb(var(--accent-glow-1) / 0.28),
       transparent 70%
     ),
     radial-gradient(
       55% 45% at 90% 35%,
-      rgba(59, 130, 246, 0.22),
+      rgb(var(--accent-glow-2) / 0.22),
       transparent 70%
     ),
     radial-gradient(
       60% 45% at 30% 85%,
-      rgba(124, 58, 237, 0.22),
+      rgb(var(--accent-glow-3) / 0.22),
       transparent 70%
     ),
     #0b0b10;
@@ -339,9 +429,9 @@ html[data-theme="glass"] {
   --line: rgba(255, 255, 255, 0.15);
   --line2: rgba(255, 255, 255, 0.3);
 
-  --acc: #fb923c;
-  --acct: #fb923c;
-  --bacc: #fb923c;
+  --acc: var(--accent-dk);
+  --acct: var(--accent-dk);
+  --bacc: var(--accent-dk);
   --gold: #e0a100;
   --rev: rgba(255, 255, 255, 0.12);
   --revi: #f4f4f5;
@@ -367,7 +457,7 @@ html[data-theme="glass"] {
   --hair:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     inset 0 0 0 1px rgba(255, 255, 255, 0.15);
-  --focus-ring: #fb923c;
+  --focus-ring: var(--accent-dk);
 
   --bar-shadow:
     0 10px 30px -10px rgba(0, 0, 0, 0.6),
@@ -382,7 +472,7 @@ html[data-theme="glass"] {
   --rail-bg: rgba(20, 20, 26, 0.55);
   --rail-border: inset -1px 0 0 rgba(255, 255, 255, 0.08);
   --rail-logo-bg: rgba(255, 255, 255, 0.1);
-  --rail-logo-fg: #fb923c;
+  --rail-logo-fg: var(--accent-dk);
   --rail-btn-off: #b4b4c0;
   --rail-btn-hov-bg: rgba(255, 255, 255, 0.08);
   --rail-btn-hov-fg: #fafafa;
@@ -406,15 +496,15 @@ html[data-theme="glass"] {
   --hp-placeholder: #787886;
   --hp-cal-s0: var(--line);
   --hp-cal-t0: #f5f5f5;
-  --hp-cal-s1: #3a2215;
+  --hp-cal-s1: var(--accent-cal-d1);
   --hp-cal-t1: #f5f5f5;
-  --hp-cal-s2: #633116;
+  --hp-cal-s2: var(--accent-cal-d2);
   --hp-cal-t2: #f5f5f5;
-  --hp-cal-s3: #9a4315;
+  --hp-cal-s3: var(--accent-cal-d3);
   --hp-cal-t3: #ffffff;
-  --hp-cal-s4: #d96f26;
+  --hp-cal-s4: var(--accent-cal-d4);
   --hp-cal-t4: #0a0a0a;
-  --hp-cal-s5: #fb923c;
+  --hp-cal-s5: var(--accent-dk);
   --hp-cal-t5: #0a0a0a;
   --hp-trend-up: #4ade80;
   --hp-trend-down: #f87171;

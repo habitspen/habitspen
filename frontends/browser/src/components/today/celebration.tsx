@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 /**
  * 100% celebration adapted to the 56 px header ScoreRing (U5):
  * When today crosses into exact 100% (server-confirmed, Celebrations ON, motion
- * not reduced), subtle orange shockwave rings expand from the score ring, tiny
+ * not reduced), subtle shockwave rings in the accent colour expand from the score ring, tiny
  * embers rise, and a compact flame badge ignites on the ring's corner without
  * adding any extra summary bar. At rest (or Celebrations OFF / Reduce Motion),
  * rings and embers stay hidden and the flame badge sits still.
@@ -17,10 +17,10 @@ const RING_EMBERS: readonly [
   color: string,
 ][] = [
   [-6, -12, 2.2, "#F59E0B"],
-  [5, 10, 2, "#EA580C"],
-  [0, -3, 1.8, "#FDBA74"],
+  [5, 10, 2, "var(--accent-lt)"],
+  [0, -3, 1.8, "var(--accent-toast-action)"],
   [-3, 13, 2, "#F59E0B"],
-  [6, -14, 1.8, "#EA580C"],
+  [6, -14, 1.8, "var(--accent-lt)"],
 ];
 
 export function ScoreRingCelebration({
