@@ -74,7 +74,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import Date, exists, func, literal, select, text, update
+from sqlalchemy import Date, func, literal, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DataError, ProgrammingError
 from sqlalchemy.orm import Session
@@ -1410,12 +1410,11 @@ def add_entries(db: Session, user_id: int, rows: Iterable[dict[str, Any]]) -> in
     """``apply_entry`` for each of ``rows``. Returns how many there were."""
     lock_user(db, user_id)
     # Of a habit without any log, every day is new until it comes by here.
-    empty = {
-        habit.id: habit
-        for habit in db.scalars(
-            select(Habit).where(Habit.user_id == user_id, ~exists().where(Entry.habit_id == Habit.id))
-        )
-    }
+    # Read once: asked as part of the habits' query, PostgreSQL may read the whole
+    # log again for every habit (see ``delete_all_live``).
+    logged = set(db.scalars(select(Entry.habit_id).where(Entry.user_id == user_id).distinct()))
+    habits = db.scalars(select(Habit).where(Habit.user_id == user_id))
+    empty = {habit.id: habit for habit in habits if habit.id not in logged}
     new = _NewRows(db, Entry, user_id, ["habit_id", "day"], "Entry")
     seen: set[tuple[str, date]] = set()
     n = 0
@@ -1527,6 +1526,10 @@ def delete_all_live(db: Session, user_id: int, model: type[Entry | DayNote | Jou
     keys = [column for column in table.primary_key if column.name != "user_id"]
     order = [table.c.day, *(column for column in keys if column.name != "day")]
     now = _clamp(now)
+    # Right after rows arrive, PostgreSQL still believes the account has almost
+    # none, and then matches every row with the whole list of rows to delete (a
+    # nested loop): a large account runs into the statement time limit.
+    db.execute(text("SET LOCAL enable_nestloop = off"))
     n = DELETE_ROWS
     while n == DELETE_ROWS:
         rev = lock_user(db, user_id)
@@ -1545,3 +1548,4 @@ def delete_all_live(db: Session, user_id: int, model: type[Entry | DayNote | Jou
         if n:
             db.execute(update(User).where(User.id == user_id).values(rev=rev + n))
             _counted(db, model, user_id, (-n, 0))
+    db.execute(text("SET LOCAL enable_nestloop TO DEFAULT"))

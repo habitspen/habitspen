@@ -1,6 +1,7 @@
 """Tests for bulk import (POST /api/import) and backup format v2 export."""
 
 import json
+from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from app.db import engine
 from app.models import ACTIVITY_KINDS, DayNote, Entry, Habit, JournalEntry, User
 from app.services import store
 
-from .conftest import EMAIL, OwnerSession
+from .conftest import EMAIL, OwnerSession, _make_session_client, add_account, owner_engine
 
 SHARED_CASES = Path(__file__).resolve().parents[2] / "shared" / "import-cases"
 
@@ -304,6 +305,92 @@ def test_import_asks_the_database_little_however_long_the_log(web):
     merge_short, _, merge_long, replace_long = counts
     # 800 rows: a question for each would be hundreds more.
     assert merge_long < merge_short + 60 and replace_long < 200, counts
+
+
+def _rows_handled(plan):
+    """How many rows the steps of an EXPLAIN ANALYZE plan read or passed on, in all."""
+    here = plan["Actual Rows"] + plan.get("Rows Removed by Join Filter", 0) + plan.get("Rows Removed by Filter", 0)
+    return here * plan["Actual Loops"] + sum(_rows_handled(step) for step in plan.get("Plans", []))
+
+
+def _owner(*statements):
+    with owner_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as db:
+        for statement in statements:
+            db.exec_driver_sql(statement)
+
+
+@pytest.fixture
+def old_statistics(_app):
+    """What PostgreSQL knows just after many rows arrive: another account's
+    rows, none of the signed-in one's (and it doesn't look again meanwhile)."""
+    tables = ("habits", "entries", "day_notes", "journal_entries")
+    _owner(*(f"ALTER TABLE {table} SET (autovacuum_enabled = false)" for table in tables))
+    try:
+        other = add_account("other@example.com", "another long password")
+        client = _make_session_client(_app, other, browser=True, device_name="Other", raise_server_exceptions=True)
+        assert client.post("/api/import", json={"mode": "merge", **_backup(300)}).status_code == 200
+        _owner(*(f"ANALYZE {table}" for table in tables))
+        yield
+    finally:
+        _owner(*(f"ALTER TABLE {table} RESET (autovacuum_enabled)" for table in tables))
+
+
+@contextmanager
+def _measured():
+    """Run each question and deletion once more under EXPLAIN ANALYZE, undone
+    at once, and note the rows it handled: per table deleted from, and the most
+    that any one question did."""
+    handled = {}
+
+    def measure(_conn, cursor, statement, parameters, _context, many):
+        words = statement.split()
+        if words[0] == "SELECT" and not many and "set_config" not in statement:
+            name = "a question"
+        elif words[0] == "UPDATE" and "row_number()" in statement:
+            name = words[1]
+        else:
+            return
+        cursor.execute("SAVEPOINT measured")
+        cursor.execute(f"EXPLAIN (ANALYZE, FORMAT JSON) {statement}", parameters)
+        rows = _rows_handled(cursor.fetchone()[0][0]["Plan"])
+        cursor.execute("ROLLBACK TO SAVEPOINT measured")
+        handled[name] = max(rows, handled.get(name, 0))
+
+    event.listen(engine, "before_cursor_execute", measure)
+    try:
+        yield handled
+    finally:
+        event.remove(engine, "before_cursor_execute", measure)
+
+
+def test_replace_right_after_a_big_import_does_work_that_grows_with_its_rows(web, old_statistics):
+    """PostgreSQL then matched every row to delete against the whole list of
+    rows to delete, and a large Replace all ran out of time ("server is busy")."""
+    assert web.post("/api/import", json={"mode": "merge", **_backup(300)}).status_code == 200
+    with _measured() as handled:
+        assert web.post("/api/import", json={"mode": "replace"}).status_code == 200
+    # 600 check-ins, 300 day notes and 300 journal entries. A few times each is
+    # the sorting and joining; row against row would be tens of thousands.
+    for table, rows in (("entries", 600), ("day_notes", 300), ("journal_entries", 300)):
+        assert handled[table] < 20 * rows, handled
+
+
+def test_finding_the_habits_without_a_log_reads_the_log_once(web, old_statistics):
+    """The same mistake of PostgreSQL's: it read the whole log again for every
+    habit of the account, deleted ones included, to see which have no log."""
+    start = (DAY - timedelta(days=40)).isoformat()
+    ids = [f"00000000-0000-4000-8000-{n:012d}" for n in range(60)]
+    file = {
+        "habits": [{"id": key, "name": "H", "kind": "check", "start_date": start,
+                    "schedule": [{"start": start, "weekdays": 127}]} for key in ids],
+        "entries": [{"habit_id": key, "day": (DAY - timedelta(days=i)).isoformat(), "value": 100}
+                    for key in ids for i in range(40)],
+    }
+    assert web.post("/api/import", json={"mode": "merge", **file}).status_code == 200
+    with _measured() as handled:
+        assert web.post("/api/import", json={"mode": "replace", **file}).status_code == 200
+    # 2,400 check-ins and as many deleted ones; once per habit would be 100 times that.
+    assert handled["a question"] < 20_000, handled
 
 
 # ---------------------------------------------------------------- Replace all and day notes
