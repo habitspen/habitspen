@@ -23,7 +23,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The habit editor's rules (E-01 to E-09): what can be saved, what closing asks, what is written. */
+/** The habit editor's rules (E-01, E-02, E-03, E-06): what can be saved, what closing asks, what is written. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class HabitEditorViewModelTest {

@@ -16,7 +16,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The day as the screen gets it (`today_view_test.dart`, `today_calendar_polish_test.dart`). */
+/**
+ * The day as the screen gets it (T-02 to T-05, T-08, T-17;
+ * `today_view_test.dart`, `today_calendar_polish_test.dart`).
+ */
 class TodayContentTest {
 
     @BeforeEach

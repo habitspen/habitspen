@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Which channel each sound and vibration gets (R-03, stage-d-reminders.md §4). */
+/** Which channel each sound and vibration gets (R-03, R-04, stage-d-reminders.md §4). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = ReminderTestApp::class)
 public class RingChannelsTest {

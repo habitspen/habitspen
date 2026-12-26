@@ -51,7 +51,21 @@ class HabitspenRootPlugin : Plugin<Project> {
             task.dependsOn(checkBuildLogic)
         }
 
+        val checkParityRows = target.tasks.register("checkParityRows", ParityRowsCheckTask::class.java) { task ->
+            val root = target.layout.projectDirectory
+            task.charter.set(root.file("../../docs/plans/kotlin-android-rebuild/01-charter-and-parity.md"))
+            task.withoutTest.set(root.file(ParityRows.FILE))
+            task.testSources.from(
+                target.fileTree(rootPath) { tree ->
+                    tree.include("**/src/test/**/*.kt", "**/src/androidTest/**/*.kt")
+                    tree.exclude("**/build/**", "**/.gradle/**", "build-logic/**")
+                },
+            )
+            task.report.set(target.layout.buildDirectory.file("reports/parity-rows.txt"))
+        }
+
         target.tasks.named("check").configure { checkTask ->
+            checkTask.dependsOn(checkParityRows)
             checkTask.dependsOn(checkNoBaselines)
             checkTask.dependsOn(checkNoHardcodedVersions)
             checkTask.dependsOn(checkBuildLogic)

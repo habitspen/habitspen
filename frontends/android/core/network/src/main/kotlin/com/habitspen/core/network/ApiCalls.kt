@@ -103,6 +103,9 @@ internal class ApiCalls(
         if (to.token != null) request.header(name = "Authorization", value = "Bearer ${to.token}")
         // Off the caller's thread from here on: the first request also makes the client.
         return withContext(io) {
+            // The server may have closed a quiet connection, and OkHttp looks only after 10 seconds. It
+            // repeats a request that got lost there, but not one that may arrive only once: that gets a new one.
+            if (ask.body?.isOneShot() == true) client.value.connectionPool.evictAll()
             val call = client.value.newCall(request.build())
             call.timeout().timeout(within.inWholeMilliseconds, TimeUnit.MILLISECONDS)
             answerOf(call, read)

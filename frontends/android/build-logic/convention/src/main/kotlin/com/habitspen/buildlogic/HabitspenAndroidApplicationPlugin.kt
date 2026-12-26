@@ -75,6 +75,17 @@ class HabitspenAndroidApplicationPlugin : Plugin<Project> {
                 buildConfig = true
             }
 
+            // Google adds a list of the libraries that only Google can read. Google Play gets it in the
+            // bundle; the app file goes without (choice C57).
+            app.dependenciesInfo {
+                includeInApk = false
+                includeInBundle = true
+            }
+
+            app.packaging {
+                resources.excludes += USELESS_ON_A_PHONE
+            }
+
             app.signingConfigs {
                 create("release") { signing ->
                     if (hasUploadKey) {
@@ -173,6 +184,11 @@ class HabitspenAndroidApplicationPlugin : Plugin<Project> {
         const val MIN_SDK = 26
         const val TARGET_SDK = 36
         val SUPPORTED_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        val USELESS_ON_A_PHONE = setOf(
+            "kotlin-tooling-metadata.json",
+            "DebugProbesKt.bin",
+            "META-INF/*.version",
+        )
         val UPLOAD_KEY_FIELDS = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
         val INJECTED_SIGNING_PROPS = listOf(
             "android.injected.signing.store.file",

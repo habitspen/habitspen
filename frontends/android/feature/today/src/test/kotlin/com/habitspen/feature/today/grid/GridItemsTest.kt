@@ -8,7 +8,7 @@ import com.habitspen.feature.today.tileOf
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 
-/** T-08 and G24: what stands where on Today. */
+/** T-10, T-11 and G24: what stands where on Today. */
 class GridItemsTest {
 
     private val health = TodayGroup(id = GroupId("health"), name = "Health", folded = false)

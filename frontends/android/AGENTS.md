@@ -1,6 +1,6 @@
 # Android App (Kotlin): Notes for Agents
 
-Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flutter app (`frontends/mobile/`, read-only reference). Until Stage F, `debug` and `preview` builds install as **Habits Pen (new)** (`com.habitspen.app.next`) and never touch today's app or its data.
+Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flutter app (`frontends/mobile/`, read-only reference). The `debug` and `preview` builds install as **Habits Pen (new)** (`com.habitspen.app.next`) and never touch the released app or its data. The `release` build is `com.habitspen.app` itself: it replaces the Flutter app, so the phone script refuses it without `-ReplaceFapp` (only Stage F's CHECK + FIX uses that, after the owner's yes).
 
 ## Where the Rules Live
 
@@ -9,6 +9,7 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **System architecture & module allowlist:** [../../docs/plans/kotlin-android-rebuild/02-system-architecture.md](../../docs/plans/kotlin-android-rebuild/02-system-architecture.md)
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Stage C's plan:** [stage-c.md](../../docs/plans/kotlin-android-rebuild/stage-c.md) (who builds what, shared names, slices), [stage-c-journal.md](../../docs/plans/kotlin-android-rebuild/stage-c-journal.md) and [stage-c-screens.md](../../docs/plans/kotlin-android-rebuild/stage-c-screens.md) (each screen)
+- **Stage F:** [stage-f.md](../../docs/plans/kotlin-android-rebuild/stage-f.md) (split, slices), [stage-f-compare.md](../../docs/plans/kotlin-android-rebuild/stage-f-compare.md) (the walk, speed) and [stage-f-release.md](../../docs/plans/kotlin-android-rebuild/stage-f-release.md) (release build, clean start, pipeline). Building for Google Play: [play-store-release.md](../../docs/product/play-store-release.md)
 - **Stage E's plan and [check](../../docs/plans/kotlin-android-rebuild/stage-e-check.md):** [stage-e.md](../../docs/plans/kotlin-android-rebuild/stage-e.md) (the names screens call, slices), [stage-e-sync.md](../../docs/plans/kotlin-android-rebuild/stage-e-sync.md) (requests, one sync round, a guest's move) and [stage-e-screens.md](../../docs/plans/kotlin-android-rebuild/stage-e-screens.md)
 - **Stage D:** [stage-d.md](../../docs/plans/kotlin-android-rebuild/stage-d.md) (App Lock, slices), [stage-d-reminders.md](../../docs/plans/kotlin-android-rebuild/stage-d-reminders.md) and [the check on both phones](../../docs/plans/kotlin-android-rebuild/stage-d-check.md)
 - **Stage B's plan, whose rules for look, movement and speed still hold:** [stage-b.md](../../docs/plans/kotlin-android-rebuild/stage-b.md) (look, frame, slices) and [stage-b-screens.md](../../docs/plans/kotlin-android-rebuild/stage-b-screens.md) (each screen)
@@ -36,13 +37,15 @@ Each of these was wrong once and is now covered by a test:
 - **Android logs notification tags and intent addresses.** Use `reminderLabel` there and keep record IDs in extras. A delivery already on its way must respect a later edit.
 - **A secret on the screen** (a new access key) keeps the window secure the whole time: an Android 12 phone takes the recent-apps picture before `onPause` can protect it.
 - **Password fields hand accessibility services dots** (`editableText` in `:feature:auth` and `PasswordField` in `:feature:settings`): Compose's `BasicSecureTextField` hands them the text.
+- **A request that may arrive only once** (log-in, sign-up, new key, import) gets a new connection (`ApiCalls`): OkHttp repeats a request lost on a closed one, but not these.
+- **A test that starts the real `HabitsApplication`** hands it a phone that isn't debuggable, or StrictMode stays on for every test after it.
 - **What the app asks a screen to do** (today again, close your sheets) is a number that grows, met once with `OnNewNumber`; a plain `LaunchedEffect` would run again after every page.
 
 ## Modules
 
 | Module | Kind | Purpose |
 |---|---|---|
-| `build-logic/` | Included build | Convention plugins (`habitspen.*`), `ModuleRules`, `BannedDependencies`, `CoverageFloors`, `VersionCode`, Compose stability gate G6, offline Robolectric + Roborazzi setup, root G7/G8 checks |
+| `build-logic/` | Included build | Convention plugins (`habitspen.*`), `ModuleRules`, `BannedDependencies`, `CoverageFloors`, `VersionCode`, `ParityRowsCheck` (every parity row is named by a test, or stands in `config/parity-without-test.properties` with a reason), Compose stability gate G6, offline Robolectric + Roborazzi setup, root G7/G8 checks |
 | `:tooling:lint-rules` | JVM | Custom Android Lint checks (HP01, HP02, HP03, HP04, HP05, HP06, HP07, HP08, HP09, HP10, HP11, HP12, HP13, HP14) and their unit tests |
 | `:core:model` | JVM | Pure records, IDs, colour/icon keys, `WeekdayMask`, days & `SystemZoneClock`, `DateText`, Dart-compatible text rules (`clampTypedText`), journal tags, 24 built-in prompts |
 | `:core:domain` | JVM | Pure scoring engine (`Plan`, `HabitLog`, `StreakTable`, scores, streaks, rates, perfect runs, schedule shortening), routine timeline & Current rules, Groups rules/reorder/joins, and server-matched limits, checks, stamps, positions & typing caps |
@@ -63,7 +66,7 @@ Each of these was wrong once and is now covered by a test:
 | `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, Notifications, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data**, the **Fingerprint lock** switch; for an account: `account/` (name, email, password, sign out, delete), the sync card and import into the account, `privacy/` (sign-in emails, devices, Recent activity), `ai/` (AI & MCP, access keys) |
 | `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, `TempHabitStore`, `FakeServer` (accounts, rows and cursors, answers like the real one, can lose any answer; devices, Recent activity and AI keys through `FakeAccount` and `FakeSettingsRoutes`), `NoServer`, `SessionStoreContract` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, `sampleSnapshot` and `FakeAuthenticator` |
-| `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out, the lock's layer in `AppRoot`, `RecentsPrivacy`, `AppLink` (a tapped reminder) |
+| `:app` | Android app | `HabitsApplication`, `OldAppCleanup` (clears what the Flutter app left, before anything else runs), `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out, the lock's layer in `AppRoot`, `RecentsPrivacy`, `AppLink` (a tapped reminder) |
 
 ## Commands (From `frontends/android/`)
 
@@ -93,4 +96,9 @@ backend\.venv\Scripts\python scripts\test_live_sync.py --kotlin
 
 # 8. Build and install Habits Pen (new) on a connected test phone
 powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 -Serial <serial>
+
+# 9. The release build without a key, and the look into its files (G9: size against config/size-budget.properties; --update-budget rewrites it, the log says why it grew)
+.\gradlew.bat :app:bundleRelease :app:assembleRelease "-Phabitspen.unsignedRelease=true"
+python tool\check_release.py --unsigned
+python -m unittest discover -s tool
 ```

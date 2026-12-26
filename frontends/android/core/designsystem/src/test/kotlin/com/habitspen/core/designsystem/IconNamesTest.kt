@@ -25,7 +25,7 @@ import kotlin.test.Test
 
 /**
  * Verifies icon sets, names, labels, picker order, and automatic fallbacks against
- * `shared/habit-icons.json` and `:core:model` (`stage-b.md §4 #3-#5`).
+ * `shared/habit-icons.json` and `:core:model` (SH-09, `stage-b.md §4 #3-#5`).
  */
 public class IconNamesTest {
 

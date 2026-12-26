@@ -7,6 +7,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.StatFs
 import android.os.StrictMode
+import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.os.strictmode.DiskReadViolation
 import android.os.strictmode.UntaggedSocketViolation
@@ -68,6 +69,12 @@ class HabitsApplication :
 
     override fun onCreate() {
         super.onCreate()
+        // Before StrictMode, because it looks at the disk on this thread, and before anything of the graph.
+        OldAppCleanup(
+            dataDir = File(applicationInfo.dataDir),
+            clearUserData = { getSystemService(ActivityManager::class.java)?.clearApplicationUserData() == true },
+            waitForTheEnd = { SystemClock.sleep(LONGEST_CLEARING_MS) },
+        ).run()
         if (isDebuggable) {
             enableStrictMode()
         }
@@ -162,5 +169,6 @@ class HabitsApplication :
         const val IMPORT_DIR = "cache/import"
         const val DB_FILE_NAME = "habits.db"
         const val DEFAULT_MEMORY_CLASS_MB = 64
+        const val LONGEST_CLEARING_MS = 3_000L
     }
 }

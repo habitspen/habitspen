@@ -348,10 +348,11 @@ def run_new_app(options: list[str], env: dict) -> int:
 
             live_answers.record(url, EMAIL, PASSWORD, ANDROID / "core/sync-protocol/src/test/resources/answers")
         print(f"Backend running at {url}; running the Kotlin app's live tests...\n", flush=True)
-        gradle = ANDROID / ("gradlew.bat" if os.name == "nt" else "gradlew")
+        # Git keeps gradlew without the mark that would let Linux start it by itself.
+        gradle = [str(ANDROID / "gradlew.bat")] if os.name == "nt" else ["sh", str(ANDROID / "gradlew")]
         values = values_for_tests(url, env)
         tests = subprocess.run(
-            [str(gradle), ":core:data:liveSyncTest"],
+            [*gradle, ":core:data:liveSyncTest"],
             cwd=ANDROID,
             env={**env, **{f"HABITS_TEST_{name}": value for name, value in values.items()}},
         )

@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 private const val ROW = 60
 private const val SPACING = 8f
 
-/** Reorder mode, ported from `groups_ui_test.dart`, with the drag's own arithmetic. */
+/** Reorder mode (TL-03), ported from `groups_ui_test.dart`, with the drag's own arithmetic. */
 class ReorderTest {
 
     @BeforeTest

@@ -19,7 +19,7 @@ import java.io.File
 
 private val SOUNDS = listOf("hp_sunrise", "hp_chime", "hp_soft_bell", "hp_marimba")
 
-/** What the finished app tells Android about reminders and backups (stage-d.md §7, stage-d-reminders.md §3.7). */
+/** What the finished app tells Android about reminders and backups (R-04, stage-d.md §7, stage-d-reminders.md §3.7). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 public class ReminderManifestTest {

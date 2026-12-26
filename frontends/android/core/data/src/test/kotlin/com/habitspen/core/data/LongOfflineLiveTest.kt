@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 
 private const val OTHER_DEVICE = "1 change couldn't be saved on the server: It was deleted on another device."
 
-/** Last on purpose: the whole server is made to believe that 91 days have passed (SY-09). */
+/** Last on purpose: the whole server is made to believe that 91 days have passed (SY-04). */
 @Order(Int.MAX_VALUE)
 public class LongOfflineLiveTest {
     @Test

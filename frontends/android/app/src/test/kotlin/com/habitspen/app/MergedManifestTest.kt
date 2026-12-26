@@ -10,10 +10,10 @@ import kotlin.test.assertTrue
 private const val ANDROID = "http://schemas.android.com/apk/res/android"
 private const val CONFIG = "res/xml/network_security_config.xml"
 
-/** What the finished manifests of the debug and the preview build say: permissions, https, doors (SY-06). */
+/** What the finished manifests of the debug, preview and release build say: permissions, https, doors (SY-06). */
 public class MergedManifestTest {
 
-    private val manifests: Map<String, Element> = listOf("debug", "preview").associateWith { build ->
+    private val manifests: Map<String, Element> = listOf("debug", "preview", "release").associateWith { build ->
         read(File(checkNotNull(System.getProperty("habitspen.manifest.$build"))))
     }
 
@@ -92,11 +92,37 @@ public class MergedManifestTest {
     }
 
     @Test
-    public fun `only the app's own screen can be opened from outside in the preview build`() {
-        val manifest = manifests.getValue("preview")
-        val open = listOf("activity", "service", "receiver", "provider").flatMap { manifest.all(it) }
-            .filter { it.android("exported") == "true" && it.android("permission").isEmpty() }
+    public fun `only the app's own screen can be opened from outside in the preview and the release build`() {
+        for (build in listOf("preview", "release")) {
+            val manifest = manifests.getValue(build)
+            val open = listOf("activity", "activity-alias", "service", "receiver", "provider")
+                .flatMap { manifest.all(it) }
+                .filter { it.android("exported") == "true" }
+                .associate { it.android("name") to it.android("permission") }
 
-        assertEquals(expected = listOf("com.habitspen.app.MainActivity"), actual = open.map { it.android("name") })
+            assertEquals(
+                expected = mapOf(
+                    "com.habitspen.app.MainActivity" to "",
+                    // Installs the start-up profile. DUMP is a permission that only Android and adb hold.
+                    "androidx.profileinstaller.ProfileInstallReceiver" to "android.permission.DUMP",
+                ),
+                actual = open,
+                message = build,
+            )
+        }
+    }
+
+    @Test
+    public fun `the release build is the app people have, and the preview build stands beside it`() {
+        val names = manifests.mapValues { (_, manifest) -> manifest.getAttribute("package") }
+        assertEquals(expected = "com.habitspen.app", actual = names["release"])
+        assertEquals(expected = "com.habitspen.app.next", actual = names["preview"])
+        for (build in listOf("preview", "release")) {
+            val app = manifests.getValue(build).all("application").single()
+            assertEquals(expected = "", actual = app.android("debuggable"), message = build)
+            assertEquals(expected = "false", actual = app.android("allowBackup"), message = build)
+        }
+        // Only the test build may be measured from outside.
+        assertTrue(manifests.getValue("release").all("profileable").isEmpty())
     }
 }

@@ -65,10 +65,10 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, cha
 
 ### Next: laptopB
 
-Once Stage E's check and repairs are in `main`. No phone is needed to start. This can run at the same time as laptopA's Stage F chat 1.
+Once **both** Stage F chats 1 (laptopA) and [2](../../logs/work/2026-12/2026-12-26-kotlin-stage-f-chat-2.md) (laptopB) are in `main`. Connect and unlock the A01. Start Docker Desktop.
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 2.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 3.
 ```
 
 ### Every text to paste

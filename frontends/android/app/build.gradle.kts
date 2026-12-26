@@ -74,7 +74,7 @@ abstract class MergedManifestArgument : CommandLineArgumentProvider {
 
 androidComponents {
     onVariants { variant ->
-        if (variant.name != "debug" && variant.name != "preview") return@onVariants
+        if (variant.name !in setOf("debug", "preview", "release")) return@onVariants
         val argument = objects.newInstance<MergedManifestArgument>()
         argument.build = variant.name
         argument.manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)

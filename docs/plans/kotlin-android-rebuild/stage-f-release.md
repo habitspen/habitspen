@@ -142,12 +142,15 @@ The last step of the stage, on each phone, **only with the owner's yes** ([stage
 - `preview` isn't built there any more: `android-release` builds the same code.
 - **What it costs:** the last run took 14 minutes to the deploy, and the Kotlin job 16 beside it. So a deploy waits about 5 minutes longer. If `android` takes more than 20 minutes after this change, split it by modules into two jobs that run side by side; no test is left out for speed.
 - **A slow machine at GitHub can turn `android-sync` red by chance,** as already seen with `sync`. Running the job again is enough. If that happens twice in the first ten runs, the test's waiting times are repaired, not the job's place in `needs`.
+- On GitHub `gradlew` has no right to be run (its mode in git is 644), so `scripts/test_live_sync.py` starts it with `sh` on Linux.
 - Action pins, database steps and the tidy-up at the end are copied from `sync`, never newer or older ones.
 - **`old-apps`** stays as it is. It gets Kapp when `5.0.1` comes out: from then on phones with `5.0.0` have to work with a newer server, and `--app-at` has to learn to run a Kotlin version. Kept in [after-the-first-version.md §5](after-the-first-version.md#5-smooth-upgrades-once-there-are-real-users-k11).
 
 **`release-android.yml`** (choice C55), at a tag `v*`: it stops if the tag isn't `v` + `habitspen.versionName`; then `check`, the unsigned release build, `check_release.py --unsigned`. `permissions: contents: read` instead of `write`; nothing is uploaded, no release is made. Pins as in `ci.yml`. Name: *Check Android release*.
 
 **`ParityRowsCheck`** (root `check`, [02b §3.8](02b-coding-standards-and-slop-ban.md#38-tests) rule 6): reads the IDs from the tables of [01 §6](01-charter-and-parity.md#6-parity-inventory) and searches `src/test` and `src/androidTest` for them, ranges included. An ID without a test has to stand in `config/parity-without-test.properties` with a reason, `SH-14=only the phone can show it; stage-f-walk.md`; one that has a test by now may not. On 25 Dec 2026, 25 of the 104 IDs were named in no test. **Most have tests that only don't say so:** first look for the test and add the ID to its KDoc, also in laptopA's modules (a comment only). A row that really has none goes into the list and is named in the log for F3.
+
+**Added when it was built:** an ID that looks like a row but isn't one (`TL-09`, `SY-08`) is a finding too. A dozen tests named rows that don't exist or belong to something else, and nobody had noticed.
 
 ## 8. Google Play
 
@@ -158,11 +161,11 @@ The last step of the stage, on each phone, **only with the owner's yes** ([stage
 - **`play-store-listing.md`:** compared line by line with Kapp. Expected: no change. Kapp does what Fapp does, asks for the same permissions, sends the same data to the same server. **Exact alarms:** the same `SCHEDULE_EXACT_ALARM`, so the prepared answer stays word for word. **Data safety:** the same answers; checked against the libraries in `app/gradle.lockfile`. **Pictures:** the eight stay if F3 finds no difference on their screens; otherwise the changed ones are taken from Kapp with sample data. The command that makes them still belongs to Fapp and is marked so.
 - **`AGENTS.md`:** the release rule names `frontends/android/gradle.properties` as the only place of the version, the commands of §1 and the notes in `<en-US>`; Fapp's version and build commands go, because Fapp isn't released any more (K22). The phone-script line of the Kotlin slices goes into the same rule.
 
-**The release notes,** 500 characters at most. The second sentence stays only if F1 and F4 measured it:
+**The release notes,** 500 characters at most. F4 measured the download (4.2 MB on the A01, Fapp 11.1 MB by the same rule). *"…, starts faster and…"* comes in only if F1 and F7 measured that:
 
 ```text
 <en-US>
-Habits Pen has been rebuilt. It looks and works as before, starts faster and is a much smaller download.
+Habits Pen has been rebuilt. It looks and works as before, and is a much smaller download.
 
 IMPORTANT: this update starts empty on your phone.
 • With an account: tap Sync now before you update, then log in again.

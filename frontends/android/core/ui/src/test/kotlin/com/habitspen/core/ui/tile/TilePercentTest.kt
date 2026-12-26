@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 private const val WRITE_MS = 300L
 private const val GIVEN_UP_MS = 1_500L
 
-/** What a percentage Tile shows between letting go of the bar and the store having it. */
+/** What a percentage Tile shows between letting go of the bar and the store having it (T-08). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h640dp-xhdpi")
 public class TilePercentTest {

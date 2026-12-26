@@ -43,7 +43,10 @@ import org.robolectric.annotation.GraphicsMode
 private const val HOLD_MS = 700L
 private const val STEPS = 6
 
-/** What a finger does on Today (`today_view_test.dart`, `today_parts_test.dart`). */
+/**
+ * What a finger does on Today (T-01, T-03, T-04, T-05, T-07, T-10, T-12, T-13, T-16, T-17;
+ * `today_view_test.dart`, `today_parts_test.dart`).
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h1200dp-xhdpi")

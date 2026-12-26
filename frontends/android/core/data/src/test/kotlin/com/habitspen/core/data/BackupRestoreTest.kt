@@ -33,7 +33,7 @@ private fun groupsFile(groups: Int): String {
     return """{"format":"habits-pen-backup","version":2,"groups":[${rows.joinToString(",")}]}"""
 }
 
-/** Saving and restoring a backup around what else is on the phone (04b §2, §3.3). */
+/** Saving and restoring a backup around what else is on the phone (GU-06, GU-07, 04b §2, §3.3). */
 public class BackupRestoreTest {
 
     @Test

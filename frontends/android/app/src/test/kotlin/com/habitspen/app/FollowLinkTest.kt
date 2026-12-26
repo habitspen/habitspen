@@ -29,7 +29,7 @@ private const val BACK = "Back to today"
 private const val PAGE = "Edit"
 private const val TODAY_TAB = "Today, tab 1 of 5"
 
-/** A tapped notification closes what is open and shows its habit over Today (stage-d.md §5). */
+/** A tapped notification closes what is open and shows its habit over Today (SH-15, stage-d.md §5). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h1200dp-xhdpi")

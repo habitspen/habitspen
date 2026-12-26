@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 private const val OTHER_ACCOUNT = 99L
 
-/** Whose sign-in is used after each open: one test per row of 04c §1.2 (AC-08). */
+/** Whose sign-in is used after each open: one test per row of 04c §1.2 (AC-07). */
 public class IdentityMatrixTest {
 
     @Test

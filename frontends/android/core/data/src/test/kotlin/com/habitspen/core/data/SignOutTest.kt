@@ -12,7 +12,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** Every way a sign-in ends (AC-05, AC-07). */
+/** Every way a sign-in ends (ST-02, AC-07). */
 public class SignOutTest {
 
     @Test

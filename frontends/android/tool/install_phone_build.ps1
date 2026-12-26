@@ -4,13 +4,103 @@
 #
 #   cd frontends\android
 #   powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 [-Serial RF8WC04AAZY] [-BuildType preview|debug]
+#
+# The release build has the real app ID, so it takes the place of the Flutter app
+# and clears what that kept on the phone (stage-f-release.md, 4). Only Stage F's
+# CHECK + FIX does this, after the owner's yes:
+#
+#   ... -BuildType release -ReplaceFapp (-BackupFile <path> | -SignedInAndSynced)
+#   ... -PutFappBack
 param(
     [string]$Serial = '',
-    [ValidateSet('preview', 'debug')]
-    [string]$BuildType = 'preview'
+    [ValidateSet('preview', 'debug', 'release')]
+    [string]$BuildType = 'preview',
+    [switch]$ReplaceFapp,
+    [string]$BackupFile = '',
+    [switch]$SignedInAndSynced,
+    [switch]$PutFappBack
 )
 $ErrorActionPreference = 'Stop'
+
+# 0. Refuse what could cost someone's habits before anything else happens.
+if ($PutFappBack -and ($ReplaceFapp -or $PSBoundParameters.ContainsKey('BuildType'))) {
+    throw '-PutFappBack stands alone: it builds nothing and only brings the saved Flutter app back.'
+}
+if ($BuildType -eq 'release' -and -not $ReplaceFapp) {
+    throw ('The release build would replace the Flutter app on this phone and clear its data. ' +
+        'Nothing was built or installed. Only Stage F''s CHECK + FIX does this, after the owner''s yes, with -ReplaceFapp.')
+}
+if ($BuildType -ne 'release' -and ($ReplaceFapp -or $BackupFile -or $SignedInAndSynced)) {
+    throw '-ReplaceFapp, -BackupFile and -SignedInAndSynced belong to -BuildType release.'
+}
+if ($BackupFile) {
+    # Before the folder changes: the path may be relative to where the command was typed.
+    if (-not (Test-Path -LiteralPath $BackupFile -PathType Leaf)) {
+        throw "The backup file was not found: $BackupFile"
+    }
+    $BackupFile = (Resolve-Path -LiteralPath $BackupFile).ProviderPath
+    if ([IO.File]::ReadAllText($BackupFile) -notmatch '"format"\s*:\s*"habits-pen-backup"') {
+        throw "This is not a backup file of Habits Pen: $BackupFile"
+    }
+}
 Set-Location (Split-Path $PSScriptRoot -Parent)
+
+$fapp = 'com.habitspen.app'
+$testKey = Join-Path $env:USERPROFILE '.android\habitspen-phone-test.jks'
+$testKeyPass = 'phonetest' # a throwaway key for test installs only
+
+# The build tools of the SDK that local.properties names, the newest first.
+function Find-BuildTool([string]$name) {
+    $line = Select-String -Path 'local.properties' -Pattern '^sdk\.dir=(.+)$' | Select-Object -First 1
+    $sdk = $line.Matches[0].Groups[1].Value.Trim().Replace('\:', ':').Replace('\\', '\')
+    $tool = Get-ChildItem -Path (Join-Path $sdk 'build-tools') -Directory |
+        Sort-Object { [version]($_.Name -replace '[^0-9.].*$', '') } -Descending |
+        ForEach-Object { Join-Path $_.FullName $name } |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $tool) { throw "Could not find $name in $sdk\build-tools." }
+    return $tool
+}
+
+# The SHA-256 fingerprint of the certificate in the phone-test key, as apksigner writes it.
+function Get-TestKeyFingerprint {
+    if (-not (Test-Path $testKey)) {
+        throw ("Could not find the phone-test key at $testKey. Copy it from the other laptop " +
+            '(two-laptops.md, 8): a new one could not update the apps on the phones.')
+    }
+    $listed = @(& (Join-Path $env:JAVA_HOME 'bin\keytool.exe') -J'-Duser.language=en' -list -keystore $testKey `
+        -storepass $testKeyPass -alias phonetest | ForEach-Object { "$_" }) -join "`n"
+    if ($listed -notmatch 'SHA-256\):\s*([0-9A-F:]+)') { throw "Could not read the phone-test key:`n$listed" }
+    return $Matches[1].Replace(':', '').ToLowerInvariant()
+}
+
+# Stops unless every app file in $folder carries the phone-test key's certificate.
+function Assert-TestKeySigned([string]$folder) {
+    $wanted = Get-TestKeyFingerprint
+    $signer = Find-BuildTool 'apksigner.bat'
+    foreach ($file in Get-ChildItem -Path $folder -Filter '*.apk') {
+        $printed = @(& $signer verify --print-certs $file.FullName | ForEach-Object { "$_" }) -join "`n"
+        if ($LASTEXITCODE -ne 0 -or $printed -notmatch 'certificate SHA-256 digest:\s*([0-9a-f]+)') {
+            throw "Could not read who signed $($file.Name):`n$printed"
+        }
+        if ($Matches[1] -ne $wanted) {
+            throw ("$($file.Name) is not signed with the phone-test key, so Android would refuse the update. " +
+                'Nothing on the phone was changed.')
+        }
+    }
+}
+
+# '' when the app is not on the phone.
+function Get-InstalledVersion([string]$package) {
+    $state = @(& adb -s $Serial get-state | ForEach-Object { "$_" }) -join ''
+    if ($state -ne 'device') { throw "Phone '$Serial' doesn't answer." }
+    $path = @(& adb -s $Serial shell pm path $package | ForEach-Object { "$_" }) -join ''
+    if ($path -notlike 'package:*') { return '' }
+    $dump = @(& adb -s $Serial shell dumpsys package $package | ForEach-Object { "$_" }) -join "`n"
+    if ($LASTEXITCODE -ne 0) { throw "Could not ask phone '$Serial' for $package." }
+    if ($dump -match 'versionName=(\S+)') { return $Matches[1] }
+    # An app that is there but doesn't say its version must never count as missing.
+    throw "Could not read the version of $package on '$Serial'."
+}
 
 # 1. Resolve Java for this run only (JAVA_HOME -> Android Studio JBR -> Gradle JDK 21).
 $javaHome = $null
@@ -109,11 +199,73 @@ $abi = $abiLines[-1]
 if ($abi -notin @('arm64-v8a', 'armeabi-v7a', 'x86_64')) {
     throw "Unsupported or unreadable phone chip '$abi' on '$Serial'. Expected armeabi-v7a, arm64-v8a, or x86_64."
 }
+$savedFapp = Join-Path $env:TEMP "habitspen-fapp\$Serial"
+
+if ($PutFappBack) {
+    $saved = @(Get-ChildItem -Path $savedFapp -Filter '*.apk' -ErrorAction SilentlyContinue)
+    if ($saved.Count -eq 0) {
+        throw "There is no saved app file of the Flutter app in $savedFapp. Nothing on the phone was changed."
+    }
+    Assert-TestKeySigned $savedFapp
+    $there = Get-InstalledVersion $fapp
+    if ($there -like '4.*') { throw "The Flutter app $there is still on phone '$Serial'. Nothing was changed." }
+    if ($there) {
+        $removed = @(& adb -s $Serial uninstall $fapp | ForEach-Object { "$_" }) -join "`n"
+        if ($removed -notmatch '\bSuccess\b') { throw "Could not remove Habits Pen $there from '$Serial':`n$removed" }
+    }
+    $files = @($saved | ForEach-Object { $_.FullName })
+    $put = @(& adb -s $Serial install-multiple @files | ForEach-Object { "$_" }) -join "`n"
+    if ($put -notmatch '\bSuccess\b') { throw "Could not install the saved Flutter app on '$Serial':`n$put" }
+    Write-Output "The Flutter app $(Get-InstalledVersion $fapp) is back on $Serial, empty."
+    Write-Output (Get-Content -Path (Join-Path $savedFapp 'restore.txt') -Raw).Trim()
+    exit 0
+}
+
+if ($BuildType -eq 'release') {
+    $null = Get-TestKeyFingerprint
+    $there = Get-InstalledVersion $fapp
+    if ($there -like '4.*') {
+        # Into a new folder first, so that a failure leaves an earlier copy as it was.
+        $fresh = "$savedFapp.new"
+        if (Test-Path $fresh) { Remove-Item -Path $fresh -Recurse -Force }
+        $null = New-Item -ItemType Directory -Path $fresh -Force
+        $paths = @(& adb -s $Serial shell pm path $fapp | ForEach-Object { "$_".Trim() } |
+            Where-Object { $_ -like 'package:*' } | ForEach-Object { $_.Substring('package:'.Length) })
+        if ($paths.Count -eq 0) { throw "Could not find the app file of the Flutter app on '$Serial'." }
+        foreach ($path in $paths) {
+            $null = & adb -s $Serial pull $path (Join-Path $fresh ($path -split '/')[-1])
+            if ($LASTEXITCODE -ne 0) { throw "Could not save $path from '$Serial'." }
+        }
+        Assert-TestKeySigned $fresh
+        if (Test-Path $savedFapp) { Remove-Item -Path $savedFapp -Recurse -Force }
+        Rename-Item -Path $fresh -NewName $Serial
+        Write-Output "Saved the app file of the Flutter app $there in $savedFapp."
+
+        if (-not $BackupFile -and -not $SignedInAndSynced) {
+            throw ("The Flutter app $there on '$Serial' would lose its data. Save a backup file in it " +
+                '(Settings > Data & sync), pull it to this PC and pass it with -BackupFile <path>. ' +
+                'Signed in, with "0 changes waiting" after Sync now: pass -SignedInAndSynced. Nothing was installed.')
+        }
+        $restore = if ($BackupFile) {
+            Copy-Item -LiteralPath $BackupFile -Destination (Join-Path $savedFapp 'backup.json')
+            "Now restore this backup in it (Settings > Data & sync): $savedFapp\backup.json"
+        } else {
+            'Now log in again: this phone was signed in and synced.'
+        }
+        Set-Content -Path (Join-Path $savedFapp 'restore.txt') -Value $restore -Encoding ASCII
+    }
+}
 Write-Output "Phone $Serial ($abi) -> building $BuildType APK for $abi."
 
 # 6. Build the single-ABI APK.
-$taskName = if ($BuildType -eq 'preview') { ':app:assemblePreview' } else { ':app:assembleDebug' }
-& .\gradlew.bat $taskName "-Phabitspen.abi=$abi"
+$buildArgs = @(":app:assemble$($BuildType.Substring(0, 1).ToUpperInvariant())$($BuildType.Substring(1))", "-Phabitspen.abi=$abi")
+if ($BuildType -eq 'release') {
+    $buildArgs += "-Pandroid.injected.signing.store.file=$testKey"
+    $buildArgs += "-Pandroid.injected.signing.store.password=$testKeyPass"
+    $buildArgs += '-Pandroid.injected.signing.key.alias=phonetest'
+    $buildArgs += "-Pandroid.injected.signing.key.password=$testKeyPass"
+}
+& .\gradlew.bat @buildArgs
 if ($LASTEXITCODE -ne 0) {
     throw "The $BuildType APK build failed."
 }
@@ -146,17 +298,23 @@ if ($strayAbis.Count -gt 0) {
     throw "Built APK contains unexpected libraries for other chip(s): $($strayAbis -join ', '). Expected only '$abi'."
 }
 
-# 8. Install com.habitspen.app.next beside today's Flutter app (-r keeps data).
+$package = if ($BuildType -eq 'release') { $fapp } else { "$fapp.next" }
+$appName = if ($BuildType -eq 'release') { 'Habits Pen' } else { 'Habits Pen (new)' }
+
+# 8. Install com.habitspen.app.next beside today's Flutter app, or the release over it (-r keeps data).
 $installOut = @(& adb -s $Serial install -r $apk 2>&1 | ForEach-Object { "$_" })
 $installText = $installOut -join "`n"
 Write-Output $installText
 if ($LASTEXITCODE -ne 0 -or $installText -notmatch '\bSuccess\b') {
     if ($installText -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
-        throw ("Install failed: phone '$Serial' already has Habits Pen (new) signed with a different key. " +
-            "Uninstall with: adb -s $Serial uninstall com.habitspen.app.next, then re-run.")
+        if ($BuildType -eq 'release') {
+            throw "Install failed: Habits Pen on '$Serial' is signed with a different key. It and its data are unchanged."
+        }
+        throw ("Install failed: phone '$Serial' already has $appName signed with a different key. " +
+            "Uninstall with: adb -s $Serial uninstall $package, then re-run.")
     }
     if ($installText -match 'INSTALL_FAILED_VERSION_DOWNGRADE') {
-        throw ("Install failed: phone '$Serial' already has a newer version of Habits Pen (new) installed. " +
+        throw ("Install failed: phone '$Serial' already has a newer version of $appName installed. " +
             "Uninstall first or raise habitspen.versionName in gradle.properties.")
     }
     if ($installText -match 'INSTALL_FAILED_USER_RESTRICTED|SecurityException') {
@@ -170,22 +328,27 @@ if ($LASTEXITCODE -ne 0 -or $installText -notmatch '\bSuccess\b') {
 }
 
 $version = (Select-String -Path 'gradle.properties' -Pattern '^habitspen\.versionName\s*=\s*(\S+)').Matches[0].Groups[1].Value
-Write-Output "Installed Habits Pen (new) $version ($abi $BuildType build) on $Serial."
+Write-Output "Installed $appName $version ($abi $BuildType build) on $Serial."
+
+if ($BuildType -eq 'release') {
+    Write-Output 'Not opened: Android tells the app about the update by itself, and it clears the phone then.'
+    exit 0
+}
 
 # 9. Launch and verify the process stays running without fatal errors.
 $null = & adb -s $Serial logcat -c 2>&1
-$launchOut = @(& adb -s $Serial shell am start -W -n com.habitspen.app.next/com.habitspen.app.MainActivity 2>&1 | ForEach-Object { "$_" })
+$launchOut = @(& adb -s $Serial shell am start -W -n $package/com.habitspen.app.MainActivity 2>&1 | ForEach-Object { "$_" })
 if ($LASTEXITCODE -ne 0) {
-    Write-Warning "Installed, but could not auto-launch Habits Pen (new):`n$($launchOut -join "`n")"
+    Write-Warning "Installed, but could not auto-launch ${appName}:`n$($launchOut -join "`n")"
     exit 0
 }
 Start-Sleep -Seconds 2
-$pidOut = (& adb -s $Serial shell pidof com.habitspen.app.next 2>&1 | Out-String).Trim()
+$pidOut = (& adb -s $Serial shell pidof $package 2>&1 | Out-String).Trim()
 $crashLog = @(& adb -s $Serial logcat -d -s AndroidRuntime:E 2>&1 |
     ForEach-Object { "$_" } |
-    Where-Object { $_ -match 'FATAL EXCEPTION|UnsatisfiedLinkError|com\.habitspen\.app\.next' })
+    Where-Object { $_ -match "FATAL EXCEPTION|UnsatisfiedLinkError|$([regex]::Escape($package))" })
 if (-not $pidOut -or $crashLog.Count -gt 0) {
     $snippet = ($crashLog | Select-Object -First 20) -join "`n"
-    throw "Habits Pen (new) crashed right after launch on '$Serial'. Logcat excerpt:`n$snippet"
+    throw "$appName crashed right after launch on '$Serial'. Logcat excerpt:`n$snippet"
 }
-Write-Output "Launched Habits Pen (new) cleanly on $Serial (PID $pidOut)."
+Write-Output "Launched $appName cleanly on $Serial (PID $pidOut)."

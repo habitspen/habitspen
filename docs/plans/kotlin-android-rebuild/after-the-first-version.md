@@ -66,3 +66,20 @@ The first version starts fresh ([ADR 0014](adr/0014-start-fresh.md)). When real 
 - **The server keeps serving older app versions** for an agreed time, and `min_android_version` rises only with notice. The pipeline's job `old-apps` then has to test `5.0.0` too: `scripts/test_live_sync.py --app-at` can only run the Flutter app so far ([stage-f-release.md §7](stage-f-release.md#7-the-pipeline)).
 - **Releases go out in steps** (a staged Play rollout, stopped at the first problem).
 - **Taking over a Flutter phone in place** only if real people are using the Flutter app by then. The full design is in git at commit `6d720e9`, in `04-persistence-and-upgrade.md` §5–§6 and ADRs 0001, 0007, 0008 and 0010.
+
+---
+
+## 6. Before the Flutter App's Code Can Go
+
+Written by Stage F, chat 2. `frontends/mobile/` isn't changed, built or released any more (K22), but it stays until each of these is answered (choice C4). *Kapp* is the Kotlin app, *Fapp* the Flutter app.
+
+| Still in `frontends/mobile/`, or using it | What it needs |
+|---|---|
+| `tool/make_upload_key.ps1`, and the owner's `android/key.properties` | move the script; the owner moves the file |
+| `tool/generate_sounds.py` | move it |
+| `tool/icons_test.dart`, `tool/screenshots_test.dart` | a Kotlin way to make the launcher icons and the Google Play pictures |
+| `frontends/android/tool/icons_from_flutter.py`, `frontends/android/tooling/flutter-answers/` | their results are committed; the scripts go with Fapp |
+| Tests of Kapp that read a file of Fapp | search `frontends/mobile` in `frontends/android/`, and copy what is still needed |
+| CI jobs `mobile` and `sync` | go; `android` and `android-sync` replace them |
+| CI job `old-apps` | stays while `min_android_version` is `4.x`: it takes Fapp from git's history, not from the folder |
+| The third copy of the scoring rules, root `AGENTS.md`, `docs/architecture/mobile-*.md` | rewritten for Kapp |

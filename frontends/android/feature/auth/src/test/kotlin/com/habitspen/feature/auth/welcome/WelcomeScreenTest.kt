@@ -38,7 +38,7 @@ import java.time.LocalDate
 
 private const val PILL = "Perfect day"
 
-/** Welcome as a person meets it (`welcome_screen_test.dart`). */
+/** Welcome as a person meets it (AC-01, `welcome_screen_test.dart`). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h640dp-xhdpi")

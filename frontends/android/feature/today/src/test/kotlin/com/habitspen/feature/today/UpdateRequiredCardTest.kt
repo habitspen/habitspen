@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val TITLE = "Update required"
 
-/** The server wants a newer app: Today says so for as long as it does (T-19, SY-07). */
+/** The server wants a newer app: Today says so for as long as it does (T-19, SY-05). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h640dp-xhdpi")

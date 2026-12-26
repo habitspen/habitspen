@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.milliseconds
 private val WORKDAYS = WeekdayMask(31)
 private val MON_WED_FRI = WeekdayMask(21)
 
-/** Two phones on one account, and figures equal to the server's, against a real server (SY-01, SY-05). */
+/** Two phones on one account, and figures equal to the server's, against a real server (SY-01, SY-02, SH-17). */
 public class TwoPhonesLiveTest {
     @Test
     public fun `two phones stay in step through the server`(): Unit = liveTest {

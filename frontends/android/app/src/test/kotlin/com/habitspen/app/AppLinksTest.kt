@@ -11,7 +11,7 @@ import org.robolectric.annotation.Config
 
 private val HABIT = AppLink.Reminder.OfHabit("7f3a")
 
-/** What a tapped notification says, and when it counts (stage-d.md §5). */
+/** What a tapped notification says, and when it counts (SH-15, stage-d.md §5). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 public class AppLinksTest {

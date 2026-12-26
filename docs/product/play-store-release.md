@@ -1,29 +1,20 @@
 # Android Builds & Releasing on Google Play
 
-How to build the Android app for testing, sign release builds with the upload key, move your own phone between signatures, and get the app through Google Play Console. Store text, graphics and Data safety answers: [play-store-listing.md](play-store-listing.md). Flutter architecture and agent rules: [../../frontends/mobile/AGENTS.md](../../frontends/mobile/AGENTS.md).
+How to build the Android app for testing, sign release builds with the upload key, move your own phone between signatures, and get the app through Google Play Console. Store text, graphics and Data safety answers: [play-store-listing.md](play-store-listing.md). Agent rules and modules of the app: [../../frontends/android/AGENTS.md](../../frontends/android/AGENTS.md). From `5.0.0` on the app is **Kapp**, the Kotlin app in `frontends/android/`; the Flutter app before it (**Fapp**, `4.x`, `frontends/mobile/`) is no longer built or released.
 
 Habits Pen is free and open source (AGPL-3.0): there are **no in-app purchases** and no Google Play Billing. App ID: **`com.habitspen.app`** (it can never change once a bundle is uploaded).
 
 ---
 
-## Debug & Local Testing Builds
+## Trying the App on a Phone
 
 ```powershell
-cd frontends\mobile
-flutter build apk --debug
-adb install -r build\app\outputs\flutter-apk\app-debug.apk
+powershell -ExecutionPolicy Bypass -File frontends\android\tool\install_phone_build.ps1 -Serial <serial>
 ```
 
-- Or run straight from the PC with `flutter run`.
-- **Server:** `https://web.habitspen.com` by default. People running their own server enter it under **Self-hosted server** on the Log in screen. To point a **debug** build at a server on this PC:
-  1. Start the backend with `--host 0.0.0.0` and allow port `8000` in Windows Firewall.
-  2. Build with `--dart-define=API_URL=http://<PC-IP>:8000` (`http://10.0.2.2:8000` on the Android emulator).
-  3. Only debug builds accept plain `http://`; release builds refuse it.
-- Debug builds are slow and show no real-world smoothness. For near-release speed over a debug install (keeps data, same debug key):
-  ```powershell
-  flutter build apk --profile --target-platform android-arm64
-  adb install -r build\app\outputs\flutter-apk\app-profile.apk
-  ```
+- This installs **Habits Pen (new)** (`com.habitspen.app.next`) beside the real app: the same shrunk code as the release, with another name and Android's debug key. `-BuildType debug` takes the debug build instead, which is slower.
+- **Server:** `https://web.habitspen.com` by default. People running their own server enter it under **Self-hosted server** on the Log in screen. Only the debug build accepts plain `http://`, and only for a server on this PC: `python scripts\test_live_sync.py --serve`, then `adb reverse tcp:<port> tcp:<port>` and `http://localhost:<port>`.
+- `-BuildType release` refuses: that build would take the place of the app on the phone and clear its data. What it needs is in the script's head and in [stage-f-release.md §4](../plans/kotlin-android-rebuild/stage-f-release.md#4-the-phone-script).
 
 ---
 
@@ -42,7 +33,12 @@ Google Play needs every bundle signed with **your upload key**. Google then re-s
 
    It never shows the password on screen or puts it on a command line, and it refuses to run if a key or `key.properties` already exists.
 2. Save **both** the password and a copy of `habits-upload.jks` in your password manager. Never commit them, never paste them into a chat or give them to an agent.
-3. On a new PC, restore `habits-upload.jks` from the backup and write `key.properties` by hand (forward slashes; a `\` in the password must be written `\\`):
+3. Tell the Kotlin app where the key is, once, in the same terminal. This copies only the small file that names the key; the key stays where it is:
+   ```powershell
+   Copy-Item frontends\mobile\android\key.properties frontends\android\key.properties
+   ```
+   Git ignores both copies.
+4. On a new PC, restore `habits-upload.jks` from the backup and write `frontends\android\key.properties` by hand (forward slashes; a `\` in the password must be written `\\`):
    ```properties
    storeFile=C:/Users/YOU/keys/habits-upload.jks
    storePassword=the password
@@ -50,29 +46,42 @@ Google Play needs every bundle signed with **your upload key**. Google then re-s
    keyPassword=the password
    ```
 
-Without a complete `key.properties`, a release build stops at its first step (`preReleaseBuild`) with a message; it never falls back to Android's debug key.
+Without a complete `key.properties`, a release build stops with a message; it never falls back to Android's debug key. Anyone can build one without a key: `-Phabitspen.unsignedRelease=true` (GitHub and F-Droid do).
 
 **The first upload decides the key for good.** Google records the key of the first bundle you upload as your upload key, and every later upload must match it. Only ever upload a bundle built with *your* `habits-upload.jks`.
 
-**Agents:** never read `key.properties` or ask for the password. To test release builds, use a throwaway key (see [../architecture/mobile-gotchas.md](../architecture/mobile-gotchas.md)), delete the temporary `key.properties` afterwards, and delete any `.aab` built with it (`build\app\outputs\bundle\release\app-release.aab`) so it can't be uploaded by mistake.
+**Agents:** never open `key.properties` or the key, and never ask for the password. Release builds are tried unsigned, or signed with the throwaway phone-test key by the phone script. Delete an `.aab` signed with any other key, so that it can't be uploaded by mistake; `check_release.py --signed` refuses it too.
 
 ---
 
 ## Each Google Play Upload
 
-1. Raise the version in **both** files. Play needs a strictly higher build number (after the `+`) on every upload, and `flutter test` checks the two match:
-   - `frontends\mobile\pubspec.yaml` (e.g. `version: 4.0.2+21`)
-   - `frontends\mobile\lib\core\version.dart` (`appVersion`)
-   The first upload can use the current `4.0.0+19`.
-2. Run the checks, then build the signed bundle (for Google Play internal/closed/production testing) and, if you also want a direct-install APK:
+1. **Raise the version** in the one place it stands, `habitspen.versionName` in `frontends\android\gradle.properties` (`5.0.0`, then `5.0.1`). Play takes each version code once, and the code is computed from the name (`5.0.1` is 5,000,100), so every upload needs a new name.
+2. **Check, build, look inside:**
    ```powershell
-   cd frontends\mobile
-   flutter analyze
-   flutter test
-   flutter build appbundle --release   # -> build\app\outputs\bundle\release\app-release.aab (Google Play)
-   flutter build apk --release         # -> build\app\outputs\flutter-apk\app-release.apk (direct install)
+   cd frontends\android
+   .\gradlew.bat check
+   .\gradlew.bat :app:bundleRelease :app:assembleRelease
+   python tool\check_release.py --signed
    ```
-3. Upload `frontends\mobile\build\app\outputs\bundle\release\app-release.aab` in Play Console (**Test and release › Testing**, or **Production** once allowed).
+   The last line has to end with *Nothing found that doesn't belong there*, and shows whose certificate the files carry: the fingerprint `make_upload_key.ps1` printed.
+3. **Upload** `frontends\android\app\build\outputs\bundle\release\app-release.aab` in Play Console (**Test and release › Testing**, or **Production** once allowed), with the release notes below. `app\build\outputs\apk\release\app-release.apk` is the same app for installing by cable.
+
+### Release notes of `5.0.0`
+
+At most 500 characters. The owner sends the [message to testers](play-closed-test.md#before-500-reaches-a-phone) some days **before** this version goes out, because Google Play often updates before anyone reads these notes.
+
+```text
+<en-US>
+Habits Pen has been rebuilt. It looks and works as before and is a much smaller download.
+
+IMPORTANT: this update starts empty on your phone.
+• With an account: tap Sync now before you update, then log in again.
+• Without one: before you update, save a backup file in Settings › Data & sync, and restore it there afterwards.
+
+Please set your theme, reminder permission and fingerprint lock again.
+</en-US>
+```
 
 If an update must reach every phone (an incompatible server change), raise `min_android_version` in `backend/app/config.py` in the same change ([../architecture/backend-data-and-sync.md](../architecture/backend-data-and-sync.md)).
 
@@ -82,8 +91,8 @@ If an update must reach every phone (an incompatible server change), raise `min_
 
 Android refuses to install an app over a copy signed with a different key. There are three:
 
-1. **Debug key** (`~/.android/debug.keystore`): `flutter run`, `--debug` and `--profile` builds from this PC.
-2. **Upload key** (`habits-upload.jks`), or an agent's throwaway key: local `--release` builds.
+1. **Debug key** (`~/.android/debug.keystore`): **Habits Pen (new)**, which has an app ID of its own and so never gets in the way.
+2. **Upload key** (`habits-upload.jks`), or the throwaway phone-test key: release builds from this PC.
 3. **Google Play's key:** anything installed from Google Play, including test tracks.
 
 To move between them (for example, from a PC build to the Play version):
@@ -117,6 +126,8 @@ The developer account is a **personal** account, so Google requires a closed tes
 
 ---
 
-## GitHub Release APKs (Not Set Up)
+## GitHub: Checked, Not Published
 
-`.github/workflows/release-android.yml` builds release APKs when a `v*` tag is pushed. CI has no upload key, so that job stops at `preReleaseBuild` today. Also, APKs signed by anything other than Google Play can't update a Play install (and the reverse). Decide whether to sign GitHub APKs (with a separate key stored as repository secrets) before pushing a version tag.
+`.github/workflows/release-android.yml` runs when a `v*` tag is pushed. It stops if the tag isn't `v` + the app's version, runs every check, builds the release **without a key** and looks inside. It uploads nothing and makes no GitHub release. CI does the same build on every push (*Kotlin release build*).
+
+Whether an app file is offered on GitHub too is [question 6 of Stage F](../plans/kotlin-android-rebuild/stage-f.md#6-what-the-owner-decides), still open. It would need a second key as a repository secret, and an app installed from there can't change to the Play version without uninstalling.
