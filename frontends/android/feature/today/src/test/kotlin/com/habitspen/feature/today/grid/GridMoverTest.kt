@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** T-09: how the grid gets from one arrangement to the next. */
+/** T-10: how the grid gets from one arrangement to the next. */
 class GridMoverTest {
 
     private val mover = GridMover()

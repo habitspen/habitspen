@@ -19,7 +19,7 @@ class VersionCodeTest {
     @Test
     fun `version code at or below last accepted Play code fails`() {
         assertFailsWith<IllegalArgumentException> {
-            VersionCode.compute("0.0.0", minAcceptedCode = 42)
+            VersionCode.compute("0.0.0", minAcceptedCode = 44)
         }
         assertFailsWith<IllegalArgumentException> {
             VersionCode.compute("5.0.0", minAcceptedCode = 5_000_000)

@@ -7,10 +7,11 @@ scripts/test_load.py and scripts/test_attacks.py start it themselves. Never
 point either at the live site: everything here talks to containers made here.
 
 A throwaway "server" (Docker in Docker, like the rehearsal's) held to two CPU
-cores and 8 GB of memory, like the VPS, runs deploy/docker-compose.yml with
-this tree's images (the production memory limits come from that file) and a
-.env made by deploy/setup-server.sh. nginx 1.24 (the server's version) runs on
-that server with the repo's four files, installed by deploy/nginx-install.sh
+cores and 8 GB of memory, like the VPS (the clients and MinIO get cores 2 to
+11, or to the last one Docker has, so Docker needs at least 3), runs
+deploy/docker-compose.yml with this tree's images (the production memory limits
+come from that file) and a .env made by deploy/setup-server.sh. nginx 1.24 (the
+server's version) runs on that server with the repo's four files, installed by deploy/nginx-install.sh
 with a throwaway certificate where certbot keeps the real one, in front of
 127.0.0.1:18000 and :13000, exactly as on the VPS: HTTPS, the limits, the
 headers, the request ids. MinIO stands in for Backblaze, so the backups run
@@ -34,6 +35,7 @@ hashed like real ones), and its password.
 """
 
 import argparse
+import functools
 import hashlib
 import json
 import random
@@ -62,8 +64,9 @@ LABEL = ("--label", "project=habit-tracker")
 SERVER_IP, MINIO_IP, LOADGEN_IP = "10.77.0.10", "10.77.0.20", "10.77.0.50"
 # The visitors' own addresses, on the client container.
 CLIENT_IPS = [f"10.77.{1 + n // 250}.{1 + n % 250}" for n in range(500)]
-# Two cores for the server (like the VPS); the clients and MinIO elsewhere.
-SERVER_CPUS, CLIENT_CPUS, SERVER_MEMORY = "0,1", "2-11", "8g"
+# Two cores for the server (like the VPS); the clients and MinIO elsewhere (client_cpus).
+SERVER_CPUS, SERVER_MEMORY = "0,1", "8g"
+LAST_CLIENT_CPU = 11
 BUCKET, BACKUP_KEY, BACKUP_SECRET = "habits-backups", "habits-backup-key", "backup-secret-0123456789"
 ADMIN, ADMIN_SECRET = "admin", "admin-secret-0123456789"
 SCRATCH = Path(tempfile.gettempdir()) / "habits-launch"
@@ -97,6 +100,15 @@ def run(*args: str, input: str | bytes | None = None, check: bool = True) -> sub
         print(result.stdout, result.stderr, sep="\n")
         raise SystemExit(f"failed: {' '.join(str(a) for a in args[:8])}")
     return result
+
+
+@functools.cache
+def client_cpus() -> str:
+    """The cores of the clients and MinIO: 2 to 11, or fewer where Docker has fewer."""
+    count = int(run("docker", "info", "--format", "{{.NCPU}}").stdout.strip())
+    if count < 3:
+        raise SystemExit(f"Docker has {count} CPUs; this needs at least 3 (2 for the server, 1 for the clients)")
+    return f"2-{min(count - 1, LAST_CLIENT_CPU)}"
 
 
 def srv(command: str, input: str | bytes | None = None, check: bool = True) -> subprocess.CompletedProcess:
@@ -149,7 +161,7 @@ def build(skip: bool) -> None:
 def start_minio() -> None:
     say("MinIO in place of Backblaze B2 (outside the server's two cores)")
     run("docker", "run", "-d", *LABEL, "--name", MINIO, "--network", NETWORK, "--ip", MINIO_IP,
-        "--cpuset-cpus", CLIENT_CPUS, "-e", f"MINIO_ROOT_USER={ADMIN}", "-e", f"MINIO_ROOT_PASSWORD={ADMIN_SECRET}",
+        "--cpuset-cpus", client_cpus(), "-e", f"MINIO_ROOT_USER={ADMIN}", "-e", f"MINIO_ROOT_PASSWORD={ADMIN_SECRET}",
         tool_image("minio"), "server", "/data")
 
     def mc(*args: str) -> subprocess.CompletedProcess:
@@ -341,7 +353,7 @@ def start_clients() -> None:
     run("docker", "rm", "-fv", LOADGEN, check=False)
     SCRATCH.mkdir(exist_ok=True)
     run("docker", "run", "-d", *LABEL, "--name", LOADGEN, "--network", NETWORK, "--ip", LOADGEN_IP,
-        "--cpuset-cpus", CLIENT_CPUS, "--add-host", f"{DOMAIN}:{SERVER_IP}", "--user", "0", "--cap-add", "NET_ADMIN",
+        "--cpuset-cpus", client_cpus(), "--add-host", f"{DOMAIN}:{SERVER_IP}", "--user", "0", "--cap-add", "NET_ADMIN",
         "-v", f"{ROOT / 'scripts'}:/scripts:ro", "-v", f"{SCRATCH}:/load", "--entrypoint", "sleep", image("api"),
         "infinity")
     run("docker", "exec", "-i", LOADGEN, "python", "-", *CLIENT_IPS, input=ADD_ADDRESSES)
@@ -363,6 +375,7 @@ for n, address in enumerate(sys.argv[1:]):
 
 
 def up(skip_build: bool = False, accounts: int = 1000) -> list[dict]:
+    client_cpus()  # a PC too small for the test is refused before anything is built
     down()
     run("docker", "network", "create", *LABEL, "--subnet", "10.77.0.0/16", "--gateway", "10.77.0.1", NETWORK)
     build(skip_build)

@@ -17,7 +17,7 @@ private const val GAP = 14f
 private const val ROUNDS = 200
 private const val STEPS = 30
 
-/** T-10, T-11 and G25: a Tile in Edit layout never leaves its own part. */
+/** T-12 and G25: a Tile in Edit layout never leaves its own part. */
 class EditLayoutTest {
 
     private val drag = EditDrag(DragSizes(slack = 16f, inset = 4f, again = 16f))

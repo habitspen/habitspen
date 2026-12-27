@@ -232,7 +232,8 @@ export function Collage() {
             background: "var(--hp-accent)",
             display: "grid",
             placeItems: "center",
-            boxShadow: "0 16px 34px -12px rgb(234 88 12 / 0.75)",
+            boxShadow:
+              "0 16px 34px -12px color-mix(in srgb, var(--hp-accent) 75%, transparent)",
           }}
         >
           <Svg d="M20 6L9 17l-5-5" size={36} width={3.2} />

@@ -565,10 +565,20 @@ function describe(detail: unknown, fallback: string): string {
   return fallback;
 }
 
+/** How long a request may take, sending it included. */
+const WAIT_MS = 20_000;
+/**
+ * An import may be 16 MB to send (about two minutes at 1 Mbit/s), and nginx
+ * then gives the server a minute. The page must not give up before that: the
+ * server finishes anyway, and importing again would add everything twice.
+ */
+const IMPORT_WAIT_MS = 5 * 60_000;
+
 async function request<T>(
   method: string,
   path: string,
   body?: unknown,
+  waitMs = WAIT_MS,
 ): Promise<T> {
   let response: Response;
   try {
@@ -587,7 +597,7 @@ async function request<T>(
       signal:
         typeof AbortSignal !== "undefined" &&
         typeof AbortSignal.timeout === "function"
-          ? AbortSignal.timeout(20_000)
+          ? AbortSignal.timeout(waitMs)
           : undefined,
     });
   } catch {
@@ -856,5 +866,5 @@ export const api = {
         journal_entries: number;
         journal_prompts: number;
       };
-    }>("POST", "/import", payload),
+    }>("POST", "/import", payload, IMPORT_WAIT_MS),
 };

@@ -2,7 +2,7 @@
 
 ## Branch, date and status
 
-`feat/kotlin-f1-speed`, 26 and 27 Dec 2026, laptopA. F1, F2 and F3 built, nothing committed. It has not yet been joined with chat 2 of the other laptop: the owner's commands do that (**Owner actions**).
+`feat/kotlin-f1-speed`, 26 and 27 Dec 2026, laptopA. F1, F2 and F3 built, committed by the owner on this branch and joined there with chat 2 of the other laptop. The owner's last commands finish the join and merge into `main` (**Owner actions**).
 
 ## Owner decisions
 
@@ -218,11 +218,12 @@ The 252 re-recorded test pictures (four themes and large text) were looked at in
 
 ### Joined with the other laptop's chat 2
 
-Tried in a copy outside the repository: `origin/main` at `ffc2ce2` (chat 2) plus this work. The later commits on `main` change the backend, the website and documents only.
+Joined with `origin/main` up to `0a642f3`: chat 2 (`ffc2ce2`), and backend, website and document commits that don't touch the Android app. First tried in a copy outside the repository, then, after the owner's commit, on this branch.
 
-- Git can't join two files by itself, `frontends/android/AGENTS.md` and `config/test-counts.properties`. Both are sorted out in the copy.
-- `check :app:assemblePreview`: **BUILD SUCCESSFUL** in 24 min 18 s. The release bundle and APK (unsigned) build; the tool tests, 44, pass. Its `preview` then went onto the A15 over Habits Pen (new): the data stayed, and the five tabs and About were looked at.
-- **The download grows past its limit.** `check_release.py --unsigned` found one thing: each chip's download is about 2 % above `config/size-budget.properties`. The cause is the start-up profile: Android's build then splits the app's code into two files (about 115 KB); built without the split it was within the limit. The split is part of what makes the start faster, so the limit is raised when the two are joined: `arm64-v8a=4301820`, `armeabi-v7a=4283010`, `x86_64=4299979` (4.3 MB; Fapp's is 11.1 MB). Until then the *Kotlin release build* job would be red. It doesn't stop a deploy.
+- Two files clashed, `frontends/android/AGENTS.md` and `config/test-counts.properties`; both now keep what each laptop added.
+- On the joined tree: `check :app:assemblePreview` **BUILD SUCCESSFUL** in 23 min 1 s, **1634 tests**; the release bundle and APK (unsigned) build; the tool tests, 44, pass.
+- **The download limit is raised** in `config/size-budget.properties`: `arm64-v8a=4301820`, `armeabi-v7a=4283010`, `x86_64=4299979` (4.3 MB; Fapp's is 11.1 MB), about 2 % more than before. The cause is the start-up profile: Android's build then splits the app's code into two files (about 115 KB); built without the split it was within the old limit. The split is part of what makes the start faster. `check_release.py --unsigned` then finds nothing.
+- The joined `preview` was installed on the A15 over Habits Pen (new): the data stayed, and the five tabs and About were looked at. That build was from the copy; only blank lines have changed since, and the phone was not connected for another install.
 
 ### The last check, and how the phones were left
 
@@ -249,13 +250,14 @@ The A15 was left with the joined `preview` of Habits Pen (new), each app holding
 2. **Choose two behaviours** (rows 58 and 63 of [stage-f-walk-differences.md](../../../plans/kotlin-android-rebuild/stage-f-walk-differences.md)): in *Reorder* or *Group* mode, should **Back** end the mode (Kapp) or go to **Today** (Fapp)? Should a folding Group fade out (Kapp) or fold at once (Fapp)? As built, Kapp stays as it is.
 3. **Unlock App Lock once** with your finger, and **listen to the five Routine sounds once**: neither can be done from the PC.
 4. **The first download of a big account** ([stage-f-compare §3](../../../plans/kotlin-android-rebuild/stage-f-compare.md#3-what-else-is-measured)): a log-in on Habits Pen (new) with the `heavy` test account, watching that it doesn't freeze.
-5. **Join the two laptops' work**, in two steps ([two-laptops §5](../../../plans/kotlin-android-rebuild/two-laptops.md#finish)): run the report's first block (commit, then `git merge --no-edit origin/main` on this branch) and write **joined** in the same chat; then run the last block it gives and `git push origin main`.
+5. Run the last block of the report (it finishes the join and merges into `main`), then `git push origin main`.
 
 ## Scope
 
 - Only `frontends/android/` and `docs/`. Nothing in `backend/`, `frontends/browser/`, `frontends/mobile/`, `shared/`, `scripts/`, `deploy/` or `.github/` changed by this chat.
 - **For the other laptop:** this chat changed files in your modules: `:feature:settings` (its screens' looks: `AccentCard`, `ThemeCards`, `FeelCard`, `AboutPage`, `GuestPages` and others, with their tests and pictures), `:feature:stats` (the chart, the Habit page, `HabitTiles` and `NoteField` split off), and the `gradle.lockfile` of `:core:model`, `:core:domain`, `:core:database`, `:core:data` and `:core:testing` (new build tools for the start-up profile).
 - **New module** `:benchmark` (never packed into the app) and `tool/measure_speed.py`.
+- **For the other laptop, also:** the download limit in `config/size-budget.properties` was raised (above), and the white clock and icons you reported didn't happen on the A15: left for CHECK + FIX on the A01.
 - Difference numbers in use: up to 88. No new decision (K) or told choice (C) numbers.
 
 ## Follow-up
@@ -275,4 +277,4 @@ The full list is `git status`. All of it is in `frontends/android/` and `docs/`:
 - **Build:** `build-logic/`, `build.gradle.kts`, `settings.gradle.kts`, `gradle/libs.versions.toml`, the lock and checksum files, `config/test-counts.properties`, `AGENTS.md`.
 - **Documents:** this log, `stage-f-walk.md` and `stage-f-walk-differences.md` (new), and `README.md`, `02-system-architecture.md`, `02b-coding-standards-and-slop-ban.md`, `stage-f.md`, `stage-f-compare.md` of the rebuild plan.
 
-***Next:*** the owner commits and joins this with chat 2 (Owner actions); then Stage F, part CHECK + FIX, once chat 3 of the other laptop is in `main` too.
+***Next:*** the owner runs the last commands; then Stage F, part CHECK + FIX, once chat 3 of the other laptop is in `main` too.

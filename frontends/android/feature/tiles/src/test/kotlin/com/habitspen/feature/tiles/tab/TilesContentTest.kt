@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val EARLY_MINUTE = 3 * 60 + 33
 
-/** Taps, words and the drag handle of the tab and its sheets. */
+/** Taps, words and the drag handle of the tab and its sheets (TL-01 to TL-06, TL-08). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h640dp-xhdpi")

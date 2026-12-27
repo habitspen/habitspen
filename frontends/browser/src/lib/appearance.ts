@@ -9,6 +9,9 @@ import { isMarketingHost } from "./nav";
 //   and "glass" (Liquid Glass), persisted under "hp-theme".
 //   Marketing (/site) and info pages (/privacy, /terms, /help, /android)
 //   stay forced to light.
+// - Accent colour: Orange (default), Blue, Green or Magenta, persisted under
+//   "hp-accent"; <html data-accent> unless Orange, and never on forced-light
+//   pages.
 // - Celebrations: whether Today plays the 100% celebration.
 // - Motion: "Match my device" or "Reduce motion" (sets data-motion="reduce").
 
@@ -16,9 +19,19 @@ import { isMarketingHost } from "./nav";
 export const CELEBRATIONS_KEY = "celebrations";
 export const MOTION_KEY = "motion";
 export const THEME_KEY = "hp-theme";
+export const ACCENT_KEY = "hp-accent";
 
 export type MotionChoice = "device" | "reduce";
 export type ThemeId = "light" | "dark" | "black" | "glass";
+export type AccentId = "orange" | "blue" | "green" | "magenta";
+
+/** The names and order of the Android app (HpAccentId, app_controller.dart). */
+export const ACCENTS: readonly { id: AccentId; name: string }[] = [
+  { id: "orange", name: "Orange" },
+  { id: "blue", name: "Blue" },
+  { id: "green", name: "Green" },
+  { id: "magenta", name: "Magenta" },
+];
 
 export const ALL_THEMES: readonly ThemeId[] = [
   "light",
@@ -81,6 +94,10 @@ export function parseTheme(value: string | null | undefined): ThemeId {
   return "light";
 }
 
+export function parseAccent(value: string | null | undefined): AccentId {
+  return ACCENTS.find((a) => a.id === value)?.id ?? "orange";
+}
+
 export function isForcedLightPath(
   pathname: string,
   host?: string | null,
@@ -124,13 +141,27 @@ export function applyThemeToDocument(theme: ThemeId): void {
   } catch {}
 }
 
-function currentDocumentTheme(pathname?: string): ThemeId {
+/** Writes data-accent onto <html>; Orange needs none (globals.css). */
+export function applyAccentToDocument(accent: AccentId): void {
+  if (typeof document === "undefined") return;
+  if (accent === "orange") {
+    document.documentElement.removeAttribute("data-accent");
+  } else {
+    document.documentElement.setAttribute("data-accent", accent);
+  }
+}
+
+function onForcedLightPage(pathname?: string): boolean {
   const path =
     pathname ??
     (typeof window !== "undefined" ? (window.location?.pathname ?? "/") : "/");
   const host =
     typeof window !== "undefined" ? (window.location?.hostname ?? null) : null;
-  if (isForcedLightPath(path, host)) return "light";
+  return isForcedLightPath(path, host);
+}
+
+function currentDocumentTheme(pathname?: string): ThemeId {
+  if (onForcedLightPage(pathname)) return "light";
   return resolveActiveTheme(themeChoice(), previewTheme);
 }
 
@@ -144,6 +175,27 @@ export function setThemeChoice(theme: ThemeId): void {
   previewTheme = null;
   write(THEME_KEY, theme);
   applyThemeToDocument(currentDocumentTheme());
+}
+
+/** Persisted accent choice ("hp-accent"), defaulting to "orange". */
+export function accentChoice(): AccentId {
+  return parseAccent(read(ACCENT_KEY));
+}
+
+/** Persists an accent choice and colours the page at once. */
+export function setAccentChoice(accent: AccentId): void {
+  write(ACCENT_KEY, accent === "orange" ? null : accent);
+  syncDocumentAccent();
+}
+
+/**
+ * Puts the saved accent on the page. Reads storage itself, not a render's
+ * value: hydration renders with the default first, which would flash orange.
+ */
+export function syncDocumentAccent(pathname?: string): void {
+  applyAccentToDocument(
+    onForcedLightPage(pathname) ? "orange" : accentChoice(),
+  );
 }
 
 /** Transient in-memory theme preview for the design preview page (never persisted to localStorage). */
@@ -224,6 +276,10 @@ export function useThemeChoice(): ThemeId {
   return useSyncExternalStore(subscribe, themeChoice, () => "light");
 }
 
+export function useAccentChoice(): AccentId {
+  return useSyncExternalStore(subscribe, accentChoice, () => "orange");
+}
+
 export function usePreviewTheme(): ThemeId | null {
   return useSyncExternalStore(subscribe, getPreviewTheme, () => null);
 }
@@ -259,10 +315,11 @@ export function followMotionChoice(): () => void {
   return () => window.removeEventListener("storage", sync);
 }
 
-/** Follows another tab's theme choice across storage events. */
+/** Follows another tab's theme and accent choice across storage events. */
 export function followThemeChoice(getPathname?: () => string): () => void {
   const sync = () => {
     applyThemeToDocument(currentDocumentTheme(getPathname?.()));
+    syncDocumentAccent(getPathname?.());
   };
   window.addEventListener("storage", sync);
   return () => window.removeEventListener("storage", sync);

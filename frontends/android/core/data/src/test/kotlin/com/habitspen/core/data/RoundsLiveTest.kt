@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 private const val DAYS = 900
 
-/** Refused rows, long histories and restored servers, against a real one (SY-04, SY-06, SY-08). */
+/** Refused rows, long histories and restored servers, against a real one (SY-02, SY-03, SY-04). */
 public class RoundsLiveTest {
     @Test
     public fun `a row the server refuses is dropped, and the rest syncs`(): Unit = liveTest {

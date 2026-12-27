@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 // around it is app/(info)/layout.tsx.
 
 /** Shown at the top; change it with every change below. */
-const UPDATED = "14 December 2026";
+const UPDATED = "26 December 2026";
 
 /**
  * Where people can write about their data (Google Play requirement).
@@ -272,9 +272,10 @@ export default function PrivacyPage() {
             <li>
               <strong>In your browser</strong>, Habits Pen sets a log-in cookie
               and a device cookie (a random id, kept 400 days, to recognise a
-              browser that logged in before), and remembers two display choices
-              from Settings: whether to celebrate perfect days, and whether to
-              reduce motion. No cookies from other companies.
+              browser that logged in before), and remembers your display
+              choices, such as the theme, the accent colour, whether to
+              celebrate perfect days and whether to reduce motion. No cookies
+              from other companies.
             </li>
           </ul>
         </Part>

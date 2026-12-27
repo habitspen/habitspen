@@ -22,7 +22,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The Routine editor's rules (E-10 to E-18). */
+/** The Routine editor's rules (E-04, E-05, E-06). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class RoutineEditorViewModelTest {

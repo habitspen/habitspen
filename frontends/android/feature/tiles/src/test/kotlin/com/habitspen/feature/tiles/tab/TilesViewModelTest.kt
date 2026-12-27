@@ -17,6 +17,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** What the Tiles tab shows and does (TL-01, TL-02, TL-06, TL-07, TL-08). */
 class TilesViewModelTest {
 
     @BeforeTest

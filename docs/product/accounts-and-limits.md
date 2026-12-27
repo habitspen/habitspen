@@ -89,7 +89,7 @@ Habits Pen is free and open source with **no paid tiers** (owner, 16 Dec 2026): 
   - `/api/auth/` reads: **30 req/min** (`burst=10`); `/api/auth/logout`: isolated **60 req/min** (`burst=20`).
   - Sensitive auth & Argon2 writes (`/login`, `/signup`, `/password/forgot`, `/password/code`, `/password/reset`, `/password`, `/email`, `/verify/resend`, `/delete/request`, `/delete`): strict **6 req/min** (`burst=5`, `Retry-After: 10`).
   - nginx error replies (`404`, `413`, `429`, `502`) emit `Cache-Control: no-store`.
-- **Busy & timeouts:** Database statements time out at **10 s** (idle transactions at **30 s**); stats/exports run one at a time per API worker with a short queue, returning `503 "The server is busy. Try again in a moment."` instead of stalling other users.
+- **Busy & timeouts:** Database statements time out at **10 s** (idle transactions at **30 s**); stats/exports run one at a time per API worker with a short queue, and imports one at a time on the whole server with a queue of their own (so an import doesn't hold up other people's statistics), returning `503 "The server is busy. Try again in a moment."` instead of stalling other users.
 - **Two walls of isolation:** Application queries always scope by signed-in user, and PostgreSQL **Row-Level Security** (forced) enforces it independently under least-privilege roles (`habits_app`, `habits_owner`, `habits_housekeeping`, `habits_backup`, `habits_watchdog`).
 
 ---

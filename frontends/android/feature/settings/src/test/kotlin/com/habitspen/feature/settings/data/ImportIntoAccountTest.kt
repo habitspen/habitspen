@@ -11,7 +11,7 @@ import org.junit.Test
 
 private const val FULL = 400
 
-/** An import into an account goes to the server once and ends one of three ways (DA-01, 04c §6). */
+/** An import into an account goes to the server once and ends one of three ways (ST-06, 04c §6). */
 public class ImportIntoAccountTest {
 
     private val storage = FakeDocuments()

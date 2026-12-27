@@ -1,6 +1,6 @@
 # Habits Pen on Google Play · Closed testing
 
-> **On hold (owner, 22 Dec 2026, K12):** the closed test waits for the Kotlin app.
+> **On hold (owner, 22 Dec 2026, K12):** the closed test waits for the Kotlin app, `5.0.0`. The owner lifts this after using it for a while ([stage-f.md §6](../plans/kotlin-android-rebuild/stage-f.md#6-what-the-owner-decides), question 2).
 
 The 17 December 2026 dashboard showed **0 of 11** setup tasks done, closed testing locked and **0** closed testers opted in. This is a planning snapshot. Check Play for current status. The prepared files on the owner's PC are in `screenshots/play-store/closed-test/` (ignored by Git). Open `Start here.html` in a browser. Nothing is submitted by the files.
 
@@ -33,17 +33,30 @@ On first launch, tap “Log in or sign up”, choose “Log in” and enter the 
 ## Closed test
 
 1. Once setup unlocks the track, choose Testing › Closed testing › Manage track. Select **all available countries and regions** for this test. Select the existing **Habits Pen Testers** email list. Check the count there. Set feedback to `support@habitspen.com` once the inbox is confirmed.
-2. Use the bundle library for 4.0.9 (28) if still available, or upload 4.0.10 (29) after checking the upload certificate, release behaviour and version code availability. Use the notes for the chosen build in the track's language. Never upload the local kit or credentials as a bundle.
+2. Upload `5.0.0` (version code 5000000), built and checked as in [the release guide](play-store-release.md#each-google-play-upload), or a newer version if there is one by then. Use its notes in the track's language. Never upload the local kit or credentials as a bundle.
 3. Review all changes in Publishing overview. The owner decides when to send for review and release to testers. Wait until the closed track is available. Copy its web joining link and verify it with a listed tester.
 4. People already in internal testing must leave it before joining the closed test. If a switch would require uninstalling, sync or back up data first. Anyone on a higher build may need to wait for a newer closed release. [Google's testing guide](https://support.google.com/googleplay/android-developer/answer/9845334)
 5. Google counts people who join, independently of the number on the list. If the reported 13 people all join, only one can leave without falling below 12. Recruiting a few extra genuine testers helps. Only Google can confirm eligibility. [Production access requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
+
+### Before 5.0.0 reaches a phone
+
+`5.0.0` starts empty: it clears what an older version kept on the phone. Google Play often updates by itself, so **the owner sends this to everybody on the tester list some days before the release goes out.** Someone without an account whose phone updated first has lost what was there (owner decision K11); this message is what makes it fair.
+
+```text
+A new version of Habits Pen is coming in a few days. It has been rebuilt, and it starts empty on your phone. Please do one of these today:
+
+• With an account: open Settings › Data & sync and tap Sync now until it says nothing is waiting. After the update, log in again and everything comes back.
+• Without an account: open Settings › Data & sync and tap Save a backup file. After the update, restore that file in the same place.
+
+If you skip this without an account, your habits on the phone will be gone after the update. Afterwards, please set your theme, reminder permission and fingerprint lock again. Thank you!
+```
 
 ### Invitation to send after approval
 
 ```text
 Could you try Habits Pen on Android for two weeks? Your feedback will help me get it ready for launch.
 
-If you joined the internal test earlier, leave it first. Use the same invited Google account in your browser and the Play Store. Open [CLOSED TEST LINK], tap Become a tester, then install or update Habits Pen from Google Play. Please stay joined for at least 14 full days and until I confirm the test is complete.
+If you joined the internal test earlier, leave it first. Use the same invited Google account in your browser and the Play Store. Open [CLOSED TEST LINK], tap Become a tester, then install or update Habits Pen from Google Play. Version 5.0.0 starts empty: if you used an older version, tap Sync now (with an account) or save a backup file (without one) in Settings › Data & sync before you update. Please stay joined for at least 14 full days and until I confirm the test is complete.
 
 Try a habit you care about, check it off on different days, set a reminder and try a journal entry with sample text. You can start without an account. If something feels confusing or breaks, email support@habitspen.com with your phone model, app version, what you tried and what happened. Please keep private entries, passwords and codes out of feedback. Thank you!
 ```

@@ -22,6 +22,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** What Today writes and when it moves on by itself (T-04, T-07, T-08, T-09, T-12, T-14, T-20). */
 class TodayViewModelTest {
 
     @BeforeEach

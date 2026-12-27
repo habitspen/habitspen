@@ -12,7 +12,7 @@ import kotlin.test.Test
 /**
  * Reads Flutter's `frontends/mobile/lib/ui/hp_icons.dart` directly and asserts that every
  * icon's parts (path `d`, rect, circle, role, motion, motionIndex) match Kotlin byte-for-byte
- * (`stage-b.md §4 #3`).
+ * (SH-09, `stage-b.md §4 #3`).
  */
 public class IconShapesTest {
 

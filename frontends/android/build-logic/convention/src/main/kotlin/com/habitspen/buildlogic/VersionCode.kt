@@ -18,7 +18,7 @@ object VersionCode {
     fun compute(
         versionName: String,
         target: Int = 0,
-        minAcceptedCode: Int = 42,
+        minAcceptedCode: Int = 44,
     ): Int {
         require(target in 0..MAX_TARGET) {
             "Target must be in 0..$MAX_TARGET, got $target"

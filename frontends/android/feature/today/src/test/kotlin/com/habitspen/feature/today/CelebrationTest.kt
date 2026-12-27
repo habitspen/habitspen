@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** T-12: once each time the last habit of today is finished, and never otherwise. */
+/** T-18: once each time the last habit of today is finished, and never otherwise. */
 class CelebrationTest {
 
     @BeforeEach

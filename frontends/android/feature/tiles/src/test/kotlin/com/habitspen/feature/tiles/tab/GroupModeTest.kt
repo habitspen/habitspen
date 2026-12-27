@@ -15,7 +15,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Group mode, ported from `groups_ui_test.dart`. */
+/** Group mode (TL-04), ported from `groups_ui_test.dart`. */
 class GroupModeTest {
 
     @BeforeTest

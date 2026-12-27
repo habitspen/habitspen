@@ -53,21 +53,30 @@ PostgreSQL runs many requests at once, so three rules keep this correct:
    refuses an upsert that would touch a row it can't see, even one the
    WHERE would skip.)
 
-Every function takes the changed fields as a dict (the record's key and
+An import (services/importer.py) saves thousands of rows of one account at
+once. ``add_entries``, ``add_day_notes``, ``add_journal_entries`` and
+``delete_all_live`` ("Many rows at once") do the same as the ``apply_*``
+functions row by row, with far fewer questions to the database.
+
+Every ``apply_*`` function takes the changed fields as a dict (the record's key and
 ``updated_at`` always included) and returns ``(row, accepted)``:
 - ``row`` is the server's version after the call.
 - ``accepted`` is False when the server already had this or a newer version
   (or, with ``only_new``, when the record already existed).
 """
 
+import re
 import time
 import uuid
+from collections import Counter
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import func, select, text, update
+from sqlalchemy import Date, func, literal, select, text, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import DataError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -174,18 +183,23 @@ def _save(
     if only_new or not existed:
         statement = statement.on_conflict_do_nothing(index_elements=key)
     else:
-        unchanged = {*key, "user_id", "kind", "is_main"}  # a habit's kind and journal's is_main are fixed at creation
-        statement = statement.on_conflict_do_update(
-            index_elements=key,
-            set_={name: statement.excluded[name] for name in [*values, "rev"] if name not in unchanged},
-            where=(model.user_id == user_id) & (model.updated_at < statement.excluded.updated_at),
-        )
+        statement = _or_change(statement, model, user_id, key, [*values, "rev"])
     saved = db.scalars(
         statement.returning(model), execution_options={"populate_existing": True}
     ).one_or_none()
     if saved is not None:
         db.execute(update(User).where(User.id == user_id).values(rev=rev))
     return saved
+
+
+def _or_change(statement, model, user_id: int, key: list[str], names: Iterable[str]):
+    """The insert, changing the account's own row instead if there is an older one."""
+    unchanged = {*key, "user_id", "kind", "is_main"}  # a habit's kind and journal's is_main are fixed at creation
+    return statement.on_conflict_do_update(
+        index_elements=key,
+        set_={name: statement.excluded[name] for name in names if name not in unchanged},
+        where=(model.user_id == user_id) & (model.updated_at < statement.excluded.updated_at),
+    )
 
 
 def _clamp(updated_at: int) -> int:
@@ -232,12 +246,28 @@ def _merge(
     that is gone was deleted and purged ("purged"). A new record that arrives
     already deleted needs none of the text fields.
     """
-    known = fields.get("known")
-    fields = {name: value for name, value in fields.items() if name != "known"}
     existing = db.get(model, key, populate_existing=True)
     if existing is not None and existing.user_id != user_id:
         # Exactly like a record that doesn't exist (purged, when ``known``).
-        raise Rejected("purged", PURGED) if known else Rejected("not_found", f"{what} not found")
+        raise Rejected("purged", PURGED) if fields.get("known") else Rejected("not_found", f"{what} not found")
+    return existing, _merged(
+        existing, fields, defaults=defaults, required=required, columns=columns, what=what, only_new=only_new
+    )
+
+
+def _merged(
+    existing,
+    fields: dict[str, Any],
+    *,
+    defaults: dict[str, Any],
+    required: tuple[str, ...],
+    columns: tuple[str, ...],
+    what: str,
+    only_new: bool = False,
+) -> dict[str, Any] | None:
+    """``merged`` of ``_merge``, for a record whose stored version is known."""
+    known = fields.get("known")
+    fields = {name: value for name, value in fields.items() if name != "known"}
     if existing is None and known:
         raise Rejected("purged", PURGED)
     if fields.get("deleted"):
@@ -245,17 +275,17 @@ def _merge(
     fields = {**fields, "updated_at": _clamp(fields["updated_at"])}
     if existing is not None:
         if only_new or fields["updated_at"] <= existing.updated_at:
-            return existing, None
+            return None
         stored = _columns(existing, columns)
         if "position" in stored:
             # The old SQLite data may hold any position; bring it into range
             # when the record is next changed, so the change itself isn't refused.
             stored["position"] = min(max(stored["position"], 0), MAX_POSITION)
-        return existing, {**stored, **fields}
+        return {**stored, **fields}
     missing = [name for name in required if fields.get(name) is None]
     if missing:
         raise Rejected("missing_fields", f"A new {what.lower()} needs: {', '.join(missing)}")
-    return None, {**defaults, **fields}
+    return {**defaults, **fields}
 
 
 # ---------------------------------------------------------------- deleting
@@ -802,9 +832,11 @@ def changed_days(
 
 
 def apply_habit(
-    db: Session, user_id: int, fields: dict[str, Any], *, only_new: bool = False
+    db: Session, user_id: int, fields: dict[str, Any], *, only_new: bool = False, log_gone: bool = False
 ) -> tuple[Habit, bool]:
-    """``only_new``: create it, or leave an existing one of this account alone."""
+    """``only_new``: create it, or leave an existing one of this account alone.
+    ``log_gone``: the caller, who holds the account's lock, knows the habit has
+    no live entry, so deleting it needn't look for them."""
     rev = lock_user(db, user_id) + 1
     has_category_ids = "category_ids" in fields
     has_category_id = "category_id" in fields
@@ -897,7 +929,8 @@ def apply_habit(
         if saved.deleted:
             # Its log goes with it ("Everything logged for it is removed"),
             # while journal entries remain intact with habit_id cleared (J1).
-            _delete_log(db, user_id, saved.id)
+            if not log_gone:
+                _delete_log(db, user_id, saved.id)
             _unlink_journal_habit(db, user_id, saved.id)
     return _finish(db, Habit, row["id"], user_id, saved, "Habit")
 
@@ -905,6 +938,26 @@ def apply_habit(
 # ---------------------------------------------------------------- entries
 
 _ENTRY = ("habit_id", "day", "value", "note", "updated_at", "deleted")
+_ENTRY_RULES: dict[str, Any] = {
+    "defaults": {"note": "", "deleted": False},
+    "required": ("value",),
+    "columns": _ENTRY,
+    "what": "Entry",
+}
+
+
+def _entry_values(user_id: int, habit: Habit, merged: dict[str, Any]) -> dict[str, Any]:
+    """The row to store for a change of an entry, checked against every rule but the quota."""
+    if habit.deleted:
+        # The log of a deleted habit is deleted with it, also what arrives later.
+        merged = {**merged, "deleted": True}
+    row = _checked_row(Entry, EntryIn, merged)
+    # A deletion is always fine: it may tidy up something stored before a rule existed.
+    if not row["deleted"]:
+        _future(row["day"])
+        if habit.kind != KIND_PERCENT and row["value"] not in (0, 100):
+            raise Rejected("invalid_value", "This habit only accepts 0 or 100")
+    return {name: row[name] for name in _ENTRY} | {"user_id": user_id}
 
 
 def apply_entry(db: Session, user_id: int, fields: dict[str, Any]) -> tuple[Entry, bool]:
@@ -915,31 +968,11 @@ def apply_entry(db: Session, user_id: int, fields: dict[str, Any]) -> tuple[Entr
             raise Rejected("purged", PURGED)
         raise Rejected("unknown_habit", "Habit not found")
     key = (fields["habit_id"], fields["day"])
-    existing, merged = _merge(
-        db,
-        Entry,
-        key,
-        user_id,
-        fields,
-        defaults={"note": "", "deleted": False},
-        required=("value",),
-        columns=_ENTRY,
-        what="Entry",
-        only_new=False,
-    )
+    existing, merged = _merge(db, Entry, key, user_id, fields, **_ENTRY_RULES, only_new=False)
     if merged is None:
         return existing, False
-    if habit.deleted:
-        # The log of a deleted habit is deleted with it, also what arrives later.
-        merged = {**merged, "deleted": True}
-    row = _checked_row(Entry, EntryIn, merged)
-    # A deletion is always fine: it may tidy up something stored before a rule existed.
-    if not row["deleted"]:
-        _future(row["day"])
-        if habit.kind != KIND_PERCENT and row["value"] not in (0, 100):
-            raise Rejected("invalid_value", "This habit only accepts 0 or 100")
-    delta = _quota(db, Entry, user_id, existing, row)
-    values = {name: row[name] for name in _ENTRY} | {"user_id": user_id}
+    values = _entry_values(user_id, habit, merged)
+    delta = _quota(db, Entry, user_id, existing, values)
     saved = _save(db, Entry, user_id, rev, values, ["habit_id", "day"], existed=existing is not None)
     if saved is not None:
         _counted(db, Entry, user_id, delta)
@@ -949,29 +982,29 @@ def apply_entry(db: Session, user_id: int, fields: dict[str, Any]) -> tuple[Entr
 # ---------------------------------------------------------------- day notes
 
 _DAY_NOTE = ("day", "note", "updated_at", "deleted")
+_DAY_NOTE_RULES: dict[str, Any] = {
+    "defaults": {"note": "", "deleted": False},
+    "required": (),
+    "columns": _DAY_NOTE,
+    "what": "Day note",
+}
+
+
+def _day_note_values(user_id: int, merged: dict[str, Any]) -> dict[str, Any]:
+    """The row to store for a change of a day note, checked against every rule."""
+    row = _checked_row(DayNote, DayNoteIn, merged)
+    if not row["deleted"]:
+        _future(row["day"])
+    return {name: row[name] for name in _DAY_NOTE} | {"user_id": user_id}
 
 
 def apply_day_note(db: Session, user_id: int, fields: dict[str, Any]) -> tuple[DayNote, bool]:
     rev = lock_user(db, user_id) + 1
     key = (user_id, fields["day"])
-    existing, merged = _merge(
-        db,
-        DayNote,
-        key,
-        user_id,
-        fields,
-        defaults={"note": "", "deleted": False},
-        required=(),
-        columns=_DAY_NOTE,
-        what="Day note",
-        only_new=False,
-    )
+    existing, merged = _merge(db, DayNote, key, user_id, fields, **_DAY_NOTE_RULES, only_new=False)
     if merged is None:
         return existing, False
-    row = _checked_row(DayNote, DayNoteIn, merged)
-    if not row["deleted"]:
-        _future(row["day"])
-    values = {name: row[name] for name in _DAY_NOTE} | {"user_id": user_id}
+    values = _day_note_values(user_id, merged)
     saved = _save(db, DayNote, user_id, rev, values, ["user_id", "day"], existed=existing is not None)
     return _finish(db, DayNote, key, user_id, saved, "Day note")
 
@@ -1188,6 +1221,22 @@ _JOURNAL_ENTRY = (
     "updated_at",
     "deleted",
 )
+_JOURNAL_ENTRY_RULES: dict[str, Any] = {
+    "defaults": {
+        "journal_id": None,
+        "title": "",
+        "mood": None,
+        "tags": [],
+        "habit_id": None,
+        "category_id": None,
+        "prompt_text": "",
+        "source_label": "",
+        "deleted": False,
+    },
+    "required": ("day", "entry_at", "body"),
+    "columns": _JOURNAL_ENTRY,
+    "what": "Journal entry",
+}
 
 
 def apply_journal_entry(
@@ -1202,26 +1251,7 @@ def apply_journal_entry(
     rev = lock_user(db, user_id) + 1
     sanitized = {name: value for name, value in fields.items() if name != "source_label"}
     existing, merged = _merge(
-        db,
-        JournalEntry,
-        sanitized["id"],
-        user_id,
-        sanitized,
-        defaults={
-            "journal_id": None,
-            "title": "",
-            "mood": None,
-            "tags": [],
-            "habit_id": None,
-            "category_id": None,
-            "prompt_text": "",
-            "source_label": "",
-            "deleted": False,
-        },
-        required=("day", "entry_at", "body"),
-        columns=_JOURNAL_ENTRY,
-        what="Journal entry",
-        only_new=only_new,
+        db, JournalEntry, sanitized["id"], user_id, sanitized, **_JOURNAL_ENTRY_RULES, only_new=only_new
     )
     if merged is None:
         return existing, False
@@ -1301,3 +1331,230 @@ def apply_journal_prompt(
     if saved is not None:
         _counted(db, JournalPrompt, user_id, delta)
     return _finish(db, JournalPrompt, row["id"], user_id, saved, "Reflection prompt")
+
+
+# ---------------------------------------------------------------- many rows at once
+# For an import (services/importer.py). The result is exactly what the apply_*
+# functions would leave, row after row: the same rules (the same code checks
+# them), quotas, refusals and one revision per row, in order. Only what is
+# certain to be a new record (or a whole new day note for a day that has an
+# older one) is collected and saved together. Any other row (a check-in that is
+# already there, a day written unusually, a row that will be refused) goes
+# through its apply_* function, after the rows before it.
+
+# Rows in one insert or deletion, so that none comes near the statement time limit.
+BATCH_ROWS = 1000
+DELETE_ROWS = 10_000
+_PLAIN_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _plain_day(value: Any) -> date | None:
+    """The day, if it is written the way the apps write it ("2026-12-26")."""
+    if not isinstance(value, str) or _PLAIN_DAY.fullmatch(value) is None:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _readable_day(db: Session, fields: dict[str, Any], what: str) -> None:
+    """Refuse a row of a file whose day is missing or unreadable.
+
+    apply_entry and apply_day_note look their record up by its day before any
+    rule sees it. The database reads more ways of writing a day than the rules
+    do, so it is asked, and only what would fail there is refused here."""
+    try:
+        if "day" in fields:
+            db.scalar(select(literal(fields["day"], Date).is_(None)))
+            return
+    except (DataError, ProgrammingError):
+        pass
+    raise Rejected(
+        "invalid",
+        f"A {what} in this file has no day, or one that can't be read. A day looks like 2026-12-26.",
+    )
+
+
+class _NewRows:
+    """Checked new rows of one table, inserted together (rules 2 and 3).
+    With ``changing`` (its columns), a row may also replace an older one."""
+
+    def __init__(
+        self, db: Session, model, user_id: int, key: list[str], what: str, *, changing: tuple[str, ...] = ()
+    ) -> None:
+        self.db, self.model, self.user_id, self.what = db, model, user_id, what
+        statement = insert(model.__table__)
+        if changing:
+            self.statement = _or_change(statement, model, user_id, key, [*changing, "rev"])
+        else:
+            self.statement = statement.on_conflict_do_nothing(index_elements=key)
+        self.rows: list[dict[str, Any]] = []
+
+    def add(self, values: dict[str, Any]) -> None:
+        self.rows.append(values)
+        if len(self.rows) >= BATCH_ROWS:
+            self.save()
+
+    def save(self) -> None:
+        if not self.rows:
+            return
+        rev = lock_user(self.db, self.user_id)
+        rows = [{**values, "rev": rev + n} for n, values in enumerate(self.rows, start=1)]
+        saved = self.db.execute(self.statement, rows, execution_options={"preserve_rowcount": True}).rowcount
+        if saved != len(rows):
+            # As in ``_finish``: an id is another account's.
+            raise Rejected("not_found", f"{self.what} not found")
+        self.db.execute(update(User).where(User.id == self.user_id).values(rev=rev + len(rows)))
+        self.rows = []
+
+
+def add_entries(db: Session, user_id: int, rows: Iterable[dict[str, Any]]) -> int:
+    """``apply_entry`` for each of ``rows``. Returns how many there were."""
+    lock_user(db, user_id)
+    # Of a habit without any log, every day is new until it comes by here.
+    # Read once: asked as part of the habits' query, PostgreSQL may read the whole
+    # log again for every habit (see ``delete_all_live``).
+    logged = set(db.scalars(select(Entry.habit_id).where(Entry.user_id == user_id).distinct()))
+    habits = db.scalars(select(Habit).where(Habit.user_id == user_id))
+    empty = {habit.id: habit for habit in habits if habit.id not in logged}
+    new = _NewRows(db, Entry, user_id, ["habit_id", "day"], "Entry")
+    seen: set[tuple[str, date]] = set()
+    n = 0
+    for n, fields in enumerate(rows, start=1):
+        habit = empty.get(fields["habit_id"])
+        day = _plain_day(fields.get("day"))
+        if habit is None or day is None or (habit.id, day) in seen:
+            new.save()
+            if day is None:
+                _readable_day(db, fields, "check-in")
+            saved, _ = apply_entry(db, user_id, fields)
+            seen.add((saved.habit_id, saved.day))
+            continue
+        seen.add((habit.id, day))
+        values = _entry_values(user_id, habit, _merged(None, fields, **_ENTRY_RULES))
+        delta = _quota(db, Entry, user_id, None, values)
+        new.add(values)
+        _counted(db, Entry, user_id, delta)
+    new.save()
+    return n
+
+
+def after_day_notes(db: Session, user_id: int, now: int) -> int:
+    """``now``, or just after the newest change of any of the account's day
+    notes: a time at which a day note beats what its day holds, a deletion made
+    at ``now`` included. (A day has one note, so a new one can't have a new id.)"""
+    newest = db.scalar(select(func.max(DayNote.updated_at)).where(DayNote.user_id == user_id))
+    return max(now, (newest or 0) + 1)
+
+
+def add_day_notes(db: Session, user_id: int, rows: Iterable[dict[str, Any]]) -> int:
+    """``apply_day_note`` for each of ``rows``. Returns how many there were."""
+    lock_user(db, user_id)
+    # The days that have a note (or its deletion marker), and when it changed.
+    changed = db.execute(select(DayNote.day, DayNote.updated_at).where(DayNote.user_id == user_id))
+    taken: dict[date, int] = {day: updated_at for day, updated_at in changed}
+    new = _NewRows(db, DayNote, user_id, ["user_id", "day"], "Day note", changing=_DAY_NOTE)
+    n = 0
+    for n, fields in enumerate(rows, start=1):
+        day = _plain_day(fields.get("day"))
+        if day in taken and _clamp(fields["updated_at"]) <= taken[day]:
+            continue  # the server's is as new: it stays, as in ``_merged``
+        if day is None or (day in taken and "note" not in fields):
+            new.save()
+            if day is None:
+                _readable_day(db, fields, "day note")
+            saved, _ = apply_day_note(db, user_id, fields)
+            taken[saved.day] = saved.updated_at
+            continue
+        if day in taken:  # ``known`` only matters where nothing is
+            fields = {name: value for name, value in fields.items() if name != "known"}
+        values = _day_note_values(user_id, _merged(None, fields, **_DAY_NOTE_RULES))
+        taken[day] = values["updated_at"]
+        new.add(values)
+    new.save()
+    return n
+
+
+def add_journal_entries(db: Session, user_id: int, rows: Iterable[dict[str, Any]]) -> int:
+    """``apply_journal_entry`` for each of ``rows``, whose ids the caller has
+    just made up. Returns how many there were."""
+    lock_user(db, user_id)
+
+    def live(model) -> set[str]:
+        return set(db.scalars(select(model.id).where(model.user_id == user_id, model.deleted.is_(False))))
+
+    journals, habits, categories = live(Journal), live(Habit), live(Category)
+    counted = db.execute(
+        select(JournalEntry.day, func.count())
+        .where(JournalEntry.user_id == user_id, JournalEntry.deleted.is_(False))
+        .group_by(JournalEntry.day)
+    )
+    on_day: Counter[date] = Counter({day: count for day, count in counted})
+    per_day = get_settings().max_journal_entries_per_day
+    new = _NewRows(db, JournalEntry, user_id, ["id"], "Journal entry")
+    n = 0
+    for n, fields in enumerate(rows, start=1):
+        # An import can't forge ``source_label`` either (J4).
+        sanitized = {name: value for name, value in fields.items() if name != "source_label"}
+        row = _checked_row(JournalEntry, JournalEntryIn, _merged(None, sanitized, **_JOURNAL_ENTRY_RULES))
+        if (
+            row["deleted"]
+            or row["day"] > latest_day()
+            or row["journal_id"] not in journals
+            or on_day[row["day"]] >= per_day
+        ):
+            new.save()
+            saved, _ = apply_journal_entry(db, user_id, fields)
+            on_day[saved.day] += int(not saved.deleted)
+            continue
+        habit_id = row["habit_id"] if row["habit_id"] in habits else None
+        category_id = row["category_id"] if habit_id is None and row["category_id"] in categories else None
+        delta = _quota(db, JournalEntry, user_id, None, row)
+        new.add(
+            {name: row[name] for name in _JOURNAL_ENTRY}
+            | {"user_id": user_id, "habit_id": habit_id, "category_id": category_id, "source_label": ""}
+        )
+        _counted(db, JournalEntry, user_id, delta)
+        on_day[row["day"]] += 1
+    new.save()
+    return n
+
+
+def logged_habits(db: Session, user_id: int) -> set[str]:
+    """The habits that have a live entry."""
+    query = select(Entry.habit_id).where(Entry.user_id == user_id, Entry.deleted.is_(False)).distinct()
+    return set(db.scalars(query))
+
+
+def delete_all_live(db: Session, user_id: int, model: type[Entry | DayNote | JournalEntry], now: int) -> None:
+    """Delete (and blank) every live entry, day note or journal entry of the
+    account, as its apply_* function does with ``deleted`` at the time ``now``:
+    each gets a revision of its own, and one changed later than ``now`` stays."""
+    table = model.__table__
+    keys = [column for column in table.primary_key if column.name != "user_id"]
+    order = [table.c.day, *(column for column in keys if column.name != "day")]
+    now = _clamp(now)
+    # Right after rows arrive, PostgreSQL still believes the account has almost
+    # none, and then matches every row with the whole list of rows to delete (a
+    # nested loop): a large account runs into the statement time limit.
+    db.execute(text("SET LOCAL enable_nestloop = off"))
+    n = DELETE_ROWS
+    while n == DELETE_ROWS:
+        rev = lock_user(db, user_id)
+        part = (
+            select(*keys, func.row_number().over(order_by=order).label("n"))
+            .where(table.c.user_id == user_id, table.c.deleted.is_(False), table.c.updated_at < now)
+            .order_by(*order)
+            .limit(DELETE_ROWS)
+            .subquery()
+        )
+        n = db.execute(
+            update(table)
+            .where(table.c.user_id == user_id, *(column == part.c[column.name] for column in keys))
+            .values(**blanked(model, {}), deleted=True, updated_at=now, rev=rev + part.c.n)
+        ).rowcount
+        if n:
+            db.execute(update(User).where(User.id == user_id).values(rev=rev + n))
+            _counted(db, model, user_id, (-n, 0))
+    db.execute(text("SET LOCAL enable_nestloop TO DEFAULT"))

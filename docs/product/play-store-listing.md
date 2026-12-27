@@ -1,6 +1,6 @@
 # Google Play Listing Kit (Ready to Paste)
 
-Draft answers for the **free, open-source** Habits Pen (`com.habitspen.app`, builds 28 and 29), checked 17 December 2026. See [the closed-test checklist](play-closed-test.md) for the dashboard order, sign-in instructions and tester message. See [the release guide](play-store-release.md) for builds.
+Draft answers for the **free, open-source** Habits Pen (`com.habitspen.app`), checked 17 December 2026 for `4.0.9`, and line by line on 26 December 2026 for the Kotlin app `5.0.0`: no answer changed, because it has the same features and permissions and sends the same data to the same server. See [the closed-test checklist](play-closed-test.md) for the dashboard order, sign-in instructions and tester message. See [the release guide](play-store-release.md) for builds.
 
 **Rules for this listing (owner, 14 Dec 2026):**
 - Say it's free, ad-free and open source, with the GitHub link.
@@ -84,7 +84,7 @@ Ready-made files are in the git-ignored folder `screenshots/play-store/` at the 
 
 ### Phone screenshots (8)
 
-Made by `cd frontends\mobile; flutter test tool/screenshots_test.dart` (written to `build/screenshots/`, sample data only). Check each one first: no debug banner, no real names or emails, dates with the month, and only screens that are in the uploaded build.
+They show the Flutter app, whose screens the Kotlin app copies; Stage F's walk ([stage-f-compare.md](../plans/kotlin-android-rebuild/stage-f-compare.md)) says if one has to be taken again. The command still belongs to the Flutter app: `cd frontends\mobile; flutter test tool/screenshots_test.dart` (written to `build/screenshots/`, sample data only). Check each one first: no debug banner, no real names or emails, dates with the month, and only screens that are in the uploaded build.
 
 The test renders 1080 × 2400. Each prepared file in `screenshots/play-store/` is **1200 × 2400**. The outermost pixel column on each side continues the background for 60 px. The app image itself is unchanged. Both ratios fit the [standard phone screenshot limits](https://support.google.com/googleplay/android-developer/answer/9866151). Upload them in this order:
 
@@ -109,7 +109,7 @@ Its source is `screenshots/play-store/feature-graphic-source/feature.html`. To r
 
 ### App icon (512 × 512 PNG)
 
-`screenshots/play-store/icon-512.png`, the launcher icon (`flutter test tool/icons_test.dart` makes it; `frontends/browser/public/icon-512.png` is the same mark).
+`screenshots/play-store/icon-512.png`, the launcher icon (the Flutter app's `flutter test tool/icons_test.dart` makes it; `frontends/browser/public/icon-512.png` is the same mark).
 
 ---
 

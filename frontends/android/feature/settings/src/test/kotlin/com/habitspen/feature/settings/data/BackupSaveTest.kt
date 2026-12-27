@@ -5,7 +5,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** *Saved* is said only of a file that holds what was written (GU-02, 04b §2). */
+/** *Saved* is said only of a file that holds what was written (GU-06, 04b §2). */
 class BackupSaveTest {
 
     private fun GuestPhone.work() = FileWork(store, storage.documents, io)

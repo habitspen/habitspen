@@ -30,10 +30,10 @@ import kotlin.test.assertTrue
 
 private val TODAY: LocalDate = LocalDate.of(2026, 6, 30)
 
-/** The routine writes against Flutter's `repository_test.dart`, over a real file. Parity: TL-08. */
+/** The routine writes against Flutter's `repository_test.dart`, over a real file. Parity: E-04, E-05. */
 public class RoutineWritesTest {
 
-    /** TL-08, TL-09. */
+    /** E-04, E-05. */
     @Test
     public fun `a routine keeps its colour, times, days, sound, vibration and habits`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -68,7 +68,7 @@ public class RoutineWritesTest {
         }
     }
 
-    /** TL-08: only changed rows get a new stamp. */
+    /** E-04: only changed rows get a new stamp. */
     @Test
     public fun `saving stamps the routine and only the habits whose membership changes`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -105,7 +105,7 @@ public class RoutineWritesTest {
         }
     }
 
-    /** TL-08. */
+    /** E-05: *Delete* keeps its habits. */
     @Test
     public fun `deleting a routine keeps its habits and journal entries without it`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

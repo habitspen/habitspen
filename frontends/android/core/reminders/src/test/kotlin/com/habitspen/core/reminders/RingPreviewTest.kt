@@ -24,7 +24,7 @@ import java.io.IOException
 
 private const val LENGTH_MS = 500
 
-/** One sound at a time, and none that was stopped (stage-d-reminders.md §5.2). */
+/** One sound at a time, and none that was stopped (R-04, E-05, stage-d-reminders.md §5.2). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 public class RingPreviewTest {

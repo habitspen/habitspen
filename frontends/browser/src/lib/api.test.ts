@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "./api";
 import { CLIENT_NAME, OUTDATED_EVENT } from "./version";
 
@@ -71,6 +71,68 @@ describe("requests", () => {
     expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe(
       "/api/stats/scores?start=2026-11-01&end=2026-11-17",
     );
+  });
+});
+
+describe("waiting for an answer", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** Makes fetch answer after [seconds], on a clock the test moves. */
+  function answerAfter(seconds: number, body: unknown) {
+    vi.useFakeTimers();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    });
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      return new Promise<Response>((resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error()));
+        setTimeout(
+          () => resolve(new Response(JSON.stringify(body))),
+          seconds * 1000,
+        );
+      });
+    });
+  }
+
+  const file = {
+    mode: "merge" as const,
+    categories: [],
+    habits: [],
+    entries: [],
+    day_notes: [],
+    journals: [],
+    journal_entries: [],
+    journal_prompts: [],
+  };
+
+  it("ends after 20 seconds for an ordinary request", async () => {
+    answerAfter(21, []);
+    const error = failure(api.habits());
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect((await error).status).toBe(0);
+  });
+
+  // A large file needs time to be sent (16 MB at 1 Mbit/s: about 2 minutes),
+  // and then nginx gives the server a minute. Giving up sooner says "failed"
+  // about an import that worked, and importing again adds everything twice.
+  it.each([25, 60, 190])("goes on for an import of %i seconds", async (n) => {
+    const done = { mode: "merge", imported: { habits: 1 } };
+    answerAfter(n, done);
+    const result = api.importData(file).catch((error: ApiError) => error);
+    await vi.advanceTimersByTimeAsync(n * 1000);
+    expect(await result).toEqual(done);
+  });
+
+  it("ends for an import too when nothing ever comes back", async () => {
+    answerAfter(3600, {});
+    const error = failure(api.importData(file));
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect((await error).status).toBe(0);
   });
 });
 

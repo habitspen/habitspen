@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 private const val GAP = 14
 private const val ROUNDS = 500
 
-/** Tiles pack exactly as in today's app (`_RenderMasonry` in `today_habit_grid.dart`). */
+/** Tiles pack exactly as in today's app (T-06, `_RenderMasonry` in `today_habit_grid.dart`). */
 class TilePackingTest {
 
     private fun half(height: Int) = PackItem(wide = false, height = height)

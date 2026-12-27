@@ -44,15 +44,21 @@ export function declaration(body: string, property: string): string | null {
   return match ? match[1].replace(/\/\*.*?\*\//g, "").trim() : null;
 }
 
-/** Resolves a custom property declared on a theme block in globals.css. */
+/**
+ * Resolves a custom property declared on a theme block in globals.css, with
+ * the accent colour's palette block for [accent].
+ */
 export function themeVar(
   theme: "light" | "dark" | "black" | "glass",
   name: string,
+  accent: "orange" | "blue" | "green" | "magenta" = "orange",
   depth = 0,
 ): string {
   if (depth > 4) throw new Error(`Cycle resolving ${name} in ${theme}`);
   const css = readSrc("app/globals.css");
-  const selector = `html[data-theme="${theme}"]`;
+  const selector = name.startsWith("--accent-")
+    ? `html[data-accent="${accent}"]`
+    : `html[data-theme="${theme}"]`;
   const body = ruleBody(css, selector);
   const raw =
     declaration(body, name) ??
@@ -61,7 +67,7 @@ export function themeVar(
       : null);
   if (!raw) throw new Error(`No ${name} on ${selector}`);
   const ref = /^var\((--[^),]+)\)$/.exec(raw);
-  if (ref) return themeVar(theme, ref[1], depth + 1);
+  if (ref) return themeVar(theme, ref[1], accent, depth + 1);
   return raw;
 }
 

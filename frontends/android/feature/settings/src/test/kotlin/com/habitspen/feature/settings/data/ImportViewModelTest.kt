@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Importing a file: what it holds is shown first, and replacing takes two taps (DA-01). */
+/** Importing a file: what it holds is shown first, and replacing takes two taps (ST-06). */
 class ImportViewModelTest {
 
     private fun GuestPhone.pickSample(model: DataViewModel) {

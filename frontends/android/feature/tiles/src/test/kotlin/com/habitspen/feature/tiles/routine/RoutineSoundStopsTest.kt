@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowMediaPlayer
 
-/** What ends the sound that is being tried in the Routine editor (stage-d-reminders.md ง5.2). */
+/** What ends the sound that is being tried in the Routine editor (stage-d-reminders.md ยง5.2). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 public class RoutineSoundStopsTest {

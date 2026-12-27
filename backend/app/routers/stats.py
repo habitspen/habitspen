@@ -83,10 +83,25 @@ T = TypeVar("T")
 
 # Heavy requests waiting for their turn in this process; more get 503 at once.
 WAITING_AT_MOST = 6
+# While an import runs in this process (routers/imports.py) each takes longer,
+# and six are soon waiting. Always twelve would only make a crowded server slower.
+WAITING_DURING_IMPORT = 12
 TURN_WAIT_SECONDS = 20
 _turn = threading.BoundedSemaphore(1)
 _waiting = 0
 _waiting_lock = threading.Lock()
+_importing = False
+
+
+@contextmanager
+def beside_an_import() -> Iterator[None]:
+    """Around this process's import (there is one at a time on the server)."""
+    global _importing
+    _importing = True
+    try:
+        yield
+    finally:
+        _importing = False
 
 
 @contextmanager
@@ -94,7 +109,7 @@ def heavy_turn() -> Iterator[None]:
     """This process's one heavy computation at a time (or Busy: 503)."""
     global _waiting
     with _waiting_lock:
-        if _waiting >= WAITING_AT_MOST:
+        if _waiting >= (WAITING_DURING_IMPORT if _importing else WAITING_AT_MOST):
             raise Busy()
         _waiting += 1
     try:

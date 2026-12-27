@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** A guest's backup file: saving it and putting it back, one thing at a time (GU-02, DA-01). */
+/** A guest's backup file: saving it and putting it back, one thing at a time (GU-02, GU-06, GU-07). */
 class GuestDataViewModelTest {
 
     @Test
