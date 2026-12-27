@@ -832,9 +832,11 @@ def changed_days(
 
 
 def apply_habit(
-    db: Session, user_id: int, fields: dict[str, Any], *, only_new: bool = False
+    db: Session, user_id: int, fields: dict[str, Any], *, only_new: bool = False, log_gone: bool = False
 ) -> tuple[Habit, bool]:
-    """``only_new``: create it, or leave an existing one of this account alone."""
+    """``only_new``: create it, or leave an existing one of this account alone.
+    ``log_gone``: the caller, who holds the account's lock, knows the habit has
+    no live entry, so deleting it needn't look for them."""
     rev = lock_user(db, user_id) + 1
     has_category_ids = "category_ids" in fields
     has_category_id = "category_id" in fields
@@ -927,7 +929,8 @@ def apply_habit(
         if saved.deleted:
             # Its log goes with it ("Everything logged for it is removed"),
             # while journal entries remain intact with habit_id cleared (J1).
-            _delete_log(db, user_id, saved.id)
+            if not log_gone:
+                _delete_log(db, user_id, saved.id)
             _unlink_journal_habit(db, user_id, saved.id)
     return _finish(db, Habit, row["id"], user_id, saved, "Habit")
 
@@ -1516,6 +1519,12 @@ def add_journal_entries(db: Session, user_id: int, rows: Iterable[dict[str, Any]
         on_day[row["day"]] += 1
     new.save()
     return n
+
+
+def logged_habits(db: Session, user_id: int) -> set[str]:
+    """The habits that have a live entry."""
+    query = select(Entry.habit_id).where(Entry.user_id == user_id, Entry.deleted.is_(False)).distinct()
+    return set(db.scalars(query))
 
 
 def delete_all_live(db: Session, user_id: int, model: type[Entry | DayNote | JournalEntry], now: int) -> None:

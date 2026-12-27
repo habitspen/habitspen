@@ -161,10 +161,14 @@ def _wipe_for_replace(db: Session, user_id: int, now: int) -> None:
         store.apply_journal(db, user_id, {"id": j.id, "updated_at": now, "deleted": True})
     store.delete_all_live(db, user_id, Entry, now)
     store.delete_all_live(db, user_id, DayNote, now)
+    # Asked once, not per habit: only entries changed later than ``now`` are left.
+    logged = store.logged_habits(db, user_id)
     for h in db.scalars(
         select(Habit).where(Habit.user_id == user_id, Habit.deleted.is_(False))
     ).all():
-        store.apply_habit(db, user_id, {"id": h.id, "updated_at": now, "deleted": True})
+        store.apply_habit(
+            db, user_id, {"id": h.id, "updated_at": now, "deleted": True}, log_gone=h.id not in logged
+        )
     for c in db.scalars(
         select(Category).where(Category.user_id == user_id, Category.deleted.is_(False))
     ).all():

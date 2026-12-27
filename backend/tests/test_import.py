@@ -1,19 +1,22 @@
 """Tests for bulk import (POST /api/import) and backup format v2 export."""
 
 import json
+import threading
+import time
 from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, func, select
 
 from app import limits
 from app.db import engine
 from app.models import ACTIVITY_KINDS, DayNote, Entry, Habit, JournalEntry, User
+from app.routers import imports, stats
 from app.services import store
 
-from .conftest import EMAIL, OwnerSession, _make_session_client, add_account, owner_engine
+from .conftest import EMAIL, OwnerSession, _make_session_client, add_account, client_for, owner_engine
 
 SHARED_CASES = Path(__file__).resolve().parents[2] / "shared" / "import-cases"
 
@@ -393,6 +396,46 @@ def test_finding_the_habits_without_a_log_reads_the_log_once(web, old_statistics
     assert handled["a question"] < 20_000, handled
 
 
+def test_replace_looks_for_what_is_left_of_the_logs_once(web):
+    """It counted the log of each habit, and PostgreSQL may read the account's whole log for that."""
+    asked = []
+
+    def note(_conn, _cursor, statement, *_):
+        if "FROM entries" in statement:
+            asked.append(statement)
+
+    counts = []
+    event.listen(engine, "before_cursor_execute", note)
+    try:
+        for habits in (2, 30):
+            file = {"habits": [{"name": f"H{n}", "kind": "check", "start_date": DAY.isoformat(),
+                                "schedule": [{"start": DAY.isoformat(), "weekdays": 127}]} for n in range(habits)]}
+            assert web.post("/api/import", json={"mode": "merge", **file}).status_code == 200
+            asked.clear()
+            assert web.post("/api/import", json={"mode": "replace"}).status_code == 200
+            counts.append(len(asked))
+    finally:
+        event.remove(engine, "before_cursor_execute", note)
+    assert counts[0] == counts[1], counts
+
+
+def test_replace_deletes_a_check_in_from_a_phone_whose_clock_is_ahead(web):
+    """It isn't among those deleted at once, but it goes with its habit."""
+    assert web.post("/api/import", json={"mode": "merge", **_backup(4)}).status_code == 200
+    with OwnerSession() as db:
+        ahead = db.scalars(select(Entry).where(Entry.note == "n2")).first()
+        ahead.updated_at = later = store.now_ms() + 120_000
+        habit_id = ahead.habit_id
+        db.commit()
+    assert web.post("/api/import", json={"mode": "replace"}).status_code == 200
+    with OwnerSession() as db:
+        rows = db.scalars(select(Entry)).all()
+        assert len(rows) == 8 and all(row.deleted and row.note == "" and row.value == 0 for row in rows)
+        assert [row.habit_id for row in rows if row.updated_at == later + 1] == [habit_id]
+        revisions = [row.rev for model in (Entry, DayNote, JournalEntry, Habit) for row in db.scalars(select(model))]
+        assert len(set(revisions)) == len(revisions)
+
+
 # ---------------------------------------------------------------- Replace all and day notes
 
 
@@ -432,3 +475,122 @@ def test_replace_beats_a_day_note_from_a_phone_whose_clock_is_ahead(web, phone):
     file = {"day_notes": [{"day": day, "note": "from the file"}]}
     assert web.post("/api/import", json={"mode": "replace", **file}).status_code == 200
     assert _notes(web) == {day: "from the file"}
+
+
+# ---------------------------------------------------------------- while an import runs
+
+
+@contextmanager
+def _import_under_way(client, monkeypatch, file):
+    """``file`` being imported by ``client``: stopped halfway through its check-ins,
+    with the account locked and rows saved, until the block ends."""
+    halfway, go_on = threading.Event(), threading.Event()
+    save = store.add_entries
+
+    def stop_halfway(db, user_id, rows):
+        saved = save(db, user_id, rows)
+        halfway.set()
+        assert go_on.wait(60)
+        return saved
+
+    monkeypatch.setattr(store, "add_entries", stop_halfway)
+    replies = []
+    thread = threading.Thread(target=lambda: replies.append(client.post("/api/import", json=file)))
+    thread.start()
+    try:
+        assert halfway.wait(60), replies
+        monkeypatch.setattr(store, "add_entries", save)
+        yield replies
+    finally:
+        go_on.set()
+        thread.join(60)
+    assert [reply.status_code for reply in replies] == [200], replies[0].text
+
+
+def test_an_import_does_not_hold_up_other_peoples_statistics(web, monkeypatch):
+    other = client_for(add_account("other@example.com", "another long password"), browser=False)
+    monkeypatch.setattr(stats, "TURN_WAIT_SECONDS", 0.5)
+    today = date.today()
+    with _import_under_way(web, monkeypatch, {"mode": "merge", **_backup(5)}):
+        for path in (f"/api/stats/habits?today={today}", f"/api/stats/scores?start={today}&end={today}",
+                     "/api/stats/mood", "/api/export"):
+            reply = other.get(path)
+            assert reply.status_code == 200, (path, reply.text)
+
+
+def test_the_importing_accounts_own_statistics_go_on_too(web, phone, monkeypatch):
+    monkeypatch.setattr(stats, "TURN_WAIT_SECONDS", 0.5)
+    with _import_under_way(web, monkeypatch, {"mode": "merge", **_backup(5)}):
+        # As the account was before the import, of which nothing shows until it is whole.
+        assert phone.get(f"/api/stats/habits?today={date.today()}").json() == []
+        assert phone.get("/api/export").json()["entries"] == []
+    assert len(phone.get(f"/api/stats/habits?today={date.today()}").json()) == 2
+
+
+def test_more_statistics_may_wait_while_an_import_slows_them(web, phone, monkeypatch):
+    monkeypatch.setattr(stats, "WAITING_AT_MOST", 0)
+    monkeypatch.setattr(stats, "WAITING_DURING_IMPORT", 1)
+    with _import_under_way(web, monkeypatch, {"mode": "merge", **_backup(5)}):
+        assert phone.get(f"/api/stats/habits?today={date.today()}").status_code == 200
+    assert web.get(f"/api/stats/habits?today={date.today()}").status_code == 503
+
+
+def test_only_one_import_runs_and_few_wait_unread(web, monkeypatch):
+    other = client_for(add_account("other@example.com", "another long password"), browser=False)
+    read = []
+    take_apart = imports._read
+    monkeypatch.setattr(imports, "_read", lambda *a: read.append(1) or take_apart(*a))
+    monkeypatch.setattr(imports, "TURN_WAIT_SECONDS", 1)
+    file = {"mode": "merge", **_backup(5)}
+    with _import_under_way(web, monkeypatch, file):
+        connections = []
+        replies = []
+        thread = threading.Thread(target=lambda: replies.append(other.post("/api/import", json=file)))
+        thread.start()
+        while thread.is_alive():
+            connections.append(engine.pool.checkedout())
+            time.sleep(0.01)
+        monkeypatch.setattr(imports, "WAITING_AT_MOST", 0)  # the waiting line is full
+        began = time.monotonic()
+        replies.append(other.post("/api/import", json=file))
+        assert time.monotonic() - began < 0.9  # refused at once
+        for reply in replies:
+            assert (reply.status_code, reply.headers["retry-after"]) == (503, "5")
+            assert reply.json()["detail"] == "The server is busy. Try again in a moment."
+        assert len(read) == 1  # only the one under way was read into memory
+        assert min(connections) == 1  # and only that one keeps a connection
+    assert other.get("/api/habits").json() == []
+    monkeypatch.setattr(imports, "WAITING_AT_MOST", 2)
+    assert other.post("/api/import", json=file).status_code == 200
+
+
+def test_the_imports_turn_is_shared_with_the_other_api_process(web, monkeypatch):
+    monkeypatch.setattr(imports, "TURN_WAIT_SECONDS", 0.3)
+    with engine.connect() as other_process:
+        other_process.execute(select(func.pg_advisory_xact_lock(imports.LOCK)))
+        assert web.post("/api/import", json={"mode": "merge", **_backup(1)}).status_code == 503
+    # Over, however it ended: the next one runs.
+    assert web.post("/api/import", json={"mode": "merge", **_backup(1)}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("body", "kind", "status", "says"),
+    [
+        (b"", "application/json", 422, [("missing", ["body"], "Field required")]),
+        (b'{"mode": ', "application/json", 422, [("json_invalid", ["body", 9], "JSON decode error")]),
+        (b'{"mode": "\xff"}', "application/json", 400, "There was an error parsing the body"),
+        # A page of another site could send this without asking: it isn't read as JSON.
+        (b'{"mode": "merge"}', "text/plain", 422, [
+            ("model_attributes_type", ["body"], "Input should be a valid dictionary or object to extract fields from")]),
+        (b'{"mode": "other", "habits": 5}', "application/json", 422, [
+            ("literal_error", ["body", "mode"], "Input should be 'merge' or 'replace'"),
+            ("list_type", ["body", "habits"], "Input should be a valid list")]),
+        (b'{"mode": "merge"}', "application/json; charset=utf-8", 200, None),
+    ],
+)
+def test_a_body_that_is_no_file_is_refused_as_on_every_route(web, body, kind, status, says):
+    reply = web.post("/api/import", content=body, headers={"content-type": kind})
+    assert reply.status_code == status, reply.text
+    if status != 200:
+        detail = reply.json()["detail"]
+        assert says == (detail if isinstance(detail, str) else [(e["type"], e["loc"], e["msg"]) for e in detail])
