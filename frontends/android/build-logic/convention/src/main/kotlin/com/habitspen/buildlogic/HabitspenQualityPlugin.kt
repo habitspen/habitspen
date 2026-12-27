@@ -157,7 +157,7 @@ class HabitspenQualityPlugin : Plugin<Project> {
                             )
                         }
                         if (!isToolConfiguration(configName) && !isLintRulesModule) {
-                            val violation = BannedDependencies.violationOrNull(depGroup, dep.name, configName)
+                            val violation = BannedDependencies.violationOrNull(depGroup, dep.name, configName, fromPath)
                             if (violation != null) {
                                 throw GradleException(violation)
                             }
@@ -179,6 +179,7 @@ class HabitspenQualityPlugin : Plugin<Project> {
                                 rule.candidate.group,
                                 rule.candidate.module,
                                 configName,
+                                fromPath,
                             )
                             if (violation != null) {
                                 rule.reject(violation)

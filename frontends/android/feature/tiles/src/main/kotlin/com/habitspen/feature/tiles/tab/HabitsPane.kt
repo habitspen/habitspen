@@ -28,6 +28,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.Group
 import com.habitspen.core.model.HabitId
@@ -251,7 +252,8 @@ private fun BarButton(icon: HpIconName, label: String, description: String, onCl
     HpSurfaceButton(onClick = onClick, modifier = Modifier.describedAs(description)) {
         val ink = HpTheme.colors.onSurfaceStrong
         HpIcon(icon = icon, size = 20.dp, tint = ink)
-        BasicText(text = label, style = HpType.body(sizeSp = 15f, weight = FontWeight.SemiBold, color = ink))
+        val words = HpType.body(sizeSp = 15f, weight = FontWeight.SemiBold, color = ink, lineHeightMultiple = 1.1f)
+        BasicText(text = label, style = words)
     }
 }
 
@@ -263,6 +265,7 @@ private fun EmptyHabits(allArchived: Boolean, onAdd: () -> Unit) {
             .fillMaxWidth()
             .padding(bottom = if (allArchived) HpSpace.S else 0.dp)
             .hpSurface(colors = colors, cornerRadius = HpRadii.R22, color = colors.card)
+            .hpInsideEdge()
             .padding(horizontal = 20.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

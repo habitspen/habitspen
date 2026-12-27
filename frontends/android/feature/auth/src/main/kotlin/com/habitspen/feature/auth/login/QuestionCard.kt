@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.habitspen.core.designsystem.controls.HpDialogShade
 import com.habitspen.core.designsystem.controls.HpToastHost
 import com.habitspen.core.designsystem.controls.HpToastState
 import com.habitspen.core.designsystem.controls.LocalHpCovered
@@ -193,6 +194,7 @@ private fun InWindow(words: CardWords, toasts: HpToastState) {
         onDismissRequest = { if (!words.isBusy) words.onClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        HpDialogShade()
         Box(
             modifier = Modifier
                 .fillMaxSize()

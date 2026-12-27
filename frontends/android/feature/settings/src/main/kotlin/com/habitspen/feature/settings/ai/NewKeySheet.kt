@@ -83,6 +83,7 @@ private fun Header(form: NewKeyForm, onClose: () -> Unit, modifier: Modifier = M
         )
         HpCircleButton(
             icon = HpUiIcons.CLOSE,
+            iconSize = 18.dp,
             contentDescription = stringResource(R.string.settings_close),
             onClick = onClose,
             enabled = !form.isBusy,

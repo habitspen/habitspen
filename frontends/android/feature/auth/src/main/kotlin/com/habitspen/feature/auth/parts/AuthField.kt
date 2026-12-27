@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -188,13 +189,19 @@ private fun handler(action: ImeAction, onDone: () -> Unit): KeyboardActionHandle
     if (action == ImeAction.Done) KeyboardActionHandler { onDone() } else null
 
 @Composable
-private fun typedStyle(): TextStyle = HpType.body(sizeSp = 17f, color = HpTheme.colors.ink, lineHeightMultiple = 1.25f)
+private fun typedStyle(): TextStyle = HpType.body(
+    sizeSp = 17f,
+    color = HpTheme.colors.ink,
+    letterSpacingSp = HpType.FIELD_SPACING,
+    lineHeightMultiple = 1.25f,
+)
 
 @Composable
-private fun hintStyle(): TextStyle =
-    HpType.body(sizeSp = 17f, color = HpTheme.colors.placeholder, lineHeightMultiple = 1.25f)
+private fun hintStyle(): TextStyle = typedStyle().copy(color = HpTheme.colors.placeholder)
 
 // Outfit's bullet at 20 is about 4.5 wide; Urbanist's would be a tiny speck.
+@Composable
+@ReadOnlyComposable
 private fun dotStyle(color: Color): TextStyle = HpType.display(
     sizeSp = 20f,
     color = color,

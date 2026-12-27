@@ -38,6 +38,7 @@ import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.WEEKDAY_LONG
@@ -80,6 +81,7 @@ internal fun HabitCalendarCard(
             .fillMaxWidth()
             .padding(bottom = HpSpace.L)
             .hpSurface(colors, CARD, colors.card)
+            .hpInsideEdge()
             .padding(18.dp),
     ) {
         Months(calendar = calendar, isPercent = isPercent, onEvent = onEvent)
@@ -139,7 +141,7 @@ private fun MonthHeader(
                 controller = slide,
                 fallback = calendar.shown,
                 labelFor = { monthYear(it) },
-                style = HpType.heading(sizeSp = 20f),
+                style = HpType.heading(sizeSp = 20f, letterSpacingSp = -0.3f),
             )
             HpSlideLabel(
                 controller = slide,

@@ -202,7 +202,7 @@ Android creates receivers and services itself, so they can't take constructor pa
 | `com.google.android.gms`, `com.google.firebase`, `com.google.android.play` | F-Droid and direct-APK builds ([distribution](../../product/android-distribution-and-self-hosting.md)) | — |
 | `com.google.android.material`, `androidx.compose.material:material*`, `androidx.compose.material3` | custom design; size | — |
 | `com.google.dagger`, `io.insert-koin`, `dev.zacsweers.metro` | [ADR 0004](adr/0004-dependency-injection.md) | — |
-| `com.squareup.retrofit2`, `io.ktor`, `com.google.code.gson`, `com.squareup.moshi` | [ADR 0003](adr/0003-networking-and-serialization.md) | — |
+| `com.squareup.retrofit2`, `io.ktor`, `com.google.code.gson`, `com.squareup.moshi` | [ADR 0003](adr/0003-networking-and-serialization.md) | Moshi in `:benchmark`, which is never part of the app ([02b X6](02b-coding-standards-and-slop-ban.md#7-exceptions-register)) |
 | `androidx.room3`, `app.cash.sqldelight`, `io.requery` | [ADR 0007](adr/0007-sql-ported-from-flutter.md) | — |
 | `androidx.room` (2.x), `androidx.work` | our data stays out of them ([ADR 0007](adr/0007-sql-ported-from-flutter.md)) and nothing in the first version brings them in; the exception of [ADR 0012](adr/0012-room-only-inside-workmanager.md) waits with widgets | — |
 | `androidx.navigation:navigation-compose` (string routes) | [ADR 0005](adr/0005-navigation-and-state.md) | — |
@@ -244,7 +244,7 @@ The exact versions, and why these, are in [stage-a-setup.md §1](stage-a-setup.m
 | `habitspen.android.compose` | designsystem, ui, features, `:app` | Compose compiler, `config/compose/stability.conf`, stability reports |
 | `habitspen.android.feature` | each `:feature:*` | library + compose + the standard feature dependencies of §4 |
 | `habitspen.android.application` | `:app` | SDK levels, version code from the version name (target 0, ADR 0001 rule 3), signing, R8, ABIs, release checks |
-| `habitspen.android.test` | `:benchmark` | `com.android.test`, Macrobenchmark, baseline profile producer |
+| (none) | `:benchmark` | its own build file: `com.android.test`, Macrobenchmark, baseline profile producer |
 | `habitspen.quality` | applied by every plugin above | detekt, Lint options and `lintChecks(:tooling:lint-rules)`, `ModuleRules`, banned dependencies, dependency locking, test-count ratchet |
 
 The plugins are Kotlin classes (`Plugin<Project>`), not precompiled script plugins, so they compile once and share `ModuleRules.kt`. Module build files hold only their plugin, `namespace` and the dependencies their §4 row allows.

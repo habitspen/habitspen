@@ -1,15 +1,18 @@
 package com.habitspen.feature.journal.writer
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,8 +41,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.controls.HpPillButton
 import com.habitspen.core.designsystem.controls.HpSheet
+import com.habitspen.core.designsystem.controls.HpTallSheet
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.icons.HpHabitIcons
 import com.habitspen.core.designsystem.icons.HpIcon
@@ -47,12 +53,17 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.ui.refusalText
 import com.habitspen.feature.journal.R
 import com.habitspen.feature.journal.sheets.SheetTitleRow
 
-private const val PROMPTS_SHARE = 0.9f
+private const val PROMPTS_SHARE = 0.92f
+internal const val PROMPTS_LAYER = "writer-prompts"
+
+// 14, and the 4 that Flutter adds inside an outlined field.
+private val FIELD_SIDES = 18.dp
 
 /** *My prompts*, a sheet over the writer (J-06, `§8`); [sheet] is null while it is closed. */
 @Composable
@@ -60,8 +71,14 @@ internal fun PromptsOverlay(sheet: PromptsSheet?, onEvent: (WriterEvent) -> Unit
     // What it showed stays on it while it slides away.
     var last by remember { mutableStateOf(sheet) }
     if (sheet != null) last = sheet
-    HpSheet(visible = sheet != null, onDismiss = { onEvent(WriterEvent.ClosePrompts) }) {
-        last?.let { PromptsContent(sheet = it, onEvent = onEvent) }
+    HpSheet(
+        visible = sheet != null,
+        onDismiss = { onEvent(WriterEvent.ClosePrompts) },
+        modifier = Modifier.testTag(PROMPTS_LAYER),
+    ) {
+        HpTallSheet(share = PROMPTS_SHARE) {
+            last?.let { PromptsContent(sheet = it, onEvent = onEvent) }
+        }
     }
 }
 
@@ -73,7 +90,7 @@ internal fun PromptsContent(sheet: PromptsSheet, onEvent: (WriterEvent) -> Unit,
         if (sheet.added > 0) field.clearText()
     }
     val add = { onEvent(WriterEvent.AddPrompt(field.text.toString())) }
-    Column(modifier = modifier.fillMaxWidth().fillMaxHeight(PROMPTS_SHARE).padding(horizontal = HpSpace.TAB_PADDING)) {
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = HpSpace.TAB_PADDING)) {
         SheetTitleRow(
             title = stringResource(R.string.journal_my_prompts),
             modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
@@ -82,7 +99,6 @@ internal fun PromptsContent(sheet: PromptsSheet, onEvent: (WriterEvent) -> Unit,
                 label = stringResource(R.string.journal_done),
                 onClick = { onEvent(WriterEvent.ClosePrompts) },
                 reversed = true,
-                compact = true,
             )
         }
         Row(
@@ -90,7 +106,7 @@ internal fun PromptsContent(sheet: PromptsSheet, onEvent: (WriterEvent) -> Unit,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PromptField(field = field, onAdd = add, modifier = Modifier.weight(1f))
-            HpPillButton(label = stringResource(R.string.journal_add), onClick = add, reversed = true, compact = true)
+            HpPillButton(label = stringResource(R.string.journal_add), onClick = add, reversed = true)
         }
         sheet.problem?.let {
             BasicText(
@@ -106,14 +122,20 @@ internal fun PromptsContent(sheet: PromptsSheet, onEvent: (WriterEvent) -> Unit,
 @Composable
 private fun PromptField(field: TextFieldState, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val colors = HpTheme.colors
-    val style = HpType.body(sizeSp = 15f, weight = FontWeight.Medium, color = colors.ink)
+    val style = HpType.body(
+        sizeSp = 15f,
+        weight = FontWeight.Medium,
+        color = colors.ink,
+        letterSpacingSp = HpType.FIELD_SPACING,
+        lineHeightMultiple = HpType.FIELD_LINE,
+    )
     val hint = stringResource(R.string.journal_prompt_hint)
     BasicTextField(
         state = field,
         modifier = modifier
-            .hpSurface(colors = colors, cornerRadius = HpRadii.R16, color = colors.card)
+            .background(color = colors.card, shape = RoundedCornerShape(HpRadii.R16))
             .defaultMinSize(minHeight = 48.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = FIELD_SIDES, vertical = 12.dp),
         lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = style.forName(field.text.toString()),
         keyboardOptions = KeyboardOptions(
@@ -126,7 +148,7 @@ private fun PromptField(field: TextFieldState, onAdd: () -> Unit, modifier: Modi
             if (field.text.isEmpty()) {
                 BasicText(
                     text = hint,
-                    style = style.copy(color = colors.placeholder),
+                    style = style.copy(color = colors.placeholder, fontSize = 14.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -151,6 +173,7 @@ private fun OwnPrompts(own: List<OwnPrompt>, onDelete: (OwnPrompt) -> Unit) {
     }
     LazyColumn(
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(own, key = { it.id.value }) { prompt -> OwnPromptRow(prompt = prompt, onDelete = { onDelete(prompt) }) }
@@ -165,7 +188,8 @@ private fun OwnPromptRow(prompt: OwnPrompt, onDelete: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .hpSurface(colors = colors, cornerRadius = HpRadii.R18, color = colors.card)
-            .padding(start = 14.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+            .hpInsideEdge()
+            .padding(start = 14.dp, top = 10.dp, end = 8.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(

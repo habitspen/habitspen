@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -140,6 +141,15 @@ public class TodayScreenTest {
         compose.onNodeWithContentDescription("Done editing layout").performClick()
         assertEquals(listOf(TodayEvent.Resize(HabitId("Alpha")), TodayEvent.LeaveModes), events.drop(1))
         assertEquals(before.last(), tile("Completed").getUnclippedBoundsInRoot())
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    public fun theEditLayoutPillStaysLowWithLargeText() {
+        show(parts)
+
+        // Today's app: tight lines and nothing above or below, so twice the text still fits the 48 dp of its touch.
+        compose.onNodeWithText("Edit layout").assertHeightIsEqualTo(48.dp)
     }
 
     @Test

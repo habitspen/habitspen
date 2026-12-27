@@ -151,6 +151,7 @@ private fun Ways(preview: ImportPreview, onEvent: (DataEvent) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         HpPillButton(
+            minHeight = 40.dp,
             label = stringResource(R.string.settings_import_cancel),
             onClick = { onEvent(DataEvent.CancelImport) },
             primary = false,
@@ -158,6 +159,7 @@ private fun Ways(preview: ImportPreview, onEvent: (DataEvent) -> Unit) {
             modifier = Modifier.weight(1f),
         )
         HpPillButton(
+            minHeight = 40.dp,
             label = stringResource(go),
             onClick = { onEvent(DataEvent.ConfirmImport) },
             enabled = !preview.isImporting,

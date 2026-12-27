@@ -62,6 +62,21 @@ class BannedDependenciesTest {
     }
 
     @Test
+    fun `Moshi is allowed only in the module that is never packed`() {
+        assertNull(BannedDependencies.violationOrNull("com.squareup.moshi", "moshi", "implementation", ":benchmark"))
+        assertNotNull(BannedDependencies.violationOrNull("com.squareup.moshi", "moshi", "implementation", ":app"))
+        assertNotNull(BannedDependencies.violationOrNull("com.google.code.gson", "gson", "implementation", ":benchmark"))
+    }
+
+    @Test
+    fun `the test runner on the PC may bring what it needs, only where nothing is packed`() {
+        val runner = "unified-test-platform-android-test-plugin-host-additional-test-output"
+        assertNull(BannedDependencies.violationOrNull("com.google.dagger", "dagger", runner, ":benchmark"))
+        assertNotNull(BannedDependencies.violationOrNull("com.google.dagger", "dagger", runner, ":app"))
+        assertNotNull(BannedDependencies.violationOrNull("com.google.dagger", "dagger", "implementation", ":benchmark"))
+    }
+
+    @Test
     fun `approved libraries pass`() {
         assertNull(BannedDependencies.violationOrNull("androidx.compose.foundation", "foundation", "implementation"))
         assertNull(BannedDependencies.violationOrNull("androidx.sqlite", "sqlite-bundled", "implementation"))

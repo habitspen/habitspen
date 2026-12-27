@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -35,12 +36,15 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.motion.HpEasing
+import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.dayMonth
 import com.habitspen.feature.stats.R
@@ -71,11 +75,12 @@ internal fun TrendCard(
         modifier = modifier
             .fillMaxWidth()
             .hpSurface(colors, CARD_RADIUS, colors.card)
+            .hpInsideEdge()
             .padding(start = HpSpace.L, end = HpSpace.L, top = 18.dp, bottom = 14.dp),
     ) {
         BasicText(
             text = stringResource(R.string.stats_trend_title, days.size),
-            style = HpType.heading(sizeSp = 20f, color = colors.ink),
+            style = HpType.heading(sizeSp = 20f, color = colors.ink, letterSpacingSp = -0.3f),
             modifier = Modifier.padding(horizontal = 2.dp).padding(bottom = HpSpace.M),
         )
         if (days.none { it.score != null }) {
@@ -115,12 +120,14 @@ private fun TrendChart(days: List<TrendDay>, read: () -> Int?, onRead: (Int?) ->
     val palette = TrendColors(
         grid = colors.line,
         accent = colors.accent,
-        daily = colors.muted,
+        daily = HpColors.chartDaily(colors.isDark),
         ink = colors.ink,
         ring = if (colors.isDark) colors.background else colors.switchKnob,
         isDark = colors.isDark,
     )
-    val labels = rememberLabels(days, HpType.body(14f, FontWeight.SemiBold, colors.muted, tabular = true))
+    // Painted by hand, as today's app paints them: the font's own line.
+    val labelStyle = HpType.body(14f, FontWeight.SemiBold, colors.muted, tabular = true, lineHeightMultiple = null)
+    val labels = rememberLabels(days, labelStyle)
     val nowRead by rememberUpdatedState(read)
     val nowOnRead by rememberUpdatedState(onRead)
     Canvas(
@@ -196,15 +203,15 @@ private fun Modifier.chartTouch(count: Int, read: () -> Int?, onRead: (Int?) -> 
 }
 
 @Composable
-private fun rememberLabels(days: List<TrendDay>, style: TextStyle): TrendLabels {
+internal fun rememberLabels(days: List<TrendDay>, style: TextStyle): TrendLabels {
     val measurer = rememberTextMeasurer()
     val percents = gridValues.map { stringResource(R.string.stats_percent, it) }
     val dates = datedIndices(days.size).map { dayMonth(days[it].day) }
-    return remember(measurer, percents, dates, style) {
-        TrendLabels(
-            scores = percents.map { measurer.measure(it, style, maxLines = 1) },
-            dates = dates.map { measurer.measure(it, style, maxLines = 1) },
-        )
+    // Today's app paints these at their own size, whatever the phone's text setting: larger ones run into each other.
+    val unscaled = Density(density = LocalDensity.current.density, fontScale = 1f)
+    return remember(measurer, percents, dates, style, unscaled) {
+        fun measured(text: String) = measurer.measure(text, style, maxLines = 1, density = unscaled)
+        TrendLabels(scores = percents.map(::measured), dates = dates.map(::measured))
     }
 }
 
@@ -229,6 +236,9 @@ private fun readingSpoken(day: TrendDay, today: LocalDate): String {
     return stringResource(R.string.stats_trend_reading, dayLabel(day.day, today), daily, average)
 }
 
+/** How long a line's key is, and how far its words stand from it. */
+private class KeySize(val width: Dp, val gap: Dp)
+
 /** What the two lines are, or what they say about the day being read. */
 // Reason: FlowRow moves the second line's name below the first when the text is large.
 @OptIn(ExperimentalLayoutApi::class)
@@ -238,21 +248,26 @@ private fun Legend(days: List<TrendDay>, today: LocalDate, read: () -> Int?) {
     LocalTrendProbe.current?.invoke(TrendPart.LEGEND)
     val day = read()?.let(days::get)
     val none = "\u2013"
+    val daily = HpColors.chartDaily(colors.isDark)
+    // Today's app draws the keys longer when the legend names the lines than when it reads a day.
+    val key = if (day == null) KeySize(width = 18.dp, gap = 8.dp) else KeySize(width = 14.dp, gap = 6.dp)
     FlowRow(
         modifier = Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = LEGEND_HEIGHT),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        horizontalArrangement = Arrangement.spacedBy(if (day == null) 16.dp else 14.dp),
+        // From the top of its room, as today's app does: the room is for large text.
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (day == null) {
-            LegendKey(stringResource(R.string.stats_legend_average), colors.accent, 3.5.dp, colors.ink)
-            LegendKey(stringResource(R.string.stats_legend_daily), colors.muted, 2.dp, colors.muted)
+            LegendKey(stringResource(R.string.stats_legend_average), colors.accent, 3.5.dp, colors.ink, key)
+            LegendKey(stringResource(R.string.stats_legend_daily), daily, 2.dp, colors.muted, key)
         } else {
-            val daily = day.score?.let { stringResource(R.string.stats_percent, it) } ?: none
+            val score = day.score?.let { stringResource(R.string.stats_percent, it) }
             val average = day.average?.let { stringResource(R.string.stats_percent, it) } ?: none
             LegendWords(dayLabel(day.day, today), colors.ink)
-            LegendKey(stringResource(R.string.stats_legend_day_daily, daily), colors.muted, 2.dp, colors.muted)
-            LegendKey(stringResource(R.string.stats_legend_day_average, average), colors.accent, 3.5.dp, colors.ink)
+            LegendKey(stringResource(R.string.stats_legend_day_daily, score ?: none), daily, 2.dp, colors.muted, key)
+            val averaged = stringResource(R.string.stats_legend_day_average, average)
+            LegendKey(averaged, colors.accent, 3.5.dp, colors.ink, key)
         }
     }
     if (day == null) {
@@ -270,9 +285,9 @@ private fun LegendWords(text: String, color: Color) {
 }
 
 @Composable
-private fun LegendKey(text: String, line: Color, thickness: Dp, ink: Color) {
+private fun LegendKey(text: String, line: Color, thickness: Dp, ink: Color, key: KeySize) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 16.dp, height = thickness).background(line, CircleShape))
-        Box(Modifier.padding(start = 7.dp)) { LegendWords(text, ink) }
+        Box(Modifier.size(width = key.width, height = thickness).background(line, CircleShape))
+        Box(Modifier.padding(start = key.gap)) { LegendWords(text, ink) }
     }
 }

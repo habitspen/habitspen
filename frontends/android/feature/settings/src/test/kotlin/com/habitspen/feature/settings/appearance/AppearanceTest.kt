@@ -1,9 +1,14 @@
 package com.habitspen.feature.settings.appearance
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.habitspen.core.data.Appearance
 import com.habitspen.core.data.DeviceSetting
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -29,14 +34,16 @@ public class AppearanceTest {
 
     private val chosen = mutableListOf<DeviceSetting>()
 
-    private fun show(appearance: Appearance = Appearance()) {
+    private fun show(appearance: Appearance = Appearance(), width: Dp = Dp.Unspecified) {
         rule.compose.setContent {
             HpTheme {
-                AppearanceContent(
-                    state = AppearanceUiState(appearance = appearance),
-                    onEvent = { if (it is AppearanceEvent.Choose) chosen += it.setting },
-                    onBack = {},
-                )
+                Box(modifier = Modifier.width(width)) {
+                    AppearanceContent(
+                        state = AppearanceUiState(appearance = appearance),
+                        onEvent = { if (it is AppearanceEvent.Choose) chosen += it.setting },
+                        onBack = {},
+                    )
+                }
             }
         }
     }
@@ -74,5 +81,39 @@ public class AppearanceTest {
             DeviceSetting.Haptics(true),
         )
         assertEquals(expected, chosen)
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    public fun `large text keeps two theme cards in a row, as today's app does`() {
+        show()
+
+        val light = rule.compose.onNodeWithContentDescription("Light: Grey mist").fetchSemanticsNode()
+        val dark = rule.compose.onNodeWithContentDescription("Dark: Graphite").fetchSemanticsNode()
+
+        assertEquals(light.positionInRoot.y, dark.positionInRoot.y, 1f)
+    }
+
+    @Test
+    public fun `a long accent name stays on one line on a narrow screen`() {
+        show(width = 260.dp)
+
+        val blue = rule.compose.onNodeWithContentDescription("Blue accent colour").fetchSemanticsNode()
+        val magenta = rule.compose.onNodeWithContentDescription("Magenta accent colour").fetchSemanticsNode()
+
+        assertEquals(blue.size.height, magenta.size.height)
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    public fun `the two rows of accents stand 6 apart, as in today's app`() {
+        show()
+
+        val orange = rule.compose.onNodeWithContentDescription("Orange accent colour").fetchSemanticsNode()
+        val green = rule.compose.onNodeWithContentDescription("Green accent colour").fetchSemanticsNode()
+        val gap = green.positionInRoot.y - orange.positionInRoot.y - orange.size.height
+
+        // Two pixels to a dp on this screen.
+        assertEquals(12f, gap, 1f)
     }
 }

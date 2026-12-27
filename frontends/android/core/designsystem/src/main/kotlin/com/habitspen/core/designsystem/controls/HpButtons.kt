@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpRaised
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.designsystem.theme.hpTopHighlight
@@ -123,8 +125,11 @@ private val COMPACT_PILL = 44.dp
 private val SMALL_PILL_GAP = 7.dp
 private val COMPACT_PADDING = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
 private val PILL_PADDING = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+private val LOW_PILL_PADDING = PaddingValues(horizontal = 15.dp, vertical = 8.dp)
 private val SMALL_PILL_HEIGHT = 40.dp
-private val SMALL_PILL_PADDING = PaddingValues(start = 11.dp, top = 6.dp, end = 15.dp, bottom = 6.dp)
+
+// Nothing above or below, as in today's app: the least height gives the room, so large text doesn't make it taller.
+private val SMALL_PILL_PADDING = PaddingValues(start = 11.dp, end = 15.dp)
 
 /**
  * Surface control button (`HpSurfaceButton` in `hp_controls.dart`). Grows with large text and
@@ -138,6 +143,7 @@ public fun HpSurfaceButton(
     cornerRadius: Dp = HpRadii.FULL,
     contentPadding: PaddingValues = SMALL_PILL_PADDING,
     haptic: HapticTick? = null,
+    minHeight: Dp = SMALL_PILL_HEIGHT,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = HpTheme.colors
@@ -147,7 +153,7 @@ public fun HpSurfaceButton(
             .hpPress(onClick = onClick, enabled = enabled, haptic = haptic)
             .wrapContentHeight()
             .hpSurface(colors = colors, cornerRadius = cornerRadius)
-            .defaultMinSize(minHeight = SMALL_PILL_HEIGHT)
+            .defaultMinSize(minHeight = minHeight)
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(space = HpSpace.S, alignment = Alignment.CenterHorizontally),
@@ -206,9 +212,14 @@ public fun HpPillButton(
     spoken: String? = null,
 ) {
     val colors = HpTheme.colors
-    val drawnHeight = minHeight ?: COMPACT_PILL.takeIf { compact }
-    // The full-width answers of a dialog are written larger than the pills on a screen.
-    val isSmall = reversed || drawnHeight != null
+    // The full-width answers of a dialog are higher and written larger than the pills on a screen.
+    val drawnHeight = minHeight ?: COMPACT_PILL.takeIf { compact } ?: SMALL_PILL_HEIGHT.takeIf { reversed }
+    val isSmall = drawnHeight != null
+    val ownPadding = when {
+        compact -> COMPACT_PADDING
+        isSmall -> LOW_PILL_PADDING
+        else -> PILL_PADDING
+    }
     val foreground = when {
         destructive -> HpColors.PureWhite
         reversed -> colors.reverseInk
@@ -222,7 +233,7 @@ public fun HpPillButton(
             .hpPress(onClick = onClick, enabled = enabled, pressedScale = CIRCLE_PRESSED_SCALE, haptic = haptic)
             .drawnAt(drawnHeight)
             .pillGround(colors = colors, primary = primary, destructive = destructive, reversed = reversed)
-            .padding(contentPadding ?: if (compact) COMPACT_PADDING else PILL_PADDING),
+            .padding(contentPadding ?: ownPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(
             space = if (isSmall) SMALL_PILL_GAP else HpSpace.S,
@@ -249,6 +260,8 @@ private fun PillIcon(icon: HpIconName?, tint: Color) {
 private fun Modifier.drawnAt(height: Dp?): Modifier =
     if (height == null) this else wrapContentHeight().defaultMinSize(minHeight = height)
 
+@Composable
+@ReadOnlyComposable
 private fun pillText(isSmall: Boolean, isFilled: Boolean, color: Color): TextStyle = when {
     !isSmall -> HpType.label(color = color)
 
@@ -278,12 +291,13 @@ private fun Modifier.pillGround(
             background(color = colors.reverse, shape = shape)
                 .border(width = 1.dp, color = colors.raisedBorder, shape = shape)
                 .hpTopHighlight(color = colors.raisedTopHighlight, cornerRadius = HpRadii.FULL)
+                .hpInsideEdge()
 
         reversed -> background(color = colors.reverse, shape = shape)
 
         primary -> background(color = colors.callToActionBackground, shape = shape)
 
-        else -> hpSurface(colors = colors, cornerRadius = HpRadii.FULL)
+        else -> hpSurface(colors = colors, cornerRadius = HpRadii.FULL).hpInsideEdge()
     }
 }
 
@@ -299,7 +313,7 @@ public fun HpCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     diameter: Dp = 40.dp,
-    iconSize: Dp = 18.dp,
+    iconSize: Dp = if (diameter >= 44.dp) 22.dp else 20.dp,
     enabled: Boolean = true,
     raised: Boolean = false,
     active: Boolean = false,

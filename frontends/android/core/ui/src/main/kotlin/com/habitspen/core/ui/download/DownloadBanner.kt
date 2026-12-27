@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.HpSpinner
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.model.groupDigits
 import com.habitspen.core.ui.R
@@ -79,6 +80,7 @@ public fun DownloadBanner(title: DownloadTitle, rows: Int, modifier: Modifier = 
                 shape = shape,
             )
             .hpTopHighlight(colors.hairTopHighlight, CORNERS)
+            .hpInsideEdge()
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .clearAndSetSemantics {
                 contentDescription = "$heading $said"

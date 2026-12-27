@@ -66,7 +66,7 @@ Whether a sound is pleasant and a vibration strong enough only a person can say.
 
 ### 2.1 How
 
-Android's own counter `gfxinfo` doesn't see Flutter, and Google's Macrobenchmark can't look into an installed release app that doesn't allow it. **What both apps have in common is the screen:** Android notes when each picture of an app was shown. So `tool/measure_speed.py` uses the method of [stage-b.md §6.2](stage-b.md#62-speed-rules-each-with-a-check):
+Android's own counter `gfxinfo` doesn't see Flutter, and Google's Macrobenchmark can't look into an installed release app that doesn't allow it. **What both apps have in common is the screen:** Android notes when each picture was shown. `tool/measure_speed.py` reads that from a **Perfetto trace** (`android.surfaceflinger.frametimeline`), one per touch:
 
 ```powershell
 python tool\measure_speed.py --serial RF8WC04AAZY --apps kapp,fapp --runs 3
@@ -76,18 +76,18 @@ python tool\measure_speed.py --serial RF8WC04AAZY --apps kapp --only tab_change 
 For each action, ten times:
 
 1. bring the app to the action's start (the steps are in the list), wait 600 ms;
-2. `dumpsys SurfaceFlinger --latency-clear`, then the touch (`input swipe`, `input tap`, or `input motionevent` for a held drag), all in one `adb shell` call so that the cable adds no pauses;
-3. `dumpsys SurfaceFlinger --latency "<layer>"`: the first line is the length of one refresh, then up to 127 pictures. **The list holds about 2 s,** so it is read after each single touch, never after all ten;
-4. pictures before the touch and the ones that Android marks as not shown yet (`9223372036854775807`) are left out.
+2. start the trace, then the touch (`input swipe` or `input tap`), wait until the screen is still, stop the trace; all in one `adb shell` call so that the cable adds no pauses;
+3. count the **screen's** pictures in the trace. A picture that only other windows drew (the status bar) is left out. Fapp draws into a layer of its own that Android doesn't follow by name, so the screen's pictures are counted. Kapp's window is named on every picture it draws, so for Kapp a picture that names no window (a refresh with nothing newly drawn) is left out too; for Fapp it can't be told apart and counts.
 
 **Late** is a gap between two shown pictures of more than 1.5 refreshes **while something moves:** between the first and the last picture of the movement. A gap longer than 250 ms ends a movement if the action lists a pause there; otherwise it counts, and is printed as *longest pause*.
 
 **The share of an action** is late gaps ÷ all gaps of its ten touches. Also printed: number of pictures, longest pause.
 
-- **The layer:** of `dumpsys SurfaceFlinger --list` the lines with the app's name; of these the one that gets new pictures while a finger scrolls. Fapp draws into one called `SurfaceView[…]`, Kapp into its window's own. The tool finds it at the start and stops if none or two move.
+- **Why not `dumpsys SurfaceFlinger --latency`,** the method of [stage-b.md §6.2](stage-b.md#62-speed-rules-each-with-a-check) this plan first named: tried 26 Dec 2026 on the A15 (Android 17), where the list only shows a movement's pictures once the **next** movement begins, so every gap it gave was wrong.
 - **Package names:** Kapp `com.habitspen.app.next`, `preview` build; Fapp `com.habitspen.app`.
-- **Places** are kept in `tool/speed-actions.json`, per phone and app, as parts of the screen (0 to 1). They are found once: Kapp's with `uiautomator dump`, Fapp's from a screenshot. TalkBack or `uiautomator` never run during a measurement: both make Flutter do extra work.
-- **After each touch the tool proves that it hit:** a picture before and after must differ. If not, the action is *not measured*, never 0 %.
+- **Places** are kept in `tool/speed-actions.json`, in pixels per phone, for both apps and where needed for one. They are found once: Kapp's with `uiautomator dump`, Fapp's from a screenshot. TalkBack or `uiautomator` never run during a measurement: both make Flutter do extra work.
+- **After each touch the tool proves that it hit:** a picture before and after must differ, and the app must still be in front. If not, the action is *not measured*, never 0 %.
+- While it runs the tool fixes the brightness, keeps the screen on and allows no pop-ups; afterwards it puts all three back, also after a run that was stopped.
 
 ### 2.2 Fair
 

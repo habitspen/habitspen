@@ -150,10 +150,12 @@ private fun AboutRow(icon: HpIconName, title: String, line: String, trailing: Hp
             .heightIn(min = 68.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        // 12 after the disc and 8 before the arrow, as in today's app.
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
+                .padding(end = 4.dp)
                 .size(40.dp)
                 .background(colors.raised, CircleShape)
                 .border(width = 1.dp, color = colors.hairBorder, shape = CircleShape),

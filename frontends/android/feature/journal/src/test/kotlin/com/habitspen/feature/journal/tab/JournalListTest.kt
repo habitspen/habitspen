@@ -3,14 +3,24 @@ package com.habitspen.feature.journal.tab
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.habitspen.core.designsystem.motion.HpHaptics
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.motion.MotionLevel
@@ -19,6 +29,8 @@ import com.habitspen.core.model.JournalEntryId
 import com.habitspen.core.testingandroid.ScreenshotRule
 import com.habitspen.feature.journal.TODAY
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,6 +87,39 @@ public class JournalListTest {
 
         assertEquals(listOf("write"), opened)
         assertEquals(listOf<JournalEvent>(JournalEvent.OpenEntry(JournalEntryId("a"))), events)
+    }
+
+    /** J-03: the score stands in the right half of the day's line, as today's app sets the two. */
+    @Test
+    public fun theDaysScoreStartsInTheMiddleOfItsLine() {
+        show(journalSample)
+
+        val day = compose.onNodeWithText("Today").getUnclippedBoundsInRoot()
+        val score = compose.onNodeWithText("80% · 4 of 5 done").getUnclippedBoundsInRoot()
+
+        assertEquals(188f, score.left.value, 1f)
+        assertEquals(27f, day.height.value, 1f)
+    }
+
+    /** J-03: no … where the cut falls on a line break of the writer's own, as in today's app. */
+    @Test
+    public fun aPreviewCutBetweenTwoLinesHasNoEllipsis() {
+        val lines = card("a", preview = listOf("one", "two", "three", "four", "five").joinToString(separator = "\n"))
+        val words = card("b", preview = "word ".repeat(200))
+        show(longJournal(1).copy(days = listOf(JournalDay(TODAY, "Today", null, listOf(lines, words)))))
+
+        val cutBetween = compose.onNodeWithText("one", substring = true, useUnmergedTree = true).layout()
+        val cutWithin = compose.onNodeWithText("word", substring = true, useUnmergedTree = true).layout()
+
+        assertEquals(4, cutBetween.lineCount)
+        assertFalse(cutBetween.isLineEllipsized(3))
+        assertTrue(cutWithin.isLineEllipsized(3))
+    }
+
+    private fun SemanticsNodeInteraction.layout(): TextLayoutResult {
+        val found = mutableListOf<TextLayoutResult>()
+        fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(found)
+        return found.single()
     }
 
     /** J-01, J-02. */
@@ -164,6 +209,17 @@ public class JournalListTest {
         assertEquals(listOf<JournalEvent>(JournalEvent.ClearAll), events)
     }
 
+    /** Today's app: 12 under the header, a 1 line, the list's 12 and the card's 48. */
+    @Test
+    public fun theEmptyMessageStandsAsFarDownAsInTodaysApp() {
+        show(JournalUiState(isReading = false, emptiness = Emptiness.NO_ENTRIES))
+
+        val count = compose.onNodeWithText("All journals · 0 entries").getUnclippedBoundsInRoot()
+        val message = compose.onNodeWithText("Your journal is empty").getUnclippedBoundsInRoot()
+
+        assertEquals(73f, (message.top - count.bottom).value, 0.5f)
+    }
+
     /** Spec §1: until the entries are read there is the header and no text. */
     @Test
     public fun whileReadingThereIsNoCountAndNoButton() {
@@ -171,5 +227,27 @@ public class JournalListTest {
 
         compose.onNodeWithText("Your journal is empty").assertDoesNotExist()
         compose.onNodeWithContentDescription("New journal entry").assertDoesNotExist()
+    }
+
+    /** Today's app gives its text fields its toolkit's wider spacing, 0.5 where a style names none. */
+    @Test
+    public fun theSearchFieldHasTheSpacingOfTodaysFields() {
+        show(journalSample.copy(search = SearchState(open = true)))
+
+        assertEquals(0.5f, compose.onNode(hasSetTextAction()).spacing())
+    }
+
+    @Test
+    public fun theSearchKeyboardsKeySaysDoneAsInTodaysApp() {
+        show(journalSample.copy(search = SearchState(open = true)))
+
+        compose.onNode(hasSetTextAction())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Done))
+    }
+
+    private fun SemanticsNodeInteraction.spacing(): Float {
+        val found = mutableListOf<TextLayoutResult>()
+        fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(found)
+        return found.single().layoutInput.style.letterSpacing.value
     }
 }

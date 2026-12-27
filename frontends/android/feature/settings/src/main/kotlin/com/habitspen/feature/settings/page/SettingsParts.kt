@@ -39,6 +39,7 @@ import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpRaised
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.designsystem.theme.hpTopHighlight
@@ -51,7 +52,8 @@ private const val DISABLED = 0.45f
 private const val DANGER_EDGE = 0.45f
 
 /** The surface of a card on a Settings page. */
-internal fun Modifier.settingsCard(colors: HpColors): Modifier = hpSurface(colors, CARD_RADIUS, colors.card)
+internal fun Modifier.settingsCard(colors: HpColors): Modifier =
+    hpSurface(colors, CARD_RADIUS, colors.card).hpInsideEdge()
 
 /**
  * One row's part of a card that is as long as a list: only the first is round above, only the last
@@ -81,6 +83,7 @@ internal fun Modifier.cardSlice(colors: HpColors, isFirst: Boolean, isLast: Bool
             )
         }
     }.then(if (isFirst) Modifier.hpTopHighlight(colors.hairTopHighlight, CARD_RADIUS) else Modifier)
+        .padding(start = 1.dp, top = if (isFirst) 1.dp else 0.dp, end = 1.dp, bottom = if (isLast) 1.dp else 0.dp)
 
 // The plan's "large text": 14 sp drawn as 20 dp or more.
 private const val LARGE_PROBE_SP = 14
@@ -181,9 +184,12 @@ internal fun OutlinePill(
         modifier = modifier
             .alpha(if (enabled) 1f else DISABLED)
             .hpPress(onClick = onClick, enabled = enabled, pressedScale = 0.96f)
-            .hpRaised(colors, CARD_RADIUS)
+            // Raised in colour and lit on top, but it casts no shadow and has this edge alone.
+            .background(color = colors.raised, shape = shape)
             .border(width = 1.5.dp, color = edge, shape = shape)
+            .hpTopHighlight(color = colors.raisedTopHighlight, cornerRadius = CARD_RADIUS)
             .heightIn(min = BUTTON_HEIGHT)
+            .hpInsideEdge(1.5.dp)
             .padding(horizontal = 18.dp, vertical = HpSpace.S),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
@@ -208,6 +214,7 @@ internal fun TonalPill(label: String, onClick: () -> Unit, modifier: Modifier = 
             .hpPress(onClick = onClick, enabled = enabled, pressedScale = 0.96f)
             .hpRaised(colors, CARD_RADIUS)
             .heightIn(min = BUTTON_HEIGHT)
+            .hpInsideEdge()
             .padding(horizontal = 18.dp, vertical = HpSpace.S),
         contentAlignment = Alignment.Center,
     ) {
@@ -263,13 +270,16 @@ private fun GuestButton(label: String, isReversed: Boolean, onClick: () -> Unit,
         val filled = Modifier.background(color = colors.reverse, shape = shape)
         if (colors.isGlass) filled.border(width = 1.dp, color = colors.raisedBorder, shape = shape) else filled
     } else {
-        Modifier.hpRaised(colors, CARD_RADIUS).border(width = 1.5.dp, color = colors.lineStrong, shape = shape)
+        Modifier
+            .background(color = colors.raised, shape = shape)
+            .border(width = 1.5.dp, color = colors.lineStrong, shape = shape)
     }
     Box(
         modifier = modifier
             .hpPress(onClick = onClick, pressedScale = 0.96f)
             .then(surface)
             .heightIn(min = BUTTON_HEIGHT)
+            .hpInsideEdge(1.5.dp)
             .padding(horizontal = HpSpace.M, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {

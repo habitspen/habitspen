@@ -49,7 +49,7 @@
     <string name="auth_terms_before">"By signing up you agree to the "</string>
     <string name="auth_terms">Terms</string>
     <string name="auth_terms_and">" and "</string>
-    <string name="auth_privacy">Privacy Policy</string>
+    <string name="auth_privacy">Privacy\u00A0Policy</string>
     <string name="auth_terms_after">.</string>
     <string name="auth_terms_no_browser">Couldn\'t open a browser. The terms is at %1$s</string>
     <string name="auth_privacy_no_browser">Couldn\'t open a browser. The policy is at %1$s</string>

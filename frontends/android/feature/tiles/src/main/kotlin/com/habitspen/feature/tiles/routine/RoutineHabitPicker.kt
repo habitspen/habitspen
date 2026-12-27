@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +31,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.controls.HpFieldHeader
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.icons.HpIcon
@@ -43,6 +44,9 @@ import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.Habit
 import com.habitspen.feature.tiles.R
+
+private const val NAME_SIZE = 15f
+private const val NAME_LINE = 1.15f
 
 private const val ON_BOX_ALPHA = 0.22f
 
@@ -108,6 +112,7 @@ private fun HabitPickTile(habit: Habit, selected: Boolean, onClick: () -> Unit, 
     val colors = HpTheme.colors
     val habitColor = HabitColors.forPalette(habit.color.palette, colors.isDark)
     val shape = RoundedCornerShape(HpRadii.R20)
+    val nameLines = with(LocalDensity.current) { NAME_SIZE.sp.toDp() } * NAME_LINE * 2
     Row(
         modifier = modifier
             .hpPress(onClick = onClick, pressedScale = 0.96f)
@@ -121,7 +126,8 @@ private fun HabitPickTile(habit: Habit, selected: Boolean, onClick: () -> Unit, 
                     true
                 }
             }
-            .defaultMinSize(minHeight = 64.dp)
+            // Room for two lines of the name at the person's text size.
+            .heightIn(min = maxOf(a = 64.dp, b = nameLines + 20.dp))
             .padding(start = 10.dp, top = HpSpace.S, end = HpSpace.M, bottom = HpSpace.S),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -147,9 +153,10 @@ private fun HabitPickTile(habit: Habit, selected: Boolean, onClick: () -> Unit, 
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = HpType.body(
-                sizeSp = 15f,
+                sizeSp = NAME_SIZE,
                 weight = FontWeight.Bold,
                 color = if (selected) colors.switchKnob else colors.ink,
+                lineHeightMultiple = NAME_LINE,
             ).forName(habit.name),
         )
     }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,7 +95,11 @@ internal fun HabitRow(row: HabitRowState, selected: Boolean?, onClick: () -> Uni
                     true
                 }
             }
-            .padding(horizontal = if (selected == true) 14.dp else 13.dp, vertical = 11.dp),
+            // The edge takes its own width inside today's row, so a ticked one is wider and higher.
+            .padding(
+                horizontal = if (selected == true) 14.dp else 13.dp,
+                vertical = if (selected == true) 12.dp else 11.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HabitBadge(look = row.look, modifier = Modifier.padding(end = HpSpace.M))
@@ -280,10 +285,14 @@ private fun ArchivedRow(look: HabitLook, onOpen: () -> Unit, onRestore: () -> Un
 internal fun Modifier.describedAs(description: String): Modifier = semantics { contentDescription = description }
 
 /** A row's name: today's app sets it 1.2 lines high. */
+@Composable
+@ReadOnlyComposable
 internal fun rowTitleStyle(color: Color): TextStyle =
     HpType.body(sizeSp = 16.5f, weight = FontWeight.Bold, color = color, lineHeightMultiple = 1.2f)
 
 /** The line under a row's name, 1.3 lines high. */
+@Composable
+@ReadOnlyComposable
 internal fun rowSubtitleStyle(color: Color): TextStyle =
     HpType.body(sizeSp = 14f, color = color, lineHeightMultiple = 1.3f)
 

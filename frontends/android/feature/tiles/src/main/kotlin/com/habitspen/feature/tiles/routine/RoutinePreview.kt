@@ -39,6 +39,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.domain.routine.autoRoutineIcon
 import com.habitspen.core.model.Habit
 import com.habitspen.core.model.IconKey
@@ -74,6 +75,7 @@ internal fun RoutinePreview(draft: RoutineDraft, picked: List<Habit>, modifier: 
             .fillMaxWidth()
             .background(color = background, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .hpInsideEdge()
             .padding(HpSpace.L),
         verticalArrangement = Arrangement.spacedBy(HpSpace.M),
     ) {
@@ -112,6 +114,7 @@ private fun PreviewName(draft: RoutineDraft) {
                     sizeSp = 21f,
                     weight = FontWeight.SemiBold,
                     color = if (name.isEmpty()) colors.muted else colors.ink,
+                    letterSpacingSp = -0.3f,
                 ).forName(name),
             )
             if (draft.hasTime && !badgeBelow) DaysBadge(draft)
@@ -129,6 +132,7 @@ private fun DaysBadge(draft: RoutineDraft) {
         modifier = Modifier
             .background(color = colors.raised, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .hpInsideEdge()
             .padding(horizontal = 11.dp, vertical = 5.dp),
         style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = colors.onSurfaceStrong),
     )
@@ -189,7 +193,7 @@ private fun TimeRange(draft: RoutineDraft) {
     BasicText(
         text = text,
         maxLines = 1,
-        style = HpType.display(sizeSp = 24f, weight = FontWeight.SemiBold, color = colors.ink),
+        style = HpType.heading(sizeSp = 24f, color = colors.ink, letterSpacingSp = -0.6f),
     )
 }
 

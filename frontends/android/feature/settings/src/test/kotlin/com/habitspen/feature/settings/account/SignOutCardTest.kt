@@ -25,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.time.LocalDate
 
 /** **Sign out of this phone?** says what would be lost, and takes the account's data with it (ST-02). */
@@ -55,6 +56,17 @@ public class SignOutCardTest {
         rule.compose.onNodeWithText("Sign out").performClick()
         rule.compose.onNodeWithText("Stay signed in").performClick()
         assertEquals(listOf(AccountEvent.SignOut, AccountEvent.StaySignedIn), events)
+    }
+
+    /** Android's own shade is far lighter than the theme's, which today's app uses. */
+    @Test
+    public fun `the page behind the card is shaded as deep as in today's app`() {
+        show(SignOutQuestion(waiting = 0))
+        rule.compose.waitForIdle()
+
+        val window = checkNotNull(ShadowDialog.getLatestDialog().window)
+
+        assertEquals(0x6B / 255f, window.attributes.dimAmount, 0.005f)
     }
 
     @Test

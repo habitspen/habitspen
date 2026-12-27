@@ -45,6 +45,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.trimWhiteSpace
 import com.habitspen.feature.settings.R
 import com.habitspen.feature.settings.page.AvatarCircle
@@ -177,7 +178,13 @@ private fun NameField(state: AccountUiState, onEvent: (AccountEvent) -> Unit, mo
     val shape = RoundedCornerShape(FIELD_RADIUS)
     val label = stringResource(R.string.settings_name_label)
     val hint = stringResource(R.string.settings_name_hint)
-    val style = HpType.body(sizeSp = 17f, weight = FontWeight.SemiBold, color = colors.ink).forName(value)
+    val style = HpType.body(
+        sizeSp = 17f,
+        weight = FontWeight.SemiBold,
+        color = colors.ink,
+        letterSpacingSp = HpType.FIELD_SPACING,
+        lineHeightMultiple = HpType.FIELD_LINE,
+    ).forName(value)
     BasicTextField(
         state = field,
         inputTransformation = nameLimit(NAME_MAX),
@@ -200,6 +207,7 @@ private fun NameField(state: AccountUiState, onEvent: (AccountEvent) -> Unit, mo
                         color = if (isFocused) colors.accent else colors.hairBorder,
                         shape = shape,
                     )
+                    .hpInsideEdge()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -228,6 +236,7 @@ private fun SaveButton(state: AccountUiState, onClick: () -> Unit, modifier: Mod
             .background(if (canSave) colors.reverse else colors.line, shape)
             .then(if (isEdged) Modifier.border(1.dp, colors.raisedBorder, shape) else Modifier)
             .heightIn(min = FIELD_HEIGHT)
+            .hpInsideEdge()
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {

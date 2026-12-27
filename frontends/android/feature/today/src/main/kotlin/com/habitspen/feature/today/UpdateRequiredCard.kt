@@ -22,6 +22,7 @@ import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpTopHighlight
 
 private val CORNERS = 24.dp
@@ -40,6 +41,7 @@ internal fun UpdateRequiredCard(modifier: Modifier = Modifier) {
             .background(color = colors.card, shape = shape)
             .border(width = 1.dp, color = if (colors.isGlass) colors.hairBorder else colors.line, shape = shape)
             .hpTopHighlight(colors.hairTopHighlight, CORNERS)
+            .hpInsideEdge()
             .padding(16.dp)
             // Read as one.
             .semantics(mergeDescendants = true) {},

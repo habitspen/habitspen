@@ -50,6 +50,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.minuteOfDay
 import com.habitspen.core.ui.download.DownloadPlaceholder
@@ -104,6 +105,7 @@ internal fun TodayTimeline(stops: List<TimelineStop>, onTick: (TimelineChip) -> 
                 modifier = Modifier
                     .fillMaxWidth()
                     .hpSurface(colors = colors, cornerRadius = HpRadii.R20, color = colors.card)
+                    .hpInsideEdge()
                     .padding(horizontal = HpSpace.L, vertical = 18.dp),
             )
         }
@@ -234,6 +236,7 @@ private fun StatusPill(stop: TimelineStop) {
         modifier = Modifier
             .background(color = look.fill, shape = shape)
             .then(look.edge?.let { Modifier.border(1.dp, it, shape) } ?: Modifier)
+            .hpInsideEdge()
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),

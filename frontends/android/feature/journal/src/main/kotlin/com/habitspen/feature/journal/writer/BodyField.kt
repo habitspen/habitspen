@@ -91,14 +91,20 @@ internal fun BodyField(
 ) {
     val onEnter = rememberEnterAfterCorrection(onNewLine)
     val colors = HpTheme.colors
-    val style = HpType.body(sizeSp = 19f, weight = FontWeight.Normal, color = colors.ink, lineHeightMultiple = 1.5f)
+    val style = HpType.body(
+        sizeSp = 19f,
+        weight = FontWeight.Normal,
+        color = colors.ink,
+        letterSpacingSp = HpType.FIELD_SPACING,
+        lineHeightMultiple = 1.5f,
+    )
     val accent = colors.accentText
     val look = remember(field.rich, accent) { RichLook(field.rich, accent) }
     val hint = stringResource(R.string.journal_body_hint)
     BasicTextField(
         value = field.value,
         onValueChange = onValue,
-        modifier = modifier.fillMaxWidth().padding(top = 6.dp).focusRequester(focus).onPreviewKeyEvent(onEnter),
+        modifier = modifier.fillMaxWidth().padding(top = 10.dp).focusRequester(focus).onPreviewKeyEvent(onEnter),
         textStyle = style.forName(field.rich.text),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         minLines = MIN_LINES,

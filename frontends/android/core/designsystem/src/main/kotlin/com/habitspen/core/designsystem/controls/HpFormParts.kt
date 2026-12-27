@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.R
 import com.habitspen.core.designsystem.icons.HpIcon
@@ -62,6 +63,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.clampTypedText
 import com.habitspen.core.model.codePointLength
 
@@ -81,12 +83,13 @@ public fun HpFormSection(
     trailingMuted: Boolean = false,
     hint: String? = null,
     hintIsError: Boolean = false,
+    titleGap: Dp = HpSpace.M,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = HpTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
         HpFieldHeader(title = title, trailing = trailing, trailingMuted = trailingMuted)
-        Spacer(modifier = Modifier.height(HpSpace.M))
+        Spacer(modifier = Modifier.height(titleGap))
         content()
         if (hint != null) {
             BasicText(
@@ -195,6 +198,7 @@ private fun MoreOptionsCard(expanded: Boolean, summary: String, onToggle: () -> 
             .background(color = colors.card, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
             .heightIn(min = 60.dp)
+            .hpInsideEdge()
             .padding(start = HpSpace.L, top = HpSpace.M, end = HpSpace.M, bottom = HpSpace.M),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
@@ -287,9 +291,6 @@ public fun HpNameInput(
     }
 }
 
-/** Today's text field keeps Material's line height. */
-private const val FIELD_LINE = 1.5f
-
 @Composable
 private fun nameTextStyle(large: Boolean): TextStyle = if (large) {
     HpType.display(
@@ -297,7 +298,7 @@ private fun nameTextStyle(large: Boolean): TextStyle = if (large) {
         weight = FontWeight.SemiBold,
         color = HpTheme.colors.ink,
         letterSpacingSp = -0.4f,
-        lineHeightMultiple = FIELD_LINE,
+        lineHeightMultiple = HpType.FIELD_LINE,
     )
 } else {
     HpType.body(
@@ -305,7 +306,7 @@ private fun nameTextStyle(large: Boolean): TextStyle = if (large) {
         weight = FontWeight.SemiBold,
         color = HpTheme.colors.ink,
         letterSpacingSp = 0.5f,
-        lineHeightMultiple = FIELD_LINE,
+        lineHeightMultiple = HpType.FIELD_LINE,
     )
 }
 

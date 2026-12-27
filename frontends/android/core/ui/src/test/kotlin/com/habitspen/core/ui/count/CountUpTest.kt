@@ -39,6 +39,17 @@ public class CountUpTest {
         compose.onNodeWithText("40 items").assertExists()
     }
 
+    /** Cut off, the last number would only come with the very end of the count. */
+    @Test
+    public fun `it rounds to the next number as today's app does`() {
+        show(count = 3)
+
+        // 80 of the 106 ms this count takes: 2.9 of 3.
+        compose.mainClock.advanceTimeBy(80)
+
+        compose.onNodeWithText("3 items").assertExists()
+    }
+
     @Test
     public fun `nothing is said as nothing`() {
         show(count = 0)

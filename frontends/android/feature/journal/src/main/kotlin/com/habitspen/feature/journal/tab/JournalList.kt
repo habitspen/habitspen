@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -124,22 +122,33 @@ private fun LazyListScope.entryRows(day: JournalDay, onOpen: (JournalEntryId) ->
     }
 }
 
-/** "Today" and what the day reached. */
+/** "Today" and what the day reached, each with half of the line, as today's app sets them. */
 @Composable
 private fun DayHeader(day: JournalDay, modifier: Modifier = Modifier) {
     val colors = HpTheme.colors
     Row(modifier = modifier.fillMaxWidth().padding(bottom = HpSpace.M)) {
         BasicText(
             text = day.label,
-            modifier = Modifier.alignByBaseline().semantics { heading() },
-            style = HpType.display(sizeSp = 19f, weight = FontWeight.SemiBold, color = colors.ink),
+            modifier = Modifier.weight(1f).alignByBaseline().semantics { heading() },
+            style = HpType.display(
+                sizeSp = 19f,
+                weight = FontWeight.SemiBold,
+                color = colors.ink,
+                lineHeightMultiple = HpType.INHERITED_LINE,
+            ),
         )
-        val done = day.done ?: return@Row
-        Spacer(Modifier.width(HpSpace.S))
+        val done = day.done
         BasicText(
-            text = stringResource(R.string.journal_day_done, done.percent, "${done.complete}", "${done.due}"),
-            modifier = Modifier.alignByBaseline(),
-            style = HpType.body(sizeSp = 14f, weight = FontWeight.Medium, color = colors.muted, tabular = true),
+            text = done?.let { stringResource(R.string.journal_day_done, it.percent, "${it.complete}", "${it.due}") }
+                .orEmpty(),
+            modifier = Modifier.weight(1f, fill = false).alignByBaseline().padding(start = HpSpace.S),
+            style = HpType.body(
+                sizeSp = 14f,
+                weight = FontWeight.Medium,
+                color = colors.muted,
+                tabular = true,
+                lineHeightMultiple = HpType.INHERITED_LINE,
+            ),
         )
     }
 }
@@ -149,7 +158,11 @@ private fun DayHeader(day: JournalDay, modifier: Modifier = Modifier) {
 internal fun EmptyJournal(emptiness: Emptiness, onWrite: () -> Unit, onClear: () -> Unit) {
     val noMatches = emptiness == Emptiness.NO_MATCHES
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = HpSpace.XL, vertical = 48.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HpSpace.TAB_PADDING + HpSpace.XL)
+            // Above it, what a list of entries keeps clear: the header's line and the list's own top.
+            .padding(top = 48.dp + HpSpace.M + 1.dp, bottom = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(HpSpace.L),
     ) {

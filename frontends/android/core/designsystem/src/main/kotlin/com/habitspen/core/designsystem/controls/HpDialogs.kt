@@ -7,31 +7,46 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.habitspen.core.designsystem.R
+import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpShadows
+import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.designsystem.theme.hpTopHighlight
 
 private val CARD_MARGIN = 18.dp
@@ -39,11 +54,14 @@ private val CARD_MAX_WIDTH = 480.dp
 private val CARD_PADDING = PaddingValues(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 18.dp)
 private val CONFIRM_HEIGHT = 54.dp
 private val CANCEL_HEIGHT = 48.dp
+private val LIGHT_VEIL = Color(0xDDFFFFFF)
+private val DARK_VEIL = Color(0xCC000000)
+private val DARK_DANGER = Color(0xFFDC2626)
 
 /**
- * Confirmation card (`HpConfirmOverlay`, stage-b.md §5): at the bottom of the screen with the two
- * answers one above the other. It keeps focus inside its own window; Back, or a tap beside it,
- * closes only the card.
+ * A question before something is lost (`HpConfirmOverlay`, stage-b.md §5): the card at the bottom of
+ * the screen with the two answers one above the other, and behind it the sheet it was asked in,
+ * turned pale. It keeps focus inside its own window; Back, or a tap beside it, closes only the card.
  */
 // Reason: the card's words and its two answers are one public contract.
 @Suppress("LongParameterList")
@@ -56,38 +74,99 @@ public fun HpConfirmCard(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     cancelLabel: String? = null,
-    destructive: Boolean = false,
 ) {
     val resolvedCancel = cancelLabel ?: stringResource(R.string.ds_cancel)
     // A dialog is a window of its own, above the whole app and so above the lock too.
     if (LocalHpCovered.current) return
+    val sheetHeight = LocalSheetHeight.current
     Dialog(
         onDismissRequest = onCancel,
-        properties = DialogProperties(dismissOnBackPress = true, usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(onCancel) { detectTapGestures { onCancel() } }
-                .padding(CARD_MARGIN),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            ConfirmSurface(title = title, body = body, modifier = modifier) {
-                HpPillButton(
-                    label = confirmLabel,
-                    onClick = onConfirm,
-                    primary = !destructive,
-                    destructive = destructive,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = CONFIRM_HEIGHT),
-                )
-                HpPillButton(
-                    label = resolvedCancel,
-                    onClick = onCancel,
-                    primary = false,
-                    modifier = Modifier.fillMaxWidth().padding(top = HpSpace.S).heightIn(min = CANCEL_HEIGHT),
-                )
+        // The veil is all the shade there is: the rest of the screen stays as it was.
+        HpDialogShade(amount = 0f)
+        ThemeBarIcons()
+        Box(modifier = Modifier.fillMaxSize().pointerInput(onCancel) { detectTapGestures { onCancel() } }) {
+            Veil(sheetHeight = sheetHeight, modifier = Modifier.align(Alignment.BottomCenter))
+            Box(
+                modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(CARD_MARGIN),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                ConfirmSurface(title = title, body = body, modifier = modifier) {
+                    CardAnswer(
+                        label = confirmLabel,
+                        onClick = onConfirm,
+                        words = HpColors.PureWhite,
+                        ground = Modifier.background(dangerFill(), RoundedCornerShape(CONFIRM_HEIGHT / 2)),
+                        modifier = Modifier.heightIn(min = CONFIRM_HEIGHT),
+                    )
+                    CardAnswer(
+                        label = resolvedCancel,
+                        onClick = onCancel,
+                        words = HpTheme.colors.onSurfaceStrong,
+                        ground = Modifier.hpSurface(colors = HpTheme.colors, cornerRadius = CANCEL_HEIGHT / 2),
+                        modifier = Modifier.padding(top = HpSpace.S).heightIn(min = CANCEL_HEIGHT),
+                    )
+                }
             }
         }
+    }
+}
+
+/**
+ * Shades what lies behind the dialog it stands in as deep as today's app does. Android's own shade is
+ * far lighter in a light theme.
+ */
+@Composable
+public fun HpDialogShade(amount: Float = HpTheme.colors.scrim.alpha) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    SideEffect { window?.setDimAmount(amount) }
+}
+
+/** The system's clock and buttons over the card's window keep the colour they had over the app. */
+@Composable
+private fun ThemeBarIcons() {
+    val view = LocalView.current
+    val window = (view.parent as? DialogWindowProvider)?.window
+    val isLight = !HpTheme.colors.isDark
+    SideEffect {
+        if (window != null) {
+            val bars = WindowCompat.getInsetsController(window, view)
+            bars.isAppearanceLightStatusBars = isLight
+            bars.isAppearanceLightNavigationBars = isLight
+        }
+    }
+}
+
+@Composable
+private fun Veil(sheetHeight: IntState?, modifier: Modifier = Modifier) {
+    val veil = if (HpTheme.colors.isDark) DARK_VEIL else LIGHT_VEIL
+    val height = if (sheetHeight == null) {
+        Modifier.fillMaxHeight()
+    } else {
+        Modifier.height(with(LocalDensity.current) { sheetHeight.intValue.toDp() })
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(height)
+            .background(veil, RoundedCornerShape(topStart = HpRadii.R28, topEnd = HpRadii.R28))
+            .testTag("confirm-veil"),
+    )
+}
+
+@Composable
+private fun dangerFill(): Color = if (HpTheme.colors.isDark) DARK_DANGER else HpTheme.colors.destructive
+
+// Reason: an answer is its words, what it does and how it is drawn.
+@Suppress("LongParameterList")
+@Composable
+private fun CardAnswer(label: String, onClick: () -> Unit, words: Color, modifier: Modifier, ground: Modifier) {
+    Box(
+        modifier = modifier.fillMaxWidth().hpPress(onClick = onClick, pressedScale = 0.97f).then(ground),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text = label, style = HpType.body(sizeSp = 16f, weight = FontWeight.Bold, color = words))
     }
 }
 
@@ -111,6 +190,7 @@ private fun ConfirmSurface(
             .border(width = 1.dp, color = colors.line, shape = shape)
             .hpTopHighlight(color = colors.hairTopHighlight, cornerRadius = HpRadii.R28)
             .verticalScroll(rememberScrollState())
+            .hpInsideEdge()
             .padding(CARD_PADDING),
     ) {
         BasicText(
@@ -147,7 +227,6 @@ public fun HpDiscardCard(
         cancelLabel = stringResource(R.string.ds_keep_editing),
         onConfirm = onDiscard,
         onCancel = onKeepEditing,
-        destructive = true,
         modifier = modifier,
     )
 }

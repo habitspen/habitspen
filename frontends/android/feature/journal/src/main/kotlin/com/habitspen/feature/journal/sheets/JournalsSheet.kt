@@ -38,6 +38,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpRaised
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.JournalId
@@ -111,7 +112,7 @@ private fun ChoiceRow(choice: JournalChoice, onPick: () -> Unit, onEdit: (() -> 
         Modifier.hpSurface(colors = colors, cornerRadius = HpRadii.R20, color = colors.card)
     }
     Row(
-        modifier = Modifier.fillMaxWidth().then(ground).defaultMinSize(minHeight = 56.dp),
+        modifier = Modifier.fillMaxWidth().then(ground).hpInsideEdge().defaultMinSize(minHeight = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(

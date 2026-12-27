@@ -39,14 +39,15 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.RoutineSound
 import com.habitspen.core.model.RoutineVibration
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.ui.ScaleDown
 import com.habitspen.core.ui.alertText
 import com.habitspen.core.ui.clockText
+import com.habitspen.core.ui.daysText
 import com.habitspen.core.ui.durationText
-import com.habitspen.core.ui.ringDaysText
 import com.habitspen.core.ui.vibrationHint
 import com.habitspen.core.ui.vibrationName
 import com.habitspen.feature.tiles.R
@@ -85,7 +86,7 @@ internal fun RoutineRingOptions(
             EndTime(draft = draft, onEdit = edit)
             HpFormSection(
                 title = stringResource(R.string.tiles_rings_on),
-                trailing = ringDaysText(draft.days),
+                trailing = daysText(draft.days),
                 hint = if (draft.days == WeekdayMask.NONE) stringResource(R.string.tiles_no_days_picked) else null,
             ) {
                 HpDaysPicker(
@@ -111,7 +112,7 @@ private fun ringSummary(draft: RoutineDraft): String {
     val end = time?.end
     return listOfNotNull(
         end?.let { stringResource(R.string.tiles_until, clockText(it)) },
-        if (draft.days == WeekdayMask.NONE) stringResource(R.string.tiles_wont_ring) else ringDaysText(draft.days),
+        if (draft.days == WeekdayMask.NONE) stringResource(R.string.tiles_wont_ring) else daysText(draft.days),
         if (draft.ringing) alertText(sound = draft.sound, vibration = draft.vibration) else null,
     ).joinToString(" · ")
 }
@@ -152,6 +153,7 @@ private fun Sounds(selected: RoutineSound, playing: RoutineSound?, onEvent: (Rou
                 .fillMaxWidth()
                 .background(color = colors.card, shape = shape)
                 .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+                .hpInsideEdge()
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(HpSpace.XS),
         ) {

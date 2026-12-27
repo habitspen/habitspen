@@ -2,12 +2,16 @@ package com.habitspen.core.designsystem
 
 import android.view.View
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +37,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.habitspen.core.designsystem.controls.HpSheet
 import com.habitspen.core.designsystem.controls.HpTallSheet
+import com.habitspen.core.designsystem.controls.hpSheetListEnd
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.motion.MotionLevel
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -207,9 +212,12 @@ public class HpSheetTest {
         composeRule.onNodeWithTag("inside").assertIsFocused()
     }
 
-    /** A phone's status bar is 40 dp here; the grab bar above the content is 15 dp. */
+    /**
+     * A phone's status bar is 40 dp here; the grab bar above the content is 15 dp. Today's app stops a
+     * sheet that fits its content at 85 percent of the screen.
+     */
     @Test
-    public fun aLongSheetStopsUnderTheStatusBarAndATallOneKeepsItsShareOfTheScreen() {
+    public fun aLongSheetStopsShortOfTheTopAndATallOneKeepsItsShareOfTheScreen() {
         var view: View? = null
         var tall by mutableStateOf(false)
         composeRule.setContent {
@@ -231,12 +239,47 @@ public class HpSheetTest {
         }
         composeRule.waitForIdle()
         val long = composeRule.onNodeWithTag("sheet-body").getUnclippedBoundsInRoot()
-        assertEquals(55f, long.top.value, 0.6f)
+        assertEquals(640f - 0.85f * 640f + 15f, long.top.value, 0.6f)
 
         tall = true
         composeRule.waitForIdle()
         val half = composeRule.onNodeWithTag("sheet-body").getUnclippedBoundsInRoot()
-        // Half of the 585 dp below the grab bar and the 40 dp bar: of the screen, not of what is left.
-        assertEquals(312.5f, (half.bottom - half.top).value, 0.6f)
+        // Half of the whole screen, the grab bar counted in: of the screen, not of what is left.
+        assertEquals(0.5f * 640f - 15f, (half.bottom - half.top).value, 0.6f)
+    }
+
+    /** Android's three buttons are 48 dp here. Today's app's long forms run under them and end above them. */
+    @Test
+    public fun aTallSheetsListRunsUnderTheSystemsButtonsAndEndsAboveThem() {
+        var view: View? = null
+        val scroll = ScrollState(0)
+        composeRule.setContent {
+            view = LocalView.current
+            HpTheme(motion = HpMotion(MotionLevel.NONE)) {
+                HpSheet(visible = true, onDismiss = {}, showHandle = false) {
+                    HpTallSheet(share = 0.9f) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().testTag("list").verticalScroll(scroll).hpSheetListEnd(),
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth().height(2000.dp))
+                            Box(modifier = Modifier.testTag("last").fillMaxWidth().height(40.dp))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            val buttons = Insets.of(0, 0, 0, 96)
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), buttons)
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(checkNotNull(view), insets)
+        }
+        composeRule.waitForIdle()
+        assertEquals(640f, composeRule.onNodeWithTag("list").getUnclippedBoundsInRoot().bottom.value, 0.6f)
+
+        composeRule.runOnIdle { scroll.dispatchRawDelta(Float.MAX_VALUE) }
+        composeRule.waitForIdle()
+        assertEquals(592f, composeRule.onNodeWithTag("last").getUnclippedBoundsInRoot().bottom.value, 0.6f)
     }
 }

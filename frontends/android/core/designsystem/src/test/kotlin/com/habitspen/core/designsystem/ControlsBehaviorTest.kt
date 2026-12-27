@@ -1,5 +1,6 @@
 package com.habitspen.core.designsystem
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -11,6 +12,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -22,6 +25,8 @@ import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -73,6 +78,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /** How wide the controls are on a 360 dp phone's page. */
 private const val SHEET_WIDTH = 324
+private const val PIXELS_PER_DP = 2
 
 /**
  * Verifies every control's behavioural and accessibility Must in `stage-b.md §5`.
@@ -113,6 +119,34 @@ public class ControlsBehaviorTest {
         composeRule.onNodeWithText("Disabled").performClick()
         assertEquals(1, clicks)
         assertEquals(0, disabledClicks)
+    }
+
+    /** Today's app draws this pill 40 high with 15 at its sides; the finger still has 48. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public fun aSmallPillIsDrawnAsLowAndNarrowAsInTodaysApp() {
+        var fill = Color.Unspecified
+        composeRule.setContent {
+            HpTheme {
+                fill = HpTheme.colors.reverse
+                Box(modifier = Modifier.background(Color.White)) {
+                    HpPillButton(
+                        label = "New entry",
+                        onClick = {},
+                        reversed = true,
+                        modifier = Modifier.testTag("pill"),
+                    )
+                }
+            }
+        }
+        val pill = composeRule.onNodeWithTag("pill")
+        val words = composeRule.onNodeWithText("New entry", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val bounds = pill.getUnclippedBoundsInRoot()
+        assertEquals(30f, ((bounds.right - bounds.left) - (words.right - words.left)).value, 1f)
+
+        val picture = pill.captureToImage().toPixelMap()
+        val filled = (0 until picture.height).filter { picture[picture.width / 2, it] == fill }
+        assertEquals(40f * PIXELS_PER_DP, (filled.last() - filled.first() + 1).toFloat(), 1f)
     }
 
     @Test

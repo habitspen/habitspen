@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.core.testingandroid.letterSpacing
 import com.habitspen.feature.stats.R
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -168,5 +170,62 @@ public class HabitPageScreenTest {
         rule.compose.onNodeWithText("Back").performClick()
 
         assertEquals(1, backs)
+    }
+
+    @Test
+    public fun `its headings are drawn as tight as today's app draws them`() {
+        show(samplePage())
+
+        val headings = listOf("Completion", "Notes", "Journal entries", "Slow evening")
+        for (heading in headings) {
+            scrollTo(heading)
+
+            val spacing = rule.compose.onNode(hasText(heading), useUnmergedTree = true).letterSpacing()
+            assertEquals(heading, if (heading == "Slow evening") -0.2f else -0.3f, spacing)
+        }
+        scrollTo("November 2026")
+        assertEquals(-0.3f, rule.compose.onNode(hasText("November 2026"), useUnmergedTree = true).letterSpacing())
+    }
+
+    @Test
+    public fun `a card's heading stands inside its border, as today's app's does`() {
+        show(samplePage())
+        scrollTo("Share of due days it was completed.")
+
+        val heading = rule.compose.onNode(hasText("Share of due days it was completed."), useUnmergedTree = true)
+
+        // 18 to the page's edge, 18 inside the card and 1 for its border.
+        assertEquals(37f, heading.getUnclippedBoundsInRoot().left.value, 0.1f)
+    }
+
+    /** Today's app: chips, 24 and then tiles of 144; the name is set 1.1 closer. */
+    @Test
+    public fun `the head and the number tiles measure as in today's app`() {
+        show(samplePage())
+
+        val chip = rule.compose.onNode(hasText("Evening"), useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val tile = rule.compose.onNodeWithContentDescription("Current streak: 5 days, Running now")
+            .getUnclippedBoundsInRoot()
+
+        // The words of a chip end 7 above its edge: 6 and the border.
+        assertEquals(31f, (tile.top - chip.bottom).value, 0.5f)
+        assertEquals(144f, (tile.bottom - tile.top).value, 0.5f)
+        val name = rule.compose.onNode(hasText("Read."), useUnmergedTree = true)
+        assertEquals(-1.1f, name.letterSpacing())
+    }
+
+    /** Today's app: *Write entry* stands level with the title, and what it is for runs under both. */
+    @Test
+    public fun `the entries card puts its button beside the title alone`() {
+        show(samplePage())
+        scrollTo("Reflections linked to this habit.")
+
+        val title = rule.compose.onNode(hasText("Journal entries"), useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val about = rule.compose.onNode(hasText("Reflections linked to this habit."), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val button = rule.compose.onNodeWithContentDescription("Write entry for Read").getUnclippedBoundsInRoot()
+
+        assertEquals(4f, (about.top - button.bottom).value, 0.5f)
+        assertEquals(((title.top + title.bottom) / 2).value, ((button.top + button.bottom) / 2).value, 0.5f)
     }
 }

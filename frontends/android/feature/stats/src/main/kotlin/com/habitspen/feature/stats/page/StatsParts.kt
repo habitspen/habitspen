@@ -1,9 +1,14 @@
 package com.habitspen.feature.stats.page
 
-import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,13 +29,17 @@ import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.designsystem.theme.hpInsideEdge
+import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.MONTH_SHORT
 import com.habitspen.core.model.WEEKDAY_SHORT
 import com.habitspen.core.model.weekdayIndex
 import com.habitspen.feature.stats.R
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 internal val CARD_RADIUS = 24.dp
+internal val TILE_RADIUS = 22.dp
 
 // The plan's "large text": 14 sp drawn as 20 dp or more.
 private const val LARGE_PROBE_SP = 14
@@ -55,23 +64,26 @@ internal fun dayLabel(day: LocalDate, today: LocalDate): String {
 /** A number that counts up from nothing when it is first shown, and on to its next value after that. */
 @Composable
 internal fun CountUp(value: Int, style: TextStyle, durationMs: Int, modifier: Modifier = Modifier) {
-    var target by remember { mutableStateOf(0) }
+    var target by remember { mutableStateOf(0f) }
     LaunchedEffect(value) {
         // One frame at the start value, so there is somewhere to count from.
         withFrameNanos {}
-        target = value
+        target = value.toFloat()
     }
-    val shown by animateIntAsState(
+    val counting = animateFloatAsState(
         targetValue = target,
         animationSpec = HpTheme.motion.slide(durationMs = durationMs, easing = HpEasing.EaseOut),
         label = "CountUp",
     )
+    // Rounded as in today's app: cut off, the last number would only come with the very end.
+    val shown by remember(counting) { derivedStateOf { counting.value.roundToInt() } }
     BasicText(text = shown.toString(), style = style, maxLines = 1, modifier = modifier)
 }
 
 /**
  * One slice of a card whose rows are separate items of a list: the whole card is drawn and cut to
- * this slice, so the rounded corners and the edge come out only at its two ends.
+ * this slice, so the rounded corners and the edge come out only at its two ends. What is in it
+ * stands inside that edge, as in today's app.
  */
 internal fun Modifier.cardSlice(colors: HpColors, isFirst: Boolean, isLast: Boolean): Modifier = drawBehind {
     val radius = CARD_RADIUS.toPx()
@@ -93,4 +105,16 @@ internal fun Modifier.cardSlice(colors: HpColors, isFirst: Boolean, isLast: Bool
             style = Stroke(width = hair),
         )
     }
+}
+    .padding(start = 1.dp, top = if (isFirst) 1.dp else 0.dp, end = 1.dp, bottom = if (isLast) 1.dp else 0.dp)
+
+/**
+ * A number tile's ground, with room for its edge. Today's app's dark tile has a border only in
+ * Liquid Glass, so only there does what is in it move in.
+ */
+internal fun Modifier.statTile(colors: HpColors, isReversed: Boolean): Modifier {
+    if (!isReversed) return hpSurface(colors, TILE_RADIUS, colors.card).hpInsideEdge()
+    val shape = RoundedCornerShape(TILE_RADIUS)
+    val filled = background(colors.reverse, shape)
+    return if (colors.isGlass) filled.border(1.dp, colors.raisedBorder, shape).hpInsideEdge() else filled
 }

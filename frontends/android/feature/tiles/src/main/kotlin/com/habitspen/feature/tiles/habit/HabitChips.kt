@@ -37,6 +37,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.Routine
 import com.habitspen.core.ui.clockText
 import com.habitspen.feature.tiles.R
@@ -69,7 +70,9 @@ internal fun GroupChip(
             .border(width = 1.dp, color = if (selected) Color.Transparent else colors.hairBorder, shape = shape)
             .wrapContentHeight()
             .defaultMinSize(minHeight = 44.dp)
-            .padding(horizontal = HpSpace.L, vertical = HpSpace.S),
+            .hpInsideEdge(if (selected) 0.dp else 1.dp)
+            .padding(start = if (selected || icon != null) 12.dp else 16.dp, end = 16.dp)
+            .padding(vertical = HpSpace.XS),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -108,27 +111,37 @@ internal fun RoutineChip(routine: Routine, selected: Boolean, onClick: () -> Uni
             }
             .wrapContentHeight()
             .defaultMinSize(minHeight = 44.dp)
-            .padding(start = HpSpace.S, top = HpSpace.S, end = HpSpace.L, bottom = HpSpace.S),
+            .padding(start = 10.dp, top = HpSpace.XS, end = 14.dp, bottom = HpSpace.XS),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
     ) {
-        JoinedMark(selected = selected, color = color)
-        BasicText(text = routine.name, style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = ink))
-        BasicText(text = time, style = HpType.body(sizeSp = 14f, weight = FontWeight.Medium, color = ink))
+        JoinedMark(selected = selected, routine = routine)
+        BasicText(
+            text = routine.name,
+            style = HpType.body(sizeSp = 15f, weight = FontWeight.Bold, color = ink),
+            modifier = Modifier.padding(start = HpSpace.S, end = 6.dp),
+        )
+        BasicText(
+            text = time,
+            style = HpType.body(
+                sizeSp = 14f,
+                weight = FontWeight.SemiBold,
+                color = if (selected) ink else colors.muted,
+            ),
+        )
     }
 }
 
-/** A plus until the Routine is joined, then a check. */
+/** A plus until the Routine is joined, then a check, on a disc washed in the Routine's colour. */
 @Composable
-private fun JoinedMark(selected: Boolean, color: Color) {
+private fun JoinedMark(selected: Boolean, routine: Routine) {
     val colors = HpTheme.colors
-    val ink = if (selected) colors.switchKnob else color
+    val look = HabitColors.forRoutine(routine.color, colors.isDark)
+    val ink = if (selected) colors.switchKnob else look.color
+    val disc = if (selected) colors.switchKnob.copy(alpha = ON_CIRCLE_ALPHA) else look.tint
     Box(
-        modifier = Modifier
-            .size(24.dp)
-            .background(color = colors.switchKnob.copy(alpha = ON_CIRCLE_ALPHA), shape = CircleShape),
+        modifier = Modifier.size(24.dp).background(color = disc, shape = CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        HpIcon(icon = if (selected) HpUiIcons.CHECK else HpUiIcons.PLUS, size = 14.dp, tint = ink, accent = ink)
+        HpIcon(icon = if (selected) HpUiIcons.CHECK else HpUiIcons.PLUS, size = 12.dp, tint = ink, accent = ink)
     }
 }

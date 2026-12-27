@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -20,9 +22,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.R
 import com.habitspen.core.model.trimWhiteSpace
@@ -59,14 +63,24 @@ public object HpType {
     private const val MIN_FONT_SP = 14f
     private const val MAX_WEIGHT = 700
 
-    /** The line height today's app inherits from Material where its own style names none. */
+    /**
+     * The line height today's app inherits from Material where its own style names none, so it is what
+     * a style has here too. Pass null where today's app replaces that default or paints the text.
+     * It counts in the letters' own size, so text that shrinks to fit keeps its proportions.
+     */
     public const val INHERITED_LINE: Float = 1.43f
+
+    /** The same for a text field, whose default in today's app's toolkit is roomier. */
+    public const val FIELD_LINE: Float = 1.5f
 
     /**
      * Today's app inherits Material's 0.25 wherever its own style names no spacing.
      * The segmented control and the toast replace that default, so they pass 0.
      */
     private const val INHERITED_SPACING = 0.25f
+
+    /** The spacing today's app's text fields have where their own style names none: its toolkit's. */
+    public const val FIELD_SPACING: Float = 0.5f
 
     private val platformStyle: PlatformTextStyle = PlatformTextStyle(includeFontPadding = false)
 
@@ -83,6 +97,11 @@ public object HpType {
         mode = LineHeightStyle.Mode.Tight,
     )
 
+    /** Today's app spaces letters the same at every text size of the phone; `sp` alone would grow with it. */
+    @Composable
+    @ReadOnlyComposable
+    private fun unscaled(spacing: Float): TextUnit = (spacing / LocalDensity.current.fontScale).sp
+
     /** The heights of the two fonts' own lines, as multiples of the size. */
     private const val OUTFIT_LINE = 1.26f
     private const val URBANIST_LINE = 1.2f
@@ -91,12 +110,14 @@ public object HpType {
         if (multiple != null && multiple < own) tightLine else roomyLine
 
     /** Display style in [HpFonts.Outfit] with tabular numerals (`tnum`). */
+    @Composable
+    @ReadOnlyComposable
     public fun display(
         sizeSp: Float,
         weight: FontWeight = FontWeight.SemiBold,
         color: Color = Color.Unspecified,
         letterSpacingSp: Float = INHERITED_SPACING,
-        lineHeightMultiple: Float? = null,
+        lineHeightMultiple: Float? = INHERITED_LINE,
         textAlign: TextAlign = TextAlign.Unspecified,
     ): TextStyle {
         val clampedSize = sizeSp.coerceAtLeast(MIN_FONT_SP)
@@ -106,22 +127,25 @@ public object HpType {
             fontSize = clampedSize.sp,
             fontWeight = clampedWeight,
             color = color,
-            letterSpacing = letterSpacingSp.sp,
-            lineHeight = lineHeightMultiple?.let { (clampedSize * it).sp } ?: TextUnit.Unspecified,
+            letterSpacing = unscaled(letterSpacingSp),
+            lineHeight = lineHeightMultiple?.em ?: TextUnit.Unspecified,
             fontFeatureSettings = "tnum",
             textAlign = textAlign,
+            textMotion = TextMotion.Animated,
             platformStyle = platformStyle,
             lineHeightStyle = lineStyle(multiple = lineHeightMultiple, own = OUTFIT_LINE),
         )
     }
 
     /** Body and UI style in [HpFonts.Urbanist] (weight capped at 700). */
+    @Composable
+    @ReadOnlyComposable
     public fun body(
         sizeSp: Float = 15f,
         weight: FontWeight = FontWeight.Medium,
         color: Color = Color.Unspecified,
         letterSpacingSp: Float = INHERITED_SPACING,
-        lineHeightMultiple: Float? = null,
+        lineHeightMultiple: Float? = INHERITED_LINE,
         tabular: Boolean = false,
         textAlign: TextAlign = TextAlign.Unspecified,
     ): TextStyle {
@@ -132,28 +156,40 @@ public object HpType {
             fontSize = clampedSize.sp,
             fontWeight = clampedWeight,
             color = color,
-            letterSpacing = letterSpacingSp.sp,
-            lineHeight = lineHeightMultiple?.let { (clampedSize * it).sp } ?: TextUnit.Unspecified,
+            letterSpacing = unscaled(letterSpacingSp),
+            lineHeight = lineHeightMultiple?.em ?: TextUnit.Unspecified,
             fontFeatureSettings = if (tabular) "tnum" else null,
             textAlign = textAlign,
+            textMotion = TextMotion.Animated,
             platformStyle = platformStyle,
             lineHeightStyle = lineStyle(multiple = lineHeightMultiple, own = URBANIST_LINE),
         )
     }
 
     /** Section or dialog heading in [HpFonts.Outfit]. */
-    public fun heading(sizeSp: Float = 20f, color: Color = Color.Unspecified): TextStyle =
-        display(sizeSp = sizeSp, weight = FontWeight.SemiBold, color = color)
+    @Composable
+    @ReadOnlyComposable
+    public fun heading(
+        sizeSp: Float = 20f,
+        color: Color = Color.Unspecified,
+        letterSpacingSp: Float = INHERITED_SPACING,
+    ): TextStyle = display(sizeSp = sizeSp, color = color, letterSpacingSp = letterSpacingSp)
 
     /** Tabular numeric figure in [HpFonts.Outfit]. */
+    @Composable
+    @ReadOnlyComposable
     public fun numeric(sizeSp: Float = 18f, color: Color = Color.Unspecified): TextStyle =
         display(sizeSp = sizeSp, weight = FontWeight.SemiBold, color = color)
 
     /** Interactive label in [HpFonts.Urbanist] SemiBold. */
+    @Composable
+    @ReadOnlyComposable
     public fun label(sizeSp: Float = 15f, color: Color = Color.Unspecified): TextStyle =
         body(sizeSp = sizeSp, weight = FontWeight.SemiBold, color = color)
 
     /** Supporting caption in [HpFonts.Urbanist] (enforces 14 sp floor). */
+    @Composable
+    @ReadOnlyComposable
     public fun caption(sizeSp: Float = 14f, color: Color = Color.Unspecified): TextStyle =
         body(sizeSp = sizeSp, weight = FontWeight.Medium, color = color)
 }

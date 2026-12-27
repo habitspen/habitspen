@@ -168,7 +168,7 @@
     <string name="settings_label_policy">The policy</string>
     <string name="settings_label_terms">The terms</string>
     <string name="settings_label_help">Help</string>
-    <string name="settings_brand_first">Habits </string>
+    <string name="settings_brand_first">Habits\u0020</string>
     <string name="settings_brand_second">Pen</string>
 
     <!-- Names, which are the same in every language. -->

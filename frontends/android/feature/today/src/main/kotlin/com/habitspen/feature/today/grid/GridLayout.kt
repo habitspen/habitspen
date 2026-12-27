@@ -24,6 +24,9 @@ import kotlin.math.roundToInt
 
 private const val BADGE_POP_MS = 420
 private const val BADGE_FADE_MS = 140
+
+// What fades out lies over what takes its place, as in today's app; under the Edit layout buttons.
+private const val LEAVING_Z = 0.5f
 private const val BADGE_FROM = 0.6f
 private const val SLOT_ALPHA = 0.22f
 private const val LIFTED_SCALE = 1.04f
@@ -165,7 +168,7 @@ private fun Placeable.PlacementScope.placeStanding(standing: List<Spot>, scene: 
         val x = spot.rect.left.roundToInt()
         val y = spot.rect.top.roundToInt()
         if (spot.one.isLeaving) {
-            spot.placeable.placeWithLayer(x = x, y = y, zIndex = -1f) { with(scene) { drawLeaving(item) } }
+            spot.placeable.placeWithLayer(x = x, y = y, zIndex = LEAVING_Z) { with(scene) { drawLeaving(item) } }
             continue
         }
         val isEven = number % 2 == 0

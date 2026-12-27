@@ -3,13 +3,24 @@ import com.android.build.api.artifact.SingleArtifact
 plugins {
     alias(libs.plugins.habitspen.android.application)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
     namespace = "com.habitspen.app"
 }
 
+// The start-up profile is one committed file that `release` and `preview` both pack, so `check` and
+// GitHub build the same app without a phone (stage-f-compare.md §4).
+baselineProfile {
+    mergeIntoMain = true
+    saveInSrc = true
+    automaticGenerationDuringBuild = false
+}
+
 dependencies {
+    baselineProfile(projects.benchmark)
+
     implementation(projects.core.model)
     implementation(projects.core.domain)
     implementation(projects.core.database)

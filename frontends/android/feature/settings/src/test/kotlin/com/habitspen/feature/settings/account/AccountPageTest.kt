@@ -1,5 +1,7 @@
 package com.habitspen.feature.settings.account
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -7,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.testingandroid.ScreenshotRule
 import com.habitspen.feature.settings.onAccountPhone
@@ -119,5 +122,19 @@ public class AccountPageTest {
             assertEquals("Can't reach the server. Check your connection.", state.value.problem)
             assertEquals("Sam", snapshot.meta.userName)
         }
+    }
+
+    /** Today's app gives its text fields its toolkit's wider spacing, 0.5 where a style names none. */
+    @Test
+    public fun `the name field has the spacing of today's fields`() {
+        show(AccountUiState(name = "Sam", email = "sam@example.com"))
+
+        assertEquals(0.5f, rule.compose.onNodeWithContentDescription("Name").spacing())
+    }
+
+    private fun SemanticsNodeInteraction.spacing(): Float {
+        val found = mutableListOf<TextLayoutResult>()
+        fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(found)
+        return found.single().layoutInput.style.letterSpacing.value
     }
 }

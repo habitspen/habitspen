@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,7 @@ private const val OPEN_MS = 260
 private const val CLOSE_MS = 200
 private const val CHANGE_MS = 180
 private val PANEL_HEIGHT = 250.dp
+internal const val CHIP_PANEL = "writer-chips"
 
 /** What the panels need beside the state: the cursor's `#` and the calendar. */
 internal data class PanelActions(
@@ -98,9 +100,11 @@ private fun Wrapped(content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = PANEL_HEIGHT)
+            .testTag(CHIP_PANEL)
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 10.dp),
+            .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) { content() }
 }
 

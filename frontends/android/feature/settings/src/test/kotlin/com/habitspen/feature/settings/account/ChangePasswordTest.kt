@@ -1,6 +1,8 @@
 package com.habitspen.feature.settings.account
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -8,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.testingandroid.ScreenshotRule
 import com.habitspen.feature.settings.PASSWORD
@@ -131,5 +134,22 @@ public class ChangePasswordTest {
             assertEquals("Wrong password", model.state.value.form?.problem)
             assertEquals(PASSWORD, account.password)
         }
+    }
+
+    /** Today's app gives its text fields its toolkit's wider spacing, 0.5 where a style names none. */
+    @Test
+    public fun `a shown password has the spacing of today's fields`() {
+        show(filled)
+
+        rule.compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Show password"))[0].performClick()
+        rule.compose.waitForIdle()
+
+        assertEquals(0.5f, rule.compose.onAllNodes(hasSetTextAction())[0].spacing())
+    }
+
+    private fun SemanticsNodeInteraction.spacing(): Float {
+        val found = mutableListOf<TextLayoutResult>()
+        fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(found)
+        return found.single().layoutInput.style.letterSpacing.value
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -33,12 +34,14 @@ import com.habitspen.core.designsystem.controls.HpEditorHeader
 import com.habitspen.core.designsystem.controls.HpFormSection
 import com.habitspen.core.designsystem.controls.HpNameInput
 import com.habitspen.core.designsystem.controls.hpPress
+import com.habitspen.core.designsystem.controls.paletteName
 import com.habitspen.core.designsystem.icons.HpHabitIcons
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.domain.limits.MAX_JOURNAL_NAME
 import com.habitspen.core.model.codePointLength
@@ -57,9 +60,12 @@ internal fun JournalEditorContent(
     onEvent: (JournalEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Laid out by hand, as today's app does it: everything, the header too, stands 18 in.
     Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = HpSpace.XL),
-        verticalArrangement = Arrangement.spacedBy(HpSpace.L),
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = HpSpace.TAB_PADDING, top = 10.dp, end = HpSpace.TAB_PADDING, bottom = HpSpace.XL),
     ) {
         val isNew = editor.id == null
         HpEditorHeader(
@@ -69,18 +75,18 @@ internal fun JournalEditorContent(
             onSave = { onEvent(JournalEvent.EditorSave) },
             onCancel = { onEvent(JournalEvent.EditorClose) },
         )
-        Column(
-            modifier = Modifier.padding(horizontal = HpSpace.TAB_PADDING),
-            verticalArrangement = Arrangement.spacedBy(HpSpace.L),
-        ) {
-            val problem = editor.problem
-            if (problem != null) ProblemBox(refusalText(problem))
-            NameAndColour(editor = editor, onEvent = onEvent)
-            if (editor.isMain) {
-                MainNote()
-            } else if (!isNew) {
-                DeleteButton(onClick = { onEvent(JournalEvent.EditorAskDelete) })
-            }
+        Spacer(Modifier.height(HpSpace.M))
+        val problem = editor.problem
+        if (problem != null) {
+            ProblemBox(refusalText(problem))
+            Spacer(Modifier.height(HpSpace.M))
+        }
+        NameAndColour(editor = editor, onEvent = onEvent)
+        if (editor.isMain || !isNew) Spacer(Modifier.height(20.dp))
+        if (editor.isMain) {
+            MainNote()
+        } else if (!isNew) {
+            DeleteButton(onClick = { onEvent(JournalEvent.EditorAskDelete) })
         }
     }
     Question(editor = editor, onEvent = onEvent)
@@ -92,6 +98,7 @@ private fun NameAndColour(editor: JournalEditorState, onEvent: (JournalEvent) ->
         title = stringResource(R.string.journal_name),
         trailing = stringResource(R.string.journal_counter, editor.name.codePointLength(), MAX_JOURNAL_NAME),
         trailingMuted = true,
+        titleGap = HpSpace.S,
     ) {
         HpNameInput(
             value = editor.name,
@@ -99,10 +106,16 @@ private fun NameAndColour(editor: JournalEditorState, onEvent: (JournalEvent) ->
             softMax = MAX_JOURNAL_NAME,
             hardMax = MAX_JOURNAL_NAME,
             placeholder = stringResource(R.string.journal_name_hint),
+            large = true,
             onImeAction = { onEvent(JournalEvent.EditorSave) },
         )
     }
-    HpFormSection(title = stringResource(R.string.journal_color)) {
+    Spacer(Modifier.height(HpSpace.L))
+    HpFormSection(
+        title = stringResource(R.string.journal_color),
+        trailing = paletteName(editor.color),
+        titleGap = 10.dp,
+    ) {
         HpColorSwatches(selected = editor.color, onSelect = { onEvent(JournalEvent.EditorColor(it)) })
     }
 }
@@ -128,6 +141,7 @@ private fun MainNote() {
         modifier = Modifier
             .fillMaxWidth()
             .hpSurface(colors = colors, cornerRadius = HpRadii.R18, color = colors.card)
+            .hpInsideEdge()
             .padding(14.dp),
         style = HpType.body(
             sizeSp = 14f,
@@ -177,7 +191,6 @@ private fun Question(editor: JournalEditorState, onEvent: (JournalEvent) -> Unit
             body = stringResource(R.string.journal_delete_body),
             confirmLabel = stringResource(R.string.journal_delete),
             cancelLabel = stringResource(R.string.journal_keep),
-            destructive = true,
             onConfirm = { onEvent(JournalEvent.EditorDelete) },
             onCancel = keep,
         )

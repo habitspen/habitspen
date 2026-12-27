@@ -22,6 +22,7 @@ androidxTestRunner = "1.7.0"
 robolectric = "4.18.1"
 robolectricAndroidAll = "16-robolectric-13921718-2-i7"
 roborazzi = "1.82.0"
+benchmark = "1.5.0"
 
 [libraries]
 # Build-logic plugin artifacts
@@ -58,6 +59,7 @@ androidx-sqlite-bundled-jvm = { group = "androidx.sqlite", name = "sqlite-bundle
 androidx-sqlite-jvm = { group = "androidx.sqlite", name = "sqlite-jvm", version.ref = "sqlite" }
 
 # Testing
+androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 mockwebserver3 = { group = "com.squareup.okhttp3", name = "mockwebserver3", version.ref = "okhttp" }
@@ -85,6 +87,8 @@ android-lint-cli = { group = "com.android.tools.lint", name = "lint", version.re
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 android-lint = { id = "com.android.lint", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
+androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

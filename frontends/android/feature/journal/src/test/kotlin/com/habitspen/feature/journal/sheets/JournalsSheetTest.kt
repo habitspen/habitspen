@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -67,6 +68,16 @@ public class JournalsSheetTest {
             ),
             events,
         )
+    }
+
+    @Test
+    public fun aRowStandsAsHighAsInTodaysApp() {
+        show(JournalSheet.Journals(journalChoices))
+
+        // 56 dp of row inside its 1 dp edge on each side, and 8 dp to the next.
+        val all = compose.onNodeWithContentDescription("All journals, 13 entries").getUnclippedBoundsInRoot()
+        val main = compose.onNodeWithContentDescription("Journal, 12 entries").getUnclippedBoundsInRoot()
+        assertEquals(58f + 8f, (main.top - all.top).value, 0.5f)
     }
 
     @Test

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +32,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTabHeader
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.dayMonthYearLong
 import com.habitspen.core.ui.download.DownloadBanner
@@ -51,6 +51,8 @@ import com.habitspen.feature.stats.page.cardSlice
 import com.habitspen.feature.stats.tiles.StatTiles
 import com.habitspen.feature.stats.trend.TrendCard
 import java.time.LocalDate
+
+private val CARD_FOOT = 12.dp
 
 /** The Stats tab: the header, the four tiles, the calendar and the three cards of a range. */
 @Composable
@@ -145,18 +147,22 @@ private fun LazyListScope.completion(state: StatsUiState.Shown, actions: StatsAc
     }
     if (state.completion.isEmpty()) {
         item(key = "archived") {
-            Box(Modifier.fillMaxWidth().cardSlice(HpTheme.colors, isFirst = false, isLast = false)) {
-                AllArchived(onManage = actions.manageHabits)
+            Box(Modifier.fillMaxWidth().cardSlice(HpTheme.colors, isFirst = false, isLast = true)) {
+                AllArchived(onManage = actions.manageHabits, modifier = Modifier.padding(bottom = CARD_FOOT))
             }
         }
     }
     itemsIndexed(state.completion, key = { _, row -> "habit ${row.id}" }) { index, row ->
-        Box(Modifier.fillMaxWidth().cardSlice(HpTheme.colors, isFirst = false, isLast = false)) {
-            HabitCompletion(row = row, hasLine = index > 0, onOpen = { actions.openHabit(row.id) })
+        // The last line draws the card's foot too: a slice of the foot alone is too low for the corners.
+        val isLast = index == state.completion.lastIndex
+        Box(Modifier.fillMaxWidth().cardSlice(HpTheme.colors, isFirst = false, isLast = isLast)) {
+            HabitCompletion(
+                row = row,
+                hasLine = index > 0,
+                onOpen = { actions.openHabit(row.id) },
+                modifier = Modifier.padding(bottom = if (isLast) CARD_FOOT else 0.dp),
+            )
         }
-    }
-    item(key = "completion end") {
-        Box(Modifier.fillMaxWidth().height(CARD_RADIUS).cardSlice(HpTheme.colors, isFirst = false, isLast = true))
     }
 }
 
@@ -181,6 +187,7 @@ private fun NothingYet() {
             .padding(top = HpSpace.L)
             .fillMaxWidth()
             .hpSurface(colors, CARD_RADIUS, colors.card)
+            .hpInsideEdge()
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(HpSpace.S),
@@ -201,7 +208,7 @@ private fun TrendsHeading(range: StatsRange, onEvent: (StatsEvent) -> Unit) {
     Column(modifier = Modifier.padding(top = HpSpace.XL)) {
         BasicText(
             text = stringResource(R.string.stats_trends),
-            style = HpType.heading(sizeSp = 22f, color = HpTheme.colors.ink),
+            style = HpType.heading(sizeSp = 22f, color = HpTheme.colors.ink, letterSpacingSp = -0.3f),
             modifier = Modifier.padding(bottom = HpSpace.M),
         )
         HpSegmented(

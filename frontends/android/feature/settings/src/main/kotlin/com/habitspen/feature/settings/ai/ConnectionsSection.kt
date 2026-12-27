@@ -29,6 +29,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.feature.settings.R
 import com.habitspen.feature.settings.page.InfoNote
 import com.habitspen.feature.settings.page.OutlinePill
@@ -92,6 +93,7 @@ private fun Header(count: Int, limit: Int, isFull: Boolean, onNewKey: () -> Unit
                     shape = shape,
                 )
                 .heightIn(min = BUTTON)
+                .hpInsideEdge()
                 .padding(horizontal = 18.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
             verticalAlignment = Alignment.CenterVertically,

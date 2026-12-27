@@ -247,7 +247,11 @@ private fun HabitsHeading(showsEdit: Boolean, onEdit: () -> Unit) {
                 HpIcon(icon = HpUiIcons.LAYOUT, size = 19.dp, tint = colors.onSurfaceStrong)
                 BasicText(
                     text = stringResource(R.string.today_edit_layout),
-                    style = HpType.label().copy(color = colors.onSurfaceStrong),
+                    style = HpType.body(
+                        weight = FontWeight.SemiBold,
+                        color = colors.onSurfaceStrong,
+                        lineHeightMultiple = 1.1f,
+                    ),
                 )
             }
         }

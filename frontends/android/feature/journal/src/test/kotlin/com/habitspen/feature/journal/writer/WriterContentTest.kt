@@ -1,15 +1,22 @@
 package com.habitspen.feature.journal.writer
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.habitspen.core.designsystem.motion.HpHaptics
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.motion.MotionLevel
@@ -62,6 +69,41 @@ public class WriterContentTest {
         )
     }
 
+    /** J-05: Cancel and Add each have their side of the header, and the pill is no taller than today's. */
+    @Test
+    public fun cancelAndAddFillTheirSidesAndTheFieldsStandApart() {
+        show(newEntry)
+        val side = (360f - 26f) * 0.28f
+
+        val cancel = compose.onNodeWithText("Cancel").getUnclippedBoundsInRoot()
+        val add = compose.onNodeWithText("Add").getUnclippedBoundsInRoot()
+        val pill = compose.onNodeWithTag(SAVE_PILL, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val date = compose.onNodeWithContentDescription("Entry date", substring = true).getUnclippedBoundsInRoot()
+        val title = compose.onAllNodes(hasSetTextAction())[0].getUnclippedBoundsInRoot()
+        val body = compose.onAllNodes(hasSetTextAction())[1].getUnclippedBoundsInRoot()
+
+        assertEquals(side, cancel.width.value, 1f)
+        assertEquals(side, add.width.value, 1f)
+        assertEquals(42f, pill.height.value, 0.5f)
+        assertEquals(side, pill.width.value, 1f)
+        assertEquals(10f, (title.top - date.bottom).value, 0.6f)
+        assertEquals(14f, (body.top - title.bottom).value, 0.6f)
+    }
+
+    @Test
+    public fun theChipsOfAPanelStandAsFarApartAsInTodaysApp() {
+        show(newEntry.copy(panel = WriterPanel.MORE))
+
+        val panel = compose.onNodeWithTag(CHIP_PANEL).getUnclippedBoundsInRoot()
+        val first = compose.onNodeWithText("Mood").getUnclippedBoundsInRoot()
+        val wrapped = compose.onNodeWithContentDescription("Insert hashtag").getUnclippedBoundsInRoot()
+
+        // A chip takes 48; 12 above the first row, 8 between rows, 14 under the last.
+        assertEquals(12f, (first.top - panel.top).value, 0.6f)
+        assertEquals(56f, (wrapped.top - first.top).value, 0.6f)
+        assertEquals(14f, (panel.bottom - wrapped.bottom).value, 0.6f)
+    }
+
     @Test
     public fun typingReportsTheTitleAndTheStoredFormOfTheText() {
         show(newEntry)
@@ -103,5 +145,24 @@ public class WriterContentTest {
             listOf(WriterEvent.PickLink(null), WriterEvent.RemoveTag("morning"), WriterEvent.RemovePrompt),
             events,
         )
+    }
+
+    /** Today's app gives its text fields its toolkit's wider spacing, 0.5 where a style names none. */
+    @Test
+    public fun theFieldsHaveTheSpacingOfTodaysFields() {
+        show(newEntry.copy(promptsSheet = ownPrompts))
+
+        val fields = compose.onAllNodes(hasSetTextAction())
+        val hint = compose.onNodeWithText("Type #tag", substring = true, useUnmergedTree = true)
+
+        // The title has its own, the text and the field for a new prompt have the toolkit's.
+        assertEquals(listOf(-0.4f, 0.5f, 0.5f), (0..2).map { fields[it].spacing() }.sorted())
+        assertEquals(0.5f, hint.spacing())
+    }
+
+    private fun SemanticsNodeInteraction.spacing(): Float {
+        val found = mutableListOf<TextLayoutResult>()
+        fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(found)
+        return found.single().layoutInput.style.letterSpacing.value
     }
 }

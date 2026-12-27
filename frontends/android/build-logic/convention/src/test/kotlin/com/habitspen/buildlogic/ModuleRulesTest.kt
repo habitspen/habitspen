@@ -58,6 +58,13 @@ class ModuleRulesTest {
     }
 
     @Test
+    fun `the app takes the profile from benchmark and nothing else`() {
+        assertNull(ModuleRules.violationOrNull(":app", ":benchmark", "baselineProfile"))
+        assertNotNull(ModuleRules.violationOrNull(":app", ":benchmark", "implementation"))
+        assertNotNull(ModuleRules.violationOrNull(":feature:today", ":benchmark", "baselineProfile"))
+    }
+
+    @Test
     fun `lint-rules cannot depend on itself`() {
         val error = ModuleRules.violationOrNull(":tooling:lint-rules", ":tooling:lint-rules", "lintChecks")
         assertNotNull(error)

@@ -34,6 +34,7 @@ import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.feature.settings.R
 import com.habitspen.feature.settings.page.OutlinePill
 import com.habitspen.feature.settings.page.SettingsSection
@@ -163,6 +164,7 @@ private fun GuidePill(label: String, isPicked: Boolean, onPick: () -> Unit, modi
             .background(color = if (isPicked) colors.reverse else colors.raised, shape = shape)
             .border(width = 1.dp, color = edge, shape = shape)
             .heightIn(min = PILL)
+            .hpInsideEdge()
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -26,9 +26,11 @@ import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.groupDigits
 import com.habitspen.core.ui.journal.MoodChip
+import com.habitspen.core.ui.journal.MoodChipPlace
 import com.habitspen.core.ui.journal.moodLook
 import com.habitspen.feature.stats.R
 import com.habitspen.feature.stats.figures.MoodRow
@@ -62,11 +64,12 @@ internal fun MoodCard(summary: MoodSummary, days: Int, modifier: Modifier = Modi
             .fillMaxWidth()
             .semantics { contentDescription = spoken }
             .hpSurface(colors, CARD_RADIUS, colors.card)
+            .hpInsideEdge()
             .padding(start = HpSpace.L, end = HpSpace.L, top = 18.dp, bottom = HpSpace.L),
     ) {
         BasicText(
             text = stringResource(R.string.stats_mood_title, days),
-            style = HpType.heading(sizeSp = 20f, color = colors.ink),
+            style = HpType.heading(sizeSp = 20f, color = colors.ink, letterSpacingSp = -0.3f),
         )
         BasicText(
             text = stringResource(R.string.stats_mood_line),
@@ -82,7 +85,7 @@ internal fun MoodCard(summary: MoodSummary, days: Int, modifier: Modifier = Modi
             val most = summary.rows.maxOf { it.entries }
             summary.rows.forEachIndexed { index, row ->
                 if (index > 0) {
-                    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(1.dp).background(colors.line))
+                    Box(Modifier.padding(vertical = 9.5.dp).fillMaxWidth().height(1.dp).background(colors.line))
                 }
                 MoodLine(row, most)
             }
@@ -104,7 +107,7 @@ private fun MoodLine(row: MoodRow, most: Int) {
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MoodChip(row.mood)
+            MoodChip(row.mood, place = MoodChipPlace.STATS)
             BasicText(
                 text = pluralStringResource(
                     id = R.plurals.stats_mood_entries,

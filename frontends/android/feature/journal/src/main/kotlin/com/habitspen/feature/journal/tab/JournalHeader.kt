@@ -36,6 +36,7 @@ import com.habitspen.core.designsystem.theme.HpTabHeader
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.JournalLink
 import com.habitspen.core.ui.ScaleDown
@@ -228,6 +229,7 @@ private fun ClearChip(onClick: () -> Unit) {
             modifier = Modifier
                 .hpSurface(colors = colors, cornerRadius = HpRadii.FULL)
                 .defaultMinSize(minHeight = 36.dp)
+                .hpInsideEdge()
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,
         ) {

@@ -92,6 +92,7 @@ public fun HpThemePreview(theme: ThemeId, accent: AccentId, modifier: Modifier =
                 .height(BAR_HEIGHT)
                 .background(color = look.surface, shape = pill)
                 .border(width = 1.dp, color = edges.bar, shape = pill)
+                .hpInsideEdge()
                 .padding(BAR_PADDING),
             contentAlignment = Alignment.CenterStart,
         ) {

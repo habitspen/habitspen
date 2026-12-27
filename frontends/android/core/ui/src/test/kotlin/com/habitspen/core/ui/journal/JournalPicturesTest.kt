@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,8 @@ public class JournalPicturesTest {
     }
 }
 
+@Composable
+@ReadOnlyComposable
 private fun body(): TextStyle = HpType.body(sizeSp = 15f, lineHeightMultiple = 1.5f)
 
 @Composable

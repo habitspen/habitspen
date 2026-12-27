@@ -1,9 +1,11 @@
 package com.habitspen.core.designsystem.controls
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,11 +49,13 @@ import com.habitspen.core.designsystem.icons.HpIconCatalogEntry
 import com.habitspen.core.designsystem.icons.HpIconSetSpec
 import com.habitspen.core.designsystem.icons.data.habitIconSets
 import com.habitspen.core.designsystem.motion.HapticTick
+import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.IconKey
 import kotlinx.coroutines.delay
 
@@ -58,6 +63,7 @@ private val ICON_CELL = 48.dp
 private val ICON_ROW_GAP = 10.dp
 private const val ICON_GRID_COLUMNS = 6
 private const val HELD_BUBBLE_MS = 1_500L
+private const val GROUP_GLIDE_MS = 200
 private val PICKER_ICON_SIZE = 22.dp
 
 /**
@@ -146,7 +152,12 @@ private fun IconSetChipRow(
     sidePadding: Dp,
 ) {
     val state = rememberLazyListState()
-    LaunchedEffect(Unit) { state.scrollToItem(openIndex) }
+    val glideMillis = HpTheme.motion.durationMillis(GROUP_GLIDE_MS)
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(openIndex) {
+        state.centre(index = openIndex, millis = if (shown) glideMillis else 0)
+        shown = true
+    }
     LazyRow(
         state = state,
         contentPadding = PaddingValues(horizontal = sidePadding),
@@ -162,6 +173,15 @@ private fun IconSetChipRow(
             )
         }
     }
+}
+
+/** Brings the open set to the middle of the row, or as near as the row's ends let it. */
+private suspend fun LazyListState.centre(index: Int, millis: Int) {
+    if (layoutInfo.visibleItemsInfo.none { it.index == index }) scrollToItem(index)
+    val layout = layoutInfo
+    val item = layout.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+    val off = item.offset + item.size / 2f - (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
+    animateScrollBy(off, tween(durationMillis = millis, easing = HpEasing.EaseSlide))
 }
 
 // Reason: private chip forwards its few visual states without a holder object.
@@ -181,6 +201,7 @@ private fun IconSetChip(name: String, open: Boolean, holdsPick: Boolean, dotColo
             .height(40.dp)
             .background(color = if (open) colors.reverse else colors.card, shape = shape)
             .border(width = 1.dp, color = if (open) Color.Transparent else colors.hairBorder, shape = shape)
+            .hpInsideEdge()
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -9,8 +9,11 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -25,6 +28,8 @@ import com.habitspen.feature.tiles.habit.HabitDraft
 import com.habitspen.feature.tiles.habit.HabitEditorContent
 import com.habitspen.feature.tiles.habit.HabitEditorEvent
 import com.habitspen.feature.tiles.habit.HabitEditorState
+import com.habitspen.feature.tiles.routine.RoutineEditorContent
+import com.habitspen.feature.tiles.routine.RoutineEditorState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -126,5 +131,47 @@ public class EditorContentTest {
         show(HabitEditorState(ready = true))
 
         rule.compose.onNodeWithText("Add").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled))
+    }
+
+    @Test
+    public fun `what ends an editor stands as far apart as in today's app`() {
+        show(typed.copy(isNew = false))
+
+        fun box(words: String) = rule.compose
+            .onNode(hasText(words, substring = true) or hasContentDescription(words, substring = true))
+
+        box("Delete habit").performScrollTo()
+
+        val delete = box("Delete habit").getBoundsInRoot()
+        val hint = box("History is kept").getBoundsInRoot()
+        val history = box("View history").getBoundsInRoot()
+        val more = box("More options").getBoundsInRoot()
+
+        // 24, the line, and 16 above the first button; 12 between the hint and Delete.
+        assertEquals(41f, (history.top - more.bottom).value, 1f)
+        assertEquals(12f, (delete.top - hint.bottom).value, 1f)
+    }
+
+    @Test
+    public fun `a Routine's Delete stands as close under the line as in today's app`() {
+        rule.compose.setContent {
+            HpTheme {
+                HpSheet(visible = true, onDismiss = {}) {
+                    CompositionLocalProvider(LocalSheetGuard provides SheetGuard()) {
+                        RoutineEditorContent(state = RoutineEditorState(ready = true, isNew = false), onEvent = {})
+                    }
+                }
+            }
+        }
+        rule.compose.waitForIdle()
+
+        fun box(words: String) = rule.compose
+            .onNode(hasText(words, substring = true) or hasContentDescription(words, substring = true))
+
+        box("Delete routine").performScrollTo()
+
+        // 24 above the line, the line, and 8 under it.
+        val gap = box("Delete routine").getBoundsInRoot().top - box("More options").getBoundsInRoot().bottom
+        assertEquals(33f, gap.value, 1f)
     }
 }

@@ -30,12 +30,11 @@ import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.ThemeId
 import com.habitspen.feature.settings.R
-import com.habitspen.feature.settings.page.isLargeText
 
 private val CARD_CORNER = 20.dp
 private const val CHANGE_MS = 200
 
-/** The four themes, two by two (one under the other with large text), each a small picture of itself. */
+/** The four themes, two by two at every text size, each a small picture of itself. */
 @Composable
 internal fun ThemeCards(
     selected: ThemeId,
@@ -44,7 +43,7 @@ internal fun ThemeCards(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (pair in ThemeId.entries.chunked(if (isLargeText()) 1 else 2)) {
+        for (pair in ThemeId.entries.chunked(2)) {
             Row(
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -94,8 +93,8 @@ private fun ThemeCard(
             }
             .background(color = colors.card, shape = shape)
             .border(width = if (isPicked) 2.dp else 1.dp, color = edge, shape = shape)
-            // The thicker edge takes its width from the padding, so nothing inside moves.
-            .padding(10.dp),
+            // The edge and the padding make 11 dp together, so nothing inside moves when picked.
+            .padding(11.dp),
     ) {
         HpThemePreview(theme = theme, accent = accent)
         BasicText(

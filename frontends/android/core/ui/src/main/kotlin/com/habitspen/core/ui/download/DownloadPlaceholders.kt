@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpTopHighlight
 
 private const val PULSE_MS = 1_150
@@ -171,6 +172,7 @@ private fun SkeletonCard(
             .background(color = colors.card, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
             .hpTopHighlight(colors.hairTopHighlight, corners)
+            .hpInsideEdge()
             .padding(padding),
         content = content,
     )

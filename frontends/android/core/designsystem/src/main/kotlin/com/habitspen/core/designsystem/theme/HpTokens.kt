@@ -2,6 +2,7 @@ package com.habitspen.core.designsystem.theme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -170,6 +171,12 @@ public fun Modifier.hpSurface(colors: HpColors, cornerRadius: Dp, color: Color =
         .border(width = 1.dp, color = colors.hairBorder, shape = shape)
         .hpTopHighlight(colors.hairTopHighlight, cornerRadius)
 }
+
+/**
+ * Room for a box's edge. Today's app's boxes move what is in them in by their border, Compose's
+ * border doesn't: this goes after a box's decoration and before its padding.
+ */
+public fun Modifier.hpInsideEdge(width: Dp = 1.dp): Modifier = padding(width)
 
 /** Decoration for `.raised` pills and buttons (`HpTokens.raisedDecoration`). */
 public fun Modifier.hpRaised(colors: HpColors, cornerRadius: Dp, color: Color = colors.raised): Modifier {

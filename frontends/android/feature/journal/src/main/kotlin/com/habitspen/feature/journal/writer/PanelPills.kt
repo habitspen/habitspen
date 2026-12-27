@@ -31,6 +31,7 @@ import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.Mood
 import com.habitspen.core.ui.journal.moodLook
 import com.habitspen.feature.journal.R
@@ -139,6 +140,7 @@ private fun PillButton(
                 .background(color = ground, shape = CircleShape)
                 .then(border)
                 .defaultMinSize(minHeight = 38.dp)
+                .hpInsideEdge()
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content,

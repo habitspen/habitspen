@@ -127,8 +127,8 @@
     <string name="habit_best">Best streak</string>
     <string name="habit_all_time">All-time best</string>
     <plurals name="habit_day_unit">
-        <item quantity="one">day</item>
-        <item quantity="other">days</item>
+        <item quantity="one">\u0020day</item>
+        <item quantity="other">\u0020days</item>
     </plurals>
     <string name="habit_month_completion">30-day completion</string>
     <string name="habit_month_average">30-day average</string>

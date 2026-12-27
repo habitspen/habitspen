@@ -36,6 +36,7 @@ internal fun JournalSheets(state: JournalUiState, onEvent: (JournalEvent) -> Uni
         onClosed = { last = null },
         // An entry has its own header at the very top.
         showHandle = shown !is JournalSheet.Entry,
+        isEditor = shown is JournalSheet.Editor,
     ) {
         when (shown) {
             is JournalSheet.Journals -> JournalsSheetContent(

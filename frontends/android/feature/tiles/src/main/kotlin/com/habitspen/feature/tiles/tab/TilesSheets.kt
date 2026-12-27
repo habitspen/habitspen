@@ -34,6 +34,7 @@ import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.GroupId
 import com.habitspen.feature.tiles.R
 import com.habitspen.feature.tiles.editor.GroupForm
@@ -68,8 +69,9 @@ internal fun TilesSheets(state: TilesUiState, onEvent: (TilesEvent) -> Unit) {
                 EditGroupForm(sheet = shown, onEvent = onEvent, onCancel = close)
             }
         }
+        // Inside the sheet, which is what turns pale behind the card.
+        DeleteGroupDialog(sheet = asked, onEvent = onEvent)
     }
-    DeleteGroupDialog(sheet = asked, onEvent = onEvent)
 }
 
 @Composable
@@ -115,7 +117,6 @@ private fun DeleteGroupDialog(sheet: TilesSheet?, onEvent: (TilesEvent) -> Unit)
         cancelLabel = stringResource(R.string.tiles_keep_it),
         onConfirm = { onEvent(TilesEvent.DeleteGroup) },
         onCancel = { onEvent(TilesEvent.KeepGroup) },
-        destructive = true,
     )
 }
 
@@ -158,6 +159,7 @@ private fun MoveRow(label: String, plus: Boolean = false, quiet: Boolean = false
             .background(color = colors.card, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
             .heightIn(min = 54.dp)
+            .hpInsideEdge()
             .padding(horizontal = HpSpace.L, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

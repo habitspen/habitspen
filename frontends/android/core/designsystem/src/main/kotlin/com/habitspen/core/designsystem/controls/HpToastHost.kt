@@ -28,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -135,6 +137,8 @@ private val BOTTOM_BAR_CLEARANCE: Dp = 68.dp + 12.dp + 14.dp
 private val NO_BAR_BOTTOM_MARGIN: Dp = 24.dp
 private val SIDE_MARGIN: Dp = 20.dp
 private val CARD_RADIUS: Dp = 16.dp
+private val SHADOW_BLUR = 14.dp
+private val SHADOW_DROP = 6.dp
 private val ACTION_HEIGHT: Dp = 36.dp
 private const val ICON_STROKE = 2.3f
 
@@ -198,6 +202,12 @@ private fun ToastCard(message: HpToastMessage, onActionClick: () -> Unit) {
             .widthIn(max = 440.dp)
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }
+            // Today's app raises its toast by 10, and Flutter's shadow is darker than Android's own.
+            .dropShadow(shape) {
+                radius = SHADOW_BLUR.toPx()
+                offset = Offset(x = 0f, y = SHADOW_DROP.toPx())
+                color = HpColors.RaisedShadow
+            }
             .background(color = HpColors.ToastBackground, shape = shape)
             .then(borderMod)
             .padding(
@@ -218,26 +228,38 @@ private fun ToastCard(message: HpToastMessage, onActionClick: () -> Unit) {
         )
         BasicText(
             text = message.text,
-            style = HpType.body(weight = FontWeight.SemiBold, color = HpColors.ToastText, letterSpacingSp = 0f),
+            style = HpType.body(
+                weight = FontWeight.SemiBold,
+                color = HpColors.ToastText,
+                letterSpacingSp = 0f,
+                lineHeightMultiple = null,
+            ),
             modifier = Modifier.weight(1f),
         )
-        if (message.actionLabel != null) {
-            Box(
-                modifier = Modifier
-                    .hpPress(onClick = onActionClick, minTapSize = 48.dp)
-                    .height(ACTION_HEIGHT)
-                    .background(
-                        color = HpColors.ToastActionBackground,
-                        shape = RoundedCornerShape(HpRadii.FULL),
-                    )
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    text = message.actionLabel,
-                    style = HpType.body(weight = FontWeight.Bold, color = colors.toastAction, letterSpacingSp = 0f),
-                )
-            }
+        message.actionLabel?.let { ToastAction(label = it, onClick = onActionClick) }
+    }
+}
+
+@Composable
+private fun ToastAction(label: String, onClick: () -> Unit) {
+    // The touch area is higher than the pill, so the two are two boxes.
+    Box(modifier = Modifier.hpPress(onClick = onClick, minTapSize = 48.dp), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .height(ACTION_HEIGHT)
+                .background(color = HpColors.ToastActionBackground, shape = RoundedCornerShape(HpRadii.FULL))
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = label,
+                style = HpType.body(
+                    weight = FontWeight.Bold,
+                    color = HpTheme.colors.toastAction,
+                    letterSpacingSp = 0f,
+                    lineHeightMultiple = null,
+                ),
+            )
         }
     }
 }

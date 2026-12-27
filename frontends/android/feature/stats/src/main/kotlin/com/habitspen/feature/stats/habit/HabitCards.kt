@@ -5,8 +5,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -16,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -23,7 +27,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.HpPillButton
@@ -33,12 +36,14 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.JournalEntry
 import com.habitspen.core.model.longDateLabel
 import com.habitspen.core.ui.journal.JournalBodyText
 import com.habitspen.core.ui.journal.MoodChip
+import com.habitspen.core.ui.journal.MoodChipPlace
 import com.habitspen.feature.stats.R
 import com.habitspen.feature.stats.completion.GrowingBar
 import com.habitspen.feature.stats.page.CARD_RADIUS
@@ -62,6 +67,7 @@ internal fun CompletionCard(header: HabitHeader, completion: HabitCompletion, mo
             .fillMaxWidth()
             .padding(bottom = HpSpace.L)
             .hpSurface(colors, CARD_RADIUS, colors.card)
+            .hpInsideEdge()
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -115,14 +121,24 @@ private fun RateRow(name: String, said: String, percent: Int?, color: Color) {
 
 @Composable
 private fun CardTitle(title: String, about: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        BasicText(
-            text = title,
-            style = HpType.heading(sizeSp = 20f).copy(color = HpTheme.colors.ink),
-            modifier = Modifier.semantics { heading() },
-        )
-        BasicText(text = about, style = HpType.body(sizeSp = 14f, color = HpTheme.colors.muted))
+    Column(verticalArrangement = Arrangement.spacedBy(HpSpace.XS)) {
+        CardHeading(title)
+        CardAbout(about)
     }
+}
+
+@Composable
+private fun CardHeading(title: String, modifier: Modifier = Modifier) {
+    BasicText(
+        text = title,
+        style = HpType.heading(sizeSp = 20f, color = HpTheme.colors.ink, letterSpacingSp = -0.3f),
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+@Composable
+private fun CardAbout(about: String, modifier: Modifier = Modifier) {
+    BasicText(text = about, style = HpType.body(sizeSp = 14f, color = HpTheme.colors.muted), modifier = modifier)
 }
 
 /**
@@ -234,23 +250,26 @@ internal fun LazyListScope.entriesCard(state: HabitPageUiState.Shown, actions: H
     val entries = state.entries
     item(key = "entries-title") {
         Slice(isFirst = true, isLast = false, modifier = modifier) {
-            Row(
-                modifier = Modifier.padding(start = TITLE_INSET, end = TITLE_INSET, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    CardTitle(
-                        title = stringResource(R.string.habit_entries),
-                        about = stringResource(R.string.habit_entries_about),
+            Column(modifier = Modifier.padding(start = TITLE_INSET, end = TITLE_INSET, bottom = 6.dp)) {
+                // The button goes under the title where the two don't fit side by side.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(HpSpace.S),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CardHeading(stringResource(R.string.habit_entries), Modifier.padding(end = HpSpace.S))
+                    HpPillButton(
+                        label = stringResource(R.string.habit_write_entry),
+                        onClick = actions.write,
+                        // It takes 40 of the line; a finger still finds 48 of it.
+                        modifier = Modifier.height(40.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
+                        reversed = true,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        spoken = stringResource(R.string.habit_write_spoken, state.header.name),
                     )
                 }
-                HpPillButton(
-                    label = stringResource(R.string.habit_write_entry),
-                    onClick = actions.write,
-                    reversed = true,
-                    compact = true,
-                    spoken = stringResource(R.string.habit_write_spoken, state.header.name),
-                )
+                CardAbout(stringResource(R.string.habit_entries_about), Modifier.padding(top = HpSpace.XS))
             }
         }
     }
@@ -289,20 +308,22 @@ private fun EntryRow(entry: JournalEntry, today: LocalDate, color: Color, onEdit
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HpSpace.S)) {
             BasicText(text = date, style = HpType.body(sizeSp = 14f, weight = FontWeight.Bold, color = color))
-            entry.mood?.let { MoodChip(it) }
+            entry.mood?.let { MoodChip(it, place = MoodChipPlace.HABIT_PAGE) }
         }
         if (entry.title.isNotEmpty()) {
             BasicText(
                 text = entry.title,
-                style = HpType.heading(sizeSp = 17f).copy(color = colors.ink).forName(entry.title),
+                style = HpType.heading(sizeSp = 17f, color = colors.ink, letterSpacingSp = -0.2f).forName(entry.title),
             )
         }
-        JournalBodyText(markdown = entry.body, style = HpType.body(sizeSp = 15f, color = colors.ink))
+        JournalBodyText(
+            markdown = entry.body,
+            style = HpType.body(sizeSp = 15f, color = colors.ink, lineHeightMultiple = 1.5f),
+        )
         if (entry.sourceLabel.isNotEmpty()) {
             BasicText(
                 text = stringResource(R.string.habit_added_via, entry.sourceLabel),
-                style = HpType.body(sizeSp = 14f, weight = FontWeight.SemiBold, color = colors.muted)
-                    .copy(fontStyle = FontStyle.Italic),
+                style = HpType.body(sizeSp = 14f, weight = FontWeight.SemiBold, color = colors.muted),
             )
         }
     }

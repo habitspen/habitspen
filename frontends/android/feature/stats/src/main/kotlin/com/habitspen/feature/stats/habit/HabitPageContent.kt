@@ -40,6 +40,7 @@ import com.habitspen.core.designsystem.theme.HpBackdropFill
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.ui.ToastWords
 import com.habitspen.core.ui.page.BackPill
@@ -101,6 +102,7 @@ private fun Deleted(back: HabitBack, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .hpSurface(HpTheme.colors, 28.dp, HpTheme.colors.card)
+                .hpInsideEdge()
                 .padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(HpSpace.L),
@@ -109,7 +111,12 @@ private fun Deleted(back: HabitBack, modifier: Modifier = Modifier) {
                 text = stringResource(R.string.habit_deleted),
                 style = HpType.display(sizeSp = 22f, color = HpTheme.colors.ink, textAlign = TextAlign.Center),
             )
-            HpPillButton(label = stringResource(R.string.habit_back), onClick = back.go, reversed = true)
+            HpPillButton(
+                label = stringResource(R.string.habit_back),
+                onClick = back.go,
+                reversed = true,
+                compact = true,
+            )
         }
     }
 }
@@ -173,7 +180,8 @@ private fun TopRow(back: HabitBack, onEdit: () -> Unit) {
             onClick = onEdit,
             leadingIcon = HpUiIcons.PEN,
             reversed = true,
-            compact = true,
+            minHeight = 44.dp,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
         )
     }
 }

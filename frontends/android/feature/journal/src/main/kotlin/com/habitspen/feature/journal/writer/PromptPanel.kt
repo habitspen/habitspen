@@ -33,6 +33,7 @@ import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.feature.journal.R
 
 private val PROMPTS_HEIGHT = 250.dp
@@ -97,6 +98,7 @@ private fun SmallButton(
             modifier = Modifier
                 .background(ground, CircleShape)
                 .border(1.dp, edge, CircleShape)
+                .hpInsideEdge()
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { content() }

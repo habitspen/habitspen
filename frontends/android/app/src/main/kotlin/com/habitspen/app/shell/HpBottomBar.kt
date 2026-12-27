@@ -41,6 +41,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -68,6 +69,7 @@ private val BLUR_STRIP_HEIGHT: Dp = 120.dp
 private const val BAR_MAX_FONT_SCALE = 1.3f
 private const val BAR_LABEL_SP = 14f
 private const val BAR_LABEL_MIN_SP = 10f
+private const val BAR_LABEL_LINE = 1.15f
 private const val BAR_PADDING_H = 4
 private const val PILL_TOP_OFFSET_DP = 10
 private const val WASH_MIDDLE_STOP = 0.28f
@@ -121,7 +123,6 @@ public fun HpBottomBar(
     onSelectTab: (HomeTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = HpTheme.colors
     val density = LocalDensity.current
     val cappedDensity = remember(density) {
         Density(
@@ -130,8 +131,6 @@ public fun HpBottomBar(
         )
     }
     var barWidthPx by remember { mutableIntStateOf(0) }
-    val shape = RoundedCornerShape(HpRadii.R26)
-    val barFill = if (colors.isGlass) colors.sheetBackground else colors.surface
     val tabs = HomeTab.entries
 
     Box(
@@ -147,38 +146,53 @@ public fun HpBottomBar(
                     .navigationBarsPadding()
                     .hpSideInsets()
                     .padding(horizontal = HpSpace.BOTTOM_BAR_INSET)
-                    .padding(bottom = HpSpace.BOTTOM_BAR_INSET)
                     .wrapContentWidth()
                     .widthIn(max = HpSpace.BOTTOM_BAR_MAX_WIDTH)
                     .fillMaxWidth()
-                    .heightIn(min = HpSpace.BOTTOM_BAR_HEIGHT)
-                    .hpShadows(shadows = colors.barShadows, shape = shape)
-                    .background(color = barFill, shape = shape)
-                    .border(width = 1.dp, color = colors.hairBorder, shape = shape)
-                    .hpTopHighlight(color = colors.hairTopHighlight, cornerRadius = HpRadii.R26)
-                    .padding(horizontal = BAR_PADDING_H.dp)
-                    .onSizeChanged { barWidthPx = it.width },
+                    .heightIn(min = HpSpace.BOTTOM_BAR_HEIGHT + HpSpace.BOTTOM_BAR_INSET),
             ) {
-                SlidingNavPill(
-                    barWidthPx = barWidthPx,
-                    tabCount = tabs.size,
-                    positionProvider = positionProvider,
-                )
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    tabs.forEachIndexed { idx, tab ->
-                        BottomBarTabItem(
-                            tab = tab,
-                            index = idx,
-                            totalCount = tabs.size,
-                            isSelected = tab == selectedTab,
-                            onClick = { onSelectTab(tab) },
-                            modifier = Modifier.weight(1f),
-                        )
+                // The bar floats 12 above the edge; the tabs take the taps of that strip too.
+                BarGround(Modifier.matchParentSize().padding(bottom = HpSpace.BOTTOM_BAR_INSET))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = BAR_PADDING_H.dp)
+                        .onSizeChanged { barWidthPx = it.width },
+                ) {
+                    SlidingNavPill(
+                        barWidthPx = barWidthPx,
+                        tabCount = tabs.size,
+                        positionProvider = positionProvider,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        tabs.forEachIndexed { idx, tab ->
+                            BottomBarTabItem(
+                                tab = tab,
+                                index = idx,
+                                totalCount = tabs.size,
+                                isSelected = tab == selectedTab,
+                                onClick = { onSelectTab(tab) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun BarGround(modifier: Modifier = Modifier) {
+    val colors = HpTheme.colors
+    val shape = RoundedCornerShape(HpRadii.R26)
+    Box(
+        modifier = modifier
+            .hpShadows(shadows = colors.barShadows, shape = shape)
+            .background(color = if (colors.isGlass) colors.sheetBackground else colors.surface, shape = shape)
+            .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .hpTopHighlight(color = colors.hairTopHighlight, cornerRadius = HpRadii.R26),
+    )
 }
 
 @Composable
@@ -237,7 +251,7 @@ private fun BottomBarTabItem(
                 role = Role.Tab
             }
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(top = 10.dp, bottom = 8.dp),
+            .padding(top = 10.dp, bottom = 9.dp + HpSpace.BOTTOM_BAR_INSET),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -257,7 +271,10 @@ private fun BottomBarTabItem(
                 sizeSp = BAR_LABEL_SP,
                 weight = FontWeight.SemiBold,
                 color = tint,
+                lineHeightMultiple = BAR_LABEL_LINE,
             ),
+            // The tab's description already says it.
+            modifier = Modifier.clearAndSetSemantics {},
         )
     }
 }

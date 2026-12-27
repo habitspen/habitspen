@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.icons.HpIcon
@@ -45,6 +46,7 @@ internal fun AccentCard(selected: AccentId, onSelect: (AccentId) -> Unit, modifi
             .fillMaxWidth()
             .settingsCard(HpTheme.colors)
             .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (row in AccentId.entries.chunked(perRow)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -100,6 +102,8 @@ private fun AccentChoice(accent: AccentId, isPicked: Boolean, onPick: () -> Unit
                 lineHeightMultiple = 1.2f,
                 textAlign = TextAlign.Center,
             ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
     }
@@ -110,7 +114,8 @@ private fun AccentChoice(accent: AccentId, isPicked: Boolean, onPick: () -> Unit
 private fun Swatch(color: Color, isPicked: Boolean) {
     val knob = HpTheme.colors.switchKnob
     val ring = if (isPicked) Modifier.border(width = 2.dp, color = color, shape = CircleShape) else Modifier
-    Box(modifier = Modifier.size(46.dp).then(ring).padding(if (isPicked) 5.dp else 3.dp)) {
+    // 3 dp inside a ring of 2 dp, which is there but not seen while the colour isn't picked.
+    Box(modifier = Modifier.size(46.dp).then(ring).padding(5.dp)) {
         Box(modifier = Modifier.fillMaxSize().background(color, CircleShape), contentAlignment = Alignment.Center) {
             if (isPicked) {
                 HpIcon(

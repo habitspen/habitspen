@@ -29,6 +29,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.domain.routine.MAX_REMINDERS
 import com.habitspen.feature.settings.R
@@ -63,6 +64,7 @@ internal fun ReminderStatusCard(state: NotificationsUiState, actions: ReminderAc
             .background(color = fill, shape = shape)
             .border(width = 1.dp, color = edge, shape = shape)
             .hpTopHighlight(if (isOff) colors.raisedTopHighlight else colors.hairTopHighlight, HpRadii.R24)
+            .hpInsideEdge()
             .padding(HpSpace.L),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(HpSpace.M)) {

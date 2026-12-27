@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -43,6 +45,7 @@ import com.habitspen.core.designsystem.theme.HabitColors
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.JournalLink
 import com.habitspen.core.ui.journal.MoodChip
 import com.habitspen.core.ui.journal.journalBody
@@ -53,6 +56,7 @@ import com.habitspen.feature.journal.tab.LinkedName
 
 /** How much of the screen the entry, the writer and their like take. */
 internal const val TALL_SHEET = 0.96f
+private val CLOSE_WIDTH = 96.dp
 
 private val PROMPT_BAR = 3.dp
 
@@ -119,7 +123,9 @@ private fun EntryHeader(actions: EntryActions) {
         Box(
             modifier = Modifier
                 .hpPress(onClick = actions.onClose)
-                .defaultMinSize(minHeight = 44.dp)
+                // Today's app gives the word a box this wide, and all of it takes the tap.
+                .widthIn(min = CLOSE_WIDTH)
+                .heightIn(min = 44.dp)
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -152,7 +158,7 @@ private fun EntryTitle(title: String) {
     BasicText(
         text = title,
         modifier = Modifier.padding(bottom = 10.dp).semantics { heading() },
-        style = HpType.display(sizeSp = 28f, weight = FontWeight.SemiBold, color = HpTheme.colors.ink)
+        style = HpType.heading(sizeSp = 28f, color = HpTheme.colors.ink, letterSpacingSp = -0.5f)
             .forName(title),
     )
 }
@@ -291,6 +297,7 @@ private fun Pill(color: Color, border: Color, content: @Composable RowScope.() -
             .background(color = color, shape = CircleShape)
             .border(width = 1.dp, color = border, shape = CircleShape)
             .defaultMinSize(minHeight = 34.dp)
+            .hpInsideEdge()
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,

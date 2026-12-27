@@ -45,6 +45,7 @@ import com.habitspen.core.designsystem.theme.HpPageTitle
 import com.habitspen.core.designsystem.theme.HpTabHeader
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.MONTH_SHORT
 import com.habitspen.core.model.weekdayIndex
 import com.habitspen.core.ui.ScaleDown
@@ -261,6 +262,7 @@ private fun FutureBanner() {
             .fillMaxWidth()
             .background(color = colors.card, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .hpInsideEdge()
             .padding(horizontal = 14.dp, vertical = 10.dp),
         style = HpType.body(
             sizeSp = 14f,

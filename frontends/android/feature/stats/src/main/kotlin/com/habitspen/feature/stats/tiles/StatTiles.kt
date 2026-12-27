@@ -1,7 +1,5 @@
 package com.habitspen.feature.stats.tiles
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -27,15 +24,14 @@ import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
-import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.model.groupDigits
 import com.habitspen.feature.stats.R
 import com.habitspen.feature.stats.figures.StatsTiles
 import com.habitspen.feature.stats.page.CountUp
 import com.habitspen.feature.stats.page.isLargeText
+import com.habitspen.feature.stats.page.statTile
 import kotlin.math.abs
 
-private val TILE_RADIUS = 22.dp
 private val TILE_HEIGHT = 118.dp
 private const val COUNT_MS = 700
 private const val LABEL_ALPHA = 0.72f
@@ -162,20 +158,14 @@ private fun streakWords(tiles: StatsTiles): TileWords {
 private fun Tile(words: TileWords, modifier: Modifier = Modifier, isReversed: Boolean = false) {
     val colors = HpTheme.colors
     val ink = if (isReversed) colors.reverseInk else colors.ink
-    val surface = if (isReversed) {
-        val shape = RoundedCornerShape(TILE_RADIUS)
-        val filled = Modifier.background(colors.reverse, shape)
-        if (colors.isGlass) filled.border(1.dp, colors.raisedBorder, shape) else filled
-    } else {
-        Modifier.hpSurface(colors, TILE_RADIUS, colors.card)
-    }
     // Large text needs a third line in half a screen's width.
     val lines = if (isLargeText()) 3 else 2
     Column(
         modifier = modifier
             .clearAndSetSemantics { contentDescription = words.spoken }
-            .then(surface)
+            // The height counts the edge, so it comes before it.
             .heightIn(min = TILE_HEIGHT)
+            .statTile(colors, isReversed)
             .padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {

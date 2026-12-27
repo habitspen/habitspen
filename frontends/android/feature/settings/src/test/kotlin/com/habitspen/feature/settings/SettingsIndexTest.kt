@@ -1,5 +1,6 @@
 package com.habitspen.feature.settings
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -109,5 +110,16 @@ public class SettingsIndexTest {
             .forEach(::tap)
 
         assertEquals(listOf(SettingsPage.ACCOUNT) + SettingsPage.entries, opened)
+    }
+
+    @Test
+    public fun `what is in a card stands inside its border, as in today's app`() {
+        show()
+
+        val card = "Account: Guest on this phone, No account · this phone only"
+        val row = rule.compose.onNodeWithContentDescription(card).getUnclippedBoundsInRoot()
+
+        // 18 to the page's edge, 18 inside the card and 1 for its border.
+        assertEquals(37f, row.left.value, 0.1f)
     }
 }

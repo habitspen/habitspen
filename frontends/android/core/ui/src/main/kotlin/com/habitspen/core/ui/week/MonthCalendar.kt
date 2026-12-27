@@ -108,6 +108,7 @@ public fun MonthCalendar(
         Row(verticalAlignment = Alignment.CenterVertically) {
             HpCircleButton(
                 icon = HpUiIcons.CL,
+                iconSize = 18.dp,
                 contentDescription = stringResource(R.string.ui_month_previous),
                 onClick = { previous(month)?.let(onMonth) },
                 enabled = previous(month) != null,
@@ -125,6 +126,7 @@ public fun MonthCalendar(
             }
             HpCircleButton(
                 icon = HpUiIcons.CR,
+                iconSize = 18.dp,
                 contentDescription = stringResource(R.string.ui_month_next),
                 onClick = { next(month)?.let(onMonth) },
                 enabled = next(month) != null,

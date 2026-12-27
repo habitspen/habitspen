@@ -3,6 +3,7 @@ package com.habitspen.core.designsystem.controls
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -19,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +40,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 
 private const val MINUTES_PER_DAY = 24 * 60
 private const val STEP_MINUTES = 15
@@ -160,29 +163,42 @@ private fun TimeReadout(text: String, hint: String, size: ReadoutSize, onClick: 
             )
         }
     }
-    Row(
+    // The press takes 48 dp; the pill inside keeps its own height, as today's app draws it.
+    Box(
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .semantics { contentDescription = "$text. $hint" }
-            .hpPress(onClick = onClick)
-            .background(color = if (colors.isDark) colors.raised else LIGHT_READOUT, shape = shape)
-            .border(width = 1.5.dp, color = if (colors.isDark) colors.lineStrong else LIGHT_READOUT_EDGE, shape = shape)
-            .padding(start = 14.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
+            .hpPress(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            text = readout,
-            maxLines = 1,
-            style = HpType.display(
-                sizeSp = size.time,
-                weight = FontWeight.SemiBold,
-                color = colors.ink,
-                letterSpacingSp = size.tracking,
-                lineHeightMultiple = 1f,
-            ),
-        )
-        HpIcon(icon = HpHabitIcons.PENCIL, size = if (size == ReadoutSize.LARGE) 16.dp else 14.dp, tint = colors.muted)
+        Row(
+            modifier = Modifier
+                .testTag("time-pill")
+                .background(color = if (colors.isDark) colors.raised else LIGHT_READOUT, shape = shape)
+                .border(
+                    width = 1.5.dp,
+                    color = if (colors.isDark) colors.lineStrong else LIGHT_READOUT_EDGE,
+                    shape = shape,
+                )
+                .hpInsideEdge(1.5.dp)
+                .padding(start = 14.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HpSpace.S),
+        ) {
+            BasicText(
+                text = readout,
+                maxLines = 1,
+                style = HpType.display(
+                    sizeSp = size.time,
+                    weight = FontWeight.SemiBold,
+                    color = colors.ink,
+                    letterSpacingSp = size.tracking,
+                    lineHeightMultiple = 1f,
+                ),
+            )
+            val pencil = if (size == ReadoutSize.LARGE) 16.dp else 14.dp
+            HpIcon(icon = HpHabitIcons.PENCIL, size = pencil, tint = colors.muted)
+        }
     }
 }
 
@@ -197,6 +213,7 @@ private fun ExactTimeDialog(initialMinutes: Int, is24Hour: Boolean, onDismiss: (
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        HpDialogShade()
         Column(
             modifier = Modifier
                 .padding(HpSpace.L)
@@ -255,11 +272,13 @@ private fun ExactTimeWheelRow(label: String, onDecrement: () -> Unit, onIncremen
         Row(horizontalArrangement = Arrangement.spacedBy(HpSpace.S)) {
             HpCircleButton(
                 icon = HpUiIcons.MINUS,
+                iconSize = 18.dp,
                 contentDescription = stringResource(R.string.ds_time_decrease_format, label),
                 onClick = onDecrement,
             )
             HpCircleButton(
                 icon = HpUiIcons.PLUS,
+                iconSize = 18.dp,
                 contentDescription = stringResource(R.string.ds_time_increase_format, label),
                 onClick = onIncrement,
             )

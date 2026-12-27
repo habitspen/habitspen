@@ -1,17 +1,21 @@
 package com.habitspen.feature.auth.login
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.testingandroid.ScreenshotRule
@@ -184,5 +188,19 @@ public class AccountPagesTest {
         rule.captureMatrix(baseName = "e4_welcome_back") {
             WelcomeBackScreen(state = state, isMoving = false, onDone = {})
         }
+    }
+
+    /** Today's app gives its text fields its toolkit's wider spacing, 0.5 where a style names none. */
+    @Test
+    public fun `the fields have the spacing of today's fields`() {
+        show(LogInUiState(email = EMAIL))
+
+        assertEquals(0.5f, rule.compose.onAllNodes(hasSetTextAction())[0].spacing())
+    }
+
+    private fun SemanticsNodeInteraction.spacing(): Float {
+        val found = mutableListOf<TextLayoutResult>()
+        fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(found)
+        return found.single().layoutInput.style.letterSpacing.value
     }
 }

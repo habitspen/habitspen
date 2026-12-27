@@ -24,6 +24,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,6 +42,7 @@ import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpUiIcons
 import com.habitspen.core.designsystem.icons.resolveHabitIcon
 import com.habitspen.core.designsystem.theme.HabitColors
+import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
@@ -53,6 +56,8 @@ private const val GRIP_STROKE = 2.6f
 /** How tall a habit's row and a Group's heading are, while their names fit beside the 48 dp handle. */
 private val ITEM_GUESS = 66.dp
 private val HEADING_GUESS = 58.dp
+private val LIFT_BLUR = 8.dp
+private val LIFT_DROP = 9.dp
 
 /**
  * Reorder mode (G23): one row each, dragged by its handle or stepped with its arrows. With hundreds of
@@ -150,8 +155,13 @@ private fun Modifier.draggedRow(drag: RowDrag, key: String, aside: () -> Float):
             drag.key != null -> aside()
             else -> 0f
         }
-        shadowElevation = if (dragged) 6.dp.toPx() else 0f
-        shape = RoundedCornerShape(HpRadii.R20)
+    }
+    // Today's app raises the row and the gap under it, so its shadow lies darkest below the card.
+    .dropShadow(RoundedCornerShape(HpRadii.R20)) {
+        radius = LIFT_BLUR.toPx()
+        offset = Offset(x = 0f, y = LIFT_DROP.toPx())
+        color = HpColors.RaisedShadow
+        alpha = if (drag.key == key) 1f else 0f
     }
 
 @Composable
@@ -269,6 +279,7 @@ private fun StepButtons(up: String, down: String, canUp: Boolean, canDown: Boole
     ) {
         HpCircleButton(
             icon = HpUiIcons.UP,
+            iconSize = 18.dp,
             contentDescription = up,
             onClick = { onStep(-1) },
             diameter = 44.dp,
@@ -277,6 +288,7 @@ private fun StepButtons(up: String, down: String, canUp: Boolean, canDown: Boole
         )
         HpCircleButton(
             icon = HpUiIcons.DOWN,
+            iconSize = 18.dp,
             contentDescription = down,
             onClick = { onStep(1) },
             diameter = 44.dp,

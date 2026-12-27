@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -140,12 +143,34 @@ private fun Block(block: JournalBlock, above: Dp, style: TextStyle, onTag: ((Str
     }
 }
 
-/** The start of an entry in one run of text, at most [maxLines] lines and then `…`. */
+/**
+ * The start of an entry in one run of text, at most [maxLines] lines. A line too long for its place ends
+ * in `…`; where the cut falls on a line break of the writer's own there is none, as in today's app.
+ */
 @Composable
 public fun JournalPreviewText(markdown: String, style: TextStyle, maxLines: Int, modifier: Modifier = Modifier) {
     val accent = HpTheme.colors.accentText
     val text = remember(markdown, accent) { flattened(parseJournalText(markdown), accent) }
-    BasicText(text = text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    // The width at which the cut was found to fall on a line break: there the text is only clipped.
+    var clippedAt by remember(text, style, maxLines) { mutableStateOf<Int?>(null) }
+    BasicText(
+        text = text,
+        style = style,
+        maxLines = maxLines,
+        overflow = if (clippedAt == null) TextOverflow.Ellipsis else TextOverflow.Clip,
+        onTextLayout = { laidOut ->
+            val width = laidOut.layoutInput.constraints.maxWidth
+            if (clippedAt == null && laidOut.isCutAtBreak()) clippedAt = width
+            if (clippedAt != null && clippedAt != width) clippedAt = null
+        },
+        modifier = modifier,
+    )
+}
+
+private fun TextLayoutResult.isCutAtBreak(): Boolean {
+    val last = lineCount - 1
+    if (!isLineEllipsized(last)) return false
+    return layoutInput.text.getOrNull(getLineEnd(last, visibleEnd = true)) == '\n'
 }
 
 private fun flattened(blocks: List<JournalBlock>, accent: Color): AnnotatedString = buildAnnotatedString {

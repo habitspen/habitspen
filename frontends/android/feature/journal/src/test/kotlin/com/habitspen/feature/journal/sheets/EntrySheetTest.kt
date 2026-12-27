@@ -1,5 +1,6 @@
 package com.habitspen.feature.journal.sheets
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -19,6 +20,7 @@ import com.habitspen.core.model.JournalLink
 import com.habitspen.core.model.Mood
 import com.habitspen.core.model.PaletteColor
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.core.testingandroid.letterSpacing
 import com.habitspen.feature.journal.TODAY
 import com.habitspen.feature.journal.tab.EntryView
 import com.habitspen.feature.journal.tab.LinkedName
@@ -74,6 +76,20 @@ public class EntrySheetTest {
         onLink = { heard += "link" },
     )
 
+    /** Today's app gives *Close* a box 96 wide with the word in its middle, 12 from the sheet's edge. */
+    @Test
+    public fun closeStandsAsFarInAsInTodaysApp() {
+        compose.setContent {
+            HpTheme(motion = HpMotion(MotionLevel.NONE), haptics = HpHaptics(enabled = false) {}) {
+                EntryContent(entry = entry, actions = actions)
+            }
+        }
+
+        val word = compose.onNodeWithText("Close", useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+        assertEquals(12f + 96f / 2, ((word.left + word.right) / 2).value, 1f)
+    }
+
     @Test
     public fun itsControlsReportWhatWasTapped() {
         compose.setContent {
@@ -115,5 +131,16 @@ public class EntrySheetTest {
         rule.capture(name = "c5_day_picker") {
             DayPickerContent(selected = TODAY.minusDays(3), today = TODAY, onPick = {})
         }
+    }
+
+    @Test
+    public fun theTitleIsDrawnAsTightAsTodaysAppDrawsIt() {
+        compose.setContent {
+            HpTheme(motion = HpMotion(MotionLevel.NONE), haptics = HpHaptics(enabled = false) {}) {
+                EntryContent(entry = entry, actions = actions)
+            }
+        }
+
+        assertEquals(-0.5f, compose.onNodeWithText(entry.title).letterSpacing())
     }
 }

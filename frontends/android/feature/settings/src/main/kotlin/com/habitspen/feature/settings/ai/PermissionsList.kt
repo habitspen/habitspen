@@ -21,6 +21,7 @@ import com.habitspen.core.data.AiRight
 import com.habitspen.core.designsystem.controls.HpSwitch
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.feature.settings.R
 
 private class RightWords(
@@ -103,6 +104,7 @@ internal fun Chip(text: String, modifier: Modifier = Modifier, isStrong: Boolean
         modifier = modifier
             .background(color = colors.raised, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .hpInsideEdge()
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         BasicText(

@@ -241,6 +241,7 @@ Always allowed, with no row: `sealed interface` (results, events, states, naviga
 | **X1** | detekt from its **2.0 pre-release line** (the version is in [stage-a-setup.md §1](stage-a-setup.md#1-versions)), pinned to one exact version | the stable 1.23 line analyses Kotlin 2.0 code, not the Kotlin this app is written in; detekt runs only at build time and never reaches the APK | 2.0.0 stable: the monthly update moves to it |
 | **X2** | `SystemZoneClock` reads the system clock (`@Suppress` with a reason) | the one real clock (F06) | never |
 | **X4** | the 24 built-in journal prompts are Kotlin data in `:core:model` (`BUILT_IN_PROMPTS`), not `strings.xml` (F14) | a prompt's text is stored on the entry and synced, so it must equal `shared/journal-prompts.json` on every phone language; `BuiltInPromptsTest` reads that file ([03 §2.2](03-domain-core-spec.md#22-the-records)) | never |
+| **X6** | `:benchmark` may hold Moshi, and Dagger in Android's test runner on the PC (both banned by [02 §6](02-system-architecture.md#6-tech-stack)) | `androidx.benchmark` and the runner bring them for their own use; the module makes the start-up profile and is never part of the app | they stop bringing them |
 
 ---
 

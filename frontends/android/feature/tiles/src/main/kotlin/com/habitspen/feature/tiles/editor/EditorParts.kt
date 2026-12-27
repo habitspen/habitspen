@@ -29,6 +29,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 
 /**
  * A card with an icon, a title, a line under it and a switch; [expanded] shows below while it is on.
@@ -52,6 +53,7 @@ internal fun SwitchCard(
             .fillMaxWidth()
             .background(color = colors.card, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .hpInsideEdge()
             .padding(start = HpSpace.L, top = HpSpace.S, end = HpSpace.S, bottom = HpSpace.S),
     ) {
         Row(
@@ -116,6 +118,7 @@ internal fun WideButton(
             .background(color = look.fill, shape = shape)
             .border(width = look.borderWidth, color = look.border, shape = shape)
             .heightIn(min = 48.dp)
+            .hpInsideEdge(look.borderWidth)
             .padding(horizontal = HpSpace.L, vertical = HpSpace.S),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HpSpace.S, Alignment.CenterHorizontally),

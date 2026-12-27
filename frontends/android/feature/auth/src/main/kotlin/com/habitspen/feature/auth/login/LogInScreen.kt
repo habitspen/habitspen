@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -22,6 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.data.SessionEnd
 import com.habitspen.core.designsystem.controls.hpPress
@@ -62,6 +65,8 @@ internal class LogInLinks(
     val onPrivacy: () -> Unit,
 )
 
+private val TITLE_SLACK = 2.dp
+
 /** Logging in and signing up on one page (`login_screen.dart`). */
 @Composable
 internal fun LogInScreen(state: LogInUiState, onEvent: (LogInEvent) -> Unit, links: LogInLinks) {
@@ -101,7 +106,7 @@ private fun Heading(state: LogInUiState) {
         Column(modifier = Modifier.fillMaxWidth()) {
             HpPageTitle(
                 title = stringResource(title),
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.semantics { heading() }.reachesPast(TITLE_SLACK),
                 fontSizeSp = 42f,
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -115,6 +120,17 @@ private fun Heading(state: LogInUiState) {
                 ),
             )
         }
+    }
+}
+
+/**
+ * Lets a line be [slack] wider than the page. Android measures *Create an account.* 1 dp wider than
+ * the 344 there are on a phone 384 wide, where today's app has it on one line.
+ */
+private fun Modifier.reachesPast(slack: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + slack.roundToPx()))
+    layout(width = constraints.constrainWidth(placeable.width), height = placeable.height) {
+        placeable.place(x = 0, y = 0)
     }
 }
 

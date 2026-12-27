@@ -87,13 +87,15 @@ private fun Swatch(palette: PaletteColor, isPicked: Boolean, onSelect: (PaletteC
             }
             .hpPress(
                 onClick = { onSelect(palette) },
-                pressedScale = 0.94f,
+                pressedScale = 0.94f,
+
                 role = Role.RadioButton,
             ),
         contentAlignment = Alignment.Center,
     ) {
         val ring = if (isPicked) {
-            Modifier.border(width = 2.5.dp, color = tone, shape = CircleShape).padding(2.5.dp)
+            // Padded past the ring itself, so that 2.5 of the page shows between it and the disc.
+            Modifier.border(width = 2.5.dp, color = tone, shape = CircleShape).padding(5.dp)
         } else {
             Modifier
         }

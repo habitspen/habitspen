@@ -74,6 +74,7 @@ private fun Header(onClose: () -> Unit, modifier: Modifier = Modifier) {
         )
         HpCircleButton(
             icon = HpUiIcons.CLOSE,
+            iconSize = 18.dp,
             contentDescription = stringResource(R.string.settings_close),
             onClick = onClose,
         )

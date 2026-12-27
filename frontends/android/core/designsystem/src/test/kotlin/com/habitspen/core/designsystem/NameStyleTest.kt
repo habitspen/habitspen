@@ -1,8 +1,8 @@
 package com.habitspen.core.designsystem
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 /** Names in joined scripts are written without extra room between the letters. */
 class NameStyleTest {
 
-    private val style = HpType.body(sizeSp = 16f)
+    private val style = TextStyle(fontSize = 16.sp, letterSpacing = 0.25.sp)
 
     @Test
     fun `Arabic and Urdu lose the spacing, also beside Latin words`() {

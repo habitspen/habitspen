@@ -10,6 +10,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -78,6 +81,9 @@ public class ShellTest {
         composeRule.onNodeWithTag("tab-SETTINGS").assertDoesNotExist()
 
         // Re-selecting Today invokes onReselectToday.
+        // A screen reader says each tab once: its drawn word adds nothing of its own.
+        composeRule.onNodeWithContentDescription("Today, tab 1 of 5")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
         composeRule.onNodeWithContentDescription("Today, tab 1 of 5").performClick()
         assertEquals(1, reselected)
 
@@ -95,6 +101,21 @@ public class ShellTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Tab TODAY").assertIsDisplayed()
         assertEquals(true, activeMap[HomeTab.TODAY])
+    }
+
+    /**
+     * 10 above the icon, 30 for it, 4, one line of 16.1 and 9 below make the bar; a tab also takes
+     * the taps of the 12 under it, as in today's app.
+     */
+    @Test
+    public fun theBarIsAsTallAsTodaysAppsAndATabReachesBelowIt() {
+        composeRule.setContent { HpTheme { HomeShell { _, _ -> } } }
+        composeRule.waitForIdle()
+
+        val tab = composeRule.onNodeWithContentDescription("Today, tab 1 of 5").getUnclippedBoundsInRoot()
+
+        assertEquals(81.1f, (tab.bottom - tab.top).value, 0.5f)
+        assertEquals(640f, tab.bottom.value, 0.5f)
     }
 
     @Test

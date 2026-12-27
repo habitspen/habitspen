@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.controls.rememberEchoedTextState
 import com.habitspen.core.designsystem.icons.HpIcon
@@ -93,7 +94,13 @@ private fun SearchPill(text: String, onEvent: (JournalEvent) -> Unit) {
             size = 18.dp,
             tint = colors.muted,
         )
-        val style = HpType.body(sizeSp = 15f, weight = FontWeight.Medium, color = colors.ink)
+        val style = HpType.body(
+            sizeSp = 15f,
+            weight = FontWeight.Medium,
+            color = colors.ink,
+            letterSpacingSp = HpType.FIELD_SPACING,
+            lineHeightMultiple = HpType.FIELD_LINE,
+        )
         BasicTextField(
             state = state,
             modifier = Modifier
@@ -104,13 +111,13 @@ private fun SearchPill(text: String, onEvent: (JournalEvent) -> Unit) {
             textStyle = style,
             cursorBrush = SolidColor(colors.accent),
             lineLimits = TextFieldLineLimits.SingleLine,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             decorator = TextFieldDecorator { inner ->
                 Box {
                     if (state.text.isEmpty()) {
                         BasicText(
                             text = hint,
-                            style = HpType.body(sizeSp = 14f, weight = FontWeight.Medium, color = colors.placeholder),
+                            style = style.copy(fontSize = 14.sp, color = colors.placeholder),
                             maxLines = 1,
                         )
                     }

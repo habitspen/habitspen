@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.habitspen.core.designsystem.controls.HpDiscardCard
 import com.habitspen.core.designsystem.controls.HpSheet
 import com.habitspen.core.designsystem.controls.HpTallSheet
+import com.habitspen.core.designsystem.controls.hpSheetListEnd
 import com.habitspen.core.domain.journal.richTextOf
 import com.habitspen.core.domain.journal.toMarkdown
 import com.habitspen.core.ui.GuardSheet
@@ -73,7 +74,8 @@ private fun Writing(state: WriterUiState, onEvent: (WriterEvent) -> Unit) {
     val body = rememberBody(state.body, onEvent)
     val focus = remember { FocusRequester() }
     var picksDay by rememberSaveable { mutableStateOf(false) }
-    Column(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+    // The page keeps clear of the system's buttons itself, so the sheets over it reach the edge.
+    Column(modifier = Modifier.fillMaxWidth().fillMaxHeight().hpSheetListEnd()) {
         WriterHeader(state = state, onEvent = onEvent)
         Column(
             modifier = Modifier

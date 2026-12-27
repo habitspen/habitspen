@@ -111,7 +111,8 @@ public fun HpSwitch(
             }
             .hpPress(
                 onClick = { onCheckedChange(!checked) },
-                enabled = enabled,
+                enabled = enabled,
+
                 role = Role.Switch,
             ),
         contentAlignment = Alignment.Center,
@@ -243,7 +244,8 @@ private fun SegmentTab(
             .hpPress(
                 onClick = onClick,
                 enabled = enabled,
-                pressedScale = 0.98f,
+                pressedScale = 0.98f,
+
                 minTapSize = 44.dp,
                 role = Role.Tab,
             )
@@ -254,9 +256,15 @@ private fun SegmentTab(
         leading?.invoke()
         val ink = if (selected) colors.onSurfaceStrong else colors.muted
         val style = if (large) {
-            HpType.body(sizeSp = LARGE_LABEL_SP, weight = FontWeight.Bold, color = ink, letterSpacingSp = 0f)
+            HpType.body(
+                sizeSp = LARGE_LABEL_SP,
+                weight = FontWeight.Bold,
+                color = ink,
+                letterSpacingSp = 0f,
+                lineHeightMultiple = null,
+            )
         } else {
-            HpType.body(weight = FontWeight.Bold, color = ink, letterSpacingSp = 0f)
+            HpType.body(weight = FontWeight.Bold, color = ink, letterSpacingSp = 0f, lineHeightMultiple = null)
         }
         // Large text shrinks to fit its segment rather than being cut off.
         BasicText(

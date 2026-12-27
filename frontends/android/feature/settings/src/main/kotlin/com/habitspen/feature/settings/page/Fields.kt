@@ -57,6 +57,7 @@ import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.icons.HpEyeIcon
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.feature.settings.R
 
 private val FIELD_RADIUS = 20.dp
@@ -194,7 +195,12 @@ private fun FieldKeys.handler(): KeyboardActionHandler? =
     if (action == ImeAction.Done) KeyboardActionHandler { onDone() } else null
 
 @Composable
-private fun typedStyle(): TextStyle = HpType.body(sizeSp = 17f, color = HpTheme.colors.ink, lineHeightMultiple = 1.25f)
+private fun typedStyle(): TextStyle = HpType.body(
+    sizeSp = 17f,
+    color = HpTheme.colors.ink,
+    letterSpacingSp = HpType.FIELD_SPACING,
+    lineHeightMultiple = 1.25f,
+)
 
 @Composable
 private fun dotStyle(color: Color): TextStyle = HpType.display(
@@ -286,6 +292,7 @@ private fun FieldBox(
             .background(color = fill, shape = shape)
             .border(width = if (edge.isInvalid || edge.isFocused) 2.dp else 1.dp, color = animatedLine, shape = shape)
             .heightIn(min = FIELD_HEIGHT)
+            .hpInsideEdge()
             .padding(start = 18.dp, end = if (trailing != null) 8.dp else 18.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

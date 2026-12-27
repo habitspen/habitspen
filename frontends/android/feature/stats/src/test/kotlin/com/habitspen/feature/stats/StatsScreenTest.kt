@@ -3,8 +3,12 @@ package com.habitspen.feature.stats
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,6 +18,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.core.testingandroid.letterSpacing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -74,6 +79,19 @@ public class StatsScreenTest {
     }
 
     @Test
+    public fun `a tile's words stand inside its border, as today's app's do`() {
+        show(sampleState())
+
+        fun left(label: String) = rule.compose.onNodeWithText(label, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot().left.value
+
+        // 18 to the page's edge, 16 inside the tile and, where it has one, 1 for the border.
+        assertEquals(35f, left("30-day average"), 0.1f)
+        // The dark tile has no border.
+        assertEquals(34f, left("Today"), 0.1f)
+    }
+
+    @Test
     public fun `a day of the calendar says its score and can be picked`() {
         show(sampleState())
         val score = sampleTotals.getValue(TODAY).score?.toInt() ?: 0
@@ -84,6 +102,19 @@ public class StatsScreenTest {
 
         assertEquals(listOf<StatsEvent>(StatsEvent.PickDay(TODAY)), events)
         rule.compose.onNodeWithContentDescription("Thu, 26 Nov: still to come").assertExists()
+    }
+
+    @Test
+    public fun `the month stands above its hint as today's app sets them`() {
+        show(sampleState())
+        scrollTo("Previous month")
+
+        val name = rule.compose.onNodeWithText("November 2026", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val hint = rule.compose.onNodeWithText("Tap a day to open it", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        // A line of 18 × 1.43 for the name, then 2 more (`stats_charts.dart`).
+        assertEquals(27.7f, (hint.top - name.top).value, 1f)
     }
 
     @Test
@@ -155,5 +186,58 @@ public class StatsScreenTest {
             .fetchSemanticsNodes().size
 
         assertTrue("$built lines", built in 1..NEAR)
+    }
+
+    @Test
+    public fun `its headings are drawn as tight as today's app draws them`() {
+        show(sampleState())
+
+        for (heading in listOf("Trends", "Daily score", "Completion by habit", "Mood & Journal")) {
+            val text = hasText(heading, substring = true) and hasClickAction().not()
+            rule.compose.onNode(hasScrollToNodeAction()).performScrollToNode(text)
+
+            assertEquals(heading, -0.3f, rule.compose.onAllNodes(text, useUnmergedTree = true)[0].letterSpacing())
+        }
+    }
+
+    @Test
+    public fun `the card of habits ends as close under its last line as today's app's`() {
+        show(sampleState().copy(completion = sampleRows().take(1)))
+        val heading = hasText("Mood & Journal", substring = true) and hasClickAction().not()
+        rule.compose.onNode(hasScrollToNodeAction()).performScrollToNode(heading)
+
+        val row = rule.compose.onNodeWithContentDescription("Open habit", substring = true).getUnclippedBoundsInRoot()
+        val next = rule.compose.onAllNodes(heading, useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
+
+        // 12 to the card's foot and its border, 16 between the cards, the next border and its 18.
+        assertEquals(12f + 1f + 16f + 1f + 18f, (next.top - row.bottom).value, 0.6f)
+    }
+
+    @Test
+    public fun `the moods stand as far apart as in today's app`() {
+        show(sampleState())
+        val great = hasText("Great") and hasClickAction().not()
+        rule.compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Rough"))
+
+        val first = rule.compose.onAllNodes(great, useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
+        val second = rule.compose.onAllNodesWithText("Good", useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
+
+        // Today's divider takes 20 with its line: a chip of 26, 8, the bar of 8, then those 20.
+        assertEquals(26f + 8f + 8f + 20f, (second.top - first.top).value, 0.6f)
+    }
+
+    @Test
+    public fun `a card's heading stands inside its border, as today's app's does`() {
+        show(sampleState())
+
+        // 18 to the page's edge, 16 inside the card and 1 for its border; the chart's heading 2 more.
+        val places = listOf("Daily score" to 37f, "Completion by habit" to 35f, "Mood & Journal" to 35f)
+        for ((heading, expected) in places) {
+            val text = hasText(heading, substring = true) and hasClickAction().not()
+            rule.compose.onNode(hasScrollToNodeAction()).performScrollToNode(text)
+
+            val left = rule.compose.onAllNodes(text, useUnmergedTree = true)[0].getUnclippedBoundsInRoot().left.value
+            assertEquals(heading, expected, left, 0.1f)
+        }
     }
 }

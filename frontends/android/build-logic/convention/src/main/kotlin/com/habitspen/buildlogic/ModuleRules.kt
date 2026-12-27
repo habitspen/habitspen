@@ -110,7 +110,10 @@ object ModuleRules {
             }
         }
 
-        val allowed = isEdgeAllowed(from, to)
+        // The app takes the start-up profile `:benchmark` wrote, and packs no code of it.
+        val takesProfile = from == ":app" && to == ":benchmark" &&
+            configurationName.contains("baselineProfile", ignoreCase = true)
+        val allowed = takesProfile || isEdgeAllowed(from, to)
         return if (allowed) null else "`$from` may not depend on `$to` (02 §4)"
     }
 

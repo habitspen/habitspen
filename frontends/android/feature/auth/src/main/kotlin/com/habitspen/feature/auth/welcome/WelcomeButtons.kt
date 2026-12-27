@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -230,6 +231,8 @@ private fun RowScope.SettingUp() {
     )
 }
 
+@Composable
+@ReadOnlyComposable
 private fun startLabelStyle(colors: HpColors) = HpType.display(
     sizeSp = 17f,
     weight = FontWeight.Medium,

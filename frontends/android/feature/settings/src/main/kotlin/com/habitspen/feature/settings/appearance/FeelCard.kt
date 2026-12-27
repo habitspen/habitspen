@@ -1,31 +1,44 @@
 package com.habitspen.feature.settings.appearance
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.habitspen.core.data.Appearance
 import com.habitspen.core.data.DeviceSetting
-import com.habitspen.core.designsystem.controls.HpSegmented
 import com.habitspen.core.designsystem.controls.HpSwitch
+import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.motion.MotionLevel
 import com.habitspen.core.designsystem.motion.rememberHpHaptics
+import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.feature.settings.R
@@ -34,6 +47,11 @@ import com.habitspen.feature.settings.page.settingsCard
 
 private val SEGMENT_WIDTH = 224.dp
 private const val GLIDE_MS = 300
+private const val LABEL_FADE_MS = 200
+private val SWITCH_INSET = 4.dp
+private val HALF_HEIGHT = 40.dp
+private val LABEL_MIN_SP = 9.sp
+private val LABEL_SP = 14.sp
 
 /** Celebrations, motion, and the tick under the finger. */
 @Composable
@@ -67,7 +85,7 @@ private fun FeelLine() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp)
+            .padding(horizontal = 18.dp)
             .height(1.dp)
             .background(HpTheme.colors.line),
     )
@@ -108,12 +126,13 @@ private fun MotionRow(isReduced: Boolean, onSelect: (Boolean) -> Unit) {
         stringResource(R.string.settings_motion_reduce),
     )
     val choice: @Composable (Modifier) -> Unit = { place ->
-        HpSegmented(
+        MotionSwitch(
             options = options,
-            selectedIndex = if (isReduced) 1 else 0,
+            chosen = if (isReduced) 1 else 0,
             onSelect = { onSelect(it == 1) },
-            modifier = place,
             position = { position.value },
+            fade = glide,
+            modifier = place,
         )
     }
     val name: @Composable (Modifier) -> Unit = { place ->
@@ -133,6 +152,71 @@ private fun MotionRow(isReduced: Boolean, onSelect: (Boolean) -> Unit) {
         Row(modifier = padding, verticalAlignment = Alignment.CenterVertically) {
             name(Modifier.weight(1f))
             choice(Modifier.width(SEGMENT_WIDTH))
+        }
+    }
+}
+
+/**
+ * The Motion row's own small switch, as in today's app: a lined track, a dark pill under the
+ * choice, and no shrinking under the finger.
+ */
+@Composable
+private fun MotionSwitch(
+    options: List<String>,
+    chosen: Int,
+    onSelect: (Int) -> Unit,
+    position: () -> Float,
+    fade: HpMotion,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HpTheme.colors
+    val shape = RoundedCornerShape(HpRadii.FULL)
+    Box(
+        modifier = modifier
+            .background(color = if (colors.isGlass) colors.surface else colors.background, shape = shape)
+            .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .padding(SWITCH_INSET),
+    ) {
+        Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
+            val pill = Modifier
+                .fillMaxWidth(1f / options.size)
+                .fillMaxHeight()
+                .graphicsLayer { translationX = size.width * position() }
+                .background(color = colors.reverse, shape = shape)
+            Box(modifier = if (colors.isGlass) pill.border(1.dp, colors.raisedBorder, shape) else pill)
+        }
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)) {
+            options.forEachIndexed { index, label ->
+                val ink by animateColorAsState(
+                    targetValue = if (index == chosen) colors.reverseInk else colors.muted,
+                    animationSpec = fade.fade(durationMs = LABEL_FADE_MS),
+                    label = "MotionLabel",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics {
+                            this.selected = index == chosen
+                            this.role = Role.Tab
+                        }
+                        .hpPress(
+                            onClick = { onSelect(index) },
+                            pressedScale = 1f,
+                            minTapSize = HALF_HEIGHT,
+                            role = Role.Tab,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = label,
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(minFontSize = LABEL_MIN_SP, maxFontSize = LABEL_SP),
+                        style = HpType.body(sizeSp = LABEL_SP.value, weight = FontWeight.Bold, color = ink),
+                    )
+                }
+            }
         }
     }
 }

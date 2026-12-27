@@ -5,10 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
 import com.habitspen.core.model.groupDigits
+import com.habitspen.core.ui.ScaleDown
 import com.habitspen.feature.stats.R
 import com.habitspen.feature.stats.figures.CompletionRow
 
@@ -62,7 +65,7 @@ internal fun CompletionHeading(days: Int, modifier: Modifier = Modifier) {
     Column(modifier = modifier.padding(start = HpSpace.L, end = HpSpace.L, top = 18.dp, bottom = 10.dp)) {
         BasicText(
             text = stringResource(R.string.stats_completion_title, days),
-            style = HpType.heading(sizeSp = 20f, color = colors.ink),
+            style = HpType.heading(sizeSp = 20f, color = colors.ink, letterSpacingSp = -0.3f),
         )
         BasicText(
             text = stringResource(R.string.stats_completion_line),
@@ -111,17 +114,7 @@ internal fun HabitCompletion(row: CompletionRow, hasLine: Boolean, onOpen: () ->
             .padding(horizontal = HpSpace.L),
     ) {
         if (hasLine) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
-        Row(modifier = Modifier.padding(top = HpSpace.M), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).background(habit, CircleShape))
-            BasicText(
-                text = row.name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = HpType.body(sizeSp = 16f, weight = FontWeight.SemiBold, color = colors.ink).forName(row.name),
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-            )
-            Share(row)
-        }
+        CompletionHead(row, modifier = Modifier.padding(top = HpSpace.M))
         GrowingBar(percent = row.percent ?: 0, color = habit, modifier = Modifier.padding(top = HpSpace.S))
         Row(
             modifier = Modifier.padding(top = HpSpace.S, bottom = HpSpace.M),
@@ -136,6 +129,29 @@ internal fun HabitCompletion(row: CompletionRow, hasLine: Boolean, onOpen: () ->
                 modifier = Modifier.padding(start = 6.dp),
             )
         }
+    }
+}
+
+/**
+ * A habit's dot, name and share. Name and share take equal halves of what the dot and the gaps
+ * leave, and the share starts where its half starts, as in today's app.
+ */
+@Composable
+internal fun CompletionHead(row: CompletionRow, modifier: Modifier = Modifier) {
+    val colors = HpTheme.colors
+    val habit = HabitColors.forHabit(row.color, colors.isDark).color
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).background(habit, CircleShape))
+        Spacer(Modifier.width(10.dp))
+        BasicText(
+            text = row.name,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = HpType.body(sizeSp = 16f, weight = FontWeight.SemiBold, color = colors.ink).forName(row.name),
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        ScaleDown(Modifier.weight(1f, fill = false)) { Share(row) }
     }
 }
 

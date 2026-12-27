@@ -57,10 +57,10 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
-Once [Stage E's check and repairs](../../logs/work/2026-12/2026-12-26-kotlin-stage-e-check-fix.md) are in `main`. Connect and unlock the A15. Start Docker Desktop for the local accounts.
+Once Stage F's BUILD chats 2 and 3 (laptopB) are in `main`, and [chat 1's work](../../logs/work/2026-12/2026-12-26-kotlin-stage-f-chat-1.md) with them. Connect both phones to laptopA and unlock them. Start Docker Desktop for the local accounts.
 
 ```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 1.
+Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part CHECK + FIX.
 ```
 
 ### Next: laptopB

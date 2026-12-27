@@ -3,7 +3,7 @@ package com.habitspen.feature.tiles.habit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -167,7 +167,8 @@ private fun HabitForm(state: HabitEditorState, onEvent: (HabitEditorEvent) -> Un
 private fun HabitEndActions(state: HabitEditorState, onEvent: (HabitEditorEvent) -> Unit, onHistory: (() -> Unit)?) {
     val colors = HpTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(HpSpace.M)) {
-        EditorDivider()
+        // 16 below the line, as in today's app, where the buttons are 12 apart.
+        EditorDivider(modifier = Modifier.padding(bottom = HpSpace.XS))
         if (onHistory != null) {
             WideButton(
                 label = stringResource(R.string.tiles_history),
@@ -182,27 +183,29 @@ private fun HabitEndActions(state: HabitEditorState, onEvent: (HabitEditorEvent)
             )
         }
         if (!state.archived) {
-            WideButton(
-                label = stringResource(R.string.tiles_archive_habit),
-                icon = HpUiIcons.ARCHIVE,
-                look = WideButtonLook(
-                    fill = colors.card,
-                    ink = colors.ink,
-                    border = colors.line,
-                    borderWidth = 1.5.dp,
-                ),
-                onClick = { onEvent(HabitEditorEvent.Archive) },
-            )
-            BasicText(
-                text = stringResource(R.string.tiles_archive_hint),
-                modifier = Modifier.fillMaxWidth().offset(y = -HpSpace.XS),
-                style = HpType.body(
-                    sizeSp = 14f,
-                    weight = FontWeight.Medium,
-                    color = colors.muted,
-                    textAlign = TextAlign.Center,
-                ),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(HpSpace.S)) {
+                WideButton(
+                    label = stringResource(R.string.tiles_archive_habit),
+                    icon = HpUiIcons.ARCHIVE,
+                    look = WideButtonLook(
+                        fill = colors.card,
+                        ink = colors.ink,
+                        border = colors.line,
+                        borderWidth = 1.5.dp,
+                    ),
+                    onClick = { onEvent(HabitEditorEvent.Archive) },
+                )
+                BasicText(
+                    text = stringResource(R.string.tiles_archive_hint),
+                    modifier = Modifier.fillMaxWidth(),
+                    style = HpType.body(
+                        sizeSp = 14f,
+                        weight = FontWeight.Medium,
+                        color = colors.muted,
+                        textAlign = TextAlign.Center,
+                    ),
+                )
+            }
         }
         DeleteButton(
             label = stringResource(R.string.tiles_delete_habit),
@@ -230,7 +233,6 @@ private fun HabitOverlays(state: HabitEditorState, onEvent: (HabitEditorEvent) -
             cancelLabel = stringResource(R.string.tiles_keep_it),
             onConfirm = { onEvent(HabitEditorEvent.Delete) },
             onCancel = close,
-            destructive = true,
         )
 
         HabitOverlay.NEW_GROUP -> GroupNamePanel(

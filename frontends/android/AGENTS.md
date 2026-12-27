@@ -63,6 +63,7 @@ Each of these was wrong once and is now covered by a test:
 | `:feature:settings` | Android library | The Settings tab and its pages: Appearance, About and licences, Notifications, the guest pages, backup files, CSV exports, the import sheet, **Delete guest data**, the **Fingerprint lock** switch; for an account: `account/` (name, email, password, sign out, delete), the sync card and import into the account, `privacy/` (sign-in emails, devices, Recent activity), `ai/` (AI & MCP, access keys) |
 | `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, `TempHabitStore`, `FakeServer` (accounts, rows and cursors, answers like the real one, can lose any answer; devices, Recent activity and AI keys through `FakeAccount` and `FakeSettingsRoutes`), `NoServer`, `SessionStoreContract` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, `sampleSnapshot` and `FakeAuthenticator` |
+| `:benchmark` | Android test (never packed) | `StartUpProfile` and `ColdStartBenchmark`: walk a copy of the app (`com.habitspen.app.bench`) and write the start-up profile the app packs |
 | `:app` | Android app | `HabitsApplication`, `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out, the lock's layer in `AppRoot`, `RecentsPrivacy`, `AppLink` (a tapped reminder) |
 
 ## Commands (From `frontends/android/`)
@@ -93,4 +94,7 @@ backend\.venv\Scripts\python scripts\test_live_sync.py --kotlin
 
 # 8. Build and install Habits Pen (new) on a connected test phone
 powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 -Serial <serial>
+
+# 9. Make the start-up profile again (A15 only, about 20 minutes; after screens were added or moved)
+$env:ANDROID_SERIAL='RF8WC04AAZY'; .\gradlew.bat :app:generateBaselineProfile --no-configuration-cache
 ```

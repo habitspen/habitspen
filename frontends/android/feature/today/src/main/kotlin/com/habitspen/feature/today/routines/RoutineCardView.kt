@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,6 +142,8 @@ private fun headerSpoken(card: RoutineCard, isOpen: Boolean): String {
     }
 }
 
+@Composable
+@ReadOnlyComposable
 private fun footerStyle(muted: Color): TextStyle = HpType.body(
     sizeSp = 14f,
     weight = FontWeight.Medium,

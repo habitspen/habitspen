@@ -39,6 +39,7 @@ import com.habitspen.core.designsystem.theme.HabitColors
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.domain.limits.MAX_ENTRY_TITLE
 import com.habitspen.core.model.clampTypedText
 import com.habitspen.core.ui.journal.moodLook
@@ -115,7 +116,7 @@ internal fun TitleField(title: String, onTitle: (String) -> Unit) {
     val hint = stringResource(R.string.journal_title_hint)
     BasicTextField(
         state = state,
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
         inputTransformation = titleLength,
         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 2),
         textStyle = style.forName(title),
@@ -219,6 +220,7 @@ private fun RemovableChip(
                 .background(color = ground, shape = CircleShape)
                 .then(edge)
                 .defaultMinSize(minHeight = 34.dp)
+                .hpInsideEdge()
                 .padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

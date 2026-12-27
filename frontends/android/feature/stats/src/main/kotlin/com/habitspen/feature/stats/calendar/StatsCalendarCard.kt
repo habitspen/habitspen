@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +39,7 @@ import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
 import com.habitspen.core.designsystem.theme.mixColors
 import com.habitspen.core.model.WEEKDAY_LONG
@@ -84,7 +86,13 @@ internal fun StatsCalendarCard(
     val slide = rememberHpSlideController<YearMonth>()
     val previous = { from: YearMonth -> from.minusMonths(1).takeIf { it >= calendar.first } }
     val next = { from: YearMonth -> from.plusMonths(1).takeIf { it <= calendar.last } }
-    Column(modifier = modifier.fillMaxWidth().hpSurface(colors, CARD_RADIUS, colors.card).padding(HpSpace.L)) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .hpSurface(colors, CARD_RADIUS, colors.card)
+            .hpInsideEdge()
+            .padding(HpSpace.L),
+    ) {
         MonthHeader(
             calendar = calendar,
             slide = slide,
@@ -136,13 +144,18 @@ private fun MonthHeader(
                 controller = slide,
                 fallback = calendar.shown,
                 labelFor = { monthYear(it) },
-                style = HpType.heading(sizeSp = 18f),
+                style = HpType.display(
+                    sizeSp = 18f,
+                    letterSpacingSp = -0.2f,
+                    lineHeightMultiple = HpType.INHERITED_LINE,
+                ),
             )
             HpSlideLabel(
                 controller = slide,
                 fallback = calendar.shown,
                 labelFor = { subtitles[it] ?: hint },
-                style = HpType.body(sizeSp = 14f),
+                modifier = Modifier.padding(top = 2.dp),
+                style = HpType.body(sizeSp = 14f, lineHeightMultiple = HpType.INHERITED_LINE),
                 color = HpTheme.colors.muted,
             )
         }
@@ -331,7 +344,13 @@ private fun PickedDay(day: StatsDay, today: LocalDate, onOpenDay: (LocalDate) ->
     val open = stringResource(R.string.stats_open_day)
     Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(1.dp).background(colors.line))
     val button: @Composable () -> Unit = {
-        HpPillButton(label = open, onClick = { onOpenDay(day.day) }, reversed = true, compact = true)
+        HpPillButton(
+            label = open,
+            onClick = { onOpenDay(day.day) },
+            reversed = true,
+            minHeight = 44.dp,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        )
     }
     val line: @Composable (Modifier) -> Unit = { modifier ->
         Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {

@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.habitspen.core.designsystem.controls.HpDialogShade
 import com.habitspen.core.designsystem.controls.HpSpinner
 import com.habitspen.core.designsystem.controls.LocalHpCovered
 import com.habitspen.core.designsystem.controls.hpPress
@@ -75,6 +76,7 @@ internal fun ConfirmCard(
     if (LocalHpCovered.current) return
     val wayOut: () -> Unit = { if (!answer.isBusy) onCancel() }
     Dialog(onDismissRequest = wayOut, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        HpDialogShade()
         Box(
             modifier = Modifier
                 .fillMaxSize()

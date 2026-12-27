@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -28,12 +29,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.HpPillButton
+import com.habitspen.core.designsystem.controls.HpSurfaceButton
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.theme.HabitColors
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.Mood
 import com.habitspen.core.ui.journal.moodLook
 import com.habitspen.core.ui.journal.moodName
@@ -89,18 +92,25 @@ private fun Title(options: FilterOptions, onEvent: (JournalEvent) -> Unit) {
     SheetTitleRow(title = stringResource(R.string.journal_filter)) {
         Row(horizontalArrangement = Arrangement.spacedBy(HpSpace.S)) {
             if (options.isSet) {
-                HpPillButton(
-                    label = stringResource(R.string.journal_clear),
+                HpSurfaceButton(
                     onClick = { onEvent(JournalEvent.ClearSheetFilters) },
-                    primary = false,
-                    compact = true,
-                )
+                    contentPadding = PaddingValues(start = 17.dp, end = 15.dp),
+                ) {
+                    BasicText(
+                        text = stringResource(R.string.journal_clear),
+                        style = HpType.body(
+                            sizeSp = 15f,
+                            weight = FontWeight.SemiBold,
+                            color = HpTheme.colors.onSurfaceStrong,
+                            lineHeightMultiple = 1.1f,
+                        ),
+                    )
+                }
             }
             HpPillButton(
                 label = stringResource(R.string.journal_done),
                 onClick = { onEvent(JournalEvent.CloseSheet) },
                 reversed = true,
-                compact = true,
             )
         }
     }
@@ -172,6 +182,7 @@ private fun Chip(label: String, selected: Boolean, colors: ChipColors, onClick: 
                 .background(color = colors.ground, shape = CircleShape)
                 .border(width = colors.edgeWidth.dp, color = colors.edge, shape = CircleShape)
                 .defaultMinSize(minHeight = 38.dp)
+                .hpInsideEdge(colors.edgeWidth.dp)
                 .padding(horizontal = 14.dp, vertical = HpSpace.S),
             verticalAlignment = Alignment.CenterVertically,
         ) {

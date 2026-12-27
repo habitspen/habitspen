@@ -32,6 +32,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.trimWhiteSpace
 import com.habitspen.core.ui.daysText
@@ -59,6 +60,7 @@ internal fun HabitPreview(draft: HabitDraft, icon: HpIconName, modifier: Modifie
             .fillMaxWidth()
             .background(color = background, shape = shape)
             .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+            .hpInsideEdge()
             .padding(HpSpace.L),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HpSpace.M),

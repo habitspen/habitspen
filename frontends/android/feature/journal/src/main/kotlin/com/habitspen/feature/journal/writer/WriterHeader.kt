@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -21,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,10 +37,14 @@ import com.habitspen.core.designsystem.theme.HabitColors
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.feature.journal.R
 
 private const val SIDE_SHARE = 0.28f
 private val SIDE_MIN = 68.dp
+
+/** The painted part of **Add**, for the test of its size. */
+internal const val SAVE_PILL = "writer-save-pill"
 
 /** **Cancel**, the journal's pill and **Add** or **Save**, over a hairline. */
 @Composable
@@ -49,7 +53,7 @@ internal fun WriterHeader(state: WriterUiState, onEvent: (WriterEvent) -> Unit, 
         BoxWithConstraints(modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = 14.dp, bottom = 10.dp)) {
             val side = max(a = SIDE_MIN, b = maxWidth * SIDE_SHARE)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                CancelWord(maxWidth = side, onClick = { onEvent(WriterEvent.Cancel) })
+                CancelWord(width = side, onClick = { onEvent(WriterEvent.Cancel) })
                 Box(modifier = Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                     state.journal?.let { journal ->
                         JournalPill(journal = journal, onClick = { onEvent(WriterEvent.Toggle(WriterPanel.JOURNAL)) })
@@ -58,7 +62,7 @@ internal fun WriterHeader(state: WriterUiState, onEvent: (WriterEvent) -> Unit, 
                 SaveButton(
                     label = stringResource(if (state.isNew) R.string.journal_add else R.string.journal_save),
                     enabled = !state.isSaving,
-                    maxWidth = side,
+                    width = side,
                     onClick = { onEvent(WriterEvent.Save) },
                 )
             }
@@ -68,10 +72,10 @@ internal fun WriterHeader(state: WriterUiState, onEvent: (WriterEvent) -> Unit, 
 }
 
 @Composable
-private fun CancelWord(maxWidth: Dp, onClick: () -> Unit) {
+private fun CancelWord(width: Dp, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .widthIn(max = maxWidth)
+            .width(width)
             .hpPress(onClick = onClick)
             .defaultMinSize(minHeight = 44.dp)
             .padding(horizontal = 10.dp),
@@ -100,6 +104,7 @@ private fun JournalPill(journal: WriterJournal, onClick: () -> Unit) {
                 .background(color = colors.card, shape = CircleShape)
                 .border(width = 1.dp, color = colors.hairBorder, shape = CircleShape)
                 .defaultMinSize(minHeight = 38.dp)
+                .hpInsideEdge()
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -119,19 +124,27 @@ private fun JournalPill(journal: WriterJournal, onClick: () -> Unit) {
     }
 }
 
+/** A pill as wide as its side of the header, painted inside the taller place that takes the touch. */
 @Composable
-private fun SaveButton(label: String, enabled: Boolean, maxWidth: Dp, onClick: () -> Unit) {
+private fun SaveButton(label: String, enabled: Boolean, width: Dp, onClick: () -> Unit) {
     val colors = HpTheme.colors
     Box(
         modifier = Modifier
-            .widthIn(max = maxWidth)
-            .hpPress(onClick = onClick, enabled = enabled, pressedScale = 0.92f)
-            .background(color = colors.reverse, shape = CircleShape)
-            .defaultMinSize(minHeight = 42.dp)
-            .padding(horizontal = 18.dp),
+            .width(width)
+            .hpPress(onClick = onClick, enabled = enabled, pressedScale = 0.92f),
         contentAlignment = Alignment.Center,
     ) {
-        SideWord(text = label, weight = FontWeight.Bold, color = colors.reverseInk)
+        Box(
+            modifier = Modifier
+                .testTag(SAVE_PILL)
+                .fillMaxWidth()
+                .background(color = colors.reverse, shape = CircleShape)
+                .defaultMinSize(minHeight = 42.dp)
+                .padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            SideWord(text = label, weight = FontWeight.Bold, color = colors.reverseInk)
+        }
     }
 }
 

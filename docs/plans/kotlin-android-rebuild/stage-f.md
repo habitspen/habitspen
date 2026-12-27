@@ -73,7 +73,7 @@ Every slice ends with `./gradlew check` green, its tests in place and the app st
 
 **F1 · Measure both apps.** *Read:* [stage-f-compare.md](stage-f-compare.md) §2 and §3.
 - *Owns:* `tool/measure_speed.py`, `tool/speed-actions.json` with the A15's places for both apps.
-- *Tests:* `tool/test_measure_speed.py` (Python's own `unittest`): reading a saved `SurfaceFlinger` answer of each app, an answer with fewer than ten frames, one with a gap while nothing moved, finding the app's layer, the middle of three runs. It runs with `python -m unittest discover -s frontends/android/tool`, and F6 puts it into the pipeline.
+- *Tests:* `tool/test_measure_speed.py` (Python's own `unittest`): reading a saved trace of each app, an answer with fewer than ten pictures, one with a gap while nothing moved, another window's picture left out, the middle of three runs, what passes, every action having places for both apps. It runs with `python -m unittest discover -s frontends/android/tool`, and F6 puts it into the pipeline. How it measures: [stage-f-compare.md §2.1](stage-f-compare.md#21-how).
 - *On the phone:* the full table for Kapp and Fapp on the A15, before anything is repaired. It goes into the log first.
 
 **F2 · Faster, where it is slower.** *Read:* [stage-f-compare.md](stage-f-compare.md) §4, [stage-b.md §6.2](stage-b.md#62-speed-rules-each-with-a-check).

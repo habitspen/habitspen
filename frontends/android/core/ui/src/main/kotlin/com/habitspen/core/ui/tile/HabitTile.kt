@@ -192,7 +192,8 @@ private fun DrawScope.drawTile(color: Color, stripes: Color?, radius: Float) {
 @Composable
 private fun WideTile(parts: TileParts) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Name, streak and percent are one stop for a screen reader, as in today's app.
+        Row(modifier = Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             TileIcon(parts = parts, box = ICON_BOX)
             Column(
                 modifier = Modifier.weight(1f).padding(start = 12.dp),
@@ -224,7 +225,7 @@ private fun WideTile(parts: TileParts) {
 
 @Composable
 private fun CompactTile(parts: TileParts) {
-    Column {
+    Column(modifier = Modifier.semantics(mergeDescendants = true) {}) {
         CompactTop(parts)
         when (parts.state.kind) {
             HabitKind.CHECK -> Row(

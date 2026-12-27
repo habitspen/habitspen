@@ -16,13 +16,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import com.habitspen.core.designsystem.controls.HpEditorHeader
 import com.habitspen.core.designsystem.controls.HpTallSheet
+import com.habitspen.core.designsystem.controls.hpSheetListEnd
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 
 /** How much of the screen an editor's sheet takes (`tall` in `showHpBottomSheet`). */
-// Of the room under the grab bar: with it, the sheet is 92% of the screen, as today.
-private const val TALL_SHEET = 0.915f
+private const val TALL_SHEET = 0.92f
 
 /**
  * The frame both editors share: Cancel · title · Add or Save, then the scrolling form. [overlay]
@@ -55,6 +55,7 @@ internal fun EditorSheet(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .hpSheetListEnd()
                     .padding(
                         start = HpSpace.PAGE_PADDING,
                         top = HpSpace.L,

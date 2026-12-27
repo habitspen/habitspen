@@ -1,6 +1,7 @@
 package com.habitspen.buildlogic
 
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import org.gradle.api.GradleException
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
@@ -118,6 +119,8 @@ class HabitspenAndroidApplicationPlugin : Plugin<Project> {
             }
         }
 
+        separateBenchmarkBuilds(target)
+
         target.tasks.withType(Test::class.java).configureEach { testTask ->
             testTask.useJUnitPlatform()
         }
@@ -166,7 +169,25 @@ class HabitspenAndroidApplicationPlugin : Plugin<Project> {
         }
     }
 
+    /**
+     * The builds the start-up profile is made with install beside everything else, under an ID of
+     * their own. Those made from `release` would otherwise carry today's app's ID: installing one
+     * would replace it, and the test run would uninstall it at its end.
+     */
+    private fun separateBenchmarkBuilds(target: Project) {
+        target.extensions.configure(ApplicationAndroidComponentsExtension::class.java) { components ->
+            components.onVariants { variant ->
+                val buildType = variant.buildType.orEmpty()
+                if (BENCHMARK_BUILD_PREFIXES.any { buildType.startsWith(it) }) {
+                    variant.applicationId.set(BENCHMARK_APPLICATION_ID)
+                }
+            }
+        }
+    }
+
     private companion object {
+        const val BENCHMARK_APPLICATION_ID = "com.habitspen.app.bench"
+        val BENCHMARK_BUILD_PREFIXES = listOf("benchmark", "nonMinified")
         const val COMPILE_SDK_MAJOR = 37
         const val COMPILE_SDK_MINOR = 1
         const val BUILD_TOOLS_VERSION = "36.0.0"

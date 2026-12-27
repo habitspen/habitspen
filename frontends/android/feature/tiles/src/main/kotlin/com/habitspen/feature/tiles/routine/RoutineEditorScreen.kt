@@ -1,5 +1,7 @@
 package com.habitspen.feature.tiles.routine
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -93,11 +95,14 @@ internal fun RoutineEditorContent(
         if (state.ready) {
             RoutineForm(state = state, onEvent = onEvent)
             if (!state.isNew) {
-                EditorDivider()
-                DeleteButton(
-                    label = stringResource(R.string.tiles_delete_routine),
-                    onClick = { onEvent(RoutineEditorEvent.AskDelete) },
-                )
+                // Closer together than the sections above, as in today's app.
+                Column(verticalArrangement = Arrangement.spacedBy(HpSpace.S)) {
+                    EditorDivider()
+                    DeleteButton(
+                        label = stringResource(R.string.tiles_delete_routine),
+                        onClick = { onEvent(RoutineEditorEvent.AskDelete) },
+                    )
+                }
             }
         }
     }
@@ -208,7 +213,6 @@ private fun RoutineOverlays(state: RoutineEditorState, onEvent: (RoutineEditorEv
             cancelLabel = stringResource(R.string.tiles_keep_it),
             onConfirm = { onEvent(RoutineEditorEvent.Delete) },
             onCancel = close,
-            destructive = true,
         )
     }
 }

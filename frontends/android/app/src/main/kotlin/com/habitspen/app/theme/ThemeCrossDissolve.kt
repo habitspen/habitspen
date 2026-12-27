@@ -1,6 +1,7 @@
 package com.habitspen.app.theme
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -19,6 +20,8 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.habitspen.core.designsystem.motion.HpEasing
+import com.habitspen.core.designsystem.motion.HpMotion
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.ThemeId
@@ -67,10 +70,7 @@ public fun ThemeCrossDissolve(
         overlayAlpha.snapTo(1f)
         onDissolveActiveChange(true)
         activeKey = targetKey
-        overlayAlpha.animateTo(
-            targetValue = 0f,
-            animationSpec = motion.fade(durationMs = fadeMs),
-        )
+        overlayAlpha.animateTo(targetValue = 0f, animationSpec = themeFadeSpec(motion, fadeMs))
         snapshot = null
         onDissolveActiveChange(false)
     }
@@ -94,6 +94,10 @@ public fun ThemeCrossDissolve(
         }
     }
 }
+
+/** How the outgoing look leaves: slowly at both ends, as in today's app. */
+internal fun themeFadeSpec(motion: HpMotion, fadeMs: Int): FiniteAnimationSpec<Float> =
+    motion.fade(durationMs = fadeMs, easing = HpEasing.EaseInOutCubic)
 
 @Composable
 private fun DissolveOverlay(captured: ImageBitmap, alphaProvider: () -> Float) {

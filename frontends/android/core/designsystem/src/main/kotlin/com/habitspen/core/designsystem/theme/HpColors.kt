@@ -180,6 +180,13 @@ public data class HpColors(
         /** Toast container background (`#0A0A0A`). */
         public val ToastBackground: Color = Color(0xFF0A0A0A)
 
+        /** Under what is raised, a held row or a toast: the shadow Flutter draws for a `Material`. */
+        public val RaisedShadow: Color = Color(color = 0x40000000)
+
+        /** The trend chart's daily-score line, lighter than muted words yet readable on a card. */
+        public fun chartDaily(isDark: Boolean): Color =
+            if (isDark) Color(color = 0xFF9E9EA8) else Color(color = 0xFF6B6B76)
+
         /** Toast text colour (`#FFFFFF`). */
         public val ToastText: Color = Color(0xFFFFFFFF)
 

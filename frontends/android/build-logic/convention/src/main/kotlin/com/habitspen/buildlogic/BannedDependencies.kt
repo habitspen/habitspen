@@ -5,6 +5,8 @@ package com.habitspen.buildlogic
  */
 object BannedDependencies {
 
+    private const val TEST_RUNNER = "unified-test-platform"
+
     private val BANNED_GROUPS: Map<String, String> = mapOf(
         "com.google.android.gms" to "no Play services (02 §6)",
         "com.google.firebase" to "no Firebase / Play services (02 §6)",
@@ -42,7 +44,13 @@ object BannedDependencies {
         group: String,
         module: String,
         configurationName: String,
+        projectPath: String = "",
     ): String? {
+        // `androidx.benchmark` brings Moshi, and `:benchmark` is never part of the app (02b X6).
+        if (projectPath == ":benchmark" && group == "com.squareup.moshi") return null
+        // Android's test runner on the PC, which drives the phone for `:benchmark`, is built with Dagger.
+        if (projectPath == ":benchmark" && configurationName.startsWith(TEST_RUNNER)) return null
+
         if (group == "org.jetbrains.kotlin" && module == "kotlin-reflect") {
             return if (configurationName.contains("test", ignoreCase = true)) {
                 null

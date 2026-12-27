@@ -129,6 +129,8 @@ private data class SheetOverlayScene<T : Any>(
             onCloseBlocked = { state.guard.onCloseBlocked() },
             onClosed = { state.closed.complete(Unit) },
             showHandle = entry.metadata[TALL_SHEET_METADATA] != true,
+            // Every screen that is a sheet of its own is an editor: a habit, a Routine, the writer.
+            isEditor = true,
         ) {
             CompositionLocalProvider(LocalSheetGuard provides state.guard) {
                 entry.Content()

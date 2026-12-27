@@ -38,6 +38,7 @@ import com.habitspen.core.designsystem.theme.HpRadii
 import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.model.RoutineSound
 import com.habitspen.core.ui.soundHint
 import com.habitspen.core.ui.soundName
@@ -68,7 +69,8 @@ internal fun SoundRow(
             .background(color = if (selected) colors.raised else Color.Transparent, shape = shape)
             .border(width = 1.dp, color = if (selected) colors.raisedBorder else Color.Transparent, shape = shape)
             // The button's tap area reaches 2 dp past its circle: with it the circle is 6 dp from the edge.
-            .padding(end = HpSpace.XS),
+            .hpInsideEdge(if (selected) 1.dp else 0.dp)
+            .padding(end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
