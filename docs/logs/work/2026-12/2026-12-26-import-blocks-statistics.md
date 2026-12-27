@@ -89,6 +89,7 @@ Server code of the import and the statistics' waiting line, their tests, and doc
 
 ## Follow-up
 
+- **Correction, 27 Dec 2026:** the next point is true for the phones. **The website stops waiting after 20 seconds already** (`request` in `frontends/browser/src/lib/api.ts`), so there it happens with smaller files. The background import is planned in [plans/background-import/](../../../plans/background-import/README.md).
 - **An import that takes over a minute, waiting included, looks failed although it finishes** (older). nginx gives up after 60 seconds, the server carries on, and trying again with *merge* would add everything twice. The largest files come near it: 39 s plus up to 20 s of waiting. The background import above would solve this and the *busy* own changes.
 - **`test_color_allowlist_icons_and_vibration_validation` fails at night on this PC** (see *Tests*). GitHub's clock is UTC, so it passes there.
 - **The root `AGENTS.md` still says 549 backend tests**, and a comment in `deploy/docker-compose.yml` still says that a process does one statistics request or export at a time, without the import beside it (both outside this work's folders).

@@ -54,6 +54,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 ### 5. Plans & Work Logs (`docs/plans/`, `docs/logs/`)
 
 - [Kotlin Android rebuild](plans/kotlin-android-rebuild/README.md) — the playbook: six stages, the text to paste for each chat, the rules, and where every specification is. Two laptops build it at the same time ([who does what](plans/kotlin-android-rebuild/two-laptops.md)). The first version does only what today's app does and starts fresh, without an upgrade from the Flutter app
+- [Imports in the background](plans/background-import/README.md) — plan of 27 Dec 2026, waiting for the owner's approval: a large import no longer looks failed when it worked, and the account stays usable for most of it
 - [plans/README.md](plans/README.md) — Active wave `android-smoothness-v4/` (5 prompts, run one at a time) and completed wave `mobile-smoothness/` (3 prompts)
 - [logs/work/](logs/work/) — One log per finished piece of work, by month; the required sections are in [AGENTS.md](../AGENTS.md)
 
