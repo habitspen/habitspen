@@ -25,6 +25,9 @@ env:
   UV_PYTHON_DOWNLOADS: never
   # Keep each Node process within a predictable memory cap.
   NODE_OPTIONS: "--max-old-space-size=2048"
+  # A library site can refuse a download for a moment ("429 Too Many Requests").
+  # Gradle then tries for about a minute (7 times) instead of 3 seconds.
+  GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=7"
 
 jobs:
   backend:
@@ -122,6 +125,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # Only downloads, never test results: Gradle checks every library against
+      # gradle/verification-metadata.xml. A cache for each job, because each
+      # needs other libraries and a stored one is never added to.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-${{ github.job }}-${{ hashFiles('frontends/android/**/*gradle.lockfile', 'frontends/android/gradle/verification-metadata.xml', 'frontends/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ github.job }}-
       - run: sh ./gradlew check --console=plain
 
   # The app as people get it: shrunk, without a key, then looked into.
@@ -141,6 +156,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # Only downloads, never test results: Gradle checks every library against
+      # gradle/verification-metadata.xml. A cache for each job, because each
+      # needs other libraries and a stored one is never added to.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-${{ github.job }}-${{ hashFiles('frontends/android/**/*gradle.lockfile', 'frontends/android/gradle/verification-metadata.xml', 'frontends/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ github.job }}-
       - name: The tests of the Python tools
         run: python3 -m unittest discover -s tool
       - run: bash scripts/scan_vulnerabilities.sh --android
@@ -180,6 +207,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # Only downloads, never test results: Gradle checks every library against
+      # gradle/verification-metadata.xml. A cache for each job, because each
+      # needs other libraries and a stored one is never added to.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-${{ github.job }}-${{ hashFiles('frontends/android/**/*gradle.lockfile', 'frontends/android/gradle/verification-metadata.xml', 'frontends/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ github.job }}-
       - run: backend/.venv/bin/python scripts/test_live_sync.py --kotlin
       - name: Tear down the test database
         if: always()
