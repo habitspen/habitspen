@@ -1,6 +1,6 @@
 # Imports in the Background: Plan
 
-Written 27 Dec 2026 on laptopB · status: **waiting for the owner's approval; nothing is built** · follows the work of [26–27 Dec](../../logs/work/2026-12/2026-12-26-import-blocks-statistics.md).
+Written 27 Dec 2026 on laptopB · status: **the owner agreed to its recommendations on 27 Dec 2026; step 0 is built** ([log](../../logs/work/2026-12/2026-12-27-web-import-wait.md)), **steps 1 to 3 are not** · follows the work of [26–27 Dec](../../logs/work/2026-12/2026-12-26-import-blocks-statistics.md).
 
 The owner needs §1 to §3. The rest is for whoever builds it.
 
@@ -10,9 +10,9 @@ The owner needs §1 to §3. The rest is for whoever builds it.
 
 Today the website or the phone sends a file and waits until every row is saved. Three things go wrong with large files:
 
-1. **An import can look failed although it worked.** The website stops waiting after **20 seconds** and says *"Can't reach the server. Check your connection."* The server carries on and finishes. The **Import** button is still there, and pressing it again with *Merge* adds everything twice. Fapp waits 60 seconds. Kapp waits 60 seconds too, and then says it isn't sure.
+1. **An import can look failed although it worked.** The website stopped waiting after **20 seconds** (until step 0) and said *"Can't reach the server. Check your connection."* The server carries on and finishes. The **Import** button was still there, and pressing it again with *Merge* added everything twice. Since step 0 this can happen only when the server needs over a minute or the connection is lost. Fapp waits 60 seconds. Kapp waits 60 seconds too, and then says it isn't sure.
 2. **The person's own changes are refused meanwhile.** Their account is locked for the whole import; a tick or a note gets *"The server is busy"* after 10 seconds.
-3. **Uploading counts too.** On a slow connection, sending a 16 MB file alone can take longer than 20 seconds.
+3. **Uploading counts too.** On a slow connection, sending a 16 MB file alone can take two minutes, and the page must stay open for all of it.
 
 Small files are fine: a year of 14 habits (about 3,900 check-ins) takes a second or two.
 
@@ -50,11 +50,11 @@ The account must still be locked while the rows are saved, because phones rely o
 
 So with the very largest files a change made in those last seconds can still be refused. By the same numbers, *Replace all* with up to about 80,000 check-ins should stay under the 10-second limit (an estimate, not measured). The website then says *"Your import is being saved. Try again in a few seconds."* A phone keeps the change and sends it later, as now.
 
-## 3. What the Owner Decides
+## 3. What the Owner Decided
 
-Each has a recommendation; *"as recommended"* is a full answer. The answers become `I2`–`I4` in [decisions-ui-and-product.md](../../trackers/decisions-ui-and-product.md).
+All three as recommended, 27 Dec 2026 (`I2`–`I4` in [decisions-ui-and-product.md](../../trackers/decisions-ui-and-product.md)).
 
-| ID | Question | Recommended | Otherwise |
+| ID | Question | Decided | Not chosen |
 |---|---|---|---|
 | **I2** | *Replace all* is running and the person ticks a habit. What happens to that tick? | **It is replaced with everything else.** They asked for the file's contents, and the confirmation gets the sentence *"Changes you make until it's done are replaced too."* | Block the app until the import is done |
 | **I3** | A **Cancel** button while an import waits or is prepared? | **Yes.** Nothing has changed at that point, and the server needs this ability anyway for the older apps | No button |
@@ -64,12 +64,12 @@ Each has a recommendation; *"as recommended"* is a full answer. The answers beco
 
 | Step | What | What the push does |
 |---|---|---|
-| **0** | The website waits 65 seconds for an import instead of 20. Small, needs nothing else, helps at once | Deploys the server |
+| **0** | **Built 27 Dec 2026.** The website waits up to 5 minutes for an import, sending included, instead of 20 seconds | Deploys the server |
 | **1** | Server: imports run in the background; older apps go through the same path | Deploys the server, with a database migration |
 | **2** | Website: the states above | Deploys the server |
 | **3** | Kapp: the same states, after `5.0.0` | Nothing on the server; a Google Play release |
 
-Step 0 is worth doing even if the rest is never built. Nothing has to be installed on the server by hand: nginx, the deploy scripts and the settings stay as they are.
+Nothing has to be installed on the server by hand: nginx, the deploy scripts and the settings stay as they are.
 
 ---
 
@@ -165,7 +165,7 @@ Must stay as they are, and are the hard part:
 
 ## 6. Step 2: Website
 
-- `import-modal.tsx`: makes the ID once per chosen file and mode, and keeps it until an answer is certain. Sending has a limit of its own (5 minutes); after a lost connection it asks for the state first, and sends again only with the same ID.
+- `import-modal.tsx`: makes the ID once per chosen file and mode, and keeps it until an answer is certain. Sending keeps its limit of 5 minutes (step 0); after a lost connection it asks for the state first, and sends again only with the same ID.
 - Asks for the state every 2 seconds while the page shows it, and once when it opens. Stops when the tab is hidden.
 - When it is done, all cached data is read again, as now.
 - Browser tests: closing and reopening halfway, the connection lost after sending, two tabs, Cancel, a refusal, the largest file, all four themes.
