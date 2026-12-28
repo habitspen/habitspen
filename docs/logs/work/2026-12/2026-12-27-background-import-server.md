@@ -60,7 +60,7 @@ Server, its tests, the website's privacy page, two test runners (`test_productio
 ## Follow-up
 
 - **Steps 2 and 3** of the plan, each after this is live.
-- Still open: the date test that fails at night on this PC.
+- ~~The date test that fails at night on this PC.~~ Fixed: [2026-12-28-night-date-test.md](2026-12-28-night-date-test.md).
 - **An older rule, not changed: *Replace all* can be refused for days that were already deleted.** The limit of 365,000 days counts deleted ones for 90 days. Somebody with 180,000 days who replaces everything twice is told *"… this account has reached that"* although far fewer are visible. Only very large accounts can meet it.
 - Statistics of others during several full-size *Replace all* (above), if imports ever become frequent.
 

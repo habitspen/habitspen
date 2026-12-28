@@ -6,6 +6,7 @@ The first test repeats the five inputs that crashed the server in the review
 
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
@@ -183,7 +184,6 @@ def test_sync_refuses_such_rows_one_by_one_and_saves_the_rest(phone):
 
 
 def test_color_allowlist_icons_and_vibration_validation(web, phone):
-    from datetime import date, timedelta
     from app.models import HABIT_ICONS, ROUTINE_VIBRATIONS
 
     cat = web.post("/api/categories", json={"name": "Morning", "vibration": "none"}).json()
@@ -241,7 +241,8 @@ def test_color_allowlist_icons_and_vibration_validation(web, phone):
     assert [x["position"] for x in reordered] == [0, 1, 2]
 
     # Future end on GET /api/stats/scores does not synthesize rows past latest_day()
-    today = date.today()
+    # (the server's days are UTC days; this PC's own date can already be the next one)
+    today = datetime.now(timezone.utc).date()
     latest = today + timedelta(days=1)
     scores = web.get(
         "/api/stats/scores",
