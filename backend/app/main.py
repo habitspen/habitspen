@@ -14,7 +14,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import errortracking, health, housekeeping, logs, monitor
+from . import errortracking, health, housekeeping, import_jobs, logs, monitor
 from .config import get_settings
 from .errors import Refused
 from .mcp.server import router as mcp_router
@@ -50,10 +50,13 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
     # The housekeeping job's thread (app/housekeeping.py): every process has
     # one, and they take turns through the database.
     housekeeping.start()
+    # Works the imports off (app/import_jobs.py), one at a time on the whole server.
+    import_jobs.start()
     # What this process counts for the watchdog, and that it started (app/monitor.py).
     monitor.record_start("api")
     monitor.start()
     yield
+    import_jobs.stop()
     housekeeping.stop()
     monitor.stop()
     monitor.flush()

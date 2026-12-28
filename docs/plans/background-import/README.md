@@ -1,6 +1,6 @@
 # Imports in the Background: Plan
 
-Written 27 Dec 2026 on laptopB · status: **the owner agreed to its recommendations on 27 Dec 2026; step 0 is built** ([log](../../logs/work/2026-12/2026-12-27-web-import-wait.md)), **steps 1 to 3 are not** · follows the work of [26–27 Dec](../../logs/work/2026-12/2026-12-26-import-blocks-statistics.md).
+Written 27 Dec 2026 on laptopB · status: **the owner agreed to its recommendations on 27 Dec 2026; step 0 is built** ([log](../../logs/work/2026-12/2026-12-27-web-import-wait.md)), **step 1 is built** ([log](../../logs/work/2026-12/2026-12-27-background-import-server.md)), **steps 2 and 3 are not** · follows the work of [26–27 Dec](../../logs/work/2026-12/2026-12-26-import-blocks-statistics.md).
 
 The owner needs §1 to §3. The rest is for whoever builds it.
 
@@ -65,7 +65,7 @@ All three as recommended, 27 Dec 2026 (`I2`–`I4` in [decisions-ui-and-product.
 | Step | What | What the push does |
 |---|---|---|
 | **0** | **Built 27 Dec 2026.** The website waits up to 5 minutes for an import, sending included, instead of 20 seconds | Deploys the server |
-| **1** | Server: imports run in the background; older apps go through the same path | Deploys the server, with a database migration |
+| **1** | **Built 27 Dec 2026.** Server: imports run in the background; older apps go through the same path | Deploys the server, with a database migration |
 | **2** | Website: the states above | Deploys the server |
 | **3** | Kapp: the same states, after `5.0.0` | Nothing on the server; a Google Play release |
 

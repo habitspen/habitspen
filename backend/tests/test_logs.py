@@ -16,7 +16,7 @@ import json
 import logging
 import re
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 import sentry_sdk
@@ -29,7 +29,7 @@ from app.main import app
 from app.security import SESSION_COOKIE
 from app.services import store
 
-from .conftest import CSRF, EMAIL, PHONE_APP, WEB_APP, client_for, sent, user_id
+from .conftest import CSRF, EMAIL, PHONE_APP, WEB_APP, client_for, imports_idle, sent, user_id
 
 TODAY = date.today().isoformat()
 SIGN_UP_EMAIL = "planted.person@example.org"
@@ -88,6 +88,19 @@ def _link_token(to: str, subject_word: str) -> str:
     return found[-1].token()
 
 
+def _imported(client, body: str) -> str:
+    """How an import in the background ends."""
+    key = str(uuid.uuid4())
+    headers = {"X-Import-Id": key, "content-type": "application/json"}
+    assert client.post("/api/import", content=body, headers=headers).status_code == 202
+    imports_idle()
+    assert client.get("/api/imports/current").json()["id"] == key
+    after = client.post(f"/api/imports/{key}/cancel").json()
+    if after["state"] == "failed":
+        assert after["message"].endswith("Nothing changed.")
+    return after["state"]
+
+
 def _flows(monkeypatch) -> list[str]:
     """Run every flow that handles a secret; return the secrets it made."""
     made: list[str] = []
@@ -139,6 +152,20 @@ def _flows(monkeypatch) -> list[str]:
     assert reply.status_code == 200
     # A note too long to keep: refused, and the refusal isn't logged with it.
     assert web.put(f"/api/days/{TODAY}/note", json={"note": NOTE * 2000}).status_code == 422
+    # Imports: one that works, one refused with the habit's name in the reason,
+    # one that is no file, and one that crashes with a text of the file in the error.
+    many = [{"start": (date(2025, 1, 6) + timedelta(weeks=i)).isoformat(), "weekdays": 1 + i % 2} for i in range(61)]
+    gym = {"id": "1", "name": HABIT, "kind": "check", "start_date": "2025-01-06"}
+    entry = {"habit_id": "1", "day": "2025-01-06", "value": 100, "note": NOTE}
+    for habit_days, end in ((many[:1], "done"), (many, "failed")):
+        file = {"mode": "merge", "habits": [{**gym, "schedule": habit_days}], "entries": [entry],
+                "journal_entries": [{"day": "2025-01-06", "entry_at": 1_736_121_600_000, "body": JOURNAL_BODY}]}
+        assert _imported(web, json.dumps(file)) == end
+        assert web.post("/api/import", json=file).status_code == (200 if end == "done" else 422)
+    assert _imported(web, f'{{"habits": [{{"name": "{HABIT}"') == "failed"
+    with monkeypatch.context() as broken:
+        broken.setattr(store, "new_entry", lambda kind, fields: {}[fields["note"]])
+        assert _imported(web, json.dumps({"habits": [{**gym, "schedule": many[:1]}], "entries": [entry]})) == "failed"
     # Change the password (an email with a "This wasn't me" link), then reset it.
     assert web.post(
         "/api/auth/password", json={"current_password": PASSWORDS[0], "new_password": PASSWORDS[1]}

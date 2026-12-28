@@ -48,7 +48,7 @@ The Android app also keeps its own copy of everything on the phone, so it works 
 | **psycopg** | the cable between Python and PostgreSQL | used by SQLAlchemy; you rarely see it |
 | **Alembic** | keeps a numbered history of changes to the tables ("migrations") | 24 so far, `0001` to `0024` |
 | **uv** | installs the exact versions of all packages | `uv sync --locked`; versions are in `uv.lock` |
-| **pytest** | runs the tests | 562 tests |
+| **pytest** | runs the tests | 639 tests |
 | **Docker** | runs programs in sealed boxes ("containers") | PostgreSQL on this PC; everything on the server |
 
 ---
@@ -64,6 +64,7 @@ About 14,700 lines of Python in `backend/app/`. The parts you need first are in 
 | **`app/schemas.py`** | the shapes of what may come in and what goes out (Pydantic) |
 | **`app/models.py`** | the tables of the database as Python classes (SQLAlchemy) |
 | **`app/services/store.py`** | the only place that saves people's data. All rules about saving are here |
+| `app/import_jobs.py`, `app/services/importer.py` | importing a file: one import after the other in the background; what a file may hold |
 | **`app/services/scoring.py`** | how scores and streaks are counted. 217 lines, no database: the best file to read first |
 | `app/deps.py` | "who is asking?", run before almost every request |
 | `app/db.py`, `app/config.py` | the connection to the database; the settings and limits |
@@ -205,7 +206,7 @@ In window 1, `Ctrl+C` stops the server and `exit` removes the database.
 
 ```powershell
 .venv\Scripts\python -m pytest tests/test_scoring_cases.py     # 19 tests, under a minute
-.venv\Scripts\python -m pytest                                 # all 562
+.venv\Scripts\python -m pytest                                 # all 639
 ```
 
 ---

@@ -84,9 +84,9 @@ The owner: *"ensure that pushing the code does some basic checks but does not br
 | ID | Question | Chosen | Status |
 |---|---|---|---|
 | **I1** | *Replace all* lost the file's day note on a day that already had one. Fix it, or leave it? | **Fix it**, as separate work: *"Replace all then keeps the file's day notes"* | Built 26 Dec 2026 ([log](../logs/work/2026-12/2026-12-26-replace-all-day-notes.md)) |
-| **I2** | *Replace all* runs in the background and the person ticks a habit. What happens to that tick? | **It is replaced with everything else**, and the confirmation says so beforehand | Decided 27 Dec 2026 (*"I agree with the recommendations"*); not built: [plan](../plans/background-import/README.md) |
-| **I3** | A **Cancel** button for a running import? | **Yes, until saving starts** | Decided 27 Dec 2026; not built: [plan](../plans/background-import/README.md) |
-| **I4** | Where does a running import show? | **On the import page only,** on every device; a short message where it was started when it is done | Decided 27 Dec 2026; not built: [plan](../plans/background-import/README.md) |
+| **I2** | *Replace all* runs in the background and the person ticks a habit. What happens to that tick? | **It is replaced with everything else**, and the confirmation says so beforehand | Decided 27 Dec 2026 (*"I agree with the recommendations"*); server built 27 Dec 2026, the sentence in the confirmation comes with the website: [plan](../plans/background-import/README.md) |
+| **I3** | A **Cancel** button for a running import? | **Yes, until saving starts** | Decided 27 Dec 2026; server built 27 Dec 2026, the button comes with the website: [plan](../plans/background-import/README.md) |
+| **I4** | Where does a running import show? | **On the import page only,** on every device; a short message where it was started when it is done | Decided 27 Dec 2026; the server tells every device since 27 Dec 2026, the page itself is not built: [plan](../plans/background-import/README.md) |
 | **I5** | The website gives up on an import after 20 seconds although it goes on. Fix it before the rest? | **Yes** (*"You can also fix this 20 seconds problem"*) | Built 27 Dec 2026 ([log](../logs/work/2026-12/2026-12-27-web-import-wait.md)); in force once merged and pushed |
 
 ## Website Accent Colours (26 December 2026)

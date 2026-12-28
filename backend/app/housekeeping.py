@@ -30,6 +30,9 @@ Each run:
    keeping the most recently used, and says so in Recent activity. Sign-in
    does the same on the spot; this catches a lower configured cap on a
    self-hosted instance. It only writes when an account has too many.
+10. **Removes finished imports** after ``IMPORTS_KEPT_DAYS`` (what they said
+   can name a habit), and the file of any import that is over. The file goes
+   the moment its import ends (app/import_jobs.py), so this finds none.
 
 It runs inside the API processes, in a background thread, at most once per
 ``housekeeping_every_minutes`` across all of them: a PostgreSQL advisory lock
@@ -73,6 +76,8 @@ from .models import (
     Group,
     Habit,
     Housekeeping,
+    Import,
+    ImportFile,
     Journal,
     JournalEntry,
     JournalPrompt,
@@ -102,6 +107,9 @@ PROCESS_STARTS_KEPT_DAYS = 30
 MCP_REVOKED_KEPT_DAYS = 90
 OAUTH_CODES_KEPT_DAYS = 1
 OAUTH_CLIENTS_UNUSED_DAYS = 90
+# Finished imports (app/import_jobs.py), as long as the apps can show them.
+IMPORTS_KEPT_DAYS = 7
+IMPORT_OVER = ("done", "failed", "cancelled")
 # Any fixed number, different from the migration lock.
 LOCK = 72_026_117_007
 # Each process looks this often whether a run is due.
@@ -435,6 +443,18 @@ def _run(clock: int) -> dict[str, Any]:
         ).rowcount  # type: ignore[attr-defined]
         counts["oauth_clients"] = db.execute(
             delete(OAuthClient).where(OAuthClient.last_used_at < clock - OAUTH_CLIENTS_UNUSED_DAYS * DAY_MS),
+            execution_options=PLAIN,
+        ).rowcount  # type: ignore[attr-defined]
+        over = select(Import.id).where(
+            Import.user_id == ImportFile.user_id, Import.id == ImportFile.import_id, Import.state.in_(IMPORT_OVER)
+        )
+        counts["import_files"] = db.execute(
+            delete(ImportFile).where(over.exists()), execution_options=PLAIN
+        ).rowcount  # type: ignore[attr-defined]
+        counts["imports"] = db.execute(
+            delete(Import).where(
+                Import.state.in_(IMPORT_OVER), Import.finished_at < clock - IMPORTS_KEPT_DAYS * DAY_MS
+            ),
             execution_options=PLAIN,
         ).rowcount  # type: ignore[attr-defined]
         db.execute(

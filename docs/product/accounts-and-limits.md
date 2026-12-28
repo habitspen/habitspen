@@ -82,14 +82,14 @@ Habits Pen is free and open source with **no paid tiers** (owner, 16 Dec 2026): 
 - **Wrong sign-in passwords:** Growing delays (**5 s** doubling up to **15 min**, never a lockout) tracked per IP (**8** free/day), per IP+email (**5** free), and per account from unknown IPs (**10** free). Known IPs for an account aren't delayed by strangers guessing elsewhere; unknown emails behave identically to real ones.
 - **Per-account quotas & ceilings:**
   - What an account can hold: [Limits](#limits).
-  - **1,200 requests/min** per account, **300 heavy requests/min** (stats/exports/imports), **6 imports/min**, **20 s/min** of stats/export CPU time (unchanged cached stats are free).
+  - **1,200 requests/min** per account, **300 heavy requests/min** (stats/exports/imports), **6 imports/min** (the same file sent again with the same ID isn't counted) and one import at a time, **20 s/min** of stats/export CPU time (unchanged cached stats are free).
 - **Per-address outer wall (nginx, IPv6 grouped by `/64`):**
   - Web pages (`/`): **20 req/s** (`burst=80`).
   - `/api/`: **25 req/s** (`burst=100`), **40** concurrent connections, **1 MB** max upload body (**16 MB** on `/api/import`).
   - `/api/auth/` reads: **30 req/min** (`burst=10`); `/api/auth/logout`: isolated **60 req/min** (`burst=20`).
   - Sensitive auth & Argon2 writes (`/login`, `/signup`, `/password/forgot`, `/password/code`, `/password/reset`, `/password`, `/email`, `/verify/resend`, `/delete/request`, `/delete`): strict **6 req/min** (`burst=5`, `Retry-After: 10`).
   - nginx error replies (`404`, `413`, `429`, `502`) emit `Cache-Control: no-store`.
-- **Busy & timeouts:** Database statements time out at **10 s** (idle transactions at **30 s**); stats/exports run one at a time per API worker with a short queue, and imports one at a time on the whole server with a queue of their own (so an import doesn't hold up other people's statistics), returning `503 "The server is busy. Try again in a moment."` instead of stalling other users.
+- **Busy & timeouts:** Database statements time out at **10 s** (idle transactions at **30 s**); stats/exports run one at a time per API worker with a short queue, and imports one at a time on the whole server, in the background, with at most 10 waiting (so an import doesn't hold up other people's statistics), returning `503 "The server is busy. Try again in a moment."` instead of stalling other users.
 - **Two walls of isolation:** Application queries always scope by signed-in user, and PostgreSQL **Row-Level Security** (forced) enforces it independently under least-privilege roles (`habits_app`, `habits_owner`, `habits_housekeeping`, `habits_backup`, `habits_watchdog`).
 
 ---

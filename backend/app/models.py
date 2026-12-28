@@ -30,9 +30,11 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     Uuid,
@@ -716,6 +718,81 @@ class Activity(Base):
         CheckConstraint(
             "kind IN (" + ", ".join(f"'{kind}'" for kind in ACTIVITY_KINDS) + ")", name="ck_activity_kind"
         ),
+    )
+
+
+# ---------------------------------------------------------------- imports (app/import_jobs.py)
+
+IMPORT_STATES = (
+    "waiting",  # for its turn: one import runs at a time on the whole server
+    "running",  # the file is read and checked; nothing has changed yet
+    "saving",  # the rows are being saved, all of them or none; it can't be cancelled any more
+    "done",
+    "failed",  # ``message`` says why; nothing changed
+    "cancelled",  # nothing changed
+)
+UNFINISHED_IMPORT = "state IN ('waiting', 'running', 'saving')"
+
+
+class Import(Base):
+    """One import of a file into an account (migration 0025), and where it stands.
+
+    ``id`` is made by the app that sends the file, so that sending it again
+    finds the same import. The key holds the account too: another account's id
+    can't be told apart from an unknown one. An account has one unfinished
+    import at most. Kept 7 days after it ended (app/housekeeping.py).
+    """
+
+    __tablename__ = "imports"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    id: Mapped[str] = mapped_column(UUID, primary_key=True)
+    state: Mapped[str] = mapped_column(String(10))
+    # "merge" or "replace": known once the file has been read.
+    mode: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    size: Mapped[int] = mapped_column(Integer)
+    # How often it was begun: again after the process working on it stopped.
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    started_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    finished_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Only for an app that waits for the answer: after this, saving never begins.
+    give_up_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    counts: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    # Why it failed. It can name a habit, so it is the account's content: never logged.
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # What an app that waits is told instead of ``message``, as JSON: [status, detail].
+    answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Who sent it, for Recent activity.
+    device: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    platform: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
+
+    __table_args__ = (
+        Index("uq_imports_unfinished", "user_id", unique=True, postgresql_where=text(UNFINISHED_IMPORT)),
+        Index("ix_imports_turn", "created_at", "id", postgresql_where=text(UNFINISHED_IMPORT)),
+        Index("ix_imports_finished_at", "finished_at", postgresql_where=text("finished_at IS NOT NULL")),
+        CheckConstraint("state IN (" + ", ".join(f"'{s}'" for s in IMPORT_STATES) + ")", name="ck_imports_state"),
+        CheckConstraint("mode IS NULL OR mode IN ('merge', 'replace')", name="ck_imports_mode"),
+    )
+
+
+class ImportFile(Base):
+    """The file of an import as it arrived, deleted the moment the import ends.
+
+    UNLOGGED, like ``rate_limits``: a restored backup never holds one, and
+    PostgreSQL empties the table after a crash.
+    """
+
+    __tablename__ = "import_files"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    import_id: Mapped[str] = mapped_column(UUID, primary_key=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id", "import_id"], ["imports.user_id", "imports.id"], ondelete="CASCADE"),
+        {"prefixes": ["UNLOGGED"]},
     )
 
 

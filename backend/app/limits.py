@@ -279,7 +279,9 @@ class Ceiling:
 ACCOUNT_REQUESTS = Ceiling("account requests", MINUTE, "account_requests_per_minute")
 HEAVY_REQUESTS = Ceiling("account heavy requests", MINUTE, "account_heavy_requests_per_minute")
 # Paths that count against HEAVY_REQUESTS too: work that grows with the account.
-HEAVY_PATHS = ("/api/stats/", "/api/export", "/api/import")
+# (Asking how an import is going, /api/imports/..., is not.)
+HEAVY_PATHS = ("/api/stats/", "/api/export")
+HEAVY_PATH = "/api/import"
 IMPORTS_PER_MINUTE = Ceiling("account imports", MINUTE, "imports_per_account_per_minute")
 OAUTH_REGISTERS_PER_DAY = Ceiling(
     "oauth registers per address per day", DAY, "oauth_registers_per_address_per_day"
@@ -310,6 +312,10 @@ def count_try(db: Session, ceiling: Ceiling, subject: str) -> int:
     see their own number."""
     count, _ = _add(db, ceiling, subject, 1, now_ms())
     return count
+
+
+def is_heavy(path: str) -> bool:
+    return path == HEAVY_PATH or path.startswith(HEAVY_PATHS)
 
 
 def count_request(

@@ -103,6 +103,11 @@ def test_every_write_route_takes_the_account_lock():
         # POST /mcp acquires store.lock_user(db, auth.user_id) for write tools; DELETE /mcp returns 405.
         ("POST", "/mcp"),
         ("DELETE", "/mcp"),
+        # They change only the import itself, in single statements that say what
+        # it must be like (app/import_jobs.py). While an import's rows are saved
+        # the account is locked, and just then its state matters to the app.
+        ("POST", "/api/import"),
+        ("POST", "/api/imports/{import_id}/cancel"),
         *(
             ("POST", f"/api/auth/{path}")
             for path in (

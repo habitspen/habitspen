@@ -40,6 +40,8 @@ ACCOUNT_TABLES = (
     "journal_entries",
     "journal_prompts",
     "activity",
+    "imports",
+    "import_files",
 )
 TODAY = date.today().isoformat()
 
@@ -136,6 +138,11 @@ def fill(user: int, word: str) -> None:
             )
         )
         db.add(models.Activity(user_id=user, at=now, kind="sign_in", device=f"{word} phone", ip="192.0.2.1"))
+        done = str(uuid.uuid4())
+        db.add(models.Import(user_id=user, id=done, state="failed", size=1, created_at=now, finished_at=now,
+                             message=f"{word} message"))
+        db.flush()
+        db.add(models.ImportFile(user_id=user, import_id=done, content=f"{word} file".encode()))
         db.commit()
 
 
@@ -199,6 +206,8 @@ def write_everything(auth: WriteAuthDep, db: DbDep) -> dict:
         "journals_changed": db.execute(text("UPDATE journals SET name = 'Overwritten'")).rowcount,
         "journal_changed": db.execute(text("UPDATE journal_entries SET body = 'Overwritten'")).rowcount,
         "prompts_changed": db.execute(text("UPDATE journal_prompts SET text = 'Overwritten'")).rowcount,
+        "imports_changed": db.execute(text("UPDATE imports SET message = 'Overwritten'")).rowcount,
+        "files_removed": db.execute(text("DELETE FROM import_files")).rowcount,
         "names_changed": db.execute(text("UPDATE users SET display_name = 'Overwritten'")).rowcount,
         "sessions_removed": db.execute(
             text("DELETE FROM sessions WHERE token_hash <> (SELECT token_hash FROM sessions WHERE id = :me)"),
@@ -212,6 +221,13 @@ def write_everything(auth: WriteAuthDep, db: DbDep) -> dict:
         "moving its own habit to the other account": "UPDATE habits SET user_id = :other",
         "moving its own journal to the other account": "UPDATE journals SET user_id = :other",
         "moving its own journal entry to the other account": "UPDATE journal_entries SET user_id = :other",
+        "an import for the other account": "INSERT INTO imports (user_id, id, state, size, created_at)"
+        " VALUES (:other, gen_random_uuid(), 'waiting', 1, 1)",
+        "a file for the other account": "INSERT INTO import_files (user_id, import_id, content)"
+        " VALUES (:other, gen_random_uuid(), 'planted')",
+        "changing a file": "UPDATE import_files SET content = 'planted'",
+        "giving its import to the other account": "UPDATE imports SET user_id = :other",
+        "deleting an import": "DELETE FROM imports",
         "deleting the other account": "DELETE FROM users WHERE id = :other",
     }.items():
         savepoint = db.begin_nested()
@@ -244,6 +260,7 @@ def test_a_route_without_a_user_condition_changes_only_its_own_account(accounts)
     result = TestClient(careless, headers=bearer(b)).post("/write").json()
     assert result["habits_renamed"] == 1 and result["notes_changed"] == 1 and result["names_changed"] == 1
     assert result["journals_changed"] == 2 and result["journal_changed"] == 1 and result["prompts_changed"] == 1
+    assert result["imports_changed"] == 1 and result["files_removed"] == 1
     assert result["sessions_removed"] == 1  # B's phone from fill(); A's devices are untouched
     assert result["refused"] == {
         # Row-level security's check on new rows.
@@ -252,6 +269,11 @@ def test_a_route_without_a_user_condition_changes_only_its_own_account(accounts)
         "moving its own habit to the other account": "InsufficientPrivilege",
         "moving its own journal to the other account": "InsufficientPrivilege",
         "moving its own journal entry to the other account": "InsufficientPrivilege",
+        "an import for the other account": "InsufficientPrivilege",
+        "a file for the other account": "InsufficientPrivilege",
+        "changing a file": "InsufficientPrivilege",
+        "giving its import to the other account": "InsufficientPrivilege",
+        "deleting an import": "InsufficientPrivilege",
         # Invisible, so nothing to delete.
         "deleting the other account": "allowed (0 rows)",
     }
@@ -456,6 +478,9 @@ def test_the_api_may_touch_only_these_tables():
         "database_identity": {"SELECT"},
         # Recent activity: read and add its own account's (migration 0007).
         "activity": {"SELECT", "INSERT"},
+        # Imports: a file is only ever added or removed whole (migration 0025).
+        "imports": {"SELECT", "INSERT"},
+        "import_files": {"SELECT", "INSERT", "DELETE"},
         # What it counts for the watchdog, its own starts, and the watchdog's
         # state for the detailed health check (app/health.py).
         "monitor_counts": {"SELECT", "INSERT", "UPDATE"},
@@ -478,6 +503,11 @@ def test_the_api_may_touch_only_these_tables():
     }
     # It may forget which devices it knows ("This wasn't me"), never rewrite what happened.
     assert updatable["activity"] == {"device_key"}
+    # Where an import stands, never whose it is, when it came or who sent it.
+    assert updatable["imports"] == {
+        "state", "mode", "attempts", "started_at", "finished_at", "counts", "message", "answer"
+    }
+    assert "import_files" not in updatable
 
 
 def test_the_way_in_before_sign_in_is_narrow():
@@ -496,9 +526,11 @@ def test_the_way_in_before_sign_in_is_narrow():
         )))
     assert [f.proname for f in functions] == [
         "account_for_email",
+        "imports_waiting",
         "link_account",
         "mcp_refresh_account",
         "mcp_token_account",
+        "next_import",
         "oauth_code_account",
         "record_failed_sign_in",
         "remove_unconfirmed",
@@ -517,6 +549,35 @@ def test_the_gate_answers_the_api_and_nobody_else():
     with psycopg.connect(libpq(DATABASE.housekeeping_url)) as conn:
         with pytest.raises(errors.InsufficientPrivilege):
             conn.execute("SELECT gate.session_account('no such token')")
+
+
+def test_the_gate_says_whose_import_is_next_and_nothing_about_it(accounts):
+    a, b = accounts
+    with psycopg.connect(libpq(DATABASE.app_url)) as conn:
+        assert conn.execute("SELECT * FROM gate.next_import()").fetchall() == []  # A's and B's are over
+    waiting = str(uuid.uuid4())
+    with OwnerSession() as db:
+        db.add(models.Import(user_id=b, id=waiting, state="waiting", size=1, created_at=now_ms()))
+        db.commit()
+    with psycopg.connect(libpq(DATABASE.app_url)) as conn:
+        asked = conn.execute("SELECT * FROM gate.next_import()")
+        assert [column.name for column in asked.description] == ["user_id", "import_id"]
+        assert [(user, str(key)) for user, key in asked.fetchall()] == [(b, waiting)]
+        assert conn.execute("SELECT gate.imports_waiting()").fetchone() == (1,)
+        # Knowing it shows nothing: that takes naming the account (app/db.py, act_as).
+        assert conn.execute("SELECT count(*) FROM imports").fetchone() == (0,)
+        assert conn.execute("SELECT count(*) FROM import_files").fetchone() == (0,)
+    with psycopg.connect(libpq(DATABASE.housekeeping_url)) as conn:
+        for function in ("next_import", "imports_waiting"):
+            with pytest.raises(errors.InsufficientPrivilege):
+                conn.execute(f"SELECT gate.{function}()")
+            conn.rollback()
+
+
+def test_an_imported_file_is_not_in_the_write_ahead_log_that_backups_are_made_of():
+    with OwnerSession() as db:
+        kept = dict(db.execute(text("SELECT relname, relpersistence FROM pg_class WHERE relname IN ('imports', 'import_files')")).all())
+    assert kept == {"imports": "p", "import_files": "u"}
 
 
 def test_the_gate_never_removes_a_confirmed_account(accounts):
@@ -553,7 +614,9 @@ def test_the_housekeeping_login_sees_only_deletion_markers(accounts, phone):
                           "SELECT token_hash FROM mcp_connections", "SELECT code_hash FROM oauth_codes",
                           "SELECT * FROM rate_limits", "INSERT INTO habits SELECT * FROM habits",
                           "SELECT device_name FROM sessions", "SELECT detail FROM activity",
-                          "UPDATE sessions SET expires_at = 0"):
+                          "UPDATE sessions SET expires_at = 0", "SELECT content FROM import_files",
+                          "SELECT message FROM imports", "SELECT answer FROM imports", "SELECT device FROM imports",
+                          "SELECT ip FROM imports", "UPDATE imports SET state = 'waiting'"):
             with pytest.raises(errors.InsufficientPrivilege):
                 conn.execute(statement)
             conn.rollback()

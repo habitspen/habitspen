@@ -448,6 +448,20 @@ def test_ended_sessions_used_links_and_old_counters_are_removed(web):
                            email_verified=False))
         db.add(models.DeletedAccountSession(token_hash="0" * 64, deleted_at=now - 91 * DAY_MS))
         db.add(models.DeletedAccountSession(token_hash="1" * 64, deleted_at=now - 89 * DAY_MS))
+
+        def an_import(state, *, days, file):
+            key = str(uuid.uuid4())
+            ended = None if state == "waiting" else now - days * DAY_MS
+            db.add(models.Import(user_id=me, id=key, state=state, size=1, created_at=now - days * DAY_MS, finished_at=ended))
+            db.flush()
+            if file:
+                db.add(models.ImportFile(user_id=me, import_id=key, content=b"{}"))
+
+        for state in ("done", "failed", "cancelled"):
+            an_import(state, days=8, file=False)  # over for more than a week: removed
+        an_import("failed", days=6, file=False)  # still shown: kept
+        an_import("done", days=6, file=True)  # kept, but its file is removed
+        an_import("waiting", days=8, file=True)  # not over: the import job ends it, with its file
         db.commit()
 
     counts = housekeeping.run()
@@ -456,6 +470,9 @@ def test_ended_sessions_used_links_and_old_counters_are_removed(web):
     assert counts["rate_limits"] >= 1
     assert counts["unconfirmed_accounts"] == 1
     assert counts["deleted_account_devices"] == 1
+    assert (counts["imports"], counts["import_files"]) == (3, 1)
+    assert sorted(r["state"] for r in rows("SELECT state FROM imports")) == ["done", "failed", "waiting"]
+    assert len(rows("SELECT user_id FROM import_files")) == 1
     assert len(rows("SELECT * FROM sessions")) == 2  # the browser signed in by the fixture, and the recent one
     assert sorted(r["purpose"] for r in rows("SELECT purpose FROM email_links")) == ["reset", "verify"]
     assert {r["key"] for r in rows("SELECT key FROM rate_limits")} >= {"new"}
@@ -970,8 +987,10 @@ def test_the_json_export_covers_every_table_with_the_accounts_rows(web):
         table.name for table in Base.metadata.tables.values()
         if any(fk.column.table.name == "users" for fk in table.foreign_keys)
     }
-    # oauth_codes are 5-minute single-use PKCE exchanges.
-    assert tables - {"oauth_codes"} == set(EXPORTED_TABLES), "a table with account data is missing from the export (stats.py)"
+    # oauth_codes are 5-minute single-use PKCE exchanges. An import's file is the
+    # person's own and kept until it is imported; that it was is in Recent activity.
+    tables |= {models.ImportFile.__tablename__}
+    assert tables - {"oauth_codes", "imports", "import_files"} == set(EXPORTED_TABLES), "a table with account data is missing from the export (stats.py)"
     make_content(web)
     key_resp = web.post("/api/mcp/keys", json={"name": "Export Key"}).json()
     data = web.get("/api/export").json()

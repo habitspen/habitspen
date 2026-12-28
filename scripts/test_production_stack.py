@@ -38,7 +38,8 @@ deploys over it. In order:
      count as one start, each login is refused what isn't its job;
   4a. the API believes a forwarded visitor address only from the server itself
      (where nginx runs), never from a container;
-  4b. a second deploy changes nothing; the API docs are off and every
+  4b. a second deploy changes nothing, not even with imports arriving all the
+     time: each file is imported once; the API docs are off and every
      container's log is capped;
   4c. a compose file asking for more than the stack needs (mounting /, a
      privileged container), and a version whose deploy scripts the server
@@ -54,7 +55,8 @@ deploys over it. In order:
      was restored to an earlier time;
   7. a later deploy that fails its health check rolls back cleanly;
   8. after "losing the server", a new one restores everything from the bucket,
-     and phones are told to send everything they hold.
+     and phones are told to send everything they hold; a file that was
+     waiting for its import doesn't come back with it.
 
 Needs Docker Desktop, internet access (images, Alpine packages) and gh signed
 in (else it takes origin/main as live). Takes 10-20 minutes, most of it
@@ -66,10 +68,12 @@ with: docker rm -fv prodtest-server prodtest-b2front prodtest-minio).
 import argparse
 import hashlib
 import json
+import secrets
 import subprocess
 import sys
 import threading
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -830,6 +834,123 @@ def live_version_still_works(tokens: dict) -> None:
           "the live version's clean-up job and watchdog run on the migrated tables")
 
 
+# Runs inside prodtest-server during a deploy: eight accounts import one file
+# after another, through nginx, so the switch always meets one that is being
+# imported and others that wait. Like the website will, it sends a file again
+# with the same id when the answer didn't arrive, and asks how it went.
+IMPORT_PROBE = """
+import http.client, json, os, ssl, sys, threading, time, uuid
+from datetime import date, timedelta
+
+stop_file, client, old_port, tokens = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
+ctx = ssl._create_unverified_context()
+days = [(date.today() - timedelta(days=n)).isoformat() for n in range(3500)]
+sent, problems, old_answered = [], [], [0]
+
+def ask(n, method, path, body=None, headers={}):
+    # An address of its own per account: nginx lets each send 6 files a minute.
+    conn = http.client.HTTPSConnection("127.0.0.1", 443, context=ctx, timeout=60, source_address=(f"127.0.0.{10 + n}", 0))
+    try:
+        conn.request(method, path, body=body, headers={"Host": "web.habitspen.com", "X-Habits-Client": client,
+                     "Authorization": f"Bearer {tokens[n]}", "Content-Type": "application/json", **headers})
+        reply = conn.getresponse()
+        return reply.status, reply.read().decode()
+    finally:
+        conn.close()
+
+def patiently(n, *request):
+    give_up = time.time() + 180
+    while time.time() < give_up:
+        try:
+            status, text = ask(n, *request)
+            if status in (200, 202):
+                return json.loads(text)
+            if status != 429:
+                problems.append(f"{request[1]} -> {status}")
+        except Exception as error:
+            problems.append(f"{request[1]} -> {type(error).__name__}")
+        time.sleep(1)
+    raise SystemExit("no answer")
+
+def person(n):
+    while not os.path.exists(stop_file):
+        habits = [str(uuid.uuid4()) for _ in range(10)]
+        file = json.dumps({"mode": "merge",
+            "habits": [{"id": h, "name": f"Imported {i}", "kind": "check", "start_date": days[-1],
+                        "schedule": [{"start": days[-1], "weekdays": 127}]} for i, h in enumerate(habits)],
+            "entries": [{"habit_id": h, "day": d, "value": 100, "note": "imported"} for h in habits for d in days]})
+        key = str(uuid.uuid4())
+        next_one = time.time() + 10.5  # 6 a minute are allowed
+        now = patiently(n, "POST", "/api/import", file, {"X-Import-Id": key})
+        while now["state"] in ("waiting", "running", "saving"):
+            time.sleep(1)
+            now = patiently(n, "GET", f"/api/imports/{key}")
+        sent.append(now)
+        while time.time() < next_one and not os.path.exists(stop_file):
+            time.sleep(0.2)
+
+def watch_old():
+    while not os.path.exists(stop_file):
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", old_port, timeout=5)
+            conn.request("GET", "/api/health")
+            if conn.getresponse().status == 200:
+                old_answered[0] = int(time.time() * 1000)
+            conn.close()
+        except Exception:
+            pass
+        time.sleep(0.1)
+
+threads = [threading.Thread(target=person, args=(n,)) for n in range(len(tokens))] + [threading.Thread(target=watch_old)]
+for thread in threads: thread.start()
+for thread in threads: thread.join()
+print(json.dumps({"sent": sent, "problems": problems, "old_answered": old_answered[0]}))
+"""
+IMPORTED_HABITS, IMPORTED_DAYS = 10, 3500  # per file above
+
+
+class Imports:
+    """Eight accounts of their own that import files while a deploy runs."""
+
+    def __init__(self) -> None:
+        self.people = [f"importer{n}@example.com" for n in range(8)]
+        self.stop_file = f"/tmp/imports-stop-{int(time.time() * 1000)}"
+        self.report: dict = {}
+
+    def __enter__(self):
+        tokens = [secrets.token_urlsafe(32) for _ in self.people]
+        now = int(time.time() * 1000)
+        for email, token in zip(self.people, tokens):
+            psql("INSERT INTO users (email, password_hash, display_name, created_at, rev, email_verified)"
+                 f" VALUES ('{email}', 'none', 'Importer', {now}, 0, true)")
+            psql("INSERT INTO sessions (id, user_id, token_hash, device_name, platform, user_agent, ip, created_at,"
+                 f" last_used_at, expires_at) SELECT '{uuid.uuid4()}', id, '{hashlib.sha256(token.encode()).hexdigest()}',"
+                 f" 'Importer', 'android', '', '', {now}, {now}, {now + 86_400_000} FROM users WHERE email = '{email}'")
+        self.proc = subprocess.Popen(
+            ["docker", "exec", "-i", SERVER, "python3", "-", self.stop_file, PHONE_APP, str(active_ports()[0]), *tokens],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.proc.stdin.write(IMPORT_PROBE.encode())
+        self.proc.stdin.close()
+        self.proc.stdin = None
+        time.sleep(3)
+        return self
+
+    def __exit__(self, *_):
+        as_root(f"touch {self.stop_file}", check_rc=False)
+        out, err = self.proc.communicate(timeout=300)
+        text = out.decode("utf-8", "replace").strip()
+        try:
+            self.report = json.loads(text)
+        except ValueError:
+            self.report = {"sent": [], "problems": [text[-500:], err.decode("utf-8", "replace")[-1500:]], "old_answered": 0}
+
+    def saved(self) -> list[int]:
+        """Of them together: habits, logged days, "Data imported" rows, files left."""
+        theirs = "user_id IN (SELECT id FROM users WHERE email LIKE 'importer%')"
+        return [int(psql(f"SELECT count(*) FROM {table} WHERE {theirs}{also}")) for table, also in
+                (("habits", ""), ("entries", ""), ("activity", " AND kind = 'import'"), ("import_files", ""))]
+
+
 def step_upgrade(tokens: dict, live: str) -> tuple[dict, tuple[str, str]]:
     """This working tree over the live version, as the owner merges it: first
     the deploy scripts and nginx files, if they changed (deploy/README.md,
@@ -987,9 +1108,20 @@ def step_second_deploy(tokens: dict, expected: dict) -> None:
     say("4b. A second deploy switches green -> blue with true zero downtime and keeps PostgreSQL untouched")
     pg_before = postgres_identity()
     backup_before = srv("docker inspect habit-tracker-backup-1 --format '{{.Id}}'").stdout.strip()
-    with LiveTraffic(tokens["phone_token"], check_db=True) as live_probe:
-        result = deploy("new2")
+    with Imports() as imports:
+        with LiveTraffic(tokens["phone_token"], check_db=True) as live_probe:
+            result = deploy("new2")
     print(f"  live traffic during green -> blue deploy (including DB-backed /api/habits): {live_probe.report}")
+    sent, stopped = imports.report["sent"], imports.report["old_answered"]
+    across = [one for one in sent if one["created_at"] <= stopped <= (one["finished_at"] or 0)]
+    again = psql("SELECT count(*) FROM imports WHERE attempts > 1")
+    print(f"  imports during the deploy: {len(sent)}, {len(across)} of them under way when the old version stopped,"
+          f" {again} begun again by the new one; answers that had to be asked for again: {imports.report['problems']}")
+    check(len(sent) >= 6 and across and {one["state"] for one in sent} == {"done"},
+          "files sent before, during and after the switch are all imported")
+    saved = imports.saved()
+    check(saved == [len(sent) * IMPORTED_HABITS, len(sent) * IMPORTED_HABITS * IMPORTED_DAYS, len(sent), 0],
+          f"each of them exactly once, and no file is left on the server ({saved})")
     pg_after = postgres_identity()
     backup_after = srv("docker inspect habit-tracker-backup-1 --format '{{.Id}}'").stdout.strip()
     check(result.returncode == 0 and "now owned by" not in result.stdout,
@@ -1257,6 +1389,17 @@ def step_failed_later_deploy(tokens: dict, expected: dict) -> None:
 def step_server_lost(tokens: dict, expected: dict) -> None:
     say("8. The server is lost: a new one restores everything from the bucket")
     identity_before = json.loads(client("identity", tokens["phone_token"]))
+    # It is lost while a file waits for its import, and the last backup was
+    # made just then (the api is stopped, or it would import the file).
+    srv(f"cd habit-tracker && docker compose stop {active_api_service()}")
+    waiting, now = str(uuid.uuid4()), int(time.time() * 1000)
+    psql("WITH one AS (INSERT INTO imports (user_id, id, state, size, attempts, created_at)"
+         f" SELECT id, '{waiting}', 'waiting', 12, 0, {now} FROM users WHERE email = 'friend@example.com' RETURNING *)"
+         " SELECT count(*) FROM one")
+    psql(f"INSERT INTO import_files (user_id, import_id, content) SELECT user_id, id, 'planted file' FROM imports WHERE id = '{waiting}'")
+    planted = psql("SELECT count(*) FROM import_files")
+    backup = srv("bash habit-tracker/backups.sh backup-now", check_rc=False)
+    check(planted == "1" and backup.returncode == 0, "a backup is made while a file waits for its import")
     srv("cd habit-tracker && docker compose run --rm --no-deps backup habits-backup flush")
     # The saved settings come over without IMAGE_TAG, as deploy/README.md says
     # ("After losing the server"): nothing has run on the new server yet.
@@ -1282,6 +1425,15 @@ def step_server_lost(tokens: dict, expected: dict) -> None:
           "with RESTORE_FROM_BACKUP=latest, the deploy restores and starts")
     check(summary(tokens["phone_token"]) == expected, "everything is back, including the latest change")
     check(env_value("RESTORE_FROM_BACKUP") == "", "the restore setting removed itself")
+    ended = ""
+    for _ in range(45):
+        ended = psql(f"SELECT state || ': ' || coalesce(message, '') FROM imports WHERE id = '{waiting}'")
+        if not ended.startswith("waiting"):
+            break
+        time.sleep(2)
+    check(psql("SELECT count(*) FROM import_files") == "0"
+          and ended == "failed: The import was interrupted. Nothing changed.",
+          f"the file that waited isn't in the backup, and its import says so ({ended})")
     identity = json.loads(client("identity", tokens["phone_token"]))
     print(f"  database identity: {identity_before} -> {identity}")
     check(identity["id"] != identity_before["id"] and identity["after_restore"] == "resend",

@@ -4,7 +4,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 
 ## Architecture Deep-Dives
 
-- **Data, concurrency, `store.py`, sync protocol & migrations (`0001`–`0024`):** [../docs/architecture/backend-data-and-sync.md](../docs/architecture/backend-data-and-sync.md)
+- **Data, concurrency, `store.py`, sync protocol & migrations (`0001`–`0025`):** [../docs/architecture/backend-data-and-sync.md](../docs/architecture/backend-data-and-sync.md)
 - **Database roles/RLS, accounts/email guard, limits, housekeeping, monitoring & test guide:** [../docs/architecture/backend-security-and-ops.md](../docs/architecture/backend-security-and-ops.md)
 - **Server environment settings table:** [../docs/product/accounts-and-limits.md#server-settings-backendenv](../docs/product/accounts-and-limits.md#server-settings-backendenv)
 
@@ -17,10 +17,11 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 - `app/mcp/`: Hosted stateless Streamable HTTP JSON-RPC 2.0 `/mcp` server (`auth.py`, `schemas.py`, `tools.py`, `server.py`) with 15 tools, live per-connection permissions, hard batch caps, append-only journal (`source_label`), and zero delete tools.
 - `app/services/`:
   - `scoring.py` — scoring single source of truth (must stay identical to Android `scoring.dart` and web `habits.ts`; validated by `shared/scoring-cases.json`). Day view and score range both use `counts_on` and `day_totals`.
-  - `importer.py` — `POST /api/import`; saves its many rows through the batch functions at the end of `store.py`, whose result must equal the one-by-one way.
+  - `importer.py` — an import's work: `prepare` (no lock) and `save` (account locked, one transaction, the batch functions at the end of `store.py`), whose result must equal the one-by-one way (`tests/test_import_same.py`).
   - `store.py` — **the only layer that writes user data**; enforces identical business rules and per-account limits (from `app/config.py`, the same for every account, no paid tiers) for REST and sync under the account lock.
 - `app/config.py`, `app/schemas.py`, `app/models.py`, `app/deps.py`, `app/db.py`, `app/db_roles.py`, `app/gate.py`.
 - `app/security.py`, `app/passwords.py` (at least 8 characters, not the email address; no common-password list since 15 Dec 2026), `app/versions.py`, `app/limits.py`, `app/email_guard.py`, `app/mail.py`, `app/emails.py`.
+- `app/import_jobs.py`: imports in the background (a thread per process, one import at a time on the whole server; states, Cancel, taking over after a stopped process).
 - `app/housekeeping.py` (hourly purge job), `app/activity.py` (Recent activity & security emails).
 - Monitoring: `app/logs.py`, `app/observe.py`, `app/errortracking.py`, `app/health.py`, `app/monitor.py`, `app/watchdog.py`.
 - `app/cli.py`: `.venv/Scripts/python -m app.cli create-user --email ... [--name ...] | set-password --email ... | housekeeping`. Expects a migrated DB (never migrates), enforces password rules, and marks addresses confirmed.
@@ -45,7 +46,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 
 ## Non-Negotiable Backend Invariants
 
-1. **Account write locks:** Every write route uses `WriteAuthDep` (locking the `users` row before reading); `tests/test_concurrency.py` fails if a write route uses plain `AuthDep`. Exception: `/api/sync` locks inside `store.py` only when applying writes.
+1. **Account write locks:** Every write route uses `WriteAuthDep` (locking the `users` row before reading); `tests/test_concurrency.py` fails if a write route uses plain `AuthDep`. Exceptions, each with its reason in that test: `/api/sync` locks inside `store.py` only when applying writes, and `/api/import` and its Cancel change only the import's own row (the import takes the lock itself when it saves).
 2. **Row-level security & column grants:** API logs in as `habits_app` (`act_as(db, user_id)` per transaction). Any new user table needs forced RLS, policies, explicit grants, `ondelete="CASCADE"`, and `EXPORTED_TABLES` coverage (`test_db_security.py` & `test_retention.py` enforce this). Any new column editable by the API needs `GRANT UPDATE (<col>) TO habits_app` and `store.blanked` + `housekeeping._BLANK` coverage.
 3. **Expand-now, contract-later migrations:** The API never migrates itself. Every migration must keep the previous production release working cleanly on rollback.
 4. **Protocol compatibility:** Add fields, never rename/remove them; omitted fields keep server values. Raise `min_android_version` / `min_web_version` in `app/config.py` if older apps cannot cope (and replace the version in `ci.yml`'s `old-apps` job, or CI stays red).
@@ -59,7 +60,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 ```powershell
 cd backend
 uv sync --locked
-.venv\Scripts\python -m pytest                    # 562 tests on temp PG as habits_app
+.venv\Scripts\python -m pytest                    # 639 tests on temp PG as habits_app
 .venv\Scripts\python devdb.py check-migrations    # fails if models.py drifted from Alembic
 ```
 

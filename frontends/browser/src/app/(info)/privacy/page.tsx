@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 // around it is app/(info)/layout.tsx.
 
 /** Shown at the top; change it with every change below. */
-const UPDATED = "26 December 2026";
+const UPDATED = "27 December 2026";
 
 /**
  * Where people can write about their data (Google Play requirement).
@@ -186,6 +186,12 @@ export default function PrivacyPage() {
               the deletion.
             </li>
             <li>Recent activity: 90 days.</li>
+            <li>
+              A file you import: until its import ends, then it&apos;s deleted.
+              The record of the import (when it ran, how it went, how much it
+              added, and the device and internet address it came from): 7 days
+              after it ended.
+            </li>
             <li>
               A device: signed out after 14 days unused (or when you sign it
               out), and its record removed 30 days after that.

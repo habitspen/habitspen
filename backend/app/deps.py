@@ -97,7 +97,7 @@ def get_auth(request: Request, db: Annotated[Session, Depends(get_db)]) -> Auth:
     # a browser at its ceiling can still switch or leave an account cleanly.
     if request.url.path != "/api/auth/logout":
         limits.count_request(db, limits.ACCOUNT_REQUESTS, str(user.id))
-        if request.url.path.startswith(limits.HEAVY_PATHS):
+        if limits.is_heavy(request.url.path):
             limits.count_request(db, limits.HEAVY_REQUESTS, str(user.id))
         limits.clean_up(db)
 

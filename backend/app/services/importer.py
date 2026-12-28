@@ -1,8 +1,23 @@
-"""Bulk import service for JSON, CSV, and third-party tracker migrations."""
+"""Bulk import service for JSON, CSV, and third-party tracker migrations.
+
+An import has two parts (app/import_jobs.py runs them):
+
+- ``prepare`` takes nearly all the time and changes nothing. It gives every
+  record a new id, checks every row and leaves compact lists. The account isn't
+  locked meanwhile, so its devices go on saving.
+- ``save`` does the rest in one transaction, with the account's lock: the
+  limits (the account may have changed since), what "Replace all" deletes, the
+  rows, and Recent activity.
+
+The outcome is the same as saving the file's rows one by one, in order: the
+rows, their revisions, and which refusal is given when several could be.
+"""
 
 import uuid
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -71,57 +86,64 @@ def _live_entries_per_day(db: Session, user_id: int) -> Counter[str]:
     return Counter({day.isoformat(): int(count) for day, count in rows})
 
 
+@dataclass
+class _Sizes:
+    """What the ceilings need to know of a file, once it has been taken apart."""
+
+    mode: Literal["merge", "replace"]
+    categories: int
+    habits: int
+    active_habits: int
+    journals: int  # without the main one
+    main_journal: bool
+    journal_prompts: int
+    journal_days: list[str]
+
+    @classmethod
+    def of(cls, payload: ImportPayload) -> "_Sizes":
+        return cls(
+            mode=payload.mode,
+            categories=len(payload.categories),
+            habits=len(payload.habits),
+            active_habits=sum(1 for h in payload.habits if not h.get("archived_on")),
+            journals=sum(1 for j in payload.journals if not j.get("is_main")),
+            main_journal=any(bool(j.get("is_main")) for j in payload.journals),
+            journal_prompts=len(payload.journal_prompts),
+            journal_days=[str(je.get("day") or "") for je in payload.journal_entries],
+        )
+
+
 def _precheck_ceilings(
     db: Session,
     user_id: int,
-    payload: ImportPayload,
+    sizes: _Sizes,
     *,
     main_journal_exists: bool,
 ) -> None:
     settings = get_settings()
-    live_cats = 0 if payload.mode == "replace" else _count_live(db, Category, user_id)
-    live_habits = 0 if payload.mode == "replace" else _count_live(db, Habit, user_id)
-    live_active = (
-        0
-        if payload.mode == "replace"
-        else int(
-            db.scalar(
-                select(func.count())
-                .select_from(Habit)
-                .where(
-                    Habit.user_id == user_id,
-                    Habit.deleted.is_(False),
-                    Habit.archived_on.is_(None),
-                )
-            )
-            or 0
-        )
+    live_cats = 0 if sizes.mode == "replace" else _count_live(db, Category, user_id)
+    live_habits = 0 if sizes.mode == "replace" else _count_live(db, Habit, user_id)
+    live_active = 0 if sizes.mode == "replace" else store.active_habits(db, user_id)
+    live_journals = 1 if (sizes.mode == "replace" and main_journal_exists) else (
+        0 if sizes.mode == "replace" else _count_live(db, Journal, user_id)
     )
-    live_journals = 1 if (payload.mode == "replace" and main_journal_exists) else (
-        0 if payload.mode == "replace" else _count_live(db, Journal, user_id)
-    )
-    live_prompts = 0 if payload.mode == "replace" else _count_live(db, JournalPrompt, user_id)
+    live_prompts = 0 if sizes.mode == "replace" else _count_live(db, JournalPrompt, user_id)
 
-    inc_cats = len(payload.categories)
-    inc_habits = len(payload.habits)
-    inc_active = sum(1 for h in payload.habits if not h.get("archived_on"))
-    inc_non_main_journals = sum(1 for j in payload.journals if not j.get("is_main"))
-    inc_has_main = any(bool(j.get("is_main")) for j in payload.journals)
-    total_journals = live_journals + inc_non_main_journals + (
-        0 if (main_journal_exists or not inc_has_main) else 1
+    total_journals = live_journals + sizes.journals + (
+        0 if (main_journal_exists or not sizes.main_journal) else 1
     )
 
-    if live_cats + inc_cats > settings.max_categories:
+    if live_cats + sizes.categories > settings.max_categories:
         raise Rejected(
             "limit_reached",
             f"Import exceeds the maximum of {settings.max_categories} routines.",
         )
-    if live_active + inc_active > settings.max_active_habits:
+    if live_active + sizes.active_habits > settings.max_active_habits:
         raise Rejected(
             "limit_reached",
             f"Import exceeds the maximum of {settings.max_active_habits} active habits.",
         )
-    if live_habits + inc_habits > settings.max_habits:
+    if live_habits + sizes.habits > settings.max_habits:
         raise Rejected(
             "limit_reached",
             f"Import exceeds the maximum of {settings.max_habits} total habits.",
@@ -131,15 +153,14 @@ def _precheck_ceilings(
             "limit_reached",
             f"Import exceeds the maximum of {settings.max_journals} journals.",
         )
-    if live_prompts + len(payload.journal_prompts) > settings.max_journal_prompts:
+    if live_prompts + sizes.journal_prompts > settings.max_journal_prompts:
         raise Rejected(
             "limit_reached",
             f"Import exceeds the maximum of {settings.max_journal_prompts} reflection prompts.",
         )
 
-    day_counts = Counter() if payload.mode == "replace" else _live_entries_per_day(db, user_id)
-    for je in payload.journal_entries:
-        day = str(je.get("day") or "")
+    day_counts = Counter() if sizes.mode == "replace" else _live_entries_per_day(db, user_id)
+    for day in sizes.journal_days:
         if day:
             day_counts[day] += 1
             if day_counts[day] > settings.max_journal_entries_per_day:
@@ -177,50 +198,97 @@ def _wipe_for_replace(db: Session, user_id: int, now: int) -> None:
         store.apply_group(db, user_id, {"id": g.id, "updated_at": now, "deleted": True})
 
 
-def run_import(
-    db: Session,
-    user_id: int,
-    payload: ImportPayload,
-    *,
-    device: str = "",
-    platform: str = "",
-    ip: str = "",
-) -> ImportOut:
-    """Validate and apply a bulk import transactionally with fresh UUIDs."""
-    store.lock_user(db, user_id)
-    now = store.now_ms()
-    main_journal = db.scalar(
+# ---------------------------------------------------------------- prepare
+
+# Rows between two looks at whether the import was cancelled.
+LOOK_EVERY_ROWS = 2_000
+
+
+@dataclass
+class Prepared:
+    """A file taken apart and checked, ready to be saved."""
+
+    sizes: _Sizes
+    imported: ImportCounts = field(default_factory=ImportCounts)
+    categories: store.NewRows = field(default_factory=store.new_categories)
+    habits: store.NewRows = field(default_factory=store.new_habits)
+    entries: store.NewRows = field(default_factory=store.new_entries)
+    day_notes: store.NewRows = field(default_factory=store.new_day_notes)
+    # In the file's order: new journals, and new names for the main one.
+    journals: list[store.NewRows | dict[str, Any]] = field(default_factory=list)
+    # Without a journal: in the main one, which may only be made while saving.
+    journal_entries: store.NewRows = field(default_factory=store.new_journal_entries)
+    journal_prompts: store.NewRows = field(default_factory=store.new_journal_prompts)
+    # The file's next row is refused, but a limit or the main journal's new name
+    # may refuse one before it, and that is known only while saving.
+    refusal: Rejected | None = None
+
+    def nothing_else_can_refuse(self, db: Session, user_id: int) -> bool:
+        if any(isinstance(step, dict) for step in self.journals):
+            return False
+        many = [self.categories, self.habits, self.entries, self.journal_entries, self.journal_prompts]
+        return store.limits_allow(db, user_id, [*many, *(j for j in self.journals if isinstance(j, store.NewRows))])
+
+
+def _main_journal(db: Session, user_id: int) -> Journal | None:
+    return db.scalar(
         select(Journal).where(Journal.user_id == user_id, Journal.is_main.is_(True), Journal.deleted.is_(False))
     )
-    _precheck_ceilings(db, user_id, payload, main_journal_exists=main_journal is not None)
 
-    if payload.mode == "replace":
-        _wipe_for_replace(db, user_id, now)
 
-    if main_journal is None:
-        main_journal = store.ensure_main_journal(db, user_id, now=now)
+def prepare(
+    db: Session, user_id: int, payload: ImportPayload, look: Callable[[], None] = lambda: None
+) -> Prepared:
+    """Check the whole file and give its records new ids; nothing is changed.
 
+    Raises ``Rejected`` when a row can't be imported whatever happens. Takes
+    ``payload`` apart (its lists are emptied as they are done with), calls
+    ``look`` now and then, which may raise to stop, and leaves no transaction
+    of ``db`` open while it computes."""
+    ready = Prepared(_Sizes.of(payload))
+    _precheck_ceilings(db, user_id, ready.sizes, main_journal_exists=_main_journal(db, user_id) is not None)
+    db.commit()
+    try:
+        _prepare_rows(db, user_id, payload, ready, look)
+    except Rejected as refusal:
+        if ready.nothing_else_can_refuse(db, user_id):
+            raise
+        ready.refusal = refusal
+    finally:
+        db.rollback()
+    return ready
+
+
+def _prepare_rows(
+    db: Session, user_id: int, payload: ImportPayload, ready: Prepared, look: Callable[[], None]
+) -> None:
+    now = store.now_ms()  # for the checks: saving gives every row its time
+    new = {"updated_at": now, "deleted": False}
+    imported = ready.imported
     cat_map: dict[str, str] = {}
     habit_map: dict[str, str] = {}
     journal_map: dict[str, str] = {}
+    kinds: dict[str, str] = {}
+    rows_seen = 0
 
-    imported = ImportCounts()
+    def tick() -> None:
+        nonlocal rows_seen
+        rows_seen += 1
+        if rows_seen % LOOK_EVERY_ROWS == 0:
+            look()
 
     for raw in payload.categories:
         old_id = str(raw.get("id") or "")
         new_id = str(uuid.uuid4())
         if old_id:
             cat_map[old_id] = new_id
-        fields = {
-            **raw,
-            "id": new_id,
-            "updated_at": now,
-            "deleted": False,
-        }
-        store.apply_category(db, user_id, fields)
+        ready.categories.add(store.new_category({**raw, **new, "id": new_id}))
         imported.categories += 1
+    payload.categories = []
+    look()
 
     for raw in payload.habits:
+        tick()
         old_id = str(raw.get("id") or "")
         new_id = str(uuid.uuid4())
         if old_id:
@@ -235,107 +303,203 @@ def run_import(
         remapped_cid = cat_map.get(str(raw_cid)) if raw_cid else (remapped_cids[0] if remapped_cids else None)
         if remapped_cid and remapped_cid not in remapped_cids:
             remapped_cids.insert(0, remapped_cid)
-        fields = {
-            **raw,
-            "id": new_id,
-            "category_id": remapped_cid,
-            "category_ids": remapped_cids,
-            # Imported habits arrive without a group (G27).
-            "group_id": None,
-            "updated_at": now,
-            "deleted": False,
-        }
-        store.apply_habit(db, user_id, fields)
+        habit = store.new_habit(
+            {
+                **raw,
+                **new,
+                "id": new_id,
+                "category_id": remapped_cid,
+                "category_ids": remapped_cids,
+                # Imported habits arrive without a group (G27).
+                "group_id": None,
+            }
+        )
+        kinds[new_id] = habit["kind"]
+        ready.habits.add(habit)
         imported.habits += 1
+    payload.habits = []
+    look()
 
-    def entries() -> Iterator[dict[str, Any]]:
-        for raw in payload.entries:
-            new_hid = habit_map.get(str(raw.get("habit_id") or ""))
-            if new_hid:
-                yield {**raw, "habit_id": new_hid, "updated_at": now, "deleted": False}
+    _prepare_entries(db, payload, ready, new, habit_map, kinds, tick)
+    payload.entries = []
+    look()
 
-    imported.entries = store.add_entries(db, user_id, entries())
-
-    # What the days held was just deleted at ``now``; the file's notes come after it.
-    notes_at = store.after_day_notes(db, user_id, now) if payload.mode == "replace" else now
-
-    def day_notes() -> Iterator[dict[str, Any]]:
-        for raw in payload.day_notes:
-            if payload.mode == "merge" and not str(raw.get("note") or "").strip():
-                continue
-            yield {**raw, "updated_at": notes_at, "deleted": False}
-
-    imported.day_notes = store.add_day_notes(db, user_id, day_notes())
+    _prepare_day_notes(db, user_id, payload, ready, new, tick)
+    payload.day_notes = []
+    look()
 
     for raw in payload.journals:
         old_id = str(raw.get("id") or "")
-        is_main = bool(raw.get("is_main"))
-        if is_main:
+        if raw.get("is_main"):
             if old_id:
-                journal_map[old_id] = main_journal.id
+                # The main one: it is filled in while saving.
+                journal_map[old_id] = ""
             if payload.mode == "replace" and raw.get("name"):
-                store.apply_journal(
-                    db,
-                    user_id,
-                    {
-                        "id": main_journal.id,
-                        "name": raw["name"],
-                        "color": raw.get("color", main_journal.color),
-                        "is_main": True,
-                        "updated_at": now,
-                        "deleted": False,
-                    },
-                )
+                ready.journals.append({name: raw[name] for name in ("name", "color") if name in raw})
             continue
         new_id = str(uuid.uuid4())
         if old_id:
             journal_map[old_id] = new_id
-        fields = {
-            **raw,
-            "id": new_id,
-            "is_main": False,
-            "updated_at": now,
-            "deleted": False,
-        }
-        store.apply_journal(db, user_id, fields)
+        journal = store.new_journal({**raw, **new, "id": new_id, "is_main": False})
+        if not ready.journals or isinstance(ready.journals[-1], dict):
+            ready.journals.append(store.new_journals())
+        ready.journals[-1].add(journal)  # type: ignore[union-attr]
         imported.journals += 1
 
-    def journal_entries() -> Iterator[dict[str, Any]]:
-        for raw in payload.journal_entries:
-            old_hid = str(raw.get("habit_id") or "")
-            old_cid = str(raw.get("category_id") or "")
-            new_hid = habit_map.get(old_hid) if old_hid else None
-            yield {
-                **raw,
-                "id": str(uuid.uuid4()),
-                "journal_id": journal_map.get(str(raw.get("journal_id") or ""), main_journal.id),
-                "habit_id": new_hid,
-                "category_id": cat_map.get(old_cid) if (old_cid and new_hid is None) else None,
-                "updated_at": now,
-                "deleted": False,
-            }
-
-    imported.journal_entries = store.add_journal_entries(db, user_id, journal_entries())
+    for raw in payload.journal_entries:
+        tick()
+        old_hid = str(raw.get("habit_id") or "")
+        old_cid = str(raw.get("category_id") or "")
+        new_hid = habit_map.get(old_hid) if old_hid else None
+        ready.journal_entries.add(
+            store.new_journal_entry(
+                {
+                    **raw,
+                    **new,
+                    "id": str(uuid.uuid4()),
+                    "journal_id": journal_map.get(str(raw.get("journal_id") or "")) or None,
+                    "habit_id": new_hid,
+                    "category_id": cat_map.get(old_cid) if (old_cid and new_hid is None) else None,
+                }
+            )
+        )
+        imported.journal_entries += 1
+    payload.journal_entries = []
+    look()
 
     for raw in payload.journal_prompts:
-        fields = {
-            **raw,
-            "id": str(uuid.uuid4()),
-            "updated_at": now,
-            "deleted": False,
-        }
-        store.apply_journal_prompt(db, user_id, fields)
+        ready.journal_prompts.add(store.new_journal_prompt({**raw, **new, "id": str(uuid.uuid4())}))
         imported.journal_prompts += 1
+
+
+def _prepare_entries(
+    db: Session,
+    payload: ImportPayload,
+    ready: Prepared,
+    new: dict[str, Any],
+    habit_map: dict[str, str],
+    kinds: dict[str, str],
+    tick: Callable[[], None],
+) -> None:
+    logged: dict[str, set[date]] = {}
+    for raw in payload.entries:
+        tick()
+        habit_id = habit_map.get(str(raw.get("habit_id") or ""))
+        if not habit_id:
+            continue
+        day = store.read_day(db, raw, "check-in")
+        days = logged.setdefault(habit_id, set())
+        if day not in days:  # said twice: the first stays, as for any change that isn't newer
+            row = store.new_entry(kinds[habit_id], {**raw, **new, "habit_id": habit_id})
+            if row["day"] == day:
+                row["day"] = day  # one object per day, not one per row
+            elif row["day"] in days:  # the rules read it as another day than the database
+                raise Rejected("not_found", "Entry not found")
+            days.add(row["day"])
+            ready.entries.add({**row, "habit_id": habit_id})
+        ready.imported.entries += 1
+
+
+def _prepare_day_notes(
+    db: Session,
+    user_id: int,
+    payload: ImportPayload,
+    ready: Prepared,
+    new: dict[str, Any],
+    tick: Callable[[], None],
+) -> None:
+    held = store.day_notes_changed(db, user_id)
+    db.rollback()
+    said: set[date | None] = set()
+    for raw in payload.day_notes:
+        tick()
+        if payload.mode == "merge" and not str(raw.get("note") or "").strip():
+            continue
+        day = store.read_day(db, raw, "day note")
+        if day is None or day not in said:
+            fields = {**raw, **new}
+            if day in held:  # ``known`` only matters where nothing is
+                fields.pop("known", None)
+            try:
+                row = store.new_day_note(fields)
+                if row["day"] not in said:
+                    ready.day_notes.add(row)
+                said.add(row["day"])
+            except Rejected:
+                # A merge passes over a day whose note is newer (a phone's clock is
+                # ahead), whatever the file says; Replace all beats any note.
+                if payload.mode == "replace" or day is None or held.get(day, 0) < new["updated_at"]:
+                    raise
+                said.add(day)
+        ready.imported.day_notes += 1
+
+
+# ---------------------------------------------------------------- save
+
+
+def save(
+    db: Session,
+    user_id: int,
+    ready: Prepared,
+    *,
+    device: str = "",
+    platform: str = "",
+    ip: str = "",
+) -> ImportOut:
+    """Save a prepared file, all of it or (``Rejected``) nothing: the caller
+    commits. Takes the account's lock."""
+    store.lock_user(db, user_id)
+    now = store.now_ms()
+    mode = ready.sizes.mode
+    main_journal = _main_journal(db, user_id)
+    _precheck_ceilings(db, user_id, ready.sizes, main_journal_exists=main_journal is not None)
+
+    if mode == "replace":
+        _wipe_for_replace(db, user_id, now)
+
+    if main_journal is None:
+        main_journal = store.ensure_main_journal(db, user_id, now=now)
+
+    store.save_new(db, user_id, ready.categories, now)
+    store.save_new(db, user_id, ready.habits, now)
+    store.save_new(db, user_id, ready.entries, now)
+    # What the days held was just deleted at ``now``; the file's notes come after it.
+    notes_at = store.after_day_notes(db, user_id, now) if mode == "replace" else now
+    store.save_day_notes(db, user_id, ready.day_notes, notes_at)
+
+    for step in ready.journals:
+        if isinstance(step, store.NewRows):
+            store.save_new(db, user_id, step, now)
+        else:
+            store.apply_journal(
+                db,
+                user_id,
+                {
+                    "id": main_journal.id,
+                    "name": step["name"],
+                    "color": step.get("color", main_journal.color),
+                    "is_main": True,
+                    "updated_at": now,
+                    "deleted": False,
+                },
+            )
+
+    columns = ready.journal_entries.columns
+    columns["journal_id"] = [journal_id or main_journal.id for journal_id in columns["journal_id"]]
+    store.save_new(db, user_id, ready.journal_entries, now)
+    store.save_new(db, user_id, ready.journal_prompts, now)
+    if ready.refusal is not None:
+        raise ready.refusal
 
     db.add(
         Activity(
             user_id=user_id,
             at=now,
             kind="import",
-            detail=payload.mode,
+            detail=mode,
             device=device,
             platform=platform,
             ip=ip,
         )
     )
-    return ImportOut(mode=payload.mode, imported=imported)
+    return ImportOut(mode=mode, imported=ready.imported)

@@ -284,6 +284,7 @@ def account_rows(email: str) -> str:
       UNION ALL SELECT 'j' || j::text FROM journals j WHERE user_id = (SELECT id FROM u)
       UNION ALL SELECT 'i' || i::text FROM journal_entries i WHERE user_id = (SELECT id FROM u)
       UNION ALL SELECT 'p' || p::text FROM journal_prompts p WHERE user_id = (SELECT id FROM u)
+      UNION ALL SELECT 'o' || o::text FROM imports o WHERE user_id = (SELECT id FROM u)
       UNION ALL SELECT 'm' || m::text FROM mcp_connections m WHERE user_id = (SELECT id FROM u)) t(x)""")
 
 
@@ -462,11 +463,18 @@ def section_isolation(a: dict, b: dict) -> None:
                                                    "body": "A-only journal text"})
     assert [r.status for r in [*more, written]] == [201] * 5, (more, written)
     connection = more[3].json["connection"]["id"]
-    a_ids = (habit, category, a_session, group, journal, jentry, prompt, connection)
+    a_import = str(uuid.uuid4())
+    sent = one("POST", "/api/import", a, body={"mode": "merge"}, headers={"X-Import-Id": a_import})
+    assert sent.status == 202, sent
+    for _ in range(60):  # until it is over, so nothing of A's changes by itself below
+        if one("GET", f"/api/imports/{a_import}", a).json["state"] == "done":
+            break
+        time.sleep(0.5)
+    a_ids = (habit, category, a_session, group, journal, jentry, prompt, connection, a_import)
     before = account_rows(a["email"])
     ids = {"habit_id": habit, "category_id": category, "session_id": a_session, "day": YESTERDAY,
            "group_id": group, "journal_id": journal, "entry_id": jentry, "prompt_id": prompt,
-           "connection_id": connection,
+           "connection_id": connection, "import_id": a_import,
            "client_id": str(uuid.uuid4())}  # an AI app's registration belongs to no account
     bodies = {
         ("POST", "/api/auth/login"): {"email": a["email"], "password": "not A's password", "platform": "android"},
@@ -551,8 +559,8 @@ def section_isolation(a: dict, b: dict) -> None:
     finding("isolation", not succeeded_on_a, "no route acting on A's ids succeeded for B", "high",
             "; ".join(succeeded_on_a))
     after = account_rows(a["email"])
-    finding("isolation", after == before, "A's account, habits, categories, groups, entries, notes, journals, prompts"
-            " and AI connections are unchanged", "high", f"{before} -> {after}")
+    finding("isolation", after == before, "A's account, habits, categories, groups, entries, notes, journals, prompts,"
+            " imports and AI connections are unchanged", "high", f"{before} -> {after}")
     imported = [r for s, r in zip(as_b, b_replies) if s["path"] == "/api/import"]
     finding("isolation", [r.status for r in imported] == [200], "B's import naming A's ids is taken as B's own rows",
             "high", str([(r.status, r.body[:200]) for r in imported]))

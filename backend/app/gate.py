@@ -3,10 +3,12 @@
 The API's database login sees only the rows of the account a request names
 (app/db.py, ``act_as``). But some requests must first find out which account
 they are about: a device's session token, the email typed into sign-in or
-"forgot password", or a link from an email. For those, migrations 0006, 0007
-and 0016 add functions in the schema ``gate``. Each answers one question about
-one row found by its exact key, and nothing else. They run with the owner's
-rights (SECURITY DEFINER) and are the only thing the API may call in that schema.
+"forgot password", or a link from an email. And the job that works imports off
+(app/import_jobs.py) must find out whose turn it is. For those, migrations
+0006, 0007, 0016 and 0025 add functions in the schema ``gate``. Each answers
+one question about one row found by its exact key (or about the line of
+waiting imports), and nothing else. They run with the owner's rights
+(SECURITY DEFINER) and are the only thing the API may call in that schema.
 
 Only once a request has proved who it is (the session token is valid, the
 password matched, the link works) does it name the account with ``act_as``,
@@ -89,3 +91,14 @@ def mcp_refresh_account(db: Session, refresh_hash: str) -> int | None:
 def oauth_code_account(db: Session, code_hash: str) -> int | None:
     """The account owning an OAuth authorization code by its hash."""
     return db.scalar(text("SELECT gate.oauth_code_account(:hash)"), {"hash": code_hash})
+
+
+def next_import(db: Session) -> tuple[int, str] | None:
+    """(account, import id) of the unfinished import that arrived first, or None."""
+    row = db.execute(text("SELECT user_id, import_id::text FROM gate.next_import()")).one_or_none()
+    return (row.user_id, row.import_id) if row is not None else None
+
+
+def imports_waiting(db: Session) -> int:
+    """How many imports wait for their turn on the whole server."""
+    return db.scalar(text("SELECT gate.imports_waiting()")) or 0

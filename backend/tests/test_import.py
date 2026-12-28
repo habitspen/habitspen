@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 from sqlalchemy import event, func, select
 
-from app import limits
+from app import import_jobs, limits
 from app.db import engine
 from app.models import ACTIVITY_KINDS, DayNote, Entry, Habit, JournalEntry, User
-from app.routers import imports, stats
+from app.routers import stats
 from app.services import store
 
 from .conftest import EMAIL, OwnerSession, _make_session_client, add_account, client_for, owner_engine
@@ -160,54 +160,6 @@ def _stored():
         )
 
 
-def _one_by_one(apply):
-    def add(db, user_id, rows):
-        rows = list(rows)
-        for fields in rows:
-            apply(db, user_id, fields)
-        return len(rows)
-
-    return add
-
-
-def _odd_backup():
-    """Rows the batches can't take: said twice (the first wins), another way of
-    writing a day, a day note where one is."""
-    odd = _backup(7)
-    odd["entries"].insert(5, {**odd["entries"][0], "value": 0, "note": "second"})
-    odd["entries"].insert(8, {**odd["entries"][13], "day": odd["entries"][13]["day"] + "T00:00:00", "note": "first"})
-    odd["day_notes"].insert(3, {**odd["day_notes"][0], "note": "second"})
-    return odd
-
-
-def test_import_in_batches_stores_what_row_by_row_stores(web, monkeypatch):
-    now = store.now_ms()
-    clock = [now]
-    monkeypatch.setattr(store, "now_ms", lambda: clock[0])
-    monkeypatch.setattr(store, "BATCH_ROWS", 3)
-    answers, stored = [], []
-    for row_by_row in (False, True):
-        with OwnerSession() as db:
-            for model in (Entry, DayNote, JournalEntry, Habit):
-                db.query(model).delete()
-            db.query(User).update({"rev": 1})
-            db.commit()
-        if row_by_row:
-            monkeypatch.setattr(store, "add_entries", _one_by_one(store.apply_entry))
-            monkeypatch.setattr(store, "add_day_notes", _one_by_one(store.apply_day_note))
-            monkeypatch.setattr(store, "add_journal_entries", _one_by_one(store.apply_journal_entry))
-        # The second time every day has a note already: they are changed, not new.
-        for clock[0], mode in ((now, "merge"), (now + 10, "merge"), (now + 20, "replace")):
-            resp = web.post("/api/import", json={"mode": mode, **_odd_backup()})
-            assert resp.status_code == 200, resp.text
-            answers.append(resp.json())
-        stored.append(_stored())
-    assert answers[:3] == answers[3:]
-    assert stored[0] == stored[1]
-    # Twice merged and deleted, then once from the file; a day has only one note.
-    assert len(stored[0][1]) == 3 * 14 and len(stored[0][2]) == 7 and len(stored[0][3]) == 3 * 7
-
-
 def test_replace_blanks_all_that_was_logged_with_a_revision_each(web, monkeypatch):
     monkeypatch.setattr(store, "DELETE_ROWS", 4)
     assert web.post("/api/import", json={"mode": "merge", **_backup(7)}).status_code == 200
@@ -351,6 +303,8 @@ def _measured():
             name = "a question"
         elif words[0] == "UPDATE" and "row_number()" in statement:
             name = words[1]
+        elif words[0] == "INSERT" and "unnest" in statement:
+            name = f"new {words[2]}"
         else:
             return
         cursor.execute("SAVEPOINT measured")
@@ -394,6 +348,18 @@ def test_finding_the_habits_without_a_log_reads_the_log_once(web, old_statistics
         assert web.post("/api/import", json={"mode": "replace", **file}).status_code == 200
     # 2,400 check-ins and as many deleted ones; once per habit would be 100 times that.
     assert handled["a question"] < 20_000, handled
+
+
+def test_saving_new_rows_does_work_that_grows_with_them(web, old_statistics):
+    file = {**_backup(300), "categories": [{"name": f"R{n}"} for n in range(60)],
+            "journals": [{"name": f"J{n}"} for n in range(20)], "journal_prompts": [{"text": f"P{n}"} for n in range(60)]}
+    for mode in ("merge", "replace"):  # new rows, then day notes that replace older ones
+        with _measured() as handled:
+            assert web.post("/api/import", json={"mode": mode, **file}).status_code == 200
+        for table, rows in (("categories", 60), ("habits", 2), ("entries", 600), ("day_notes", 300),
+                            ("journals", 20), ("journal_entries", 300), ("journal_prompts", 60)):
+            assert handled[f"new {table}"] < 20 * rows, handled
+        assert handled["a question"] < 20 * 1_200, handled
 
 
 def test_replace_looks_for_what_is_left_of_the_logs_once(web):
@@ -482,24 +448,24 @@ def test_replace_beats_a_day_note_from_a_phone_whose_clock_is_ahead(web, phone):
 
 @contextmanager
 def _import_under_way(client, monkeypatch, file):
-    """``file`` being imported by ``client``: stopped halfway through its check-ins,
-    with the account locked and rows saved, until the block ends."""
+    """``file`` being imported by ``client``: stopped halfway, with the account
+    locked and the check-ins saved, until the block ends."""
     halfway, go_on = threading.Event(), threading.Event()
-    save = store.add_entries
+    save = store.save_new
 
-    def stop_halfway(db, user_id, rows):
-        saved = save(db, user_id, rows)
-        halfway.set()
-        assert go_on.wait(60)
-        return saved
+    def stop_halfway(db, user_id, rows, now):
+        save(db, user_id, rows, now)
+        if rows.model is Entry:
+            halfway.set()
+            assert go_on.wait(60)
 
-    monkeypatch.setattr(store, "add_entries", stop_halfway)
+    monkeypatch.setattr(store, "save_new", stop_halfway)
     replies = []
     thread = threading.Thread(target=lambda: replies.append(client.post("/api/import", json=file)))
     thread.start()
     try:
         assert halfway.wait(60), replies
-        monkeypatch.setattr(store, "add_entries", save)
+        monkeypatch.setattr(store, "save_new", save)
         yield replies
     finally:
         go_on.set()
@@ -538,11 +504,11 @@ def test_more_statistics_may_wait_while_an_import_slows_them(web, phone, monkeyp
 def test_only_one_import_runs_and_few_wait_unread(web, monkeypatch):
     other = client_for(add_account("other@example.com", "another long password"), browser=False)
     read = []
-    take_apart = imports._read
-    monkeypatch.setattr(imports, "_read", lambda *a: read.append(1) or take_apart(*a))
-    monkeypatch.setattr(imports, "TURN_WAIT_SECONDS", 1)
+    take_apart = import_jobs.read_payload
+    monkeypatch.setattr(import_jobs, "read_payload", lambda content: read.append(1) or take_apart(content))
     file = {"mode": "merge", **_backup(5)}
     with _import_under_way(web, monkeypatch, file):
+        monkeypatch.setattr(import_jobs, "ANSWER_WITHIN_S", 1)
         connections = []
         replies = []
         thread = threading.Thread(target=lambda: replies.append(other.post("/api/import", json=file)))
@@ -550,7 +516,7 @@ def test_only_one_import_runs_and_few_wait_unread(web, monkeypatch):
         while thread.is_alive():
             connections.append(engine.pool.checkedout())
             time.sleep(0.01)
-        monkeypatch.setattr(imports, "WAITING_AT_MOST", 0)  # the waiting line is full
+        monkeypatch.setattr(import_jobs, "WAITING_AT_MOST", 0)  # the waiting line is full
         began = time.monotonic()
         replies.append(other.post("/api/import", json=file))
         assert time.monotonic() - began < 0.9  # refused at once
@@ -558,19 +524,26 @@ def test_only_one_import_runs_and_few_wait_unread(web, monkeypatch):
             assert (reply.status_code, reply.headers["retry-after"]) == (503, "5")
             assert reply.json()["detail"] == "The server is busy. Try again in a moment."
         assert len(read) == 1  # only the one under way was read into memory
-        assert min(connections) == 1  # and only that one keeps a connection
+        assert min(connections) == 2  # and only that one keeps connections: its turn and its work
+        monkeypatch.setattr(import_jobs, "ANSWER_WITHIN_S", 50)
     assert other.get("/api/habits").json() == []
-    monkeypatch.setattr(imports, "WAITING_AT_MOST", 2)
+    monkeypatch.setattr(import_jobs, "WAITING_AT_MOST", 10)
     assert other.post("/api/import", json=file).status_code == 200
+    assert len(other.get("/api/habits").json()) == 2  # the cancelled one never came after all
 
 
 def test_the_imports_turn_is_shared_with_the_other_api_process(web, monkeypatch):
-    monkeypatch.setattr(imports, "TURN_WAIT_SECONDS", 0.3)
+    """The lock and its number are those of the release before (it held them to
+    the end of its transaction), so that during a deploy one import runs, too."""
+    assert import_jobs.LOCK == 72_026_117_008
+    monkeypatch.setattr(import_jobs, "ANSWER_WITHIN_S", 0.3)
     with engine.connect() as other_process:
-        other_process.execute(select(func.pg_advisory_xact_lock(imports.LOCK)))
+        other_process.execute(select(func.pg_advisory_xact_lock(import_jobs.LOCK)))
         assert web.post("/api/import", json={"mode": "merge", **_backup(1)}).status_code == 503
     # Over, however it ended: the next one runs.
+    monkeypatch.setattr(import_jobs, "ANSWER_WITHIN_S", 50)
     assert web.post("/api/import", json={"mode": "merge", **_backup(1)}).status_code == 200
+    assert len(web.get("/api/habits").json()) == 2  # those of one file
 
 
 @pytest.mark.parametrize(

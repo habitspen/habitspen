@@ -1,10 +1,13 @@
 import contextlib
 import email
 import email.policy
+import faulthandler
 import os
 import re
 import shutil
 import tempfile
+import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -36,11 +39,15 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 from app import models  # noqa: E402
 from app.db import engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app import monitor  # noqa: E402
+from app import import_jobs, monitor  # noqa: E402
 from app.limits import reset_clean_up_timer  # noqa: E402
 from app.routers import stats  # noqa: E402
 from app.security import SESSION_COOKIE, hash_password, new_session_token  # noqa: E402
 from app.services.store import now_ms  # noqa: E402
+
+# The import thread (app/import_jobs.py) works when a file arrives, but doesn't
+# look by itself for what a test left on purpose.
+import_jobs.LOOK_EVERY_S = 3600
 
 EMAIL = "me@example.com"
 PASSWORD = "correct horse battery"
@@ -139,6 +146,8 @@ _CLEAN_TABLES = ", ".join(
         models.WatchdogRun,
         models.Housekeeping,
         models.DeletedAccountSession,
+        models.ImportFile,
+        models.Import,
         models.OAuthClient,
         models.OAuthCode,
         models.McpConnection,
@@ -252,8 +261,24 @@ def _app():
         yield app
 
 
+def imports_idle(within: float = 30) -> None:
+    """Wait until this process's import thread has nothing left to do."""
+    give_up = time.monotonic() + within
+    while import_jobs._wake.is_set() or not import_jobs._idle.is_set():
+        if time.monotonic() > give_up:
+            faulthandler.dump_traceback()
+            pytest.fail(f"the import thread is still at work ({threading.enumerate()})")
+        time.sleep(0.01)
+
+
 @pytest.fixture(autouse=True)
 def _clean(_app):
+    if import_jobs._thread is None or not import_jobs._thread.is_alive():
+        # Schemathesis starts and stops the app around its requests, and that
+        # stops this process's import thread for everyone.
+        import_jobs._wake.clear()
+        import_jobs.start()
+    imports_idle()  # an import left over from the test before
     reset_clean_up_timer()
     stats._cache.clear()
     monitor._pending.clear()  # counts not yet written (app/monitor.py)

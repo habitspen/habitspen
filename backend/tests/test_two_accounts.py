@@ -44,6 +44,7 @@ class Case:
     query: dict | None = None
     # Path parameters to use instead of A's ids, e.g. B's own habit.
     path: dict = field(default_factory=dict)
+    headers: dict | None = None
     # Routes that answer without signing in.
     public: bool = False
 
@@ -278,7 +279,14 @@ CASES: dict[tuple[str, str], list[Case]] = {
     ("GET", "/api/export"): [Case(200)],
     ("GET", "/api/export/entries.csv"): [Case(200)],
     ("GET", "/api/export/journal.csv"): [Case(200)],
-    ("POST", "/api/import"): [Case(200, body={})],
+    ("GET", "/api/imports/current"): [Case(200)],
+    ("GET", "/api/imports/{import_id}"): [Case(404)],
+    ("POST", "/api/imports/{import_id}/cancel"): [Case(404)],
+    ("POST", "/api/import"): [
+        Case(200, body={}),
+        # The id of an import of A's: an import of B's own from then on, and no word that the id is taken.
+        Case(202, body={}, headers={"X-Import-Id": "{import_id}"}),
+    ],
     # ---- sync
     ("POST", "/api/sync"): [Case(200, body=_sync_over_a), Case(200, body={"cursor": 0})],
     # ---- OAuth 2.1 & MCP
@@ -348,7 +356,9 @@ def fill(value: Any, ids: dict) -> Any:
 def call(client: TestClient, method: str, path: str, case: Case, ids: dict, path_ids: dict | None = None):
     path_ids = path_ids if path_ids is not None else {**ids, **fill(case.path, ids)}
     body = case.body(ids) if callable(case.body) else fill(case.body, ids)
-    return client.request(method, fill(path, path_ids), json=body, params=fill(case.query, ids))
+    return client.request(
+        method, fill(path, path_ids), json=body, params=fill(case.query, ids), headers=fill(case.headers, ids)
+    )
 
 
 def snapshot(user_id: int) -> dict[str, list[str]]:
@@ -368,6 +378,8 @@ def snapshot(user_id: int) -> dict[str, list[str]]:
             models.JournalPrompt,
             models.McpConnection,
             models.OAuthCode,
+            models.Import,
+            models.ImportFile,
         ):
             owner = model.id if model is models.User else model.user_id
             rows = db.scalars(select(model).where(owner == user_id)).all()
@@ -431,6 +443,13 @@ def accounts(web, phone):
     mcp_key = web.post("/api/mcp/keys", json={"name": f"{SECRET} key"}).json()
     sessions = web.get("/api/auth/sessions").json()
     assert len(sessions) == 2  # A's browser and A's phone
+    import_id = str(uuid.uuid4())
+    with OwnerSession() as db:
+        a_import = {"user_id": user_id(EMAIL), "size": 1, "created_at": now_ms(), "device": f"{SECRET} device"}
+        db.add(models.Import(id=import_id, state="failed", message=f"{SECRET} message", finished_at=now_ms(), **a_import))
+        db.flush()
+        db.add(models.ImportFile(user_id=user_id(EMAIL), import_id=import_id, content=f"{SECRET} file".encode()))
+        db.commit()
 
     b_id = add_account(B_EMAIL, B_PASSWORD, "B")
     b_client = client_for(b_id, browser=True)
@@ -451,6 +470,7 @@ def accounts(web, phone):
         "entry_id": j_entry["id"],
         "prompt_id": j_prompt["id"],
         "connection_id": mcp_key["connection"]["id"],
+        "import_id": import_id,
         "session_id": next(s["id"] for s in sessions if s["platform"] == "android"),
         "day": MON,
         "b_category_id": b_category.json()["id"],
@@ -546,6 +566,7 @@ def test_malformed_ids_read_as_unknown(accounts, web, bad_id):
                 "prompt_id",
                 "session_id",
                 "connection_id",
+                "import_id",
             )
             if "{" + p + "}" in path
         ]
