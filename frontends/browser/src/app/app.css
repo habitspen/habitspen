@@ -1150,6 +1150,16 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
   border-top-color: #fff;
   animation: hp-spin 0.8s linear infinite;
 }
+/* A running import (Settings > Data & sync): the ring reads on any card. */
+.hp-import-spinner {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2.5px solid var(--line);
+  border-top-color: var(--acc);
+  animation: hp-spin 0.8s linear infinite;
+}
 .hp-avatar {
   flex: 0 0 auto;
   border-radius: 999px;

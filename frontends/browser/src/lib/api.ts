@@ -1,5 +1,6 @@
 // Typed client for the FastAPI backend. All calls go to /api on this origin.
 
+import type { ImportPayload } from "./importers/types";
 import { CLIENT_NAME, OUTDATED_EVENT } from "./version";
 
 export type Kind = "check" | "percent" | "avoid";
@@ -506,6 +507,39 @@ export interface NotMeResult {
   reset_sent: boolean;
 }
 
+/** How many rows of each kind an import saved. */
+export interface ImportCounts {
+  categories: number;
+  habits: number;
+  entries: number;
+  day_notes: number;
+  journals: number;
+  journal_entries: number;
+  journal_prompts: number;
+}
+
+/** Where an import stands (backend/app/routers/imports.py). */
+export interface ImportState {
+  id: string;
+  /** Waiting for its turn, being prepared, being saved; the others are over. */
+  state: "waiting" | "running" | "saving" | "done" | "failed" | "cancelled";
+  mode: "merge" | "replace" | null;
+  size: number;
+  /** Milliseconds since 1970, like the two below. */
+  created_at: number;
+  started_at: number | null;
+  finished_at: number | null;
+  counts: ImportCounts | null;
+  /** Why it failed, ending in "Nothing changed." */
+  message: string | null;
+}
+
+/** What a server without background imports answers once all is saved. */
+export interface ImportAnswer {
+  mode: "merge" | "replace";
+  imported: ImportCounts;
+}
+
 export interface HabitInput {
   name: string;
   description?: string;
@@ -568,9 +602,8 @@ function describe(detail: unknown, fallback: string): string {
 /** How long a request may take, sending it included. */
 const WAIT_MS = 20_000;
 /**
- * An import may be 16 MB to send (about two minutes at 1 Mbit/s), and nginx
- * then gives the server a minute. The page must not give up before that: the
- * server finishes anyway, and importing again would add everything twice.
+ * An import may be 16 MB to send: about two minutes at 1 Mbit/s. (A server
+ * without background imports then needs up to another minute to answer.)
  */
 const IMPORT_WAIT_MS = 5 * 60_000;
 
@@ -579,6 +612,7 @@ async function request<T>(
   path: string,
   body?: unknown,
   waitMs = WAIT_MS,
+  headers?: Record<string, string>,
 ): Promise<T> {
   let response: Response;
   try {
@@ -590,6 +624,7 @@ async function request<T>(
         // Lets the server tell a page that is out of date to reload.
         "X-Habits-Client": CLIENT_NAME,
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       credentials: "same-origin",
@@ -629,7 +664,9 @@ async function request<T>(
             : "Something went wrong.";
     const error = new ApiError(
       response.status,
-      describe(detail, fallback),
+      (await isImportSaving(response.status, method, path))
+        ? IMPORT_SAVING
+        : describe(detail, fallback),
       typeof code === "string" ? code : undefined,
       parseRetryAfter(response),
     );
@@ -651,6 +688,24 @@ async function request<T>(
 }
 
 const get = <T>(path: string) => request<T>("GET", path);
+
+const IMPORT_SAVING = "Your import is being saved. Try again in a few seconds.";
+
+/**
+ * Is a change refused as "busy" (503) because an import is being saved? Only
+ * then is the account locked for longer than a change waits. Whichever device
+ * started it, so the server is asked.
+ */
+async function isImportSaving(
+  status: number,
+  method: string,
+  path: string,
+): Promise<boolean> {
+  if (status !== 503 || method === "GET") return false;
+  if (path.startsWith("/import") || path.startsWith("/auth/")) return false;
+  const now = await api.currentImport().catch(() => null);
+  return now?.state === "saving";
+}
 
 export const api = {
   // auth
@@ -844,27 +899,24 @@ export const api = {
   oauthAuthorize: (input: OAuthAuthorizeInput) =>
     request<OAuthAuthorizeResponse>("POST", "/oauth/authorize", input),
 
-  // bulk import
-  importData: (payload: {
-    mode: "merge" | "replace";
-    categories: Record<string, unknown>[];
-    habits: Record<string, unknown>[];
-    entries: Record<string, unknown>[];
-    day_notes: Record<string, unknown>[];
-    journals: Record<string, unknown>[];
-    journal_entries: Record<string, unknown>[];
-    journal_prompts: Record<string, unknown>[];
-  }) =>
-    request<{
-      mode: "merge" | "replace";
-      imported: {
-        categories: number;
-        habits: number;
-        entries: number;
-        day_notes: number;
-        journals: number;
-        journal_entries: number;
-        journal_prompts: number;
-      };
-    }>("POST", "/import", payload, IMPORT_WAIT_MS),
+  // bulk import (in the background: lib/import-run.ts)
+  /**
+   * Sends a file as the import [id]. The same id sent again is the same
+   * import, never a second one. A server without background imports ignores
+   * the id and answers only when everything is saved.
+   */
+  sendImport: (id: string, payload: ImportPayload) =>
+    request<ImportState | ImportAnswer>(
+      "POST",
+      "/import",
+      payload,
+      IMPORT_WAIT_MS,
+      { "X-Import-Id": id },
+    ),
+  importState: (id: string) => get<ImportState>(`/imports/${id}`),
+  /** The account's newest import of the last 7 days, from any device. */
+  currentImport: () => get<ImportState | null>("/imports/current"),
+  /** What became of it: too late once it is being saved. */
+  cancelImport: (id: string) =>
+    request<ImportState>("POST", `/imports/${id}/cancel`),
 };

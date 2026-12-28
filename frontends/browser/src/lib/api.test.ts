@@ -118,21 +118,85 @@ describe("waiting for an answer", () => {
   });
 
   // A large file needs time to be sent (16 MB at 1 Mbit/s: about 2 minutes),
-  // and then nginx gives the server a minute. Giving up sooner says "failed"
-  // about an import that worked, and importing again adds everything twice.
+  // and a server without background imports then needs up to another minute.
   it.each([25, 60, 190])("goes on for an import of %i seconds", async (n) => {
     const done = { mode: "merge", imported: { habits: 1 } };
     answerAfter(n, done);
-    const result = api.importData(file).catch((error: ApiError) => error);
+    const result = api
+      .sendImport("id-1", file)
+      .catch((error: ApiError) => error);
     await vi.advanceTimersByTimeAsync(n * 1000);
     expect(await result).toEqual(done);
   });
 
   it("ends for an import too when nothing ever comes back", async () => {
     answerAfter(3600, {});
-    const error = failure(api.importData(file));
+    const error = failure(api.sendImport("id-1", file));
     await vi.advanceTimersByTimeAsync(300_000);
     expect((await error).status).toBe(0);
+  });
+});
+
+describe("an import", () => {
+  const nothing = {
+    mode: "merge" as const,
+    categories: [],
+    habits: [],
+    entries: [],
+    day_notes: [],
+    journals: [],
+    journal_entries: [],
+    journal_prompts: [],
+  };
+
+  it("goes out under its id", async () => {
+    const fetch = answer(202, { id: "id-1", state: "waiting" });
+    await api.sendImport("id-1", nothing);
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/import");
+    expect(init.headers).toMatchObject({
+      "X-Import-Id": "id-1",
+      "X-Requested-With": "habits",
+      "Content-Type": "application/json",
+    });
+  });
+
+  /** Changes are refused as busy; the account's newest import is [state]. */
+  function busyWhile(state: string | null) {
+    const fetch = vi.fn(async (url: string) =>
+      url === "/api/imports/current"
+        ? new Response(JSON.stringify(state && { id: "id-1", state }))
+        : new Response(JSON.stringify({ detail: "The server is busy." }), {
+            status: 503,
+          }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  }
+
+  it("being saved is named as the reason a change is refused", async () => {
+    busyWhile("saving");
+    const error = await failure(api.setEntry("h1", "2026-11-17", 100));
+    expect(error.status).toBe(503);
+    expect(error.message).toBe(
+      "Your import is being saved. Try again in a few seconds.",
+    );
+  });
+
+  it.each(["running", "done", null])(
+    "isn't blamed when it is %s: the server's own words stay",
+    async (state) => {
+      busyWhile(state);
+      const error = await failure(api.setEntry("h1", "2026-11-17", 100));
+      expect(error.message).toBe("The server is busy.");
+    },
+  );
+
+  it("isn't asked about for a refused page or sign-in", async () => {
+    const fetch = busyWhile("saving");
+    await failure(api.habits());
+    await failure(api.login("a@b.c", "secret"));
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
 

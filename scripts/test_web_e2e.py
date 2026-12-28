@@ -33,6 +33,10 @@ until a script signs in as one of the accounts. Stop it with Ctrl+C: killed
 any other way, it leaves its database behind (the next run drops it once it
 is six hours old).
 
+Add `--only imports` to run just the checks of imports in the background
+(e2e/imports.mjs, section 26), and set E2E_LARGE_IMPORT=1 to have them send
+the largest file too (about a minute more).
+
 Exit code 0 means every check passed. Screenshots land in
 frontends/browser/e2e/shots/. The backend writes its emails (sign-up,
 password reset, ...) to a temporary folder, which the browser test reads the
@@ -111,6 +115,8 @@ def stop(process: subprocess.Popen | None) -> None:
 def main() -> int:
     built = "--built" in sys.argv[1:]
     serve = "--serve" in sys.argv[1:]
+    if "--only" in sys.argv[1:] and sys.argv[1:][-1:] != ["imports"]:
+        sys.exit("The one part that runs alone is: --only imports")
     node = shutil.which("node")
     if node is None:
         sys.exit("node was not found on PATH.")
@@ -201,7 +207,7 @@ def run(
         print(f"Backend at {api_url}, web app at {web_url}; running the browser test...\n", flush=True)
 
         test = subprocess.run(
-            [node, "e2e/web.mjs"],
+            [node, "e2e/imports.mjs" if "--only" in sys.argv[1:] else "e2e/web.mjs"],
             cwd=BROWSER,
             env={
                 **os.environ,

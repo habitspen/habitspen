@@ -16,6 +16,7 @@ import {
   useSignInConfirmed,
 } from "@/lib/sign-in-check";
 import { HpFrame } from "./hp-frame";
+import { ImportWatcher } from "./import-watcher";
 
 /**
  * Navigation around every signed-in page: the Habits Pen frame (hp-frame.tsx:
@@ -108,6 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <HpFrame signedIn={signedIn} selected={selected} onPress={onPress}>
         {children}
       </HpFrame>
+      <ImportWatcher />
     </>
   );
 }

@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
+    // The largest import (backend/app/config.py, max_import_bytes) must pass
+    // when this server forwards /api itself: in development and in the browser
+    // tests. On the live server nginx sends /api straight to the API.
+    proxyClientMaxBodySize: "16mb",
     // In development Next.js checks every page for "instant navigation",
     // i.e. whether its content can be prepared on the server ahead of a
     // click. This app's pages are deliberately browser-only (they depend on
@@ -36,7 +40,10 @@ const nextConfig: NextConfig = {
     return [
       { source: "/api/:path*", destination: `${API_URL}/api/:path*` },
       { source: "/mcp", destination: `${API_URL}/mcp` },
-      { source: "/.well-known/:path*", destination: `${API_URL}/.well-known/:path*` },
+      {
+        source: "/.well-known/:path*",
+        destination: `${API_URL}/.well-known/:path*`,
+      },
     ];
   },
 };

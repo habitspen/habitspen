@@ -20,6 +20,7 @@ import {
   themeColor,
   themeShots,
 } from "./design.mjs";
+import { importChecks } from "./imports.mjs";
 import { routineDay } from "./routine.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
@@ -4921,6 +4922,17 @@ if (DEFAULTS_EMAIL) {
   } finally {
     await pCtx.close();
   }
+}
+
+// 26. Imports in the background: closed and opened again, a lost connection,
+// two tabs, Cancel, a refused file, every state in every theme.
+if (DEFAULTS_EMAIL) {
+  console.log("\n26. Imports in the background");
+  await importChecks(
+    browser,
+    { base: BASE, email: DEFAULTS_EMAIL, password: PASSWORD, dir: SHOTS },
+    check,
+  );
 }
 
 await browser.close();
