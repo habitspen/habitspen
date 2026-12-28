@@ -71,6 +71,8 @@ The first version starts fresh ([ADR 0014](adr/0014-start-fresh.md)). When real 
 
 ## 6. Before the Flutter App's Code Can Go
 
+**Answered and done on 28 Dec 2026** ([log](../../logs/work/2026-12/2026-12-28-retire-flutter-app.md)). Not replaced: the makers of the launcher icon and the Google Play pictures. The list below is as it stood before.
+
 Written by Stage F, chat 2. `frontends/mobile/` isn't changed, built or released any more (K22), but it stays until each of these is answered (choice C4). *Kapp* is the Kotlin app, *Fapp* the Flutter app.
 
 | Still in `frontends/mobile/`, or using it | What it needs |

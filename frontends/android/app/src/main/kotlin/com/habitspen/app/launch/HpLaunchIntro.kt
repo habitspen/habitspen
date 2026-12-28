@@ -57,7 +57,7 @@ private fun part(t: Float, start: Float, end: Float, easing: Easing): Float =
     easing.transform(((t - start) / (end - start)).coerceIn(minimumValue = 0f, maximumValue = 1f))
 
 /**
- * Cold-start launch intro matching `frontends/mobile/lib/ui/launch_intro.dart` (SH-01, stage-b.md §7):
+ * Cold-start launch intro matching `launch_intro.dart` (SH-01, stage-b.md §7):
  * - [MotionLevel.FULL]: 260 ms hold, then 780 ms: the logo settles from the splash picture's place
  *   and size (0-52%), the wordmark rises in under it (16-54%), the card fades out (52-100%) while
  *   reporting [onRevealProgress] (`0f..1f`) so the underlying Home scales smoothly `0.985 -> 1.0`.

@@ -1,6 +1,6 @@
 """Record what the real server answers, for the Kotlin app's ShapesTest.
 
-Used by `test_live_sync.py --kotlin --record`, against its throwaway server.
+Used by `test_live_sync.py --record`, against its throwaway server.
 Writes one file per request. IDs and times stay as they came; the secrets of
 the throwaway sign-in and access key are replaced, so none is ever committed.
 """

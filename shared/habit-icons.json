@@ -1,5 +1,5 @@
 {
-  "_comment": "Habit and routine icons every Habits Pen app offers, in picker order and grouped. The server accepts exactly these names (backend/app/models.py HABIT_ICONS and ROUTINE_ICONS, migration 0023); the Android app (lib/ui/hp_controls.dart hpHabitIconGroups) and the web (src/lib/hp-days.ts HABIT_ICON_GROUPS) check their copies against this file. Hand-written: add names only at the end of a group or in a new group, never rename or remove one (older apps and stored habits use them).",
+  "_comment": "Habit and routine icons every Habits Pen app offers, in picker order and grouped. The server accepts exactly these names (backend/app/models.py HABIT_ICONS and ROUTINE_ICONS, migration 0023); the Android app (IconRegistryData.kt in frontends/android/core/designsystem) and the web (src/lib/hp-days.ts HABIT_ICON_GROUPS) check their copies against this file. Hand-written: add names only at the end of a group or in a new group, never rename or remove one (older apps and stored habits use them).",
   "habit_groups": [
     {
       "name": "Health",

@@ -1,6 +1,6 @@
 // Today's collections as a timeline (the owner's choice, 24 November 2026).
-// The phone app has the same rules in frontends/mobile/lib/data/routine.dart;
-// routine.test.ts and its test/routine_test.dart check the same cases
+// The Android app has the same rules in RoutineRules.kt (:core:domain);
+// routine.test.ts and its RoutineCasesTest.kt check the same cases
 // (shared/routine-cases.json).
 
 import type { Category, DayItem, Habit } from "./api";
@@ -85,7 +85,7 @@ export function inDayOrder(categories: Category[]): Category[] {
  * 4. Else the one that started last (after the day's last routine).
  *
  * Null when no counted routine has a start time: callers then use the
- * featured card, else the first. Mirrors routine.dart's currentRoutineIndex.
+ * featured card, else the first. Mirrors the phone's rule (RoutineRules.kt).
  */
 export function currentRoutineIndex(
   routines: Pick<Category, "id" | "start_time" | "end_time">[],

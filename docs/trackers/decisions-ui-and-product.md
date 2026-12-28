@@ -60,8 +60,11 @@ Answers given while resolving the [Gate 1 audit](../plans/kotlin-android-rebuild
 
 | ID | Question | Chosen | Status |
 |---|---|---|---|
-| **K22** | What are the two Android apps called, and which one is worked on? | **Kapp** is the Kotlin app (`frontends/android/`, `5.0.0`), **Fapp** the Flutter app (`frontends/mobile/`). Reports and chats use these names with the version, never *"today's app"* or *"the new app"*. **Work only on Kapp.** Fapp is only read as the reference: never changed, built or released. Changes `K12` | In force since 25 Dec 2026: Kotlin [README §4](../plans/kotlin-android-rebuild/README.md#4-rules-for-every-session) |
+| **K22** | What are the two Android apps called, and which one is worked on? | **Kapp** is the Kotlin app (`frontends/android/`, `5.0.0`), **Fapp** the Flutter app (`frontends/mobile/`). Reports and chats use these names with the version, never *"today's app"* or *"the new app"*. **Work only on Kapp.** Fapp is only read as the reference: never changed, built or released. Changes `K12` | **Changed by `K24`** (28 Dec 2026): Fapp is gone, Kapp is the only Android app. Before that in force since 25 Dec 2026: Kotlin [README §4](../plans/kotlin-android-rebuild/README.md#4-rules-for-every-session) |
 | **K23** | May Stage F replace Fapp on the two test phones? | **Once per phone, as the last step.** Save and check its backup first. Skip that phone if saving or reading fails. Put Fapp and its data back afterwards | 28 Dec 2026, limited to [Stage F §6](../plans/kotlin-android-rebuild/stage-f-release.md#6-installed-over-fapp-in-check--fix) |
+| **K24** | Kapp `5.0.0` is released. What happens to Fapp? | **It goes**: from the project, the pipeline and the owner's PC. *"Only the new version should exist."* Its source stays in git's history only (last commit `9482218`). Flutter leaves the PC too. Changes `K22` | Done 28 Dec 2026 ([log](../logs/work/2026-12/2026-12-28-retire-flutter-app.md)); in force once merged and pushed |
+| **K25** | How are people on `4.x` told? | **By the banner their app already has**, *Update required*. The server refuses `4.x` **with the next push** (`min_android_version` `5.0.0`). People without an account don't see it, because their app never contacts the server | Built 28 Dec 2026, seen on the A15; in force once pushed |
+| **K26** | Scrolling feels choppy on 90 Hz phones. How fast may the screen run? | **Fast only while scrolling** (90 or 120 Hz, what the phone has); every other movement stays at 60 Hz. Weak phones with a 120 Hz screen must not suffer: the app measures its own scrolling and steps down by itself. No switch in Settings | Agreed 28 Dec 2026, to be built in `5.0.1` |
 
 ## Pipeline (23 December 2026)
 
@@ -69,17 +72,17 @@ The owner: *"ensure that pushing the code does some basic checks but does not br
 
 | ID | Question | Chosen | Status |
 |---|---|---|---|
-| **O1** | What must a push guarantee? | It runs checks and **doesn't break the production server or the Flutter app** | In force |
+| **O1** | What must a push guarantee? | It runs checks and **doesn't break the production server or the Flutter app** | In force for the server and Kapp; the Flutter app is gone (`K24`) |
 | **O2** | Which pushes touch the server? | Only those with a change that goes to the server since the last successful deploy | In force once merged and pushed |
 | **O4** | May a check fail by chance? | **Never** (*"nothing should fail by chance ... it should fail on actual bugs or threats"*, 28 Dec 2026). A red run is repaired at its cause, not run again; the checks stay strict | Built 28 Dec 2026 ([how](../architecture/testing-without-chance.md), [log](../logs/work/2026-12/2026-12-28-pipeline-without-chance.md)), its own nginx check repaired the same day ([log](../logs/work/2026-12/2026-12-28-nginx-check-and-slow-downloads.md)); in force once merged and pushed |
-| **O3** | How is the Flutter app protected? | The sync tests of 4.0.0 and 4.1.0 run against every new server; a failure stops the deploy | In force once merged and pushed |
+| **O3** | How is the Flutter app protected? | The sync tests of 4.0.0 and 4.1.0 run against every new server; a failure stops the deploy | **Changed by `K24`** (28 Dec 2026): `4.x` is no longer served. The same check for Kapp `5.0.0` comes with `5.0.1` |
 
 ## Journal Text (24 December 2026)
 
 | ID | Question | Chosen | Status |
 |---|---|---|---|
 | **K19** | Text that is both bold and italic comes back with stray asterisks, and italic directly followed by bold loses the bold (today's app and the website; the Kotlin app copies it). Fix it, or leave it? | **Fix it in all three, as separate work** | Built 24 Dec 2026 ([log](../logs/work/2026-12/2026-12-24-journal-bold-italic.md)); in force once merged and pushed |
-| **K20** | Which Flutter version do the two laptops and GitHub use? | **3.50.4 everywhere** (*"upgrade the flutter to version 3.50.4 so that it matches with laptopB"*), with the project and the pipeline proven to work with it | Built 24 Dec 2026 ([log](../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-2.md)); in force once merged and pushed |
+| **K20** | Which Flutter version do the two laptops and GitHub use? | **3.50.4 everywhere** (*"upgrade the flutter to version 3.50.4 so that it matches with laptopB"*), with the project and the pipeline proven to work with it | **Changed by `K24`** (28 Dec 2026): no Flutter any more. Built 24 Dec 2026 ([log](../logs/work/2026-12/2026-12-24-kotlin-stage-c-chat-2.md)); in force once merged and pushed |
 
 ## Import (26 December 2026)
 

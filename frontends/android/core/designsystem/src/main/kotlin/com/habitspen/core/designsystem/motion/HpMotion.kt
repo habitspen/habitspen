@@ -24,7 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * The Habits Pen easing curves mirroring `HpCurves` in `frontends/mobile/lib/ui/hp_theme.dart`.
+ * The Habits Pen easing curves mirroring `HpCurves` in `hp_theme.dart`.
  * Control points above 1.0 (`Spring*`) genuinely overshoot.
  */
 public object HpEasing {

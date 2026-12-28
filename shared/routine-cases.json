@@ -1,5 +1,5 @@
 {
-  "about": "Today's timeline: which collection is Now, which is Next, which have passed, in what order. Written by hand; read by frontends/mobile/test/routine_test.dart and frontends/browser/src/lib/routine.test.ts, so the phone and the web follow the same rules. Each case logs values for some habits (100 = done; avoid habits count once logged either way), sets the time now (minutes since midnight, or null for a past day) and lists the stops expected, in order. A case may replace the collections.",
+  "about": "Today's timeline: which collection is Now, which is Next, which have passed, in what order. Written by hand; read by RoutineCasesTest.kt in frontends/android/core/domain and frontends/browser/src/lib/routine.test.ts, so the phone and the web follow the same rules. Each case logs values for some habits (100 = done; avoid habits count once logged either way), sets the time now (minutes since midnight, or null for a past day) and lists the stops expected, in order. A case may replace the collections.",
   "collections": [
     { "id": "isha", "name": "Isha", "position": 0, "start_time": "18:40" },
     { "id": "fajr", "name": "Fajr", "position": 1, "start_time": "05:20" },

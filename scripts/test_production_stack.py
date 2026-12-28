@@ -109,7 +109,7 @@ ADMIN, ADMIN_SECRET = "admin", "admin-secret-0123456789"
 CLIENT = (ROOT / "scripts" / "production_stack_client.py").read_text(encoding="utf-8")
 # The oldest phone app the server serves (app/config.py, min_android_version),
 # as production_stack_client.py names itself.
-PHONE_APP = "android/4.0.0+19"
+PHONE_APP = "android/5.0.0"
 
 results: list[tuple[bool, str]] = []
 

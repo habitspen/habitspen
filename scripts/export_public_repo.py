@@ -24,7 +24,7 @@ EXCLUDED_PREFIXES = (
     "docs/operations/server-setup-and-migrations.md",
     "docs/product/play-store-listing.md",
     "docs/product/play-store-release.md",
-    "frontends/mobile/android/key.properties",
+    "frontends/android/key.properties",
     "backend/.env",
     "frontends/browser/.env.local",
 )

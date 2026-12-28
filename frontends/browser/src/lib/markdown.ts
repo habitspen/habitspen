@@ -30,8 +30,8 @@ function pushText(out: InlineToken[], text: string): void {
 
 // The phone writer's buttons put asterisks side by side: `***Wow***` is bold and
 // italic, `*a***b**` is italic "a" followed by bold "b". The rules below read
-// such runs; `journal_markdown.dart` and the Kotlin app's `JournalText.kt`
-// follow the same ones, and all three are tested with
+// such runs; the Android app's `JournalText.kt` follows the same ones,
+// and both are tested with
 // `shared/journal-format-cases.json`.
 
 /**

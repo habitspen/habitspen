@@ -35,7 +35,7 @@ private val ALWAYS_DIFFERENT = setOf("updated_at")
 private val OWN_ID_IS_RANDOM = setOf("journal_entries", "journal_prompts")
 
 /**
- * What today's app makes of the same files (`tooling/flutter-answers/save_import_answers.dart`,
+ * What today's app makes of the same files (`flutter-answers/`,
  * 04b §6): the same records, or the same refusal.
  */
 public class FlutterImportAnswersTest {

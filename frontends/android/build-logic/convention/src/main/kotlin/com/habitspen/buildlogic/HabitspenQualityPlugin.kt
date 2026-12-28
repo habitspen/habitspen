@@ -221,8 +221,6 @@ class HabitspenQualityPlugin : Plugin<Project> {
         val repoRoot = project.rootProject.layout.projectDirectory.dir("../..").asFile
         val sharedDir = repoRoot.resolve("shared")
         val backendAppDir = repoRoot.resolve("backend/app")
-        val flutterLibDir = repoRoot.resolve("frontends/mobile/lib")
-        val flutterUiDir = flutterLibDir.resolve("ui")
         val serverFiles = listOf(
             backendAppDir.resolve("config.py"),
             backendAppDir.resolve("schemas.py"),
@@ -234,7 +232,6 @@ class HabitspenQualityPlugin : Plugin<Project> {
             testTask.maxHeapSize = "512m"
             testTask.systemProperty("habitspen.shared", sharedDir.absolutePath)
             testTask.systemProperty("habitspen.backend", backendAppDir.absolutePath)
-            testTask.systemProperty("habitspen.flutter", flutterLibDir.absolutePath)
             if (sharedDir.exists()) {
                 testTask.inputs.dir(sharedDir)
                     .withPropertyName("habitspenSharedFixtures")
@@ -244,11 +241,6 @@ class HabitspenQualityPlugin : Plugin<Project> {
             if (existingServerFiles.isNotEmpty()) {
                 testTask.inputs.files(existingServerFiles)
                     .withPropertyName("habitspenServerLimitFiles")
-                    .withPathSensitivity(PathSensitivity.RELATIVE)
-            }
-            if (flutterUiDir.exists()) {
-                testTask.inputs.dir(flutterUiDir)
-                    .withPropertyName("habitspenFlutterUiReference")
                     .withPathSensitivity(PathSensitivity.RELATIVE)
             }
         }

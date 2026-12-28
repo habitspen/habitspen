@@ -25,7 +25,7 @@ export type MotionChoice = "device" | "reduce";
 export type ThemeId = "light" | "dark" | "black" | "glass";
 export type AccentId = "orange" | "blue" | "green" | "magenta";
 
-/** The names and order of the Android app (HpAccentId, app_controller.dart). */
+/** The names and order of the Android app (AccentColors.kt). */
 export const ACCENTS: readonly { id: AccentId; name: string }[] = [
   { id: "orange", name: "Orange" },
   { id: "blue", name: "Blue" },

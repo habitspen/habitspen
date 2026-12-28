@@ -409,7 +409,7 @@ def test_the_database_id_changes_when_it_is_restored(phone):
 
 
 def test_apps_older_than_the_minimum_are_told_to_update(_app):
-    old_phone = {"X-Habits-Client": "android/3.9.9+18"}
+    old_phone = {"X-Habits-Client": "android/4.1.2+44"}
     login = {"email": EMAIL, "password": PASSWORD, "platform": "android", "device_name": "Pixel"}
 
     for headers in (old_phone, {}):  # the app before the version check sends no header
@@ -419,14 +419,14 @@ def test_apps_older_than_the_minimum_are_told_to_update(_app):
             "detail": "Update required. Install the latest version of Habits Pen to keep syncing.",
             "code": "app_outdated",
             "platform": "android",
-            "min_version": "4.0.0",
+            "min_version": "5.0.0",
         }
 
     token = TestClient(_app, headers=PHONE_APP).post("/api/auth/login", json=login).json()["token"]
     signed_in = {"Authorization": f"Bearer {token}"}
     for headers in (old_phone, {}):
         assert TestClient(_app, headers={**signed_in, **headers}).post("/api/sync", json={}).status_code == 426
-    for version in ("4.0.0", "4.0.0+99", "4.1", "5.0.0"):
+    for version in ("5.0.0", "5.0.0+99", "5.1", "6.0.0"):
         client = TestClient(_app, headers={**signed_in, "X-Habits-Client": f"android/{version}"})
         assert client.post("/api/sync", json={}).status_code == 200, version
 

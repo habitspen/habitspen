@@ -1,6 +1,6 @@
 {
   "about": [
-    "Example cases for the scoring rules, which exist three times: backend/app/services/scoring.py (the server), frontends/mobile/lib/core/scoring.dart (the phone, offline) and frontends/browser/src/lib/habits.ts (the web, for instant updates). All three test suites read this file.",
+    "Example cases for the scoring rules, which exist three times: backend/app/services/scoring.py (the server), frontends/android/core/domain (the phone, offline) and frontends/browser/src/lib/habits.ts (the web, for instant updates). All three test suites read this file.",
     "Generated from the server's rules by backend/tests/scoring_cases.py: change the cases there and run it, never edit this file by hand.",
     "Days are YYYY-MM-DD (2026-03-02 is a Monday). weekdays is a bit mask, bit 0 = Monday, 127 = every day.",
     "A habit: kind (check, percent, avoid), weight (1 low to 3 high), start_date, archived_on (null if not archived), schedule (parts {start, weekdays}: from start on, due on those weekdays). No two parts start on the same day: the copies would read that differently, so the server never stores it.",

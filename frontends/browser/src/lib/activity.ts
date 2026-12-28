@@ -1,7 +1,7 @@
 // How Recent activity reads (Settings). The words of each event come from the
 // server (backend/app/activity.py, "title"), so the phone and the web always
 // say the same; this decides the time, the place and the picture, and the
-// phone's lib/ui/settings_screen.dart does the same.
+// phone's Recent activity page does the same.
 
 import type { ActivityItem } from "./api";
 

@@ -1,7 +1,7 @@
 /**
  * Groups (G5–G27): the name rules, the habit list split into parts, Reorder
  * mode's lines, and the folds each screen remembers. Mirrors the phone's
- * lib/core/groups.dart and its Tiles Reorder list.
+ * Groups.kt (:core:domain) and its Tiles Reorder list.
  */
 import {
   type Group,

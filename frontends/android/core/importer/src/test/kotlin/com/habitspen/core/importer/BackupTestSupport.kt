@@ -10,7 +10,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
-/** The moment `tooling/flutter-answers` reads and writes its files at. */
+/** The moment at which the files in `flutter-answers/` were read and written. */
 internal val ANSWER_MOMENT: BackupMoment = BackupMoment.of(
     nowMillis = LocalDateTime.of(2026, 12, 24, 9, 30).toInstant(ZoneOffset.UTC).toEpochMilli(),
     utcToday = LocalDate.of(2026, 12, 24),

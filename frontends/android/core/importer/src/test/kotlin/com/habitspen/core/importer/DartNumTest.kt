@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import kotlin.test.Test
 import kotlin.test.assertNull
 
-/** Numbers written as text are read as today's app reads them (`tooling/flutter-answers`, 04b §5). */
+/** Numbers written as text are read as today's app reads them (`flutter-answers/`, 04b §5). */
 public class DartNumTest {
 
     private fun cases(): List<JsonObject> {

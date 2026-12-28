@@ -24,7 +24,7 @@ public data class HpShadow(
 )
 
 /**
- * Complete 4-theme token set mirroring Flutter `HpTokens` in `frontends/mobile/lib/ui/hp_theme.dart`.
+ * Complete 4-theme token set mirroring Flutter `HpTokens` in `hp_theme.dart`.
  */
 @Immutable
 public data class HpColors(

@@ -16,7 +16,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 - `app/routers/`: `auth.py`, `account.py`, `habits.py`, `imports.py`, `journal.py`, `stats.py`, `sync.py`, `oauth.py`, `mcp_settings.py`.
 - `app/mcp/`: Hosted stateless Streamable HTTP JSON-RPC 2.0 `/mcp` server (`auth.py`, `schemas.py`, `tools.py`, `server.py`) with 15 tools, live per-connection permissions, hard batch caps, append-only journal (`source_label`), and zero delete tools.
 - `app/services/`:
-  - `scoring.py` — scoring single source of truth (must stay identical to Android `scoring.dart` and web `habits.ts`; validated by `shared/scoring-cases.json`). Day view and score range both use `counts_on` and `day_totals`.
+  - `scoring.py` — scoring single source of truth (must stay identical to Android `Scoring.kt` and web `habits.ts`; validated by `shared/scoring-cases.json`). Day view and score range both use `counts_on` and `day_totals`.
   - `importer.py` — an import's work: `prepare` (no lock) and `save` (account locked, one transaction, the batch functions at the end of `store.py`), whose result must equal the one-by-one way (`tests/test_import_same.py`).
   - `store.py` — **the only layer that writes user data**; enforces identical business rules and per-account limits (from `app/config.py`, the same for every account, no paid tiers) for REST and sync under the account lock.
 - `app/config.py`, `app/schemas.py`, `app/models.py`, `app/deps.py`, `app/db.py`, `app/db_roles.py`, `app/gate.py`.
@@ -49,7 +49,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 1. **Account write locks:** Every write route uses `WriteAuthDep` (locking the `users` row before reading); `tests/test_concurrency.py` fails if a write route uses plain `AuthDep`. Exceptions, each with its reason in that test: `/api/sync` locks inside `store.py` only when applying writes, and `/api/import` and its Cancel change only the import's own row (the import takes the lock itself when it saves).
 2. **Row-level security & column grants:** API logs in as `habits_app` (`act_as(db, user_id)` per transaction). Any new user table needs forced RLS, policies, explicit grants, `ondelete="CASCADE"`, and `EXPORTED_TABLES` coverage (`test_db_security.py` & `test_retention.py` enforce this). Any new column editable by the API needs `GRANT UPDATE (<col>) TO habits_app` and `store.blanked` + `housekeeping._BLANK` coverage.
 3. **Expand-now, contract-later migrations:** The API never migrates itself. Every migration must keep the previous production release working cleanly on rollback.
-4. **Protocol compatibility:** Add fields, never rename/remove them; omitted fields keep server values. Raise `min_android_version` / `min_web_version` in `app/config.py` if older apps cannot cope (and replace the version in `ci.yml`'s `old-apps` job, or CI stays red).
+4. **Protocol compatibility:** Add fields, never rename/remove them; omitted fields keep server values. Raise `min_android_version` / `min_web_version` in `app/config.py` if older apps cannot cope.
 5. **No idle timer writes:** Nothing may write to PostgreSQL on a fast timer while idle (every commit finishes a WAL file within 60 s and ships to Backblaze).
 6. **Zero secret leaks in logs/Sentry:** Never log emails, tokens, passwords, cookies, links, or user notes (`tests/test_logs.py` enforces this with planted secrets).
 
@@ -65,5 +65,5 @@ uv sync --locked
 ```
 
 - Every new route requires a cross-account case in `tests/test_two_accounts.py` (auto-discovered from `app.routes`).
-- Regenerate `../shared/scoring-cases.json` only via `.venv/Scripts/python -m tests.scoring_cases` (never edit by hand), then re-run backend, web, and Flutter suites.
+- Regenerate `../shared/scoring-cases.json` only via `.venv/Scripts/python -m tests.scoring_cases` (never edit by hand), then re-run backend, web and Android suites.
 - Before releases touching schemas, run the 1,000-example Schemathesis fuzz run, `scripts/test_flood.py`, and `scripts/test_production_stack.py` ([../docs/architecture/testing.md](../docs/architecture/testing.md)).

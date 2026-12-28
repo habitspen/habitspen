@@ -315,8 +315,8 @@ function routineHintPart(category: Category): string {
 }
 
 /**
- * Edit / new habit form body, laid out like the phone's
- * (habit_form_screen.dart): live preview, Name, Type, Icon, Colour and Days
+ * Edit / new habit form body, laid out like the phone's:
+ * live preview, Name, Type, Icon, Colour and Days
  * up front; Description, Importance, Routines and Reminder under a "More
  * options" fold. Changes stay in the draft until Save.
  */
@@ -828,8 +828,8 @@ function GroupChip({
 }
 
 /**
- * Edit / new routine form body, laid out like the phone's
- * (collection_sheet.dart): a preview card, Name, Time (Start time switch with
+ * Edit / new routine form body, laid out like the phone's:
+ * a preview card, Name, Time (Start time switch with
  * its stepper), Habits, Icon (Auto + 20) and Colour up front; while a start
  * time is set, "More options" folds away End time, Rings on and, only while
  * the routine rings, Sound and Vibration. [active] is false while a phone

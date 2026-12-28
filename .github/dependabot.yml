@@ -44,14 +44,6 @@ updates:
       - dependency-name: "@types/node"
         versions: [">=25"]
 
-  # The phone app's packages (frontends/mobile/pubspec.lock).
-  - package-ecosystem: pub
-    directory: /frontends/mobile
-    patterns: ["*"]
-    multi-ecosystem-group: monthly
-    cooldown:
-      default-days: 7
-
   # The Kotlin Android app's dependencies (frontends/android/gradle/libs.versions.toml).
   - package-ecosystem: gradle
     directory: /frontends/android

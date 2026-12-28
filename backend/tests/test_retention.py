@@ -26,7 +26,7 @@ from .conftest import EMAIL, PASSWORD, OwnerSession, add_account, client_for
 DAY_MS = 24 * 3600 * 1000
 MON, TUE, WED = "2026-03-02", "2026-03-03", "2026-03-04"
 # The first phone app that can start fresh (routers/sync.py).
-NEW_PHONE = {"X-Habits-Client": "android/4.0.0+19"}
+NEW_PHONE = {"X-Habits-Client": "android/5.0.0"}
 # A word that appears in everything the tests type, so a scan can find any of it.
 SECRET = "Zqx"
 
@@ -929,7 +929,7 @@ def test_migration_0012_recolours_live_gray_routines_and_backfills_category_ids(
             "        text('INSERT INTO sessions (id, user_id, token_hash, device_name, platform, user_agent, ip, created_at, last_used_at, expires_at) VALUES (:id, 1, :h, :d, :p, :ua, :ip, :t, :t, :exp)'),",
             "        {'id': str(uuid.uuid4()), 'h': h, 'd': 'Phone', 'p': 'android', 'ua': '', 'ip': '', 't': now, 'exp': now + 3_600_000},",
             "    )",
-            "r = TestClient(app, headers={'Authorization': f'Bearer {tok}', 'X-Habits-Client': 'android/4.0.0+19'}).post('/api/sync', json={'cursor': 5, 'changes': {}})",
+            "r = TestClient(app, headers={'Authorization': f'Bearer {tok}', 'X-Habits-Client': 'android/5.0.0'}).post('/api/sync', json={'cursor': 5, 'changes': {}})",
             "assert r.status_code == 200, r.text",
             "cats = r.json()['changes']['categories']",
             f"assert [(x['id'], x['color'], x['deleted']) for x in cats] == [('{gray_live}', 'orange', False)], cats",

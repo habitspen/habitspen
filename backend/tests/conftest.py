@@ -59,7 +59,7 @@ PASSWORD = "correct horse battery"
 CSRF = {"X-Requested-With": "habits"}
 # What the apps send with every request (app/versions.py).
 WEB_APP = {"X-Habits-Client": "web/2.0.0"}
-PHONE_APP = {"X-Habits-Client": "android/4.0.0+19"}
+PHONE_APP = {"X-Habits-Client": "android/5.0.0"}
 
 
 # The tests' own login for setting things up and looking at the result:

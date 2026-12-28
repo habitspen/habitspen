@@ -19,7 +19,7 @@ import { SharedArray } from "k6/data";
 import { Counter } from "k6/metrics";
 
 const BASE = "https://web.habitspen.com/api";
-const PHONE = __ENV.PHONE_VERSION || "android/3.0.0+15";
+const PHONE = __ENV.PHONE_VERSION || "android/5.0.0";
 const WEB = __ENV.WEB_VERSION || "web/1.4.0";
 const MODE = __ENV.MODE || "mix";
 const RATE = Number(__ENV.RATE || 1);

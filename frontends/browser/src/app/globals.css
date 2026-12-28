@@ -16,7 +16,7 @@
 /*
  * Accent colour (Settings › Appearance, per browser): Orange unless <html> has
  * data-accent (lib/appearance.ts). Every value is the Android app's
- * (frontends/mobile/lib/ui/hp_theme.dart; lib/accent.test.ts compares them).
+ * (AccentColors.kt in frontends/android; lib/accent.test.ts compares them).
  * lt/dk: the accent in Light and in Dark/Black/Glass; glow: Liquid Glass's
  * three backdrop glows; cal: calendar shades 1–4 (shade 5 is lt-text / dk).
  * The buttons in Settings carry data-accent too, for their own swatch.

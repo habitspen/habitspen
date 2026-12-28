@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
 private const val PAGER_WIDTH_DP = 300f
 
 /**
- * Port of `frontends/mobile/test/slide_pager_test.dart` (`stage-b.md §5 & §9`).
+ * Port of `slide_pager_test.dart` (`stage-b.md §5 & §9`).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h640dp-xhdpi")

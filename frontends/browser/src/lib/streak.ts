@@ -143,7 +143,7 @@ export function streakBeforeTodayFromStats(
  * Live per-habit streak display on Today's habit tiles (`🔥` + number):
  * - Check: 100% completes today (`base + 1`, lit); below 100% stays `base` unlit.
  * - Percent: any logged progress > 0% lights today (`base + 1`, lit), matching
- *   Android `today_view.dart` and `habits.ts`'s `isSuccess`; 0% stays `base` unlit.
+ *   Android `Scoring.kt` and `habits.ts`'s `isSuccess`; 0% stays `base` unlit.
  * - Avoid: Clean (`logged && value >= 100`) = `base + 1` lit; Unconfirmed = `base` unlit;
  *   Slipped (`logged && value === 0`) = `0` unlit.
  */

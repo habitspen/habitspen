@@ -1,6 +1,6 @@
 # Android Builds & Releasing on Google Play
 
-How to build the Android app for testing, sign release builds with the upload key, move your own phone between signatures, and get the app through Google Play Console. Store text, graphics and Data safety answers: [play-store-listing.md](play-store-listing.md). Agent rules and modules of the app: [../../frontends/android/AGENTS.md](../../frontends/android/AGENTS.md). From `5.0.0` on the app is **Kapp**, the Kotlin app in `frontends/android/`; the Flutter app before it (**Fapp**, `4.x`, `frontends/mobile/`) is no longer built or released.
+How to build the Android app for testing, sign release builds with the upload key, move your own phone between signatures, and get the app through Google Play Console. Store text, graphics and Data safety answers: [play-store-listing.md](play-store-listing.md). Agent rules and modules of the app: [../../frontends/android/AGENTS.md](../../frontends/android/AGENTS.md). From `5.0.0` on the app is **Kapp**, the Kotlin app in `frontends/android/`; the Flutter app before it (**Fapp**, `4.x`) was removed on 28 Dec 2026.
 
 Habits Pen is free and open source (AGPL-3.0): there are **no in-app purchases** and no Google Play Billing. App ID: **`com.habitspen.app`** (it can never change once a bundle is uploaded).
 
@@ -24,21 +24,16 @@ Google Play needs every bundle signed with **your upload key**. Google then re-s
 
 1. In a PowerShell terminal of your own (VS Code: **Terminal › New Terminal**, not an agent chat), from the repo root, run this once:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File frontends\mobile\tool\make_upload_key.ps1
+   powershell -ExecutionPolicy Bypass -File frontends\android\tool\make_upload_key.ps1
    ```
    It asks for a password of at least 12 characters, twice (let your password manager generate one and paste it). Then it:
    - creates `%USERPROFILE%\keys\habits-upload.jks` (RSA 4096, valid about 27 years, name `CN=Habits Pen`);
-   - writes the git-ignored `frontends\mobile\android\key.properties` for you;
+   - writes the git-ignored `frontends\android\key.properties` for you;
    - prints the key's SHA-256 fingerprint.
 
    It never shows the password on screen or puts it on a command line, and it refuses to run if a key or `key.properties` already exists.
 2. Save **both** the password and a copy of `habits-upload.jks` in your password manager. Never commit them, never paste them into a chat or give them to an agent.
-3. Tell the Kotlin app where the key is, once, in the same terminal. This copies only the small file that names the key; the key stays where it is:
-   ```powershell
-   Copy-Item frontends\mobile\android\key.properties frontends\android\key.properties
-   ```
-   Git ignores both copies.
-4. On a new PC, restore `habits-upload.jks` from the backup and write `frontends\android\key.properties` by hand (forward slashes; a `\` in the password must be written `\\`):
+3. On a new PC, restore `habits-upload.jks` from the backup and write `frontends\android\key.properties` by hand (forward slashes; a `\` in the password must be written `\\`):
    ```properties
    storeFile=C:/Users/YOU/keys/habits-upload.jks
    storePassword=the password

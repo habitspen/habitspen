@@ -27,7 +27,7 @@ For general app screens and scoring, see [behaviour.md](behaviour.md). For delet
 
 ## Limits
 
-Habits Pen is free and open source with **no paid tiers** (owner, 16 Dec 2026): every account, and every Android guest, gets every feature (all 4 themes, AI & MCP, journals, routines) and the same limits. They keep the server working for everyone. The server's numbers are settings in [backend/app/config.py](../../backend/app/config.py) (a self-hosted server can change them); the Android app checks the same numbers before saving (`lib/data/repository.dart`, `backup.dart`, `guest_merge.dart`), so nothing it can't keep is made offline.
+Habits Pen is free and open source with **no paid tiers** (owner, 16 Dec 2026): every account, and every Android guest, gets every feature (all 4 themes, AI & MCP, journals, routines) and the same limits. They keep the server working for everyone. The server's numbers are settings in [backend/app/config.py](../../backend/app/config.py) (a self-hosted server can change them); the Android app checks the same numbers before saving (`Limits.kt` in `frontends/android/core/domain`), so nothing it can't keep is made offline.
 
 | What one account can have | Limit |
 |---|---|
@@ -111,7 +111,7 @@ Configure via environment variables or `backend/.env` (sign-in backoff steps are
 | `HABITS_ACCOUNT_REQUESTS_PER_MINUTE`, `HABITS_ACCOUNT_HEAVY_REQUESTS_PER_MINUTE` | `1200`, `300` | Per-account total and stats/export request ceilings |
 | `HABITS_ACCOUNT_STATS_SECONDS_PER_MINUTE` | `20` | Per-account stats/export compute budget (seconds/min) |
 | `HABITS_STATEMENT_TIMEOUT_MS`, `HABITS_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `10000`, `30000` | DB query and idle-transaction limits (ms) |
-| `HABITS_MIN_ANDROID_VERSION`, `HABITS_MIN_WEB_VERSION` | `4.0.0`, `2.0.0` | Oldest supported client versions (older receive `426`) |
+| `HABITS_MIN_ANDROID_VERSION`, `HABITS_MIN_WEB_VERSION` | `5.0.0`, `2.0.0` | Oldest supported client versions (older receive `426`) |
 | `HABITS_API_DOCS` | `true` | Serve `/api/docs` & `/api/openapi.json` (`false` in prod image) |
 | `HABITS_SIGNUP_OPEN` | `true` | Allow new account registration |
 | `HABITS_PUBLIC_URL` | `http://localhost:3000` | Base URL for emailed links (prod: `https://web.habitspen.com`) |

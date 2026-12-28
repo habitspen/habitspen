@@ -37,7 +37,7 @@ import { LANDING_COLORS } from "./site-colors";
 import { SHADES, shadeTextColor } from "./stats-view";
 import {
   declaration,
-  readMobile,
+  readAndroidTheme,
   readSrc,
   rootVar,
   ruleBody,
@@ -500,16 +500,19 @@ describe("WCAG AA: disabled buttons, placeholders, focus rings", () => {
   });
 });
 
-describe("cross-platform colour contract (web and the phone's hp_theme.dart)", () => {
-  const dart = readMobile("lib/ui/hp_theme.dart").toUpperCase();
+describe("cross-platform colour contract (web and the Android app)", () => {
+  const kotlin = ["AccentColors.kt", "HabitColors.kt", "HpThemePalettes.kt"]
+    .map(readAndroidTheme)
+    .join("\n")
+    .toUpperCase();
   const has = (hex: string) =>
-    dart.includes(`0XFF${hex.slice(1).toUpperCase()}`);
+    kotlin.includes(`0XFF${hex.slice(1).toUpperCase()}`);
 
   it("has the same six calendar shades, in the same order", () => {
     const sequence = SHADES.map((s) => `0XFF${s.slice(1).toUpperCase()}`).join(
       "[^]*?",
     );
-    expect(new RegExp(sequence).test(dart)).toBe(true);
+    expect(new RegExp(sequence).test(kotlin)).toBe(true);
   });
 
   it("shares all nine Light/Dark palette colours, tints, deep shades & 4-theme core tokens with Android", () => {

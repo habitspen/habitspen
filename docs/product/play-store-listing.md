@@ -84,9 +84,9 @@ Ready-made files are in the git-ignored folder `screenshots/play-store/` at the 
 
 ### Phone screenshots (8)
 
-They show the Flutter app, whose screens the Kotlin app copies; Stage F's walk ([stage-f-compare.md](../plans/kotlin-android-rebuild/stage-f-compare.md)) says if one has to be taken again. The command still belongs to the Flutter app: `cd frontends\mobile; flutter test tool/screenshots_test.dart` (written to `build/screenshots/`, sample data only). Check each one first: no debug banner, no real names or emails, dates with the month, and only screens that are in the uploaded build.
+They were rendered by the Flutter app, whose screens the Kotlin app copies; Stage F's walk ([stage-f-compare.md](../plans/kotlin-android-rebuild/stage-f-compare.md)) says if one has to be taken again. That app and its picture tool are gone (last in commit `9482218`): take a new one on a phone, with sample data only. Check each one first: no debug banner, no real names or emails, dates with the month, and only screens that are in the uploaded build.
 
-The test renders 1080 × 2400. Each prepared file in `screenshots/play-store/` is **1200 × 2400**. The outermost pixel column on each side continues the background for 60 px. The app image itself is unchanged. Both ratios fit the [standard phone screenshot limits](https://support.google.com/googleplay/android-developer/answer/9866151). Upload them in this order:
+The tool rendered 1080 × 2400. Each prepared file in `screenshots/play-store/` is **1200 × 2400**. The outermost pixel column on each side continues the background for 60 px. The app image itself is unchanged. Both ratios fit the [standard phone screenshot limits](https://support.google.com/googleplay/android-developer/answer/9866151). Upload them in this order:
 
 | # | File in `screenshots/play-store/` | Made from | Shows |
 |---|---|---|---|
@@ -105,11 +105,11 @@ Play has no caption field for screenshots; the order tells the story.
 
 `screenshots/play-store/feature-graphic.png`: white background, ink `#0A0A0A`, one orange accent `#EA580C`, Outfit headline **"Build the habits you keep."**, the logo and wordmark on the left, the Today screen on a tilted phone on the right with the orange tick badge. Text and logo stay at least 60 px from every edge (Play may crop or overlay). No prices, no "free", no rankings, no other companies' logos.
 
-Its source is `screenshots/play-store/feature-graphic-source/feature.html`. To re-render it, put the Outfit/Urbanist TTFs from `frontends/mobile/assets/fonts/` in a `fonts/` folder beside it and `20-today-top-light.png` as `today.png`. Then run Edge headless with `--window-size=1024,500 --force-device-scale-factor=1 --screenshot=...`, and save the result as RGB (no transparency).
+Its source is `screenshots/play-store/feature-graphic-source/feature.html`. To re-render it, put the Outfit/Urbanist TTFs from `frontends/android/core/designsystem/src/main/res/font/` (named as the page expects) in a `fonts/` folder beside it and `20-today-top-light.png` as `today.png`. Then run Edge headless with `--window-size=1024,500 --force-device-scale-factor=1 --screenshot=...`, and save the result as RGB (no transparency).
 
 ### App icon (512 × 512 PNG)
 
-`screenshots/play-store/icon-512.png`, the launcher icon (the Flutter app's `flutter test tool/icons_test.dart` makes it; `frontends/browser/public/icon-512.png` is the same mark).
+`screenshots/play-store/icon-512.png`, the launcher icon (made by a tool of the Flutter app, last in commit `9482218`; `frontends/browser/public/icon-512.png` is the same mark).
 
 ---
 

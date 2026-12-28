@@ -1,6 +1,6 @@
 # Android App (Kotlin): Notes for Agents
 
-Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flutter app (`frontends/mobile/`, read-only reference). The `debug` and `preview` builds install as **Habits Pen (new)** (`com.habitspen.app.next`) and never touch the released app or its data. The `release` build is `com.habitspen.app` itself: it replaces the Flutter app, so the phone script refuses it without `-ReplaceFapp` (only Stage F's CHECK + FIX uses that, after the owner's yes).
+The Android app of **Habits Pen** (**Kapp**), in Kotlin and Jetpack Compose. The Flutter app it replaced (**Fapp**, `4.x`) was removed on 28 Dec 2026; its last source is commit `9482218`, and what tests still compare with it is saved in `core/testing/src/main/resources/flutter-answers/`. The `debug` and `preview` builds install as **Habits Pen (new)** (`com.habitspen.app.next`) and never touch the released app or its data. The `release` build is `com.habitspen.app` itself: it replaces the Flutter app, so the phone script refuses it without `-ReplaceFapp` (only Stage F's CHECK + FIX uses that, after the owner's yes).
 
 ## Where the Rules Live
 
@@ -52,7 +52,7 @@ Each of these was wrong once and is now covered by a test:
 | `:core:database` | JVM | Bundled SQLite `HabitsDb` (writer + reader connections, WAL, open inspection & `OpenProblem`), schema v1 & Flutter's SQL (`*Sql`, `*Row`, mappers), `WriteGate`, `WriteTx`, `ChangeSet`, `MetaKey` |
 | `:core:data` | JVM | Single-writer `HabitStore`, `DeviceSettings` (`store.settings`), `StoreState`, immutable `Snapshot` with copy-on-write patching, writes by subject (`store.habits`, `store.routines`, `store.groups`), bounded LRU `Figures` cache (`trimMemory`), `WriteResult`, `NewHabit`, `WipeReason`, guest start & wipe maintenance, backup save and restore, imports and CSV exports (`store.backups`); accounts (`store.account`: log in, a guest's move, sign out, `actions` for Settings), sync (`store.sync`, one `SyncEngine` in the store's scope), `SessionStore` |
 | `:core:importer` | JVM | Reads and writes the files a person picks or saves: the backup format, checked row by row, with Flutter's exact bytes, the two CSV exports, and imports (Habits Pen JSON, habits and journal CSV, Loop CSV and ZIP). Sees `model` and `domain` only, never the database |
-| `:core:designsystem` | Android library | 4 themes, 4 accents, 9 habit colours, Outfit/Urbanist typography, spacing/shadows, the phone's 12/24-hour setting (`HpTheme.is24Hour`), Liquid Glass backdrop, motion/haptics, `HpIcon` + 144 generated icons (`tool/icons_from_flutter.py`) + brand marks, all shared controls, `HpSheet`, `HpToastHost`, `HpSlidePager`, `LocalHpCovered` |
+| `:core:designsystem` | Android library | 4 themes, 4 accents, 9 habit colours, Outfit/Urbanist typography, spacing/shadows, the phone's 12/24-hour setting (`HpTheme.is24Hour`), Liquid Glass backdrop, motion/haptics, `HpIcon` + 144 icons + brand marks, all shared controls, `HpSheet`, `HpToastHost`, `HpSlidePager`, `LocalHpCovered` |
 | `:core:ui` | Android library | Words shared by screens (refusals, days, log types, weights, sounds, vibrations, a Routine's times), `SheetGuard`, the habit Tile (`tile/`), the week strip and month calendar (`week/`), the first download's banner and grey rows, and what the tabs hear of the sync (`download/`), the counting number (`count/`), `ScaleDown`, `OnNewNumber` |
 | `:core:sync-protocol` | JVM | The shapes of the server's requests and answers, `UploadChunks` (500 rows, 512 KB), `SyncRules` (what an answer means). Tested against answers recorded from the real server |
 | `:core:network` | JVM | `HabitsApi` with its five parts (OkHttp), `ApiResult`, `ApiFailure`. HTTPS only, no redirects, nothing logged. Only `:core:data` calls it |
@@ -83,8 +83,8 @@ Set Java in PowerShell first if needed: `$env:JAVA_HOME='C:\Program Files\Androi
 # 3. Auto-fix Kotlin formatting (ktlint via detekt)
 .\gradlew.bat detekt --auto-correct
 
-# 4. Regenerate icon vector data from Flutter's hp_icons.dart and shared/habit-icons.json
-python tool\icons_from_flutter.py
+# 4. A new or changed icon: core/designsystem/.../icons/, and the same shape in core/testing/.../flutter-answers/icons.json
+#    (IconShapesTest and the website's icons.test.tsx compare with that file)
 
 # 5. Refresh dependency locks and SHA-256 checksums after changing gradle/libs.versions.toml (with an empty Gradle folder: stage-a-setup.md §5)
 .\gradlew.bat resolveAllDependencies check :app:assemblePreview --write-locks --write-verification-metadata sha256 --no-configuration-cache
@@ -93,7 +93,7 @@ python tool\icons_from_flutter.py
 python tool\make_sample_backup.py --size small --today 2026-12-23
 
 # 7. The live tests of sync against the real server (Docker Desktop running; from the repository's root, not part of check)
-backend\.venv\Scripts\python scripts\test_live_sync.py --kotlin
+backend\.venv\Scripts\python scripts\test_live_sync.py
 
 # 8. Build and install Habits Pen (new) on a connected test phone
 powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 -Serial <serial>

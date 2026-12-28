@@ -8,7 +8,7 @@ Presets (one set of features for every account; no paid tiers):
     fresh    Verify sign-in and confirm the account is empty (writes nothing).
     starter  14 days: 2 routines, 6 active habits, ~10 journal entries.
     year     365 days: 6 routines, 24 active + 2 archived habits, 4 journals,
-             ~250 journal entries (mirrors mobile integration_test/sample_data).
+             ~250 journal entries.
     heavy    540 days: 12 routines, 40 active + 10 archived habits, 8 journals,
              ~420 journal entries (incl. two >10,000-char entries to exercise
              the 50,000-char limit and multi-year Stats heatmaps).

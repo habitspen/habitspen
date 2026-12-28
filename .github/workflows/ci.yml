@@ -3,7 +3,7 @@ name: CI/CD
 # Red means a fault or a threat, never bad luck (the owner's rule, 28 December
 # 2026). So:
 #   - Downloads are tried again, and one that hangs or crawls is given up for
-#     it (scripts/retry.sh, scripts/install_flutter.sh). Tests never are: one
+#     it (scripts/retry.sh). Tests never are: one
 #     that passes the second time has a fault, in itself or in the app.
 #   - Nothing starts so late that it would run past midnight
 #     (scripts/wait_past_midnight.sh).
@@ -34,8 +34,6 @@ permissions:
 env:
   PYTHON_VERSION: "3.14"
   NODE_VERSION: "24"
-  FLUTTER_VERSION: "3.50.4"
-  FLUTTER_SHA256: "42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468"
   UV_VERSION: "0.13.9"
   UV_PYTHON_DOWNLOADS: never
   # Keep each Node process within a predictable memory cap.
@@ -117,26 +115,6 @@ jobs:
       - run: pnpm run lint
       - run: pnpm run test
       - run: python3 ../../scripts/build_web.py
-
-  mobile:
-    name: Android app checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: frontends/mobile
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install Flutter
-        run: bash scripts/install_flutter.sh "$FLUTTER_VERSION" "$FLUTTER_SHA256"
-        working-directory: .
-      - run: bash ../../scripts/retry.sh flutter pub get
-      - run: bash scripts/wait_past_midnight.sh 15
-        working-directory: .
-      - run: flutter analyze
-      - run: flutter test
 
   # `gradlew check` in two halves at the same time: in one piece it took 13 to 19
   # minutes and everything else waited for it. Each half is the whole check
@@ -262,79 +240,7 @@ jobs:
           key: gradle-${{ github.job }}-${{ hashFiles('frontends/android/**/*gradle.lockfile', 'frontends/android/gradle/verification-metadata.xml', 'frontends/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ github.job }}-
       - run: bash scripts/wait_past_midnight.sh 15
-      - run: backend/.venv/bin/python scripts/test_live_sync.py --kotlin
-      - name: What the test database said
-        if: failure()
-        run: bash scripts/ci_database.sh logs
-
-  sync:
-    name: Phone sync against a real server
-    needs: [backend, mobile]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: false
-      - run: bash ../scripts/retry.sh uv sync --locked
-        working-directory: backend
-      - name: Start the test database
-        run: bash scripts/ci_database.sh start
-      - name: Install Flutter
-        run: bash scripts/install_flutter.sh "$FLUTTER_VERSION" "$FLUTTER_SHA256"
-      - run: bash ../../scripts/retry.sh flutter pub get
-        working-directory: frontends/mobile
-      - run: bash scripts/wait_past_midnight.sh 10
       - run: backend/.venv/bin/python scripts/test_live_sync.py
-      - name: What the test database said
-        if: failure()
-        run: bash scripts/ci_database.sh logs
-
-  # Phones update when their owners let them, so a new server must keep working
-  # with the app they have: each version below runs its own sync tests against
-  # this server. The first is the oldest the server still serves
-  # (min_android_version in backend/app/config.py): raising the minimum above it
-  # turns this red until it is replaced here, so nobody is locked out by
-  # accident. Add a version when it reaches Google Play and the app moves on.
-  old-apps:
-    name: Older phone app (${{ matrix.version }}) against the new server
-    needs: [backend, mobile]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - version: "4.0.0+19"
-            commit: b30ca5478be997586ac10529590363517e1a66bc
-          - version: "4.1.0+42"
-            commit: edf2f76c1a93fda0588452e79d7266fc4fb0b684
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: false
-      - run: bash ../scripts/retry.sh uv sync --locked
-        working-directory: backend
-      - name: Start the test database
-        run: bash scripts/ci_database.sh start
-      - name: Install Flutter
-        run: bash scripts/install_flutter.sh "$FLUTTER_VERSION" "$FLUTTER_SHA256"
-      - run: bash scripts/wait_past_midnight.sh 10
-      - run: backend/.venv/bin/python scripts/test_live_sync.py --app-at ${{ matrix.commit }}
       - name: What the test database said
         if: failure()
         run: bash scripts/ci_database.sh logs
@@ -384,7 +290,7 @@ jobs:
 
   images:
     name: Build and scan the server images
-    needs: [lint, backend, web, mobile, sync, old-apps, e2e, android, android-release, android-sync]
+    needs: [lint, backend, web, e2e, android, android-release, android-sync]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:

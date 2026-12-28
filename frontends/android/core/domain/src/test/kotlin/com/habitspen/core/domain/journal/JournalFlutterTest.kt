@@ -16,7 +16,7 @@ import kotlin.test.Test
 
 /**
  * The text of an entry is read and written exactly as today's app does, on 800 strings full of
- * marks and 100 writers' sessions whose answers that app gave (`tooling/flutter-answers`).
+ * marks and 100 writers' sessions whose answers that app gave (`flutter-answers/`).
  */
 public class JournalFlutterTest {
 

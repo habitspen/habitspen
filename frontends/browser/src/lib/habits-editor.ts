@@ -562,7 +562,7 @@ export function ringDaysLabel(mask: number): string {
 
 /**
  * The one-line summary on the habit editor's closed "More options" fold
- * (matches the phone's habit_form_screen.dart): importance, routines,
+ * (matches the phone's): importance, routines,
  * reminder, and "note" when there is a description.
  */
 export function habitMoreSummary(
@@ -590,8 +590,8 @@ export function habitMoreSummary(
 
 /**
  * The one-line summary on the routine editor's closed "More options" fold
- * (shown only while the routine has a start time; matches the phone's
- * collection_sheet.dart): end time, ring days, and its sound and vibration.
+ * (shown only while the routine has a start time; matches the
+ * phone's): end time, ring days, and its sound and vibration.
  */
 export function routineMoreSummary(
   draft: Pick<

@@ -48,7 +48,6 @@ class DeployGate(unittest.TestCase):
         head = self.commit(
             "docs/logs/a.md",
             "frontends/android/app/A.kt",
-            "frontends/mobile/lib/a.dart",
             "scripts/a.py",
             "shared/scoring-cases.json",
             "backend/tests/test_a.py",

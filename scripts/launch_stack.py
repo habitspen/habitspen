@@ -71,7 +71,7 @@ BUCKET, BACKUP_KEY, BACKUP_SECRET = "habits-backups", "habits-backup-key", "back
 ADMIN, ADMIN_SECRET = "admin", "admin-secret-0123456789"
 SCRATCH = Path(tempfile.gettempdir()) / "habits-launch"
 PASSWORD = "launch test password 1"
-WEB_VERSION, PHONE_VERSION = "web/2.0.0", "android/4.0.0+19"
+WEB_VERSION, PHONE_VERSION = "web/2.0.0", "android/5.0.0"
 
 OVERRIDE = """# scripts/launch_stack.py only: emails go to a folder instead of a provider.
 services:

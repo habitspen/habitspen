@@ -3,7 +3,7 @@ import { groupTitle, SETTINGS_GROUPS, settingsGroup } from "./settings";
 
 describe("Settings' groups", () => {
   it("have the phone's names, in the phone's order", () => {
-    // The phone's test/app_test.dart checks the same list.
+    // The Android app's Settings shows the same list.
     expect(SETTINGS_GROUPS.map((group) => group.title)).toEqual([
       "Account",
       "Appearance",

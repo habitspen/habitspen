@@ -1157,8 +1157,8 @@ class SyncOut(BaseModel):
     # saved and ``changes`` is empty. The device marks every row it had from
     # the server as unconfirmed, sends its own changes with ``known`` set on
     # rows the server had, downloads everything from cursor 0, and then drops
-    # the unconfirmed rows that didn't come back (frontends/mobile,
-    # sync_service.dart). Apps before 1.3.0 can't do this and get 426 instead.
+    # the unconfirmed rows that didn't come back (SyncEngine in
+    # frontends/android/core/data).
     restart: Literal["purged"] | None = None
 
 

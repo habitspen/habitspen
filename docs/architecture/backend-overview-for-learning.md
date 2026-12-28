@@ -159,7 +159,7 @@ A row is found by its *primary key*: for a habit its ID, for an entry the pair (
 
 **Passwords aren't stored.** Only a one-way scramble (Argon2) is. At log-in the typed password is scrambled the same way and compared. Nobody, the owner included, can read a password.
 
-**The same rules in three languages.** Scoring exists in Python (server), TypeScript (website) and Dart (Android), because the apps must work it out on the spot. All three are tested against the same file of 112 examples, `shared/scoring-cases.json`, so they can't drift apart.
+**The same rules in three languages.** Scoring exists in Python (server), TypeScript (website) and Kotlin (Android), because the apps must work it out on the spot. All three are tested against the same file of 112 examples, `shared/scoring-cases.json`, so they can't drift apart.
 
 ---
 

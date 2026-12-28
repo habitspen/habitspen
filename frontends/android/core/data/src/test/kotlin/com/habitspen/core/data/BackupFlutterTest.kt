@@ -14,7 +14,7 @@ import kotlin.test.assertIs
 
 /**
  * Restoring and saving give what today's app gives for the same files, byte for byte
- * (`tooling/flutter-answers`, 04b §6).
+ * (`flutter-answers/`, 04b §6).
  */
 public class BackupFlutterTest {
 

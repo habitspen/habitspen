@@ -1,7 +1,7 @@
 "use client";
 
-// Shared parts of the habit and routine editors, matching the phone's
-// hp_form_parts.dart: the compact grouped icon picker (group chips over one
+// Shared parts of the habit and routine editors, matching the
+// phone's: the compact grouped icon picker (group chips over one
 // grid of six, each icon's name in a bubble on hover or keyboard focus and
 // beside the label once picked) and the "More options" fold that keeps the
 // less-used settings out of the way behind a one-line summary.

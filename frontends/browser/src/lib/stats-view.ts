@@ -25,7 +25,7 @@ export const SHADES = [
 /**
  * Colour of the day number on a calendar cell of [shade]: near-black on the
  * light shades 0 to 4 (7:1 or more), white on the deepest shade 5 (5.2:1).
- * The phone uses the same two colours (hp_theme.dart).
+ * The phone uses the same two colours (HpColors.kt).
  */
 export function shadeTextColor(shade: number): string {
   return shade >= 5 ? "#FFFFFF" : "#0A0A0A";

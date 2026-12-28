@@ -17,9 +17,9 @@ node_modules/
 out/
 frontends/browser/.env.local
 
-# Flutter
-frontends/mobile/build/
-frontends/mobile/.dart_tool/
+# The Flutter app's old folder (removed 28 Dec 2026). What a PC still has in it,
+# builds and a copy of key.properties with a password, must never be committed.
+/frontends/mobile/
 
 # Kotlin Android
 frontends/android/**/build/

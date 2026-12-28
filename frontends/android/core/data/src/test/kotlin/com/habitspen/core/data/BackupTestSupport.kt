@@ -9,7 +9,7 @@ import java.io.ByteArrayOutputStream
 import java.time.Instant
 import kotlin.test.assertIs
 
-/** The moment `tooling/flutter-answers` reads and writes its files at. */
+/** The moment at which the files in `flutter-answers/` were read and written. */
 internal fun backupClock(): MutableClock = MutableClock(initialInstant = Instant.parse("2026-12-24T09:30:00Z"))
 
 /** The main journal the answers name for a file without one. */

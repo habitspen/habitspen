@@ -1,5 +1,5 @@
 // Settings' groups (the owner's choice, 24 November 2026): the same names and
-// order on the phone (frontends/mobile/lib/ui/settings_screen.dart,
+// order on the phone (frontends/android/feature/settings,
 // SettingsGroup; both apps' tests check them). Each opens its own page,
 // /settings/<slug>. The Habits Pen design (26 November 2026) shows them as a
 // list on phones, pill tabs on a computer and a side list on an ultra-wide

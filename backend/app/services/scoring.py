@@ -1,7 +1,7 @@
 """The rules behind scores, streaks and completion rates.
 
 Pure functions with no database access. The mobile app implements the same
-rules in Dart so that it can work offline; keep the two in step.
+rules in Kotlin so that it can work offline; keep the two in step.
 
 Rules
 -----

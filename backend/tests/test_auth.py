@@ -148,24 +148,24 @@ def test_android_version_enforcement_on_login_signup_and_spoofed_header(_app):
     from app.models import AuthSession
     from .conftest import OwnerSession, PHONE_APP, without_id
 
-    outdated = TestClient(_app, headers={"X-Habits-Client": "android/3.9.9+18"}).post(
+    outdated = TestClient(_app, headers={"X-Habits-Client": "android/4.1.2+44"}).post(
         "/api/auth/login",
         json={"email": EMAIL, "password": PASSWORD, "platform": "android", "device_name": "Pixel"},
     )
     assert outdated.status_code == 426
     assert without_id(outdated.json())["code"] == "app_outdated"
-    assert outdated.json()["min_version"] == "4.0.0"
+    assert outdated.json()["min_version"] == "5.0.0"
     with OwnerSession() as db:
         assert db.scalars(select(AuthSession)).all() == []
 
-    signup_outdated = TestClient(_app, headers={"X-Habits-Client": "android/3.9.9+18"}).post(
+    signup_outdated = TestClient(_app, headers={"X-Habits-Client": "android/4.1.2+44"}).post(
         "/api/auth/signup",
         json={"email": "newuser@example.com", "password": "a brand new password"},
     )
     assert signup_outdated.status_code == 426
     assert signup_outdated.json()["code"] == "app_outdated"
 
-    ok = TestClient(_app, headers={"X-Habits-Client": "android/4.0.0+19"}).post(
+    ok = TestClient(_app, headers={"X-Habits-Client": "android/5.0.0"}).post(
         "/api/auth/login",
         json={"email": EMAIL, "password": PASSWORD, "platform": "android", "device_name": "Pixel"},
     )
@@ -226,7 +226,7 @@ def _signed_in(uid: int) -> list[str]:
 def _sign_in(app, address: str):
     client = TestClient(app, client=(address, 50000))
     reply = client.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD, "device_name": "New phone",
-                                                 "platform": "android"}, headers={"X-Habits-Client": "android/4.0.0+19"})
+                                                 "platform": "android"}, headers={"X-Habits-Client": "android/5.0.0"})
     assert reply.status_code == 200, reply.text
 
 

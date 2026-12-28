@@ -27,7 +27,7 @@ OWNER = ("owner@example.com", "owner password 1")
 FRIEND = ("friend@example.com", "friend password 1")
 # The apps' version headers (backend/app/versions.py): the oldest the server
 # serves (app/config.py, min_android_version / min_web_version).
-PHONE_APP = "android/4.0.0+19"
+PHONE_APP = "android/5.0.0"
 WEB_APP = "web/2.0.0"
 
 

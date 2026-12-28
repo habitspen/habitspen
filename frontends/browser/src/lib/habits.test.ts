@@ -12,7 +12,7 @@ import {
 } from "./habits";
 
 // These rules exist three times (the server's scoring.py, the phone app's
-// scoring.dart and here) and must agree. The figures below follow the
+// Scoring.kt and here) and must agree. The figures below follow the
 // server's.
 
 function habit(overrides: Partial<Habit> = {}): Habit {

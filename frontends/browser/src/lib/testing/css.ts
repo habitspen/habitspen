@@ -6,16 +6,23 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
-const MOBILE = fileURLToPath(new URL("../../../../mobile/", import.meta.url));
+const ANDROID = fileURLToPath(new URL("../../../../android/", import.meta.url));
 
 /** A file under src/, e.g. "app/app.css", with CRLF turned into LF. */
 export function readSrc(path: string): string {
   return readFileSync(SRC + path, "utf8").replace(/\r\n/g, "\n");
 }
 
-/** A file under frontends/mobile/, e.g. "lib/ui/hp_theme.dart". */
-export function readMobile(path: string): string {
-  return readFileSync(MOBILE + path, "utf8").replace(/\r\n/g, "\n");
+/** A file under frontends/android/, e.g. "gradle.properties". */
+export function readAndroid(path: string): string {
+  return readFileSync(ANDROID + path, "utf8").replace(/\r\n/g, "\n");
+}
+
+/** The Android app's own colour file, e.g. "AccentColors.kt". */
+export function readAndroidTheme(file: string): string {
+  return readAndroid(
+    `core/designsystem/src/main/kotlin/com/habitspen/core/designsystem/theme/${file}`,
+  );
 }
 
 function escapeRe(text: string): string {

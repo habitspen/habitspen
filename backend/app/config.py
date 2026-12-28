@@ -42,7 +42,7 @@ class Settings(BaseSettings):
 
     # Per-account limits (app/services/store.py), the same for every account:
     # Habits Pen has no paid tiers. The apps check the same numbers before
-    # saving (frontends/mobile/lib/data/repository.dart). Self-hosted instances
+    # saving (Limits.kt in frontends/android/core/domain). Self-hosted instances
     # can adjust any of these via HABITS_<NAME> env vars.
     # Active habits exclude archived/deleted habits; max_habits includes
     # archived ones (512 active + 512 archived).
@@ -96,12 +96,12 @@ class Settings(BaseSettings):
     # process). 0 = never by itself; `python -m app.cli housekeeping` runs it once.
     housekeeping_every_minutes: int = 60
 
-    # The oldest app versions the server still serves ("4.0.0" for Android,
-    # "2.0.0" for web: the open-source release with unified import/export and
-    # no paid tiers). Older apps get 426 "Update required" (app/versions.py).
+    # The oldest app versions the server still serves: "5.0.0" for Android, the
+    # first Kotlin app (the Flutter app, 4.x, is retired), and "2.0.0" for web.
+    # Older apps get 426 "Update required" (app/versions.py) and show it.
     # Raise the one in code together with a change older apps can't handle;
     # override with HABITS_MIN_ANDROID_VERSION / HABITS_MIN_WEB_VERSION if ever needed.
-    min_android_version: str = "4.0.0"
+    min_android_version: str = "5.0.0"
     min_web_version: str = "2.0.0"
 
     # ------------------------------------------------------------ accounts

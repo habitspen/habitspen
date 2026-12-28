@@ -126,15 +126,15 @@ export type IconName = keyof typeof ICONS | keyof typeof NEW_ICON_PARTS;
 /**
  * Habit and routine icons added with server migration 0023 (listed with their
  * groups in shared/habit-icons.json), drawn like the Android app's
- * (lib/ui/hp_icons.dart) on the same 24-grid.
+ * on the same 24-grid.
  */
 const NEW_ICON_PARTS = {
   // Habit & routine icons + archive, bottom-bar style (18 Dec 2026); the
-  // same shapes as the phone's hp_icons.dart (icons.test.tsx compares them).
+  // same shapes as the phone's icons (icons.test.tsx compares them).
   // Habit & routine icons + archive, bottom-bar style (18 Dec 2026); the
-  // same shapes as the phone's hp_icons.dart (icons.test.tsx compares them).
+  // same shapes as the phone's icons (icons.test.tsx compares them).
   // Habit & routine icons + archive, bottom-bar style (18 Dec 2026); the
-  // same shapes as the phone's hp_icons.dart (icons.test.tsx compares them).
+  // same shapes as the phone's icons (icons.test.tsx compares them).
   heart: [
     {
       tag: "path",

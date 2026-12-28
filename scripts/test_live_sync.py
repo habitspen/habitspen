@@ -1,8 +1,8 @@
 """Run the phone app's live sync tests against a real, throwaway backend.
 
 Starts the API on a free port with an empty temporary database and a test
-account, runs `flutter test test/sync_live_test.dart` against it, then shuts
-the API down and drops the database. Your real data is never touched.
+account, runs the live tests of the Android app (frontends/android) against it,
+then shuts the API down and drops the database. Your real data is never touched.
 
 The temporary database lives on the local PostgreSQL in Docker (started if
 needed; Docker Desktop must be running), or on the server named by
@@ -15,17 +15,10 @@ Run it from anywhere with the backend's Python:
 
 Exit code 0 means every live test ran and passed.
 
-    ... scripts/test_live_sync.py --app-at <commit>
+    ... scripts/test_live_sync.py --record
 
-runs the phone app as it was at that commit, with its own tests, against
-today's server: what a phone that hasn't updated will do (CI: "Older phone
-apps against the new server").
-
-    ... scripts/test_live_sync.py --kotlin [--record]
-
-runs the live tests of the Kotlin app (frontends/android) in place of
-Flutter's. --record first writes the server's answers into its test files
-(live_answers.py).
+first writes the server's answers into the app's test files (live_answers.py),
+then runs the tests.
 
     ... scripts/test_live_sync.py --serve
 
@@ -62,13 +55,10 @@ and read a confirmation link for a sign-up made in a test:
 import contextlib
 import email
 import email.policy
-import io
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 import urllib.request
@@ -77,13 +67,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
-MOBILE = ROOT / "frontends" / "mobile"
 ANDROID = ROOT / "frontends" / "android"
 
 sys.path.insert(0, str(BACKEND))
 import devdb  # noqa: E402
 from devdb import free_port  # noqa: E402
-from tool_images import download  # noqa: E402
 
 EMAIL = "live-test@example.com"
 PASSWORD = "live-test-password"
@@ -107,7 +95,7 @@ SYNCED = ("categories", "habits", "entries", "day_notes", "journal_prompts", "jo
 
 
 # The password of the throwaway accounts made with "--simulate account"
-# (test/sync_live_test.dart: throwawayPassword).
+# (the live tests in frontends/android/core/data).
 THROWAWAY_PASSWORD = "throwaway-test-password"
 
 
@@ -225,43 +213,13 @@ def print_confirmation_token(address: str) -> int:
     sys.exit(f"no confirmation email to {address}")
 
 
-def unpack_app(commit: str, folder: Path) -> Path:
-    """The phone app (and the shared files it reads) as committed at ``commit``."""
-    if subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT).returncode != 0:
-        # CI checks out one commit only.
-        download(["git", "fetch", "--quiet", "--depth=1", "origin", commit], ROOT)
-    archive = subprocess.run(
-        ["git", "archive", "--format=tar", commit, "frontends/mobile", "shared"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-    )
-    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as files:
-        files.extractall(folder, filter="data")
-    return folder / "frontends" / "mobile"
-
-
 def main() -> int:
     if sys.argv[1:2] == ["--simulate"]:
         return simulate(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     options = sys.argv[1:]
-    if options in (["--kotlin"], ["--kotlin", "--record"], ["--serve"]):
-        return with_throwaway_server(lambda env: run_new_app(options, env))
-    flutter = shutil.which("flutter")
-    if flutter is None:
-        sys.exit("flutter was not found on PATH.")
-
-    commit = None
-    if sys.argv[1:]:
-        if len(sys.argv) != 3 or sys.argv[1] != "--app-at":
-            sys.exit("usage: test_live_sync.py [--app-at <commit> | --kotlin [--record] | --serve]")
-        commit = sys.argv[2]
-    with tempfile.TemporaryDirectory(prefix="habits-old-app-", ignore_cleanup_errors=True) as folder:
-        app = MOBILE
-        if commit is not None:
-            app = unpack_app(commit, Path(folder))
-            download([flutter, "pub", "get"], app)
-        return with_throwaway_server(lambda env: run(flutter, app, env))
+    if options not in ([], ["--record"], ["--serve"]):
+        sys.exit("usage: test_live_sync.py [--record | --serve]")
+    return with_throwaway_server(lambda env: run(options, env))
 
 
 def with_throwaway_server(job: Callable[[dict], int]) -> int:
@@ -305,7 +263,7 @@ def running_server(env: dict) -> Iterator[str]:
 
 
 def values_for_tests(url: str, env: dict) -> dict[str, str]:
-    """What the tests of either app need to know."""
+    """What the app's tests need to know."""
     return {
         "API": url,
         "EMAIL": EMAIL,
@@ -317,24 +275,8 @@ def values_for_tests(url: str, env: dict) -> dict[str, str]:
     }
 
 
-def run(flutter: str, app: Path, env: dict) -> int:
-    with running_server(env) as url:
-        print(f"Backend running at {url}; running the live sync tests...\n", flush=True)
-        values = values_for_tests(url, env)
-        tests = subprocess.run(
-            [
-                flutter, "test", "test/sync_live_test.dart",
-                *(f"--dart-define=HABITS_TEST_{name}={value}" for name, value in values.items()),
-            ],
-            cwd=app,
-            # The simulations it starts (simulate() above) need the other logins too.
-            env=env,
-        )
-        return tests.returncode
-
-
-def run_new_app(options: list[str], env: dict) -> int:
-    """The Kotlin app (frontends/android) against the same server, or the server alone."""
+def run(options: list[str], env: dict) -> int:
+    """The Android app against the server, or the server alone."""
     with running_server(env) as url:
         if options == ["--serve"]:
             print(f"port {url.rsplit(':', 1)[1]}\nemail {EMAIL}\npassword {PASSWORD}\nCtrl+C ends it.", flush=True)
@@ -346,7 +288,7 @@ def run_new_app(options: list[str], env: dict) -> int:
             import live_answers
 
             live_answers.record(url, EMAIL, PASSWORD, ANDROID / "core/sync-protocol/src/test/resources/answers")
-        print(f"Backend running at {url}; running the Kotlin app's live tests...\n", flush=True)
+        print(f"Backend running at {url}; running the app's live tests...\n", flush=True)
         # Git keeps gradlew without the mark that would let Linux start it by itself.
         gradle = [str(ANDROID / "gradlew.bat")] if os.name == "nt" else ["sh", str(ANDROID / "gradlew")]
         values = values_for_tests(url, env)

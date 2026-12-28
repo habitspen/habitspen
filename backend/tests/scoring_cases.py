@@ -10,8 +10,8 @@ the file records what the server does today. Three test suites read it:
   backend   tests/test_scoring_cases.py: the file matches these rules (it fails
             until the file is written again after a change), and the day cases
             through the API;
-  phone     frontends/mobile/test/scoring_cases_test.dart: lib/core/scoring.dart
-            and the day screen's counts (Repository.dayView);
+  phone     ScoringCasesTest.kt in frontends/android/core/domain: Scoring.kt
+            and the day screen's counts;
   web       frontends/browser/src/lib/scoring-cases.test.ts: src/lib/habits.ts
             (the web has no streaks or rates of its own: it shows the server's).
 
@@ -37,7 +37,7 @@ NEXT_MON, NEXT_TUE, NEXT_WED = "2026-03-09", "2026-03-10", "2026-03-11"
 
 ABOUT = [
     "Example cases for the scoring rules, which exist three times: backend/app/services/scoring.py "
-    "(the server), frontends/mobile/lib/core/scoring.dart (the phone, offline) and "
+    "(the server), frontends/android/core/domain (the phone, offline) and "
     "frontends/browser/src/lib/habits.ts (the web, for instant updates). All three test suites read this file.",
     "Generated from the server's rules by backend/tests/scoring_cases.py: change the cases there and run it, "
     "never edit this file by hand.",

@@ -14,66 +14,74 @@ import com.habitspen.core.designsystem.theme.glassColors
 import com.habitspen.core.designsystem.theme.lightColors
 import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.PaletteColor
-import com.habitspen.core.testing.SharedFiles
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.float
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import java.util.Locale
 import kotlin.test.Test
 
 /**
- * SH-05, SH-06. Reads Flutter's `frontends/mobile/lib/ui/hp_theme.dart` directly and verifies that
- * every theme token, accent spec, habit colour, and motion curve matches Kotlin byte-for-byte
- * (stage-b.md §3).
+ * SH-05, SH-06. Every theme token, accent, habit colour and motion curve is what the Flutter app
+ * had (stage-b.md §3). That app is gone; `flutter-answers/look.json` keeps its values. A design
+ * change on purpose changes that file too.
  */
 public class FlutterLookTest {
 
-    private val dartSource: String = SharedFiles.readFlutterText("ui/hp_theme.dart")
+    private val look: JsonObject by lazy {
+        val stream = checkNotNull(javaClass.getResourceAsStream("/flutter-answers/look.json"))
+        Json.parseToJsonElement(stream.use { it.readBytes().toString(Charsets.UTF_8) }).jsonObject
+    }
+
+    private fun part(name: String): JsonObject = look.getValue(name).jsonObject
 
     @Test
     public fun `all four theme token sets match Flutter HpTokens exactly`() {
-        val themes = listOf(
+        val themes = mapOf(
             "light" to lightColors,
             "dark" to darkColors,
             "black" to blackColors,
             "glass" to glassColors,
         )
+        assertEquals(part("themes").keys, themes.keys)
         for ((name, colors) in themes) {
-            val block = extractParenBlock(source = dartSource, marker = "static const $name = HpTokens(")
-            assertThemeTokens(name = name, block = block, c = colors)
+            assertThemeTokens(name = name, saved = part("themes").getValue(name).jsonObject, c = colors)
         }
     }
 
     @Test
     public fun `all four accents match Flutter _accentSpecs exactly`() {
+        assertEquals(part("accents").keys, AccentId.entries.map { it.wire }.toSet())
         for (accent in AccentId.entries) {
-            val block = extractParenBlock(source = dartSource, marker = "HpAccentId.${accent.wire}: HpAccentSpec(")
-            val actual = accentColorsFor(accent)
-            assertAccentSpec(name = accent.wire, block = block, spec = actual)
+            val saved = part("accents").getValue(accent.wire).jsonObject
+            assertAccentSpec(name = accent.wire, saved = saved, spec = accentColorsFor(accent))
         }
     }
 
     @Test
     public fun `all nine habit palette entries match Flutter hpPalette exactly`() {
-        val paletteBlock = extractBracketBlock(source = dartSource, marker = "const hpPalette = <HpPaletteEntry>[")
+        assertEquals(part("palette").keys, PaletteColor.entries.map { it.wire }.toSet())
         for (palette in PaletteColor.entries) {
             val entry = HabitColors.forPalette(palette, isDark = false)
-            val marker = "key: '${palette.wire}',"
-            val idx = paletteBlock.indexOf(marker)
-            check(idx >= 0) { "Missing palette entry for ${palette.wire} in hp_theme.dart" }
-            val start = paletteBlock.lastIndexOf("HpPaletteEntry(", idx)
-            val block = extractParenBlockFrom(source = paletteBlock, bodyStart = start + "HpPaletteEntry(".length)
-            assertColorField(owner = palette.wire, field = "color", block = block, actual = entry.color)
-            assertColorField(owner = palette.wire, field = "light", block = block, actual = entry.light)
-            assertColorField(owner = palette.wire, field = "dark", block = block, actual = entry.dark)
-            assertColorField(owner = palette.wire, field = "tint", block = block, actual = entry.tint)
-            assertColorField(owner = palette.wire, field = "deep", block = block, actual = entry.deep)
+            val actual = mapOf(
+                "color" to entry.color,
+                "light" to entry.light,
+                "dark" to entry.dark,
+                "tint" to entry.tint,
+                "deep" to entry.deep,
+            )
+            assertColors(owner = palette.wire, saved = part("palette").getValue(palette.wire).jsonObject, actual)
         }
     }
 
     @Test
     public fun `all twelve motion curves match Flutter HpCurves exactly`() {
-        val curvesBlock = dartSource.substringAfter("abstract final class HpCurves {")
-            .substringBefore("\n}")
-        val expected = listOf(
+        val curves = mapOf(
             "easeSlide" to HpEasing.EaseSlide,
             "easeTilt" to HpEasing.EaseTilt,
             "springSoft" to HpEasing.SpringSoft,
@@ -87,28 +95,13 @@ public class FlutterLookTest {
             "easeIn" to HpEasing.EaseIn,
             "navGlide" to HpEasing.NavGlide,
         )
-        val regex = Regex("""static const (\w+) = Cubic\(([0-9.]+), ([0-9.]+), ([0-9.]+), ([0-9.]+)\)""")
-        val parsed = regex.findAll(curvesBlock).associate { m ->
-            val values = listOf(
-                m.groupValues[2].toFloat(),
-                m.groupValues[3].toFloat(),
-                m.groupValues[4].toFloat(),
-                m.groupValues[5].toFloat(),
-            )
-            m.groupValues[1] to values
-        }
-        assertEquals(expected.size, parsed.size, "Curve count mismatch in HpCurves")
-        for ((name, easing) in expected) {
-            val dartParams = checkNotNull(parsed[name]) { "Missing curve $name in hp_theme.dart" }
-            val dartEasing = CubicBezierEasing(
-                a = dartParams[0],
-                b = dartParams[1],
-                c = dartParams[2],
-                d = dartParams[3],
-            )
+        assertEquals(part("curves").keys, curves.keys)
+        for ((name, easing) in curves) {
+            val (a, b, c, d) = part("curves").getValue(name).jsonArray.map { it.jsonPrimitive.float }
+            val saved = CubicBezierEasing(a = a, b = b, c = c, d = d)
             for (fraction in listOf(0.1f, 0.25f, 0.5f, 0.75f, 0.9f)) {
                 assertEquals(
-                    dartEasing.transform(fraction),
+                    saved.transform(fraction),
                     easing.transform(fraction),
                     0.0001f,
                     "Curve $name differs at t=$fraction",
@@ -117,8 +110,8 @@ public class FlutterLookTest {
         }
     }
 
-    private fun assertThemeTokens(name: String, block: String, c: HpColors) {
-        val roles: List<Pair<String, Color>> = listOf(
+    private fun assertThemeTokens(name: String, saved: JsonObject, c: HpColors) {
+        val roles: Map<String, Color?> = mapOf(
             "bg" to c.background,
             "deskBg" to c.deskBackground,
             "panel" to c.panel,
@@ -158,118 +151,41 @@ public class FlutterLookTest {
             "scrim" to c.scrim,
             "menuScrim" to c.menuScrim,
             "navBlurWash" to c.navBlurWash,
+            "hairTopHighlight" to c.hairTopHighlight,
+            "raiseTopHighlight" to c.raisedTopHighlight,
         )
-        for ((dartField, actual) in roles) {
-            assertColorField(owner = name, field = dartField, block = block, actual = actual)
+        assertColors(owner = name, saved = saved, actual = roles)
+    }
+
+    private fun assertAccentSpec(name: String, saved: JsonObject, spec: AccentColors) {
+        val lists = mapOf(
+            "glassGlows" to spec.glassGlows,
+            "glassPreviewGlows" to spec.glassPreviewGlows,
+            "lightCalShades" to spec.lightCalendarShades,
+            "darkCalSteps" to spec.darkCalendarSteps,
+        )
+        for ((field, colors) in lists) {
+            val expected = saved.getValue(field).jsonArray.map { it.jsonPrimitive.content }
+            assertEquals(expected, colors.map(::hex), "Mismatch in $name.$field")
         }
-        assertNullableColorField(owner = name, field = "hairTopHighlight", block = block, actual = c.hairTopHighlight)
-        assertNullableColorField(
-            owner = name,
-            field = "raiseTopHighlight",
-            block = block,
-            actual = c.raisedTopHighlight,
+        val single = mapOf(
+            "lightAcc" to spec.lightAccent,
+            "lightAcct" to spec.lightAccentText,
+            "darkAcc" to spec.darkAccent,
+            "avatarBg" to spec.avatarBackground,
+            "toastIcon" to spec.toastIcon,
+            "toastAction" to spec.toastAction,
         )
+        assertColors(owner = name, saved = JsonObject(saved - lists.keys), actual = single)
     }
 
-    private fun assertAccentSpec(name: String, block: String, spec: AccentColors) {
-        assertColorField(owner = name, field = "lightAcc", block = block, actual = spec.lightAccent)
-        assertColorField(owner = name, field = "lightAcct", block = block, actual = spec.lightAccentText)
-        assertColorField(owner = name, field = "darkAcc", block = block, actual = spec.darkAccent)
-        assertColorField(owner = name, field = "avatarBg", block = block, actual = spec.avatarBackground)
-        assertColorField(owner = name, field = "toastIcon", block = block, actual = spec.toastIcon)
-        assertColorField(owner = name, field = "toastAction", block = block, actual = spec.toastAction)
-        assertColorListField(owner = name, field = "glassGlows", block = block, actual = spec.glassGlows)
-        assertColorListField(
-            owner = name,
-            field = "glassPreviewGlows",
-            block = block,
-            actual = spec.glassPreviewGlows,
-        )
-        assertColorListField(owner = name, field = "darkCalSteps", block = block, actual = spec.darkCalendarSteps)
-        if (name != "orange") {
-            assertColorListField(
-                owner = name,
-                field = "lightCalShades",
-                block = block,
-                actual = spec.lightCalendarShades,
-            )
-        } else {
-            val shadesBlock = extractBracketBlock(source = dartSource, marker = "static const shades = [")
-            assertEquals(parseColors(shadesBlock), spec.lightCalendarShades.map { it.toArgb() }, "$name.lightCalShades")
-        }
+    /** The same fields on both sides, each with the same colour, or with none. */
+    private fun assertColors(owner: String, saved: JsonObject, actual: Map<String, Color?>) {
+        val expected = saved.mapValues { (_, value) -> value.textOrNull() }
+        assertEquals(expected, actual.mapValues { it.value?.let(::hex) }, owner)
     }
 
-    private fun assertColorField(owner: String, field: String, block: String, actual: Color) {
-        val regex = Regex("""\b$field:\s*Color\(0x([0-9A-Fa-f]{8})\)""")
-        val match = checkNotNull(regex.find(block)) { "Missing $field in $owner" }
-        val expected = match.groupValues[1].toLong(16).toInt()
-        assertEquals(
-            formatHex(expected),
-            formatHex(actual.toArgb()),
-            "Mismatch in $owner.$field",
-        )
-    }
+    private fun JsonElement.textOrNull(): String? = takeUnless { it is JsonNull }?.jsonPrimitive?.content
 
-    private fun assertNullableColorField(owner: String, field: String, block: String, actual: Color?) {
-        val nullRegex = Regex("""\b$field:\s*null\b""")
-        if (nullRegex.containsMatchIn(block)) {
-            assertEquals(null, actual, "Expected null in $owner.$field")
-            return
-        }
-        assertColorField(
-            owner = owner,
-            field = field,
-            block = block,
-            actual = checkNotNull(actual) { "Expected non-null in $owner.$field" },
-        )
-    }
-
-    private fun assertColorListField(owner: String, field: String, block: String, actual: List<Color>) {
-        val listBlock = extractBracketBlock(source = block, marker = "$field: [")
-        val expected = parseColors(listBlock)
-        assertEquals(
-            expected.map(::formatHex),
-            actual.map { formatHex(it.toArgb()) },
-            "Mismatch in $owner.$field",
-        )
-    }
-
-    private fun parseColors(text: String): List<Int> =
-        Regex("""Color\(0x([0-9A-Fa-f]{8})\)""").findAll(text).map { it.groupValues[1].toLong(16).toInt() }.toList()
-
-    private fun extractParenBlock(source: String, marker: String): String {
-        val start = source.indexOf(marker)
-        check(start >= 0) { "Marker not found: $marker" }
-        return extractParenBlockFrom(source = source, bodyStart = start + marker.length)
-    }
-
-    private fun extractParenBlockFrom(source: String, bodyStart: Int): String {
-        var depth = 1
-        var i = bodyStart
-        while (i < source.length && depth > 0) {
-            when (source[i]) {
-                '(' -> depth++
-                ')' -> depth--
-            }
-            i++
-        }
-        return source.substring(startIndex = bodyStart, endIndex = i - 1)
-    }
-
-    private fun extractBracketBlock(source: String, marker: String): String {
-        val start = source.indexOf(marker)
-        check(start >= 0) { "Marker not found: $marker" }
-        var depth = 1
-        var i = start + marker.length
-        while (i < source.length && depth > 0) {
-            when (source[i]) {
-                '[' -> depth++
-                ']' -> depth--
-            }
-            i++
-        }
-        return source.substring(startIndex = start + marker.length, endIndex = i - 1)
-    }
-
-    private fun formatHex(argb: Int): String = String.format(Locale.US, "0x%08X", argb)
+    private fun hex(color: Color): String = String.format(Locale.US, "0x%08X", color.toArgb())
 }

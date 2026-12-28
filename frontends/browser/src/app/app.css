@@ -938,7 +938,7 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
 }
 /* The 81 habit icons in their groups (shared/habit-icons.json): 6 a row
    below 1024px, 8 from 1024px, each group under its name. */
-/* Editors' icon picker (hp_form_parts.dart HpIconPicker): group chips in one
+/* Editors' icon picker (as on Android): group chips in one
    row over a grid of six. A chip row scrolls sideways on phones and wraps
    on computers. */
 .hp-iconpick__groups {
@@ -1073,7 +1073,7 @@ html[data-theme="light"] .hp-bnav__tab:not(.is-on):hover .hp-bnav__pi {
   opacity: 1;
   visibility: visible;
 }
-/* "More options" fold (hp_form_parts.dart HpMoreOptions). */
+/* "More options" fold (as on Android). */
 .hp-more {
   display: flex;
   flex-direction: column;

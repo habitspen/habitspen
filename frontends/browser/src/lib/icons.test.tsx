@@ -11,6 +11,27 @@ function drawnInner(name: IconName, active = false): string {
   return match?.[1] ?? "";
 }
 
+/** One part of an icon in the Android app's saved list. */
+interface PhonePart {
+  kind: "path" | "rect" | "circle";
+  d?: string;
+  numbers?: number[];
+  role?: string;
+}
+
+/** The Android app's icons. Its own IconShapesTest holds what it draws equal to this file. */
+const PHONE_ICONS = (
+  JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../android/core/testing/src/main/resources/flutter-answers/icons.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as { icons: Record<string, PhonePart[]> }
+).icons;
+
 describe("role-based HpIcon system (SPEC-tokens-and-icons.md §4)", () => {
   it("draws all 81 habit icons uniquely with active role classes (.f/.o/.os/.ko)", () => {
     const seen = new Map<string, string>();
@@ -65,38 +86,13 @@ describe("role-based HpIcon system (SPEC-tokens-and-icons.md §4)", () => {
     );
   });
 
-  it("draws every habit & routine icon and archive exactly like hp_icons.dart, part by part", () => {
-    const dart = readFileSync(
-      new URL("../../../mobile/lib/ui/hp_icons.dart", import.meta.url),
-      "utf8",
-    ).replace(/\r\n/g, "\n");
+  it("draws every habit & routine icon and archive exactly like the Android app, part by part", () => {
     const n = (v: string | number) => String(Number(v));
-    const phoneParts = (name: string): string[] => {
-      const entry = new RegExp(
-        `\\n  HpIconName\\.${name}:\\s*\\[([\\s\\S]*?)\\n  \\],`,
-      ).exec(dart)?.[1];
-      expect(entry, `hp_icons.dart has ${name}`).toBeDefined();
-      return [
-        ...(entry ?? "").matchAll(
-          /_PartSpec\.(path|rect|circle)\(([\s\S]*?)\)/g,
-        ),
-      ].map(([, kind, args]) => {
-        const role = /role: HpIconRole\.(\w+)/.exec(args)?.[1] ?? "";
-        const positional = args.replace(/,?\s*\w+:\s*[\w.]+/g, "");
-        if (kind === "path") {
-          const d = [...positional.matchAll(/'([^']*)'/g)]
-            .map((m) => m[1])
-            .join("");
-          return `path|${role}|${d}`;
-        }
-        const nums = positional
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .map(n);
-        return `${kind}|${role}|${nums.join(",")}`;
+    const phoneParts = (name: string): string[] =>
+      (PHONE_ICONS[name] ?? []).map((p) => {
+        const role = (p.role ?? "").toLowerCase();
+        return `${p.kind}|${role}|${p.d ?? (p.numbers ?? []).map(n).join(",")}`;
       });
-    };
     const webParts = (name: IconName): string[] =>
       (ICON_PARTS[name] ?? []).map((p) => {
         const role = "cls" in p && p.cls ? p.cls : "";
@@ -132,48 +128,20 @@ describe("role-based HpIcon system (SPEC-tokens-and-icons.md §4)", () => {
     }
   });
 
-  it("keeps all 24 habit icons, 4 routine icons, 5 bar icons & ai/copy in sync with hp_icons.dart", () => {
-    const dart = readFileSync(
-      new URL("../../../mobile/lib/ui/hp_icons.dart", import.meta.url),
-      "utf8",
-    );
-    const roleSection =
-      /const _roleIcons = <HpIconName, List<_PartSpec>>\{([\s\S]*?)\n\};/.exec(
-        dart,
-      )?.[1] ?? "";
-    expect(roleSection.length).toBeGreaterThan(500);
-
-    for (const { name } of HABIT_ICON_CHOICES) {
-      expect(dart, name).toMatch(
-        new RegExp(`hpHabitIconNames = <String>\\{[^}]*'${name}'`),
-      );
-      expect(roleSection, `hp_icons.dart _roleIcons has ${name}`).toMatch(
-        new RegExp(`HpIconName\\.${name}:\\s*(?:\\[|_\\w+Parts,)`),
-      );
-      const match = new RegExp(`HpIconName\\.${name}:\\s*'([^']+)'`).exec(dart);
-      if (match) {
-        expect(match[1], `phone _svgPaths for ${name}`).toBe(
-          ICONS[name as keyof typeof ICONS],
-        );
-      }
-    }
-    for (const { name } of ROUTINE_ICON_CHOICES) {
-      expect(
-        roleSection,
-        `hp_icons.dart _roleIcons has routine ${name}`,
-      ).toMatch(new RegExp(`HpIconName\\.${name}:\\s*\\[`));
+  it("has every habit, routine and bar icon and ai/copy in the Android app too", () => {
+    for (const { name } of [...HABIT_ICON_CHOICES, ...ROUTINE_ICON_CHOICES]) {
+      expect(PHONE_ICONS[name]?.length, name).toBeGreaterThan(0);
     }
     for (const name of ["today", "tiles", "journal", "stats", "settings"]) {
-      expect(roleSection, `hp_icons.dart _roleIcons has bar ${name}`).toMatch(
-        new RegExp(`HpIconName\\.${name}:\\s*\\[`),
-      );
+      expect(PHONE_ICONS[name]?.length, `bar ${name}`).toBeGreaterThan(0);
     }
     for (const name of ["ai", "copy"] as const) {
       const html = renderToStaticMarkup(<HpIcon name={name} />);
       const d = /<path d="([^"]*)"/.exec(html)?.[1] ?? "";
       expect(d, name).toBe(ICONS[name]);
-      const match = new RegExp(`HpIconName\\.${name}:\\s*'([^']+)'`).exec(dart);
-      expect(match?.[1], `phone path for ${name}`).toBe(ICONS[name]);
+      expect(PHONE_ICONS[name]?.[0]?.d, `phone path for ${name}`).toBe(
+        ICONS[name],
+      );
     }
   });
 });
