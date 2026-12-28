@@ -2,13 +2,18 @@ name: CI/CD
 
 # Red means a fault or a threat, never bad luck (the owner's rule, 28 December
 # 2026). So:
-#   - Downloads are tried again (scripts/retry.sh). Tests never are: one that
-#     passes the second time has a fault, in itself or in the app.
+#   - Downloads are tried again, and one that hangs or crawls is given up for
+#     it (scripts/retry.sh, scripts/install_flutter.sh). Tests never are: one
+#     that passes the second time has a fault, in itself or in the app.
 #   - Nothing starts so late that it would run past midnight
 #     (scripts/wait_past_midnight.sh).
 #   - The time limits below are for a job that hangs, not a measure of speed:
-#     each is at least twice the longest run seen.
-# How the tests themselves are kept free of chance: docs/architecture/testing.md.
+#     each is at least six times the longest run seen, so a job gets through
+#     even when its downloads take forty times as long (that happened).
+#   - A new check first runs twenty times in a row on a computer like GitHub's
+#     (scripts/test_like_github.py), then here.
+# How the tests themselves are kept free of chance:
+# docs/architecture/testing-without-chance.md.
 on:
   push:
     branches-ignore: ["dependabot/**"]
@@ -30,6 +35,7 @@ env:
   PYTHON_VERSION: "3.14"
   NODE_VERSION: "24"
   FLUTTER_VERSION: "3.50.4"
+  FLUTTER_SHA256: "42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468"
   UV_VERSION: "0.13.9"
   UV_PYTHON_DOWNLOADS: never
   # Keep each Node process within a predictable memory cap.
@@ -37,22 +43,28 @@ env:
   # A library site can refuse a download for a moment ("429 Too Many Requests").
   # Gradle then tries for about a minute (7 times) instead of 3 seconds.
   GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=7"
+  # A checkout that gets nothing for five minutes is given up; it then tries
+  # again by itself, twice. (One took over three minutes and ended well.)
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "300"
 
 jobs:
   lint:
     name: Workflows and shell scripts
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: bash scripts/lint_pipeline.sh
+      - name: Downloads over a bad connection
+        run: python3 scripts/test_downloads.py
 
   backend:
     name: Server tests
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: backend
@@ -87,7 +99,7 @@ jobs:
   web:
     name: Web app checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: frontends/browser
@@ -109,7 +121,7 @@ jobs:
   mobile:
     name: Android app checks
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: frontends/mobile
@@ -117,20 +129,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # A big download without a second try of its own.
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        id: flutter
-        continue-on-error: true
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        if: steps.flutter.outcome == 'failure'
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: false
+      - name: Install Flutter
+        run: bash scripts/install_flutter.sh "$FLUTTER_VERSION" "$FLUTTER_SHA256"
+        working-directory: .
       - run: bash ../../scripts/retry.sh flutter pub get
       - run: bash scripts/wait_past_midnight.sh 15
         working-directory: .
@@ -144,7 +145,7 @@ jobs:
   android:
     name: Kotlin app checks (${{ matrix.half }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -190,7 +191,7 @@ jobs:
   android-release:
     name: Kotlin release build
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: frontends/android
@@ -227,7 +228,7 @@ jobs:
     name: Kotlin app against a real server
     needs: [backend]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -270,7 +271,7 @@ jobs:
     name: Phone sync against a real server
     needs: [backend, mobile]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -286,20 +287,8 @@ jobs:
         working-directory: backend
       - name: Start the test database
         run: bash scripts/ci_database.sh start
-      # A big download without a second try of its own.
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        id: flutter
-        continue-on-error: true
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        if: steps.flutter.outcome == 'failure'
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: false
+      - name: Install Flutter
+        run: bash scripts/install_flutter.sh "$FLUTTER_VERSION" "$FLUTTER_SHA256"
       - run: bash ../../scripts/retry.sh flutter pub get
         working-directory: frontends/mobile
       - run: bash scripts/wait_past_midnight.sh 10
@@ -318,7 +307,7 @@ jobs:
     name: Older phone app (${{ matrix.version }}) against the new server
     needs: [backend, mobile]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -342,20 +331,8 @@ jobs:
         working-directory: backend
       - name: Start the test database
         run: bash scripts/ci_database.sh start
-      # A big download without a second try of its own.
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        id: flutter
-        continue-on-error: true
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        if: steps.flutter.outcome == 'failure'
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: false
+      - name: Install Flutter
+        run: bash scripts/install_flutter.sh "$FLUTTER_VERSION" "$FLUTTER_SHA256"
       - run: bash scripts/wait_past_midnight.sh 10
       - run: backend/.venv/bin/python scripts/test_live_sync.py --app-at ${{ matrix.commit }}
       - name: What the test database said
@@ -366,7 +343,7 @@ jobs:
     name: Web app in a real browser
     needs: [backend, web]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -409,7 +386,7 @@ jobs:
     name: Build and scan the server images
     needs: [lint, backend, web, mobile, sync, old-apps, e2e, android, android-release, android-sync]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: read
       packages: write
@@ -421,8 +398,11 @@ jobs:
           persist-credentials: false
       - name: Get the vulnerability scanner ready (in the background)
         run: |
-          (bash scripts/scan_vulnerabilities.sh --prepare >"$RUNNER_TEMP/scanner.log" 2>&1
-           echo $? >"$RUNNER_TEMP/scanner.done") &
+          {
+            status=0
+            bash scripts/scan_vulnerabilities.sh --prepare || status=$?
+            echo "$status" >"$RUNNER_TEMP/scanner.done"
+          } </dev/null >"$RUNNER_TEMP/scanner.log" 2>&1 &
       # The computer's own Docker builds: no extra container, and nothing to
       # load back afterwards.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -437,7 +417,7 @@ jobs:
             name="${target%%:*}"
             echo "::group::Building the ${name} image"
             # Again after a failed download; what was built already is kept.
-            bash scripts/retry.sh docker buildx build \
+            RETRY_LIMITS="900 1200 1800 1800 1800" bash scripts/retry.sh docker buildx build \
               --load \
               --build-arg "OS_UPDATES=${today}" \
               --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
@@ -453,9 +433,10 @@ jobs:
           python3 scripts/test_nginx.py --skip-build
       - name: Scan for known vulnerabilities
         run: |
-          for _ in $(seq 1 600); do [ -f "$RUNNER_TEMP/scanner.done" ] && break; sleep 1; done
+          # It always ends: every try of its downloads has a limit.
+          until [ -s "$RUNNER_TEMP/scanner.done" ]; do sleep 1; done
           cat "$RUNNER_TEMP/scanner.log"
-          if [ "$(cat "$RUNNER_TEMP/scanner.done" 2>/dev/null)" != "0" ]; then
+          if [ "$(cat "$RUNNER_TEMP/scanner.done")" != 0 ]; then
             echo "::error::The vulnerability scanner could not be downloaded, so nothing was scanned."
             exit 1
           fi

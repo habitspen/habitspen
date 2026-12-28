@@ -16,12 +16,15 @@ env:
   # A library site can refuse a download for a moment ("429 Too Many Requests").
   # Gradle then tries for about a minute (7 times) instead of 3 seconds.
   GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=7"
+  # A checkout that gets nothing for five minutes is given up and tried again.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "300"
 
 jobs:
   check:
     name: Kotlin app, checks and release build
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     defaults:
       run:
         working-directory: frontends/android

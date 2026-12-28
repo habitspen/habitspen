@@ -12,6 +12,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# How long each try of a download may take and the pause after it, in seconds
+# (scripts/retry.sh says why).
+TRIES = ((180, 5), (300, 15), (600, 30), (900, 60), (1200, None))
 
 
 def tool_image(stage: str) -> str:
@@ -33,10 +36,21 @@ def dev_postgres_image() -> str:
 
 
 def pull(image: str) -> None:
-    """Downloads an image, again when the site refuses (like scripts/retry.sh)."""
-    for wait in (5, 15, 30, 60, None):
-        if subprocess.run(["docker", "pull", "-q", image], stdout=subprocess.DEVNULL).returncode == 0:
+    """Downloads an image."""
+    download(["docker", "pull", "-q", image], stdout=subprocess.DEVNULL)
+
+
+def download(command: list[str], folder: Path = ROOT, **options) -> None:
+    """Runs a command that downloads something: again when it is refused, or doesn't end."""
+    for limit, pause in TRIES:
+        try:
+            status = subprocess.run(command, cwd=folder, timeout=limit, **options).returncode
+            why = f"exit {status}"
+        except subprocess.TimeoutExpired:
+            status, why = None, f"no end after {limit} seconds"
+        if status == 0:
             return
-        if wait is None:
-            raise SystemExit(f"could not download {image}")
-        time.sleep(wait)
+        if pause is None:
+            raise SystemExit(f"Failed {len(TRIES)} times (the last time: {why}): {' '.join(command)}")
+        print(f"Failed ({why}): {' '.join(command)}. Trying again in {pause} seconds.", flush=True)
+        time.sleep(pause)

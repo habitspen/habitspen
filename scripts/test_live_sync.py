@@ -83,6 +83,7 @@ ANDROID = ROOT / "frontends" / "android"
 sys.path.insert(0, str(BACKEND))
 import devdb  # noqa: E402
 from devdb import free_port  # noqa: E402
+from tool_images import download  # noqa: E402
 
 EMAIL = "live-test@example.com"
 PASSWORD = "live-test-password"
@@ -222,16 +223,6 @@ def print_confirmation_token(address: str) -> int:
                 return 0
         time.sleep(0.1)
     sys.exit(f"no confirmation email to {address}")
-
-
-def download(command: list[str], folder: Path) -> None:
-    """Runs a command that downloads something, again when the site refuses."""
-    for wait in (5, 15, 30, 60):
-        if subprocess.run(command, cwd=folder).returncode == 0:
-            return
-        print(f"Failed: {' '.join(command)}. Trying again in {wait} seconds.", flush=True)
-        time.sleep(wait)
-    subprocess.run(command, cwd=folder, check=True)
 
 
 def unpack_app(commit: str, folder: Path) -> Path:
