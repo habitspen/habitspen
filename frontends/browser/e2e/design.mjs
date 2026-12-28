@@ -13,10 +13,10 @@
 // (add `shots`, `celebrate`, `settings` or `info` for only that part).
 // Screenshots go to e2e/shots/design-*.png.
 
-import { chromium } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { launch, steady } from "./steady.mjs";
 
 export const SIZES = {
   phone: { width: 390, height: 844 },
@@ -133,19 +133,14 @@ export async function seedDesign(page) {
         "Content-Type": "application/json",
       };
       const send = async (method, url, body) => {
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const res = await fetch(url, {
-            method,
-            headers,
-            body: body === undefined ? undefined : JSON.stringify(body),
-          });
-          if (res.ok) return res.status === 204 ? null : res.json();
-          if (res.status >= 500 && attempt < 3) {
-            await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
-            continue;
-          }
-          throw new Error(`${method} ${url}: ${res.status}`);
-        }
+        // Once: a server error here is a fault to find, not to try again.
+        const res = await fetch(url, {
+          method,
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        if (!res.ok) throw new Error(`${method} ${url}: ${res.status}`);
+        return res.status === 204 ? null : res.json();
       };
       const existing = await send("GET", "/api/habits");
       if (existing.length) return "already seeded";
@@ -271,10 +266,6 @@ export function themeColor(page) {
   );
 }
 
-async function settle(page, ms = 1700) {
-  await page.waitForTimeout(ms);
-}
-
 /**
  * Screenshots and scans of every screen at the three sizes: Today, Habits,
  * Stats, a habit's page, Settings and its groups, the account pages, the
@@ -307,7 +298,7 @@ export async function designShots(
     for (const route of ["/", "/today"]) {
       await page.goto(base + route);
       await page.locator("h1.hp-thd__month").waitFor();
-      await settle(page);
+      await steady(page);
       small[`${route}@${size}`] = await smallText(page);
       theme[`${route}@${size}`] = await themeColor(page);
     }
@@ -317,10 +308,10 @@ export async function designShots(
       await page
         .locator(".hp-a-habits")
         .evaluate((el) => el.scrollIntoView({ block: "start" }));
-      await settle(page, 400);
+      await steady(page);
       await save(page, "p-today-habits", false);
       await page.getByRole("button", { name: "Edit layout" }).click();
-      await settle(page, 400);
+      await steady(page);
       await save(page, "p-today-edit", false);
       await page.getByRole("button", { name: "Done", exact: true }).click();
     }
@@ -329,25 +320,25 @@ export async function designShots(
     await page.goto(base + "/habits");
     await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
     await page.locator(".hp-arow").first().waitFor();
-    await settle(page, 900);
+    await steady(page);
     small[`/habits@${size}`] = await smallText(page);
     theme[`/habits@${size}`] = await themeColor(page);
     await save(page, `${size[0]}-habits`, false);
     if (size === "phone") {
       await page.getByRole("button", { name: /^Edit Read 20 pages\./ }).click();
       await page.getByRole("dialog", { name: "Edit habit" }).waitFor();
-      await settle(page, 400);
+      await steady(page);
       small["/habits:sheet@phone"] = await smallText(page);
       await save(page, "i-p-habit-sheet", false);
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
-      await settle(page, 300);
+      await steady(page);
       await page.getByRole("tab", { name: /^Routines/ }).click();
-      await settle(page, 400);
+      await steady(page);
       await page
         .getByRole("button", { name: /^Edit Morning kickstart,/ })
         .click();
       await page.getByRole("dialog", { name: "Edit routine" }).waitFor();
-      await settle(page, 400);
+      await steady(page);
       small["/habits:routine@phone"] = await smallText(page);
       await save(page, "i-p-routine", false);
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -356,14 +347,14 @@ export async function designShots(
       await page
         .getByRole("heading", { name: "Edit habit", level: 2 })
         .waitFor();
-      await settle(page, 400);
+      await steady(page);
       small["/habits:editor@desktop"] = await smallText(page);
       await save(page, "i-d-editor", false);
       await page.getByRole("button", { name: "Delete habit" }).click();
       await page
         .getByRole("alertdialog", { name: "Delete Meditate?" })
         .waitFor();
-      await settle(page, 300);
+      await steady(page);
       await save(page, "i-d-confirm", false);
       await page.getByRole("button", { name: "Keep it" }).click();
     }
@@ -372,7 +363,7 @@ export async function designShots(
     await page.goto(base + "/stats");
     await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
     await page.locator(".hp-hrow").first().waitFor();
-    await settle(page, 1200);
+    await steady(page);
     small[`/stats@${size}`] = await smallText(page);
     theme[`/stats@${size}`] = await themeColor(page);
     await save(page, `${size[0]}-stats`, false);
@@ -387,13 +378,13 @@ export async function designShots(
           obox.y + obox.height * 0.5,
         );
         await page.locator(".hp-tip").waitFor();
-        await settle(page, 300);
+        await steady(page);
         await save(page, "i-d-stats-hover", false);
         await page.mouse.move(0, 0);
       }
       await page.getByRole("button", { name: "Show as table" }).click();
       await page.locator(".hp-table").waitFor();
-      await settle(page, 300);
+      await steady(page);
       small["/stats:table@desktop"] = await smallText(page);
       await save(page, "i-d-stats-table", false);
       await page.getByRole("button", { name: "Hide table" }).click();
@@ -407,7 +398,7 @@ export async function designShots(
     await page
       .getByRole("heading", { name: "Read 20 pages.", level: 1 })
       .waitFor();
-    await settle(page, 1100);
+    await steady(page);
     small[`/habits/[id]@${size}`] = await smallText(page);
     theme[`/habits/[id]@${size}`] = await themeColor(page);
     await save(page, `${size[0]}-habit-page`, size === "phone");
@@ -430,7 +421,7 @@ export async function designShots(
     ]) {
       await visitor.goto(base + route);
       await visitor.waitForLoadState("networkidle");
-      await settle(visitor, 900);
+      await steady(visitor);
       small[`${route}@${size}`] = await smallText(visitor);
       theme[`${route}@${size}`] = await themeColor(visitor);
       await save(visitor, `${size[0]}-${name}`, route === "/site");
@@ -570,7 +561,7 @@ export async function themeShots(
     await page.goto(base + "/");
     await page.locator("h1.hp-thd__month").waitFor();
     await page.locator(".hp-a-habits .hp-hpi").first().waitFor();
-    await settle(page, 600);
+    await steady(page);
     small[`${t}:/@d1280`] = await smallText(page);
     themeAttrs[`${t}:/`] = await page.evaluate(
       () => document.documentElement.dataset.theme,
@@ -580,13 +571,13 @@ export async function themeShots(
     await page.goto(base + "/stats");
     await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
     await page.locator(".hp-hrow").first().waitFor();
-    await settle(page, 800);
+    await steady(page);
     small[`${t}:/stats@d1280`] = await smallText(page);
     await save(page, `${t}-d1280-stats`, false);
 
     await page.goto(base + "/settings/appearance");
     await page.getByRole("radiogroup", { name: "Theme" }).waitFor();
-    await settle(page, 500);
+    await steady(page);
     small[`${t}:/settings/appearance@d1280`] = await smallText(page);
     await save(page, `${t}-d1280-appearance`, false);
 
@@ -594,19 +585,19 @@ export async function themeShots(
     await page.setViewportSize(SIZES.phone);
     await page.goto(base + "/stats");
     await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
-    await settle(page, 800);
+    await steady(page);
     small[`${t}:/stats@phone`] = await smallText(page);
     await save(page, `${t}-p-stats`, true);
 
     await page.goto(base + "/settings");
     await page.getByRole("heading", { name: "Settings.", level: 1 }).waitFor();
-    await settle(page, 500);
+    await steady(page);
     small[`${t}:/settings@phone`] = await smallText(page);
     await save(page, `${t}-p-settings`, true);
 
     await page.goto(base + "/settings/appearance");
     await page.getByRole("radiogroup", { name: "Theme" }).waitFor();
-    await settle(page, 500);
+    await steady(page);
     small[`${t}:/settings/appearance@phone`] = await smallText(page);
     await save(page, `${t}-p-appearance`, true);
   }
@@ -622,7 +613,7 @@ export async function themeShots(
     await visitor.evaluate((val) => localStorage.setItem("hp-theme", val), t);
     await visitor.reload();
     await visitor.waitForLoadState("networkidle");
-    await settle(visitor, 500);
+    await steady(visitor);
     themeAttrs[`${t}:/login`] = await visitor.evaluate(
       () => document.documentElement.dataset.theme,
     );
@@ -631,7 +622,7 @@ export async function themeShots(
   }
   await visitor.goto(base + "/site");
   await visitor.waitForLoadState("networkidle");
-  await settle(visitor, 400);
+  await steady(visitor);
   themeAttrs["glass:/site"] = await visitor.evaluate(
     () => document.documentElement.dataset.theme,
   );
@@ -721,28 +712,28 @@ export async function parityShots(
 
   await page.goto(base + "/");
   await page.locator("h1.hp-thd__month").waitFor();
-  await settle(page, 600);
+  await steady(page);
   await page.getByRole("button", { name: "Open calendar" }).click();
-  await settle(page, 400);
+  await steady(page);
   await checkLayout(page, "light:/today-calendar");
   await save(page, "light-p-today-calendar", false);
   await page.getByRole("button", { name: "Close calendar" }).click();
-  await settle(page, 300);
+  await steady(page);
 
   await page.locator(".hp-sn-h").first().click();
-  await settle(page, 400);
+  await steady(page);
   await checkLayout(page, "light:/today-routine-open");
   await save(page, "light-p-today-routine-open", false);
 
   await page.getByRole("button", { name: "Create new" }).click();
-  await settle(page, 300);
+  await steady(page);
   await checkLayout(page, "light:/today-create-menu");
   await save(page, "light-p-today-create-menu", false);
   await page.keyboard.press("Escape");
-  await settle(page, 250);
+  await steady(page);
 
   await page.getByRole("button", { name: "Edit layout" }).click();
-  await settle(page, 350);
+  await steady(page);
   await checkLayout(page, "light:/today-edit-layout");
   await save(page, "light-p-today-edit-layout", false);
   await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -760,52 +751,52 @@ export async function parityShots(
     // Phone 410x840: Today top & habits
     await page.goto(base + "/");
     await page.locator("h1.hp-thd__month").waitFor();
-    await settle(page, 600);
+    await steady(page);
     await checkLayout(page, `${t}:/today@410`);
     await save(page, `${t}-p-today-top`, false);
     await page
       .locator(".hp-a-habits")
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
-    await settle(page, 300);
+    await steady(page);
     await save(page, `${t}-p-today-habits`, false);
 
     // Phone 410x840: Tiles (Habits, Routines, Timeline)
     await page.goto(base + "/habits");
     await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
-    await settle(page, 500);
+    await steady(page);
     await checkLayout(page, `${t}:/habits@410`);
     await save(page, `${t}-p-tiles-habits`, false);
     await page.getByRole("tab", { name: /^Routines/ }).click();
-    await settle(page, 400);
+    await steady(page);
     await save(page, `${t}-p-tiles-routines`, false);
     await page
       .locator(".hp-tv")
       .first()
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
-    await settle(page, 300);
+    await steady(page);
     await save(page, `${t}-p-tiles-timeline`, false);
 
     // Phone 410x840: Journal (list, entry sheet, focus writer)
     await page.goto(base + "/journal");
     await page.locator(".hp-jt").waitFor();
-    await settle(page, 500);
+    await steady(page);
     await checkLayout(page, `${t}:/journal@410`);
     await save(page, `${t}-p-journal`, false);
     await page.locator(".hp-qe").first().click();
-    await settle(page, 400);
+    await steady(page);
     await save(page, `${t}-p-journal-entry`, false);
     await page.getByRole("button", { name: "Close" }).click();
-    await settle(page, 300);
+    await steady(page);
     await page.getByRole("button", { name: /New entry/i }).click();
-    await settle(page, 400);
+    await steady(page);
     await save(page, `${t}-p-journal-composer`, false);
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    await settle(page, 300);
+    await steady(page);
 
     // Phone 410x840: Stats & Habit Detail
     await page.goto(base + "/stats");
     await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
-    await settle(page, 700);
+    await steady(page);
     await checkLayout(page, `${t}:/stats@410`);
     await save(page, `${t}-p-stats`, false);
     await page
@@ -815,19 +806,19 @@ export async function parityShots(
     await page
       .getByRole("heading", { name: "Read 20 pages.", level: 1 })
       .waitFor();
-    await settle(page, 600);
+    await steady(page);
     await checkLayout(page, `${t}:/habits/[id]@410`);
     await save(page, `${t}-p-habit-detail`, false);
 
     // Phone 410x840: Settings & Appearance
     await page.goto(base + "/settings");
     await page.getByRole("heading", { name: "Settings.", level: 1 }).waitFor();
-    await settle(page, 500);
+    await steady(page);
     await checkLayout(page, `${t}:/settings@410`);
     await save(page, `${t}-p-settings`, false);
     await page.goto(base + "/settings/appearance");
     await page.getByRole("radiogroup", { name: "Theme" }).waitFor();
-    await settle(page, 500);
+    await steady(page);
     await checkLayout(page, `${t}:/settings/appearance@410`);
     await save(page, `${t}-p-appearance`, false);
 
@@ -835,14 +826,14 @@ export async function parityShots(
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(base + "/");
     await page.locator("h1.hp-thd__month").waitFor();
-    await settle(page, 600);
+    await steady(page);
     await checkLayout(page, `${t}:/today@1280`);
     await save(page, `${t}-d1280-today`, false);
 
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto(base + "/");
     await page.locator("h1.hp-thd__month").waitFor();
-    await settle(page, 500);
+    await steady(page);
     await checkLayout(page, `${t}:/today@1920`);
     await save(page, `${t}-u1920-today`, false);
   }
@@ -851,7 +842,7 @@ export async function parityShots(
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(base + "/site");
   await page.waitForLoadState("networkidle");
-  await settle(page, 400);
+  await steady(page);
   await checkLayout(page, "glass:/site@1280");
   await save(page, "glass-site-forced-light", false);
 
@@ -888,7 +879,7 @@ export async function settingsShots(
     await page.setViewportSize(viewport);
     await page.goto(base + "/settings");
     await page.getByRole("heading", { name: "Settings.", level: 1 }).waitFor();
-    await settle(page, 1200);
+    await steady(page);
     small[`/settings@${size}`] = await smallText(page);
     theme[`/settings@${size}`] = await themeColor(page);
     await save(page, `${s}-settings`, size === "phone");
@@ -896,27 +887,27 @@ export async function settingsShots(
       await page.goto(`${base}/settings/${group}`);
       await page.locator(".hp-setcard .hp-set").first().waitFor();
       await page.waitForLoadState("networkidle");
-      await settle(page, 900);
+      await steady(page);
       small[`/settings/${group}@${size}`] = await smallText(page);
       theme[`/settings/${group}@${size}`] = await themeColor(page);
       await save(page, `${s}-settings_${group}`, size !== "ultra");
       if (group === "account" && size === "desktop") {
         await page.getByRole("button", { name: "Change email" }).click();
         await page.getByRole("dialog", { name: "Change email" }).waitFor();
-        await settle(page, 500);
+        await steady(page);
         small["/settings/account:email@desktop"] = await smallText(page);
         await save(page, "i-d-email", false);
         await page.keyboard.press("Escape");
-        await settle(page, 400);
+        await steady(page);
       }
       if (group === "privacy" && size === "phone") {
         await page.getByRole("button", { name: "Show all activity" }).click();
         await page.getByRole("list", { name: "All activity" }).waitFor();
-        await settle(page, 500);
+        await steady(page);
         small["/settings/privacy:activity@phone"] = await smallText(page);
         await save(page, "i-p-activity", false);
         await page.getByRole("button", { name: "Done", exact: true }).click();
-        await settle(page, 400);
+        await steady(page);
       }
     }
   }
@@ -953,7 +944,7 @@ export async function infoShots(
       if (route === "/nope")
         await page.getByRole("heading", { name: "Page not found" }).waitFor();
       await page.waitForLoadState("networkidle");
-      await settle(page, 700);
+      await steady(page);
       small[`${route}@${size}`] = await smallText(page);
       theme[`${route}@${size}`] = await themeColor(page);
       const file = path.join(
@@ -987,7 +978,7 @@ export async function celebrationFrames(
   await signIn(page, base, email, password);
   await page.goto(base + "/");
   await page.locator("h1.hp-thd__month").waitFor();
-  await settle(page);
+  await steady(page);
   const readSlider = page.getByRole("slider", {
     name: "Read 20 pages progress",
   });
@@ -1006,7 +997,7 @@ export async function celebrationFrames(
   // Run again on the same account: start from below 100% again.
   if ((await readSlider.getAttribute("aria-valuetext")) === "100%") {
     await read.click();
-    await page.waitForTimeout(400);
+    await steady(page);
   }
   const medCheck = page.getByRole("checkbox", { name: "Meditate, not done" });
   if ((await medCheck.count()) > 0) await medCheck.click();
@@ -1020,7 +1011,7 @@ export async function celebrationFrames(
   ) {
     await avoidBtn.click();
   }
-  await page.waitForTimeout(400);
+  await steady(page);
   // The crossing: every ScoreRing celebration animation is held and sampled.
   await read.click();
   await page.locator(".hp-cel__ring.is-live").first().waitFor();
@@ -1065,7 +1056,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const channel =
     process.env.E2E_BROWSER ??
     (process.platform === "win32" ? "msedge" : "chrome");
-  const browser = await chromium.launch({ channel, headless: true });
+  const browser = await launch(channel);
   try {
     const only = process.argv[2];
     if (only !== "celebrate") {

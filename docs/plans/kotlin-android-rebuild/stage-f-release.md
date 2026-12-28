@@ -141,7 +141,7 @@ The last step of the stage, on each phone, **only with the owner's yes** ([stage
 
 - `preview` isn't built there any more: `android-release` builds the same code.
 - **What it costs:** the last run took 14 minutes to the deploy, and the Kotlin job 16 beside it. So a deploy waits about 5 minutes longer. If `android` takes more than 20 minutes after this change, split it by modules into two jobs that run side by side; no test is left out for speed.
-- **A slow machine at GitHub can turn `android-sync` red by chance,** as already seen with `sync`. Running the job again is enough. If that happens twice in the first ten runs, the test's waiting times are repaired, not the job's place in `needs`.
+- **A slow machine at GitHub can turn `android-sync` red by chance,** as already seen with `sync`. Since 28 December 2026 that is not accepted any more (`O4`): the waiting times were repaired ([testing-without-chance.md](../../architecture/testing-without-chance.md)).
 - On GitHub `gradlew` has no right to be run (its mode in git is 644), so `scripts/test_live_sync.py` starts it with `sh` on Linux.
 - Action pins, database steps and the tidy-up at the end are copied from `sync`, never newer or older ones.
 - **`old-apps`** stays as it is. It gets Kapp when `5.0.1` comes out: from then on phones with `5.0.0` have to work with a newer server, and `--app-at` has to learn to run a Kotlin version. Kept in [after-the-first-version.md §5](after-the-first-version.md#5-smooth-upgrades-once-there-are-real-users-k11).

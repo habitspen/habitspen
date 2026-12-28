@@ -173,11 +173,13 @@ def _precheck_ceilings(
 def _wipe_for_replace(db: Session, user_id: int, now: int) -> None:
     store.delete_all_live(db, user_id, JournalEntry, now)
     for jp in db.scalars(
-        select(JournalPrompt).where(JournalPrompt.user_id == user_id, JournalPrompt.deleted.is_(False))
+        select(JournalPrompt).where(JournalPrompt.user_id == user_id, JournalPrompt.deleted.is_(False)).order_by(JournalPrompt.rev)
     ).all():
         store.apply_journal_prompt(db, user_id, {"id": jp.id, "updated_at": now, "deleted": True})
     for j in db.scalars(
-        select(Journal).where(Journal.user_id == user_id, Journal.deleted.is_(False), Journal.is_main.is_(False))
+        select(Journal)
+        .where(Journal.user_id == user_id, Journal.deleted.is_(False), Journal.is_main.is_(False))
+        .order_by(Journal.rev)
     ).all():
         store.apply_journal(db, user_id, {"id": j.id, "updated_at": now, "deleted": True})
     store.delete_all_live(db, user_id, Entry, now)
@@ -185,16 +187,18 @@ def _wipe_for_replace(db: Session, user_id: int, now: int) -> None:
     # Asked once, not per habit: only entries changed later than ``now`` are left.
     logged = store.logged_habits(db, user_id)
     for h in db.scalars(
-        select(Habit).where(Habit.user_id == user_id, Habit.deleted.is_(False))
+        select(Habit).where(Habit.user_id == user_id, Habit.deleted.is_(False)).order_by(Habit.rev)
     ).all():
         store.apply_habit(
             db, user_id, {"id": h.id, "updated_at": now, "deleted": True}, log_gone=h.id not in logged
         )
     for c in db.scalars(
-        select(Category).where(Category.user_id == user_id, Category.deleted.is_(False))
+        select(Category).where(Category.user_id == user_id, Category.deleted.is_(False)).order_by(Category.rev)
     ).all():
         store.apply_category(db, user_id, {"id": c.id, "updated_at": now, "deleted": True})
-    for g in db.scalars(select(Group).where(Group.user_id == user_id, Group.deleted.is_(False))).all():
+    for g in db.scalars(
+        select(Group).where(Group.user_id == user_id, Group.deleted.is_(False)).order_by(Group.rev)
+    ).all():
         store.apply_group(db, user_id, {"id": g.id, "updated_at": now, "deleted": True})
 
 

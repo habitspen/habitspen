@@ -9,9 +9,9 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { chromium } from "playwright-core";
 import { fileURLToPath } from "node:url";
 import { signIn, SIZES, smallText } from "./design.mjs";
+import { checker, launch, steady } from "./steady.mjs";
 
 const HOLD = `
 import os, sys, psycopg
@@ -108,8 +108,9 @@ function largest() {
 export async function importChecks(
   browser,
   { base, email, password, dir },
-  check,
+  report,
 ) {
+  const { check, eventually } = checker(report);
   const open = [];
   /** Another computer (or phone) signed in to the same account. */
   const device = async (viewport = SIZES.desktop) => {
@@ -227,9 +228,10 @@ export async function importChecks(
       .waitFor({ timeout: 20_000 });
     await desk.getByText("Import survived").first().waitFor();
     check("it says so where it was started, and Today shows the habit", true);
-    check(
+    await eventually(
       "the habit is there once, the cancelled and refused ones not at all",
-      (await habitsNamed(desk, "Import survived")) === 1 &&
+      async () =>
+        (await habitsNamed(desk, "Import survived")) === 1 &&
         (await habitsNamed(desk, "Import cancelled")) === 0 &&
         (await habitsNamed(desk, "Import of the second tab")) === 0,
     );
@@ -259,9 +261,10 @@ export async function importChecks(
     await desk.screenshot({ path: path.join(dir, "26-import-replace.png") });
     await press(desk, "Confirm replace & import");
     await says(desk, "Imported 1 habit, 1 entry, and 0 journal entries.");
-    check(
+    await eventually(
       "Replace all leaves only the file's habits",
-      (await habitsNamed(desk, "Import replaced")) === 1 &&
+      async () =>
+        (await habitsNamed(desk, "Import replaced")) === 1 &&
         (await habitsNamed(desk, "Import survived")) === 0,
     );
     await press(desk, "Done");
@@ -306,7 +309,7 @@ export async function importChecks(
       ]) {
         state = next;
         await says(desk, words);
-        await desk.waitForTimeout(250);
+        await steady(desk);
         await desk.screenshot({
           path: path.join(dir, `26-import-${theme}-${next}.png`),
         });
@@ -347,7 +350,7 @@ export async function importChecks(
           seen.push([((Date.now() - began) / 1000).toFixed(1), words]);
         }
         if (Date.now() - began > 240_000) break;
-        await desk.waitForTimeout(200);
+        await new Promise((r) => setTimeout(r, 200));
       }
       for (const [at, words] of seen) console.log(`  ${at} s  ${words}`);
       check(
@@ -420,7 +423,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const channel =
     process.env.E2E_BROWSER ??
     (process.platform === "win32" ? "msedge" : "chrome");
-  const browser = await chromium.launch({ channel, headless: true });
+  const browser = await launch(channel);
   let failed = 0;
   try {
     await importChecks(

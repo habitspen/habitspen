@@ -31,6 +31,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration
 
 private const val MAX_ENTRY_VALUE = 100
 
@@ -100,6 +101,7 @@ public class HabitStore internal constructor(
             clock = clock,
             newId = idGenerator,
         ),
+        afterAChange = inside.syncAfterAChange,
         onRefused = { session, accountDeleted -> modes.refused(session, accountDeleted) },
     )
 
@@ -361,4 +363,5 @@ public class HabitStore internal constructor(
 internal class StoreInside(
     val idGenerator: () -> String = { UUID.randomUUID().toString() },
     val hooks: StoreHooks = StoreHooks(),
+    val syncAfterAChange: Duration = AFTER_A_CHANGE,
 )

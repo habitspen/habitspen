@@ -1,8 +1,7 @@
 # Dependabot: update pull requests, at most one a month, with everything in it.
 #
-# Every pull request runs the whole CI (about 15 minutes of the free 2,000 a
-# month for a private repository), so all ecosystems share one group and one
-# monthly pull request. It arrives on the 1st; when main changes before you
+# Every pull request runs the whole CI, so all ecosystems share one group and
+# one monthly pull request. It arrives on the 1st; when main changes before you
 # merge it, Dependabot rebases it and CI runs again. To get updates sooner
 # (say, a security fix the CI scan asks for): the repository's Insights >
 # Dependency graph > Dependabot > "Check for updates".

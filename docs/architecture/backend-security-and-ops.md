@@ -79,7 +79,7 @@ Implemented in `app/db_roles.py`, migration `0006`, and `app/gate.py`. Identical
 
 ## Backend Test Suite Guide (`backend/tests/`)
 
-639 tests using temporary PostgreSQL databases (auto-dropped; orphaned >6 h auto-cleaned). Tests run the app as `habits_app` / `habits_housekeeping` and use `conftest.OwnerSession` for setup/inspection (`conftest.without_id` strips `request_id` for exact error comparisons; `_clean` resets monitoring/rate-limit/cache state per test).
+643 tests using temporary PostgreSQL databases (auto-dropped; orphaned >6 h auto-cleaned). Tests run the app as `habits_app` / `habits_housekeeping` and use `conftest.OwnerSession` for setup/inspection (`conftest.without_id` strips `request_id` for exact error comparisons; `_clean` resets monitoring/rate-limit/cache state per test).
 
 - `test_db_security.py`: raw SQL isolation without `WHERE user_id`, unset account → 0 rows, transaction scoping, role privileges, forced RLS on all user tables, `gate` functions, housekeeping/backup boundaries, policy index scans.
 - `test_two_accounts.py`: auto-discovers every route in `app.routes` and verifies Account B cannot touch Account A's IDs.

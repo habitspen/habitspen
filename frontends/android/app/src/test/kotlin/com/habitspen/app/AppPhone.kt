@@ -23,7 +23,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 private val TODAY: LocalDate = LocalDate.of(2026, 12, 25)
-private const val WAIT_MS = 5_000L
+private const val WAIT_MS = 60_000L
 
 /** A guest's phone with the habits *Read* and *Walk*, for tests that drive the whole app. */
 internal class AppPhone : AutoCloseable {

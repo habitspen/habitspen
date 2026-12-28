@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
@@ -41,7 +42,7 @@ import kotlin.time.Duration.Companion.minutes
 internal const val THROWAWAY: String = "throwaway-test-password"
 internal const val CLIENT: String = "android/5.0.0"
 
-private const val PATIENCE = 400
+private const val PATIENCE = 1_200
 private const val STEP_MS = 50
 
 /** What scripts/test_live_sync.py tells this run. */
@@ -67,9 +68,13 @@ internal class LiveWorld(private val io: CoroutineDispatcher) : AutoCloseable {
     private val http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
     private val phones = ArrayList<Phone>()
 
-    suspend fun phone(): Phone {
+    /**
+     * A phone that syncs only when the test says so. One that also [syncsByItself] does it at a moment
+     * nobody chose, so what it does in between is the computer's speed, not the app.
+     */
+    suspend fun phone(syncsByItself: Boolean = false): Phone {
         val temp = TempHabitsDb.create(io = io)
-        return Phone(temp, temp.db).also {
+        return Phone(temp, temp.db, syncAfterAChange = if (syncsByItself) AFTER_A_CHANGE else Duration.INFINITE).also {
             phones.add(it)
             it.open()
         }
@@ -113,7 +118,11 @@ internal class LiveWorld(private val io: CoroutineDispatcher) : AutoCloseable {
     }
 
     /** One phone: its own file and sign-in, and the app's own way to the server. */
-    inner class Phone(private val temp: TempHabitsDb, private var db: HabitsDb) : AutoCloseable {
+    inner class Phone(
+        private val temp: TempHabitsDb,
+        private var db: HabitsDb,
+        private val syncAfterAChange: Duration,
+    ) : AutoCloseable {
         val sessions: SessionStore = MemorySessionStore()
 
         /** Flight mode. */
@@ -225,6 +234,7 @@ internal class LiveWorld(private val io: CoroutineDispatcher) : AutoCloseable {
                 figureBudgetBytes = DEFAULT_TEST_BUDGET_BYTES,
                 backupFiles = testBackupFiles(io),
                 server = ServerAccess(api = api, sessions = sessions),
+                inside = StoreInside(syncAfterAChange = syncAfterAChange),
             )
         }
     }
@@ -232,11 +242,11 @@ internal class LiveWorld(private val io: CoroutineDispatcher) : AutoCloseable {
 
 /** Runs [block] against the real server, in real time. */
 internal fun liveTest(io: CoroutineDispatcher = Dispatchers.IO, block: suspend LiveWorld.() -> Unit): Unit =
-    runTest(timeout = 3.minutes) {
+    runTest(timeout = 10.minutes) {
         withContext(io) { LiveWorld(io).use { it.block() } }
     }
 
-/** Waits until [check] is true, at most 20 seconds. */
+/** Waits until [check] is true, at most 60 seconds. */
 internal suspend fun eventually(what: String, check: suspend () -> Boolean) {
     repeat(PATIENCE) {
         if (check()) return

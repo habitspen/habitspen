@@ -9,6 +9,7 @@ different. Each one was checked against the bug it guards (see backend/AGENTS.md
 """
 
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from datetime import date, timedelta
@@ -152,11 +153,21 @@ def test_a_device_that_keeps_syncing_receives_every_change(web):
     ]
     shared = habits[4]  # everyone renames this one, to collide on the same row
 
+    watcher = Device(client_for(account, browser=False))
+    writers_done = threading.Event()
+
+    def let_the_watcher_keep_up(i: int) -> None:
+        """Normally it is far ahead. On a machine that hardly lets it run, the
+        writers wait: otherwise there would be nothing to see."""
+        while watcher.syncs < i and not writers_done.is_set():
+            time.sleep(0.001)
+
     def phone_saves(k: int) -> Callable[[], None]:
         client = client_for(account, browser=False)
 
         def job():
             for i in range(ROUNDS):
+                let_the_watcher_keep_up(i)
                 now = now_ms()
                 changes = {
                     "entries": [
@@ -175,6 +186,7 @@ def test_a_device_that_keeps_syncing_receives_every_change(web):
 
         def job():
             for i in range(ROUNDS):
+                let_the_watcher_keep_up(i)
                 ok(client.put(f"/api/entries/{habits[k]['id']}/{day(i)}", json={"value": 100, "note": f"w{k}-{i}"}))
                 if i % 5 == 0:
                     ok(client.patch(f"/api/habits/{shared['id']}", json={"name": f"browser {k}, round {i}"}))
@@ -183,12 +195,12 @@ def test_a_device_that_keeps_syncing_receives_every_change(web):
 
         return job
 
-    watcher = Device(client_for(account, browser=False))
-    writers_done = threading.Event()
-
     def keep_syncing():
-        while not writers_done.is_set():
-            watcher.sync()
+        try:
+            while not writers_done.is_set():
+                watcher.sync()
+        finally:
+            writers_done.set()  # whatever stopped it, nobody waits for it any more
 
     def writers():
         try:

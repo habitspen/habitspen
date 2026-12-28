@@ -229,7 +229,9 @@ def sync(body: SyncIn, request: Request, auth: AuthDep, db: DbDep) -> SyncOut:
     def changed(model, table: str) -> list:
         rows = list(
             db.scalars(
-                select(model).where(model.user_id == user_id, model.rev > body.cursor, model.rev <= cursor)
+                select(model)
+                .where(model.user_id == user_id, model.rev > body.cursor, model.rev <= cursor)
+                .order_by(model.rev)
             )
         )
         included = {_row_key(table, r) for r in rows}

@@ -76,7 +76,7 @@ def list_categories(auth: AuthDep, db: DbDep):
     return db.scalars(
         select(Category)
         .where(Category.user_id == auth.user.id, Category.deleted.is_(False))
-        .order_by(Category.position, func.lower(Category.name), Category.name)
+        .order_by(Category.position, func.lower(Category.name), Category.name, Category.id)
     ).all()
 
 
@@ -93,7 +93,7 @@ def _set_category_habits(db: Session, user_id: int, category_id: str, habit_ids:
     affected = db.scalars(
         select(Habit)
         .where(Habit.user_id == user_id, Habit.deleted.is_(False), or_(*matches))
-        .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+        .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
         .execution_options(populate_existing=True)
     ).all()
     for habit in affected:
@@ -217,7 +217,7 @@ def list_habits(auth: AuthDep, db: DbDep):
     habits = db.scalars(
         select(Habit)
         .where(Habit.user_id == auth.user.id, Habit.deleted.is_(False))
-        .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+        .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
     ).all()
     return _habit_rows(db, auth.user.id, list(habits))
 
@@ -265,7 +265,7 @@ def reorder_habits(body: ReorderIn, auth: WriteAuthDep, db: DbDep) -> None:
         db.scalars(
             select(Habit)
             .where(Habit.user_id == auth.user.id, Habit.deleted.is_(False))
-            .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+            .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
         )
     )
     by_id = {h.id: h for h in all_habits}
@@ -403,14 +403,14 @@ def get_day(day: Day, auth: AuthDep, db: DbDep) -> DayOut:
     habits = db.scalars(
         select(Habit)
         .where(Habit.user_id == user_id, Habit.deleted.is_(False))
-        .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+        .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
     ).all()
     entries = {
         e.habit_id: e
         for e in db.scalars(
-            select(Entry).where(
-                Entry.user_id == user_id, Entry.day == day, Entry.deleted.is_(False)
-            )
+            select(Entry)
+            .where(Entry.user_id == user_id, Entry.day == day, Entry.deleted.is_(False))
+            .order_by(Entry.habit_id)
         )
     }
     note = db.get(DayNote, (user_id, day))

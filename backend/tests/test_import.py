@@ -517,9 +517,10 @@ def test_only_one_import_runs_and_few_wait_unread(web, monkeypatch):
             connections.append(engine.pool.checkedout())
             time.sleep(0.01)
         monkeypatch.setattr(import_jobs, "WAITING_AT_MOST", 0)  # the waiting line is full
+        monkeypatch.setattr(import_jobs, "ANSWER_WITHIN_S", 60)
         began = time.monotonic()
         replies.append(other.post("/api/import", json=file))
-        assert time.monotonic() - began < 0.9  # refused at once
+        assert time.monotonic() - began < 30  # refused at once, not after a minute in line
         for reply in replies:
             assert (reply.status_code, reply.headers["retry-after"]) == (503, "5")
             assert reply.json()["detail"] == "The server is busy. Try again in a moment."

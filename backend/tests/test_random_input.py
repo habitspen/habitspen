@@ -6,9 +6,13 @@ or extra fields. No reply may be a server error (5xx).
 
 Each request is sent as a signed-in phone with a session of its own, so routes
 that sign out (logout, revoking devices, a password change) don't stop the
-rest. The quick run here tries 25 requests per route, new ones every run; a
-failure prints the request as a curl command to repeat it. The longer run
-(backend/AGENTS.md) sets HABITS_FUZZ_EXAMPLES, e.g. to 1000.
+rest. A failure prints the request as a curl command to repeat it.
+
+The run here tries 50 requests per route, always the same ones: it turns red
+because of the change being tested, never because this time the dice found
+something older. New requests every time are for the long run, which sets
+HABITS_FUZZ_EXAMPLES (deep-checks.yml every week; by hand e.g. 1000,
+backend/AGENTS.md).
 """
 
 import json
@@ -28,7 +32,8 @@ from app.services.store import now_ms
 
 from .conftest import EMAIL, PHONE_APP, OwnerSession, client_for, user_id
 
-EXAMPLES = int(os.environ.get("HABITS_FUZZ_EXAMPLES", "25"))
+LONG_RUN = "HABITS_FUZZ_EXAMPLES" in os.environ
+EXAMPLES = int(os.environ.get("HABITS_FUZZ_EXAMPLES", "50"))
 
 # The API description, built in-process: production doesn't serve
 # /api/openapi.json (HABITS_API_DOCS=false), and this test must not depend on
@@ -98,7 +103,13 @@ def data():
 
 
 @schema.parametrize()
-@settings(max_examples=EXAMPLES, deadline=None, suppress_health_check=list(HealthCheck), database=None)
+@settings(
+    max_examples=EXAMPLES,
+    derandomize=not LONG_RUN,
+    deadline=None,
+    suppress_health_check=list(HealthCheck),
+    database=None,
+)
 def test_no_input_makes_the_server_fail(case, data):
     uid, shared_client = data
     # Auth-mutating routes (logout, revoke, password change, delete, not-me)

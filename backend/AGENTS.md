@@ -60,7 +60,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 ```powershell
 cd backend
 uv sync --locked
-.venv\Scripts\python -m pytest                    # 639 tests on temp PG as habits_app
+.venv\Scripts\python -m pytest                    # 643 tests on temp PG as habits_app
 .venv\Scripts\python devdb.py check-migrations    # fails if models.py drifted from Alembic
 ```
 

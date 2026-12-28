@@ -32,6 +32,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 
 ### 2. Technical Architecture (`docs/architecture/`)
 - [testing.md](architecture/testing.md) — All test suites, Docker test runners, CI pipeline, locked dependencies, performance & load baselines
+- [testing-without-chance.md](architecture/testing-without-chance.md) — Why no check may fail by chance, what guards against it, rules for new tests
 - [backend-overview-for-learning.md](architecture/backend-overview-for-learning.md) — The backend explained for a beginner and for an agent that teaches one: parts, language, one request followed end to end, learning order, exercises
 - [backend-data-and-sync.md](architecture/backend-data-and-sync.md) — PostgreSQL locking/concurrency, `store.py` rules, sync protocol & app versions, migrations `0001`–`0024`
 - [backend-security-and-ops.md](architecture/backend-security-and-ops.md) — Database roles & RLS, accounts/email guard, limits, housekeeping, monitoring & watchdog, pytest suite guide

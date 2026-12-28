@@ -37,13 +37,18 @@ from sqlalchemy import create_engine, select, text, update  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 
 from app import models  # noqa: E402
-from app.db import engine  # noqa: E402
+from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app import import_jobs, monitor  # noqa: E402
 from app.limits import reset_clean_up_timer  # noqa: E402
 from app.routers import stats  # noqa: E402
 from app.security import SESSION_COOKIE, hash_password, new_session_token  # noqa: E402
 from app.services.store import now_ms  # noqa: E402
+
+from . import ordered_reads  # noqa: E402
+
+# Every read of several records must have a complete order (ordered_reads.py).
+ordered_reads.watch(SessionLocal)
 
 # The import thread (app/import_jobs.py) works when a file arrives, but doesn't
 # look by itself for what a test left on purpose.
@@ -314,7 +319,9 @@ def _clean(_app):
             )
         )
         db.commit()
+    ordered_reads.taken()
     yield
+    assert ordered_reads.taken() == [], "records read in no fixed order (tests/ordered_reads.py)"
 
 
 @pytest.fixture

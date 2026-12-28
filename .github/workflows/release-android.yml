@@ -21,7 +21,7 @@ jobs:
   check:
     name: Kotlin app, checks and release build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: frontends/android

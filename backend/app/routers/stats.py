@@ -195,7 +195,7 @@ def _habits(db: Session, user_id: int) -> list[Habit]:
         db.scalars(
             select(Habit)
             .where(Habit.user_id == user_id, Habit.deleted.is_(False))
-            .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+            .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
         )
     )
 
@@ -341,6 +341,7 @@ def mood_stats(
         journal_rows = db.execute(
             select(JournalEntry.day, JournalEntry.entry_at, JournalEntry.id, JournalEntry.mood)
             .where(*filters)
+            .order_by(JournalEntry.day, JournalEntry.entry_at, JournalEntry.id)
             .execution_options(yield_per=CHUNK_ROWS)
         ).all()
         return habits, values, journal_rows
@@ -549,7 +550,7 @@ def export_json(auth: AuthDep, request: Request, db: DbDep) -> Response:
         query = (
             select(Habit)
             .where(Habit.user_id == user_id, Habit.deleted.is_(False))
-            .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+            .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
         )
         for row in db.scalars(query):
             habit_row = HabitRow.model_validate(row)
@@ -604,9 +605,9 @@ def export_json(auth: AuthDep, request: Request, db: DbDep) -> Response:
                 ("user", lambda: _indented(user, 1)),
                 (
                     "categories",
-                    lambda: rows(Category, CategoryRow, Category.position, func.lower(Category.name), Category.name),
+                    lambda: rows(Category, CategoryRow, Category.position, func.lower(Category.name), Category.name, Category.id),
                 ),
-                ("groups", lambda: rows(Group, GroupRow, Group.position, func.lower(Group.name), Group.name)),
+                ("groups", lambda: rows(Group, GroupRow, Group.position, func.lower(Group.name), Group.name, Group.id)),
                 ("habits", lambda: exported_habits(live_categories, live_groups)),
                 ("entries", entries),
                 ("day_notes", lambda: rows(DayNote, DayNoteRow, DayNote.day)),
@@ -679,12 +680,16 @@ def export_csv(auth: AuthDep, request: Request, db: DbDep) -> Response:
         categories = {
             c.id: c.name
             for c in db.scalars(
-                select(Category).where(Category.user_id == user_id, Category.deleted.is_(False))
+                select(Category)
+                .where(Category.user_id == user_id, Category.deleted.is_(False))
+                .order_by(Category.id)
             )
         }
         groups = {
             g.id: g.name
-            for g in db.scalars(select(Group).where(Group.user_id == user_id, Group.deleted.is_(False)))
+            for g in db.scalars(
+                select(Group).where(Group.user_id == user_id, Group.deleted.is_(False)).order_by(Group.id)
+            )
         }
         habits = {h.id: h for h in _habits(db, user_id)}
         entries = db.execute(
@@ -739,13 +744,17 @@ def export_journal_csv(auth: AuthDep, request: Request, db: DbDep) -> Response:
         journals = {
             j.id: j.name
             for j in db.scalars(
-                select(Journal).where(Journal.user_id == user_id, Journal.deleted.is_(False))
+                select(Journal)
+                .where(Journal.user_id == user_id, Journal.deleted.is_(False))
+                .order_by(Journal.id)
             )
         }
         categories = {
             c.id: c.name
             for c in db.scalars(
-                select(Category).where(Category.user_id == user_id, Category.deleted.is_(False))
+                select(Category)
+                .where(Category.user_id == user_id, Category.deleted.is_(False))
+                .order_by(Category.id)
             )
         }
         habits = {h.id: h.name for h in _habits(db, user_id)}

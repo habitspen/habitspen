@@ -575,7 +575,7 @@ def check_reset_code(body: ResetCodeIn, request: Request, db: DbDep) -> ResetCod
                 EmailLink.used_at.is_(None),
                 EmailLink.expires_at > now_ms(),
             )
-            .order_by(EmailLink.created_at.desc())
+            .order_by(EmailLink.created_at.desc(), EmailLink.token_hash)
             .limit(1)
         )
     right = code is not None and hmac.compare_digest(

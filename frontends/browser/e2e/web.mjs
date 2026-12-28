@@ -7,7 +7,6 @@
 // It drives a browser that is already installed (Edge on Windows, Chrome
 // elsewhere; override with E2E_BROWSER=chrome|msedge) and saves screenshots
 // of every screen to e2e/shots/ for a visual check.
-import { chromium } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +21,7 @@ import {
 } from "./design.mjs";
 import { importChecks } from "./imports.mjs";
 import { routineDay } from "./routine.mjs";
+import { checker, launch, PATIENCE, recordMotion, steady } from "./steady.mjs";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const EMAIL = process.env.E2E_EMAIL ?? "test@example.com";
@@ -38,15 +38,17 @@ const SHOTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "shots");
 fs.mkdirSync(SHOTS, { recursive: true });
 
 const problems = [];
-const results = [];
-function check(name, ok, detail = "") {
-  results.push(
+// Said as it happens, so a run that stops halfway shows how far it came.
+const say = (line) => console.log(line);
+// `eventually` looks again until it is true: see steady.mjs.
+const { check, eventually } = checker((name, ok, detail) => {
+  say(
     `${ok ? "PASS" : "FAIL"}  ${name}${!ok && detail ? "  -> " + detail : ""}`,
   );
   if (!ok) problems.push(name);
-}
+});
 
-const browser = await chromium.launch({ channel: CHANNEL, headless: true });
+const browser = await launch(CHANNEL);
 // Reduced motion: every animation jumps to its end, so screenshots show the
 // settled screen (the app honours the setting the same way for real users).
 const context = await browser.newContext({
@@ -73,13 +75,13 @@ page.on("pageerror", (e) =>
 // Server faults, with the request that got them.
 page.on("response", (r) => {
   if (r.status() >= 500 && !(refusing && r.status() === 503))
-    results.push(
+    say(
       `NOTE  ${r.status()} for ${r.request().method()} ${r.url()} at ${new Date().toISOString()}`,
     );
 });
 // Animations are given a moment to settle before each picture.
 const shot = async (name) => {
-  await page.waitForTimeout(700);
+  await steady(page);
   await page.screenshot({
     path: path.join(SHOTS, name + ".png"),
     fullPage: true,
@@ -125,13 +127,14 @@ check("signed-out visit redirects to /login", true);
 
 // There is no startup animation (the owner's choice, 26 November 2026): the
 // page is simply there. (Section 19 tries it with motion allowed.)
-check(
+await eventually(
   "no startup animation",
-  !(await page.evaluate(
-    () =>
-      document.documentElement.hasAttribute("data-splash") ||
-      document.getElementById("splash") !== null,
-  )),
+  async () =>
+    !(await page.evaluate(
+      () =>
+        document.documentElement.hasAttribute("data-splash") ||
+        document.getElementById("splash") !== null,
+    )),
 );
 
 // Until the page's code has taken over, "Log in" cannot be pressed: the
@@ -167,11 +170,13 @@ check(
     () => document.querySelector('button[type="submit"]')?.disabled === false,
   );
   // The page focuses on the frame after it is ready; give it a few.
-  await page.waitForTimeout(300);
-  check(
+  await steady(page);
+  await eventually(
     "a box chosen while the login page loads keeps the cursor",
-    await page.evaluate(() => document.activeElement?.id === "password"),
-    await page.evaluate(() => document.activeElement?.id || "(none)"),
+    async () =>
+      await page.evaluate(() => document.activeElement?.id === "password"),
+    async () =>
+      await page.evaluate(() => document.activeElement?.id || "(none)"),
   );
 }
 
@@ -220,22 +225,24 @@ await mainNav().getByRole("link", { name: "Tiles", exact: true }).click();
 await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
 {
   const panel = page.getByRole("complementary", { name: "Editor" });
-  check(
+  await eventually(
     'Habits opens on desktop with "Pick something to edit"',
-    await panel
-      .getByRole("heading", { name: "Pick something to edit" })
-      .isVisible(),
+    async () =>
+      await panel
+        .getByRole("heading", { name: "Pick something to edit" })
+        .isVisible(),
   );
 
   // Switch to Routines and create a timed routine (06:30 via exact time) and an untimed one.
   await page.getByRole("tab", { name: /^Routines/ }).click();
   await page.getByRole("button", { name: "New routine" }).first().click();
   await panel.getByRole("heading", { name: "New routine", level: 2 }).waitFor();
-  check(
+  await eventually(
     "Add routine stays disabled until a name is entered",
-    (await panel
-      .getByRole("button", { name: "Add", exact: true })
-      .getAttribute("aria-disabled")) === "true",
+    async () =>
+      (await panel
+        .getByRole("button", { name: "Add", exact: true })
+        .getAttribute("aria-disabled")) === "true",
   );
   await panel.getByLabel("Name").fill("Morning");
   await panel.getByRole("radio", { name: "Green", exact: true }).click();
@@ -246,9 +253,10 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
   // "More options", folded by default with a one-line summary; the routine
   // icon picker is Auto + 20 icons in one grid with no group chips.
   const routineMore = panel.locator("[data-more-options]");
-  check(
+  await eventually(
     "routine editor folds ring settings under More options",
-    (await routineMore.getAttribute("aria-expanded")) === "false" &&
+    async () =>
+      (await routineMore.getAttribute("aria-expanded")) === "false" &&
       (await routineMore.innerText()).includes("Every day · Chime · Pulse") &&
       (await panel.getByRole("radiogroup", { name: "Sound" }).count()) === 0 &&
       (await panel.getByRole("tablist", { name: "Icon groups" }).count()) ===
@@ -274,9 +282,10 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
   await panel.getByLabel("Name").fill("Evening");
   await panel.getByRole("radio", { name: "Gray", exact: true }).click();
   await panel.getByRole("switch", { name: "Start time" }).click();
-  check(
+  await eventually(
     "turning Start time off previews Any and hides reminder controls",
-    (await panel.getByText("No fixed time").isVisible()) &&
+    async () =>
+      (await panel.getByText("No fixed time").isVisible()) &&
       (await panel.getByRole("radiogroup", { name: "Sound" }).count()) === 0 &&
       (await panel.getByRole("radiogroup", { name: "Vibration" }).count()) ===
         0,
@@ -290,22 +299,23 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
 
   await page.getByRole("button", { name: /^Edit Morning, 6:30 AM/ }).waitFor();
   await page.getByRole("button", { name: /^Edit Evening, Any,/ }).waitFor();
-  check(
+  await eventually(
     "routines keep their colour, start time, days, sound and vibration",
-    await page.evaluate(async () => {
-      const cats = await (await fetch("/api/categories")).json();
-      const m = cats.find((c) => c.name === "Morning");
-      const e = cats.find((c) => c.name === "Evening");
-      return (
-        m?.color === "green" &&
-        m?.start_time === "06:30" &&
-        m?.weekdays === 31 &&
-        m?.sound === "sunrise" &&
-        m?.vibration === "heartbeat" &&
-        e?.color === "gray" &&
-        e?.start_time === null
-      );
-    }),
+    async () =>
+      await page.evaluate(async () => {
+        const cats = await (await fetch("/api/categories")).json();
+        const m = cats.find((c) => c.name === "Morning");
+        const e = cats.find((c) => c.name === "Evening");
+        return (
+          m?.color === "green" &&
+          m?.start_time === "06:30" &&
+          m?.weekdays === 31 &&
+          m?.sound === "sunrise" &&
+          m?.vibration === "heartbeat" &&
+          e?.color === "gray" &&
+          e?.start_time === null
+        );
+      }),
   );
 
   // Switch back to Habits and create three habits, one of each type, with
@@ -323,11 +333,12 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
   }) {
     await page.getByRole("button", { name: "New habit" }).first().click();
     await panel.getByRole("heading", { name: "New habit", level: 2 }).waitFor();
-    check(
+    await eventually(
       `Add habit disabled before name (${name})`,
-      (await panel
-        .getByRole("button", { name: "Add", exact: true })
-        .getAttribute("aria-disabled")) === "true",
+      async () =>
+        (await panel
+          .getByRole("button", { name: "Add", exact: true })
+          .getAttribute("aria-disabled")) === "true",
     );
     await panel.getByLabel("Name").fill(name);
     if (icon) {
@@ -400,9 +411,10 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
       const tip = document.activeElement?.querySelector(".hp-iconpick__tip");
       return tip ? getComputedStyle(tip).visibility : null;
     });
-    check(
+    await eventually(
       "new habit editor: More options folded, 11 icon groups, one group shown, name on focus",
-      (await more.getAttribute("aria-expanded")) === "false" &&
+      async () =>
+        (await more.getAttribute("aria-expanded")) === "false" &&
         (await more.innerText()).includes(
           "Medium importance · no routine · no reminder",
         ) &&
@@ -411,12 +423,12 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
         shown > 0 &&
         shown <= 12 &&
         focusedTip === "visible",
-      JSON.stringify({ groups, shown, focusedTip }),
+      () => JSON.stringify({ groups, shown, focusedTip }),
     );
     // Screenshots of the simpler editor: folded, then unfolded, then the
     // same at phone width (the panel becomes a bottom sheet there).
     const editorShot = async (name) => {
-      await page.waitForTimeout(400);
+      await steady(page);
       await page.screenshot({ path: path.join(SHOTS, name + ".png") });
     };
     await editorShot("02a-habit-editor");
@@ -435,11 +447,12 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
   await createHabit({ name: "Study", type: "Percentage" });
   await createHabit({ name: "No sugar", type: "Avoid" });
 
-  check(
+  await eventually(
     "three habits listed with multi-routine chips and saved icon",
-    (await page
-      .locator(".hp-habits__col-h .hp-arow:not(.hp-arow--archived)")
-      .count()) === 3 &&
+    async () =>
+      (await page
+        .locator(".hp-habits__col-h .hp-arow:not(.hp-arow--archived)")
+        .count()) === 3 &&
       (await page.evaluate(async () => {
         const habits = await (await fetch("/api/habits")).json();
         const read = habits.find((h) => h.name === "Read 20 pages");
@@ -455,11 +468,12 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
   // Existing habit: Type is locked; Save stays off until a field changes.
   await page.getByRole("button", { name: /^Edit Read 20 pages\./ }).click();
   await panel.getByRole("heading", { name: "Edit habit", level: 2 }).waitFor();
-  check(
+  await eventually(
     "existing habit locks Type with the owner's explanation",
-    (await panel
-      .getByRole("radiogroup", { name: "Type" })
-      .getAttribute("aria-disabled")) === "true" &&
+    async () =>
+      (await panel
+        .getByRole("radiogroup", { name: "Type" })
+        .getAttribute("aria-disabled")) === "true" &&
       (await panel
         .getByText("Can’t be changed. Make a new habit instead.")
         .isVisible()) &&
@@ -468,11 +482,12 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
         .getAttribute("aria-disabled")) === "true",
   );
   await panel.getByRole("radio", { name: "Violet", exact: true }).click();
-  check(
+  await eventually(
     "changing colour enables Save",
-    (await panel
-      .getByRole("button", { name: "Save", exact: true })
-      .getAttribute("aria-disabled")) === "false",
+    async () =>
+      (await panel
+        .getByRole("button", { name: "Save", exact: true })
+        .getAttribute("aria-disabled")) === "false",
   );
   await panel.getByRole("button", { name: "Save", exact: true }).click();
   await page
@@ -520,11 +535,12 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
     .locator(".hp-toast")
     .filter({ hasText: "Temp habit deleted" })
     .waitFor();
-  check(
+  await eventually(
     "Delete asks first then removes the habit",
-    (await page
-      .locator(".hp-habits__col-h .hp-arow:not(.hp-arow--archived)")
-      .count()) === 3,
+    async () =>
+      (await page
+        .locator(".hp-habits__col-h .hp-arow:not(.hp-arow--archived)")
+        .count()) === 3,
   );
 
   // Routine editor: +15 min shifts 6:30 AM -> 6:45 AM; toggling Study updates membership.
@@ -532,9 +548,10 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
   await page.getByRole("button", { name: /^Edit Morning, 6:30 AM/ }).click();
   await panel.getByRole("button", { name: "15 minutes later" }).click();
   await panel.getByRole("button", { name: "Study" }).click();
-  check(
+  await eventually(
     "routine editor updates habit count and time live",
-    (await panel.getByText("2 picked", { exact: true }).isVisible()) &&
+    async () =>
+      (await panel.getByText("2 picked", { exact: true }).isVisible()) &&
       (await panel.getByRole("button", { name: /6:45 AM/ }).isVisible()),
   );
   await panel.getByRole("button", { name: "Save", exact: true }).click();
@@ -544,11 +561,12 @@ await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
     .filter({ hasText: "Routine saved" })
     .waitFor();
   await page.getByRole("tab", { name: /^Habits/ }).click();
-  check(
+  await eventually(
     "toggling a habit in a routine adds its routine chip",
-    await page
-      .getByRole("button", { name: /^Edit Study\..*Morning/ })
-      .isVisible(),
+    async () =>
+      await page
+        .getByRole("button", { name: /^Edit Study\..*Morning/ })
+        .isVisible(),
   );
 }
 await shot("02-habits");
@@ -668,9 +686,9 @@ await shot("03-today");
 
 // 7. New habits start as wide tiles (no tile field in the editor); Edit
 // layout makes one compact and the size persists in the API across reload.
-check(
+await eventually(
   "new habits start as wide tiles",
-  (await page.locator('.hp-hpi[data-size="wide"]').count()) === 3,
+  async () => (await page.locator('.hp-hpi[data-size="wide"]').count()) === 3,
 );
 await page.getByRole("button", { name: "Edit layout" }).click();
 await page
@@ -682,9 +700,10 @@ await page
   .waitFor();
 // Edit layout hides its button in place, swaps the + for a floating Done,
 // and keeps the done part under its heading (owner, 19 Dec 2026, G3/G4).
-check(
+await eventually(
   "Edit layout: a floating Done replaces the + and the parts stay apart",
-  (await page.locator(".hp-edit-done").isVisible()) &&
+  async () =>
+    (await page.locator(".hp-edit-done").isVisible()) &&
     (await page.locator(".hp-addb").count()) === 0 &&
     !(await page.locator(".hp-edit-btn").isVisible()) &&
     (await page
@@ -698,7 +717,7 @@ check(
 );
 await shot("03b-today-edit-layout");
 await page.getByRole("button", { name: "Done", exact: true }).click();
-await page.waitForTimeout(500);
+await steady(page);
 
 // The count-free Completed heading folds its habits away and opens them
 // again (G2).
@@ -708,16 +727,17 @@ await page.waitForTimeout(500);
     page.getByRole("checkbox", { name: "Read 20 pages, done" }).count();
   const openBefore = (await fold.getAttribute("aria-expanded")) === "true";
   await fold.click();
-  await page.waitForTimeout(400);
+  await steady(page);
   const folded =
     (await fold.getAttribute("aria-expanded")) === "false" &&
     (await readTicks()) === 0;
   await shot("03c-today-completed-folded");
   await fold.click();
-  await page.waitForTimeout(400);
-  check(
+  await steady(page);
+  await eventually(
     "Completed (no count) folds away from its heading and opens again",
-    openBefore &&
+    async () =>
+      openBefore &&
       folded &&
       (await fold.innerText()).trim() === "Completed" &&
       (await fold.getAttribute("aria-expanded")) === "true" &&
@@ -728,10 +748,12 @@ await page.waitForTimeout(500);
 // 8. Everything survives a reload (i.e. it really was saved on the server).
 await page.reload();
 await scoreIs(91);
-check(
+await eventually(
   "values and tile sizes persist after reload",
-  (await page.getByRole("slider", { name: "Study progress" }).inputValue()) ===
-    "70" &&
+  async () =>
+    (await page
+      .getByRole("slider", { name: "Study progress" })
+      .inputValue()) === "70" &&
     (await page
       .getByRole("checkbox", { name: "Read 20 pages, done" })
       .first()
@@ -753,11 +775,12 @@ await shot("04-today-wide");
 // 9. Slipping on the avoid habit lowers the score; Clean restores it.
 await page.getByRole("button", { name: "No sugar, slipped" }).click();
 await scoreIs(63); // (300 + 140 + 0) / 7 = 62.9
-check(
+await eventually(
   "avoid habit: slip lowers score",
-  (await page
-    .getByRole("button", { name: "No sugar, slipped" })
-    .getAttribute("aria-pressed")) === "true",
+  async () =>
+    (await page
+      .getByRole("button", { name: "No sugar, slipped" })
+      .getAttribute("aria-pressed")) === "true",
 );
 await page.getByRole("button", { name: "No sugar, stayed clean" }).click();
 await scoreIs(91);
@@ -772,9 +795,10 @@ await Promise.all([
 await scoreIs(100);
 await page.locator('[data-crown="true"]').first().waitFor();
 await page.locator(".hp-cel-flame").waitFor();
-check(
+await eventually(
   "a perfect day shows 100 score, gold crown, and flame badge",
-  (await page.locator('[data-crown="true"]').count()) >= 1 &&
+  async () =>
+    (await page.locator('[data-crown="true"]').count()) >= 1 &&
     (await page.locator(".hp-cel-flame").isVisible()),
 );
 await Promise.all([
@@ -801,13 +825,14 @@ await scoreIs(91);
   await page.getByText("That change was not saved").first().waitFor();
   // A problem is announced at once (role "alert"), a done toast politely
   // ("status"): bug-fix prompt 10.
-  check(
+  await eventually(
     "a refused save is announced as an alert, not a status",
-    (await page
-      .getByRole("alert")
-      .locator(".hp-toast")
-      .filter({ hasText: "That change was not saved" })
-      .count()) === 1 &&
+    async () =>
+      (await page
+        .getByRole("alert")
+        .locator(".hp-toast")
+        .filter({ hasText: "That change was not saved" })
+        .count()) === 1 &&
       (await page
         .getByRole("status")
         .locator(".hp-toast")
@@ -829,9 +854,9 @@ await scoreIs(91);
   check("a refused save goes back to the saved value", back);
   await page.unroute("**/api/entries/**", refuse);
   await scoreIs(91);
-  check(
+  await eventually(
     "a refused save leaves the score as it was",
-    (await scoreRing().getAttribute("data-daily-score")) === "91",
+    async () => (await scoreRing().getAttribute("data-daily-score")) === "91",
   );
   refusing = false;
 }
@@ -839,11 +864,9 @@ await scoreIs(91);
 // 10c. A date that does not exist in the address opens today, not an error.
 await page.goto(BASE + "/?day=2026-02-31");
 await waitToday();
-check(
+await eventually(
   "an impossible date in the address falls back to today",
-  // No error message on the screen (Next.js keeps an "alert" of its own for
-  // screen readers elsewhere in the page, so look in the content only).
-  !(await page.locator('#content [role="alert"]').count()),
+  async () => !(await page.locator('#content [role="alert"]').count()),
 );
 await page.goto(BASE + "/");
 await scoreIs(91);
@@ -874,9 +897,10 @@ await scoreIs(91);
     /^web\/\d+\.\d+\.\d+$/.test(sent),
     sent,
   );
-  check(
+  await eventually(
     "an out-of-date page says so and offers a reload",
-    (await cover.getByText("Update required").isVisible()) &&
+    async () =>
+      (await cover.getByText("Update required").isVisible()) &&
       (await cover
         .getByText("Reload the page to get the latest version of Habits Pen.")
         .isVisible()) &&
@@ -886,9 +910,9 @@ await scoreIs(91);
   await page.unroute("**/api/days/**", outdated);
   await cover.getByRole("button", { name: "Reload" }).click();
   await waitToday();
-  check(
+  await eventually(
     "after the reload the app is usable again",
-    !(await page.getByRole("alertdialog").count()),
+    async () => !(await page.getByRole("alertdialog").count()),
   );
   refusing = false;
   await page.goto(BASE + "/");
@@ -989,9 +1013,10 @@ await scoreIs(91);
 const tenDaysAgo = daysAgo(10);
 await page.goto(`${BASE}/?day=${tenDaysAgo}`);
 await page.getByRole("button", { name: "Today", exact: true }).waitFor();
-check(
+await eventually(
   "a deep-linked past day opens with its short month header",
-  (await page.locator("h1.hp-thd__month").innerText()).trim() ===
+  async () =>
+    (await page.locator("h1.hp-thd__month").innerText()).trim() ===
     `${shortMonthName(tenDaysAgo)}.`,
 );
 await page.getByRole("button", { name: "Today", exact: true }).click();
@@ -1015,23 +1040,24 @@ await page.getByRole("heading", { name: "Daily score, past year" }).waitFor();
     name: "One square per day, Monday on top, newest week on the right",
   });
   await heatGrid.waitFor();
-  check(
+  await eventually(
     "heatmap has a cell per day",
-    (await heatGrid.getByRole("gridcell").count()) > 360,
+    async () => (await heatGrid.getByRole("gridcell").count()) > 360,
   );
   // Custom SVG trend chart (no Recharts).
   const svgChart = page.locator("svg[role='img']").first();
   await svgChart.waitFor();
-  check(
+  await eventually(
     "custom SVG trend chart rendered without Recharts",
-    (await svgChart.locator("path").count()) >= 2 &&
+    async () =>
+      (await svgChart.locator("path").count()) >= 2 &&
       (await page.locator(".recharts-wrapper").count()) === 0,
   );
-  check(
+  await eventually(
     "completion by habit lists active habits",
-    (await page.locator(".hp-byhabit a.hp-hrow").count()) === 3,
+    async () => (await page.locator(".hp-byhabit a.hp-hrow").count()) === 3,
   );
-  await page.waitForTimeout(1200);
+  await steady(page);
   await shot("05-stats");
 
   // Clicking a heatmap square shows its line and Open day; Open day opens Today on that day.
@@ -1073,14 +1099,15 @@ await page.getByRole("heading", { name: "Daily score, past year" }).waitFor();
     .waitFor();
   check("7/30/90 switch updates both the chart and the habit card", true);
 
-  await page.waitForTimeout(1100);
+  await steady(page);
   const overlay = page.locator("[data-chart-overlay]");
   const obox = await overlay.boundingBox();
   await page.mouse.move(obox.x + obox.width * 0.6, obox.y + obox.height * 0.5);
   await page.locator(".hp-tip").waitFor();
-  check(
+  await eventually(
     "hovering the trend chart shows the dark tooltip",
-    /Daily score/.test(await page.locator(".hp-tip").innerText()) &&
+    async () =>
+      /Daily score/.test(await page.locator(".hp-tip").innerText()) &&
       /7-day average/.test(await page.locator(".hp-tip").innerText()),
   );
   await shot("06-stats-90-hover");
@@ -1089,11 +1116,13 @@ await page.getByRole("heading", { name: "Daily score, past year" }).waitFor();
   await page.getByRole("button", { name: "Show as table" }).click();
   const tableRows = page.locator(".hp-table tbody tr");
   await tableRows.first().waitFor();
-  check(
+  await eventually(
     "Show as table lists the 90-day range newest first",
-    (await tableRows.count()) === 90 &&
+    async () =>
+      (await tableRows.count()) === 90 &&
       (await tableRows.first().innerText()).includes("Yesterday"),
-    `rows=${await tableRows.count()} first=${await tableRows.first().innerText()}`,
+    async () =>
+      `rows=${await tableRows.count()} first=${await tableRows.first().innerText()}`,
   );
   await page.getByRole("button", { name: "Hide table" }).click();
 }
@@ -1111,13 +1140,13 @@ await page.getByRole("heading", { name: "Read 20 pages.", level: 1 }).waitFor();
     .locator('section[aria-label="Habit history by month"]')
     .getByRole("grid");
   await calGrid.waitFor();
-  check(
+  await eventually(
     "habit page shows its month calendar",
-    (await calGrid.getByRole("gridcell").count()) >= 28,
+    async () => (await calGrid.getByRole("gridcell").count()) >= 28,
   );
-  check(
+  await eventually(
     "habit page shows its notes with month",
-    await page.getByText("Finished the second book").isVisible(),
+    async () => await page.getByText("Finished the second book").isVisible(),
   );
   // Tapping a day on the habit calendar selects it and shows Open day.
   await calGrid
@@ -1126,10 +1155,10 @@ await page.getByRole("heading", { name: "Read 20 pages.", level: 1 }).waitFor();
     .click();
   await page.getByRole("link", { name: "Open day" }).waitFor();
   check("tapping a day on the habit calendar shows details and Open day", true);
-  await page.waitForTimeout(900);
+  await steady(page);
   await shot("07-habit-page");
   await page.getByRole("button", { name: "Previous month" }).click();
-  await page.waitForTimeout(500);
+  await steady(page);
   // Opened from Stats -> Back button returns to Stats.
   await page.getByRole("link", { name: "Back to stats" }).click();
   await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
@@ -1178,19 +1207,20 @@ await page.getByRole("heading", { name: "Read 20 pages.", level: 1 }).waitFor();
     .click();
   await page.waitForURL("**/habits");
   await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
-  await page.waitForTimeout(600);
-  check(
+  await steady(page);
+  await eventually(
     "deleting a habit from its page returns to the list",
-    (await page
-      .getByRole("button", { name: /^Edit Short-lived\./ })
-      .count()) === 0 &&
+    async () =>
+      (await page
+        .getByRole("button", { name: /^Edit Short-lived\./ })
+        .count()) === 0 &&
       (await page
         .locator(".hp-habits__col-h .hp-arow:not(.hp-arow--archived)")
         .count()) === 3,
   );
-  check(
+  await eventually(
     'no "deleted" notice flashes on the way out',
-    !(await page.evaluate(() => window.__sawDeletedNotice)),
+    async () => !(await page.evaluate(() => window.__sawDeletedNotice)),
   );
 }
 
@@ -1201,16 +1231,18 @@ await page.goto(BASE + "/settings");
 {
   const tabs = page.getByRole("navigation", { name: "Settings sections" });
   await tabs.getByRole("link").first().waitFor();
-  check(
+  await eventually(
     "Settings has the phone's seven groups, in the phone's order, as tabs",
-    (await tabs.getByRole("link").allInnerTexts()).join(",") ===
+    async () =>
+      (await tabs.getByRole("link").allInnerTexts()).join(",") ===
       "Account,Appearance,Notifications,Privacy & security,Data & sync,AI & MCP,About",
   );
-  check(
+  await eventually(
     "Settings opens on Account, its rows in one white card",
-    (await page
-      .getByRole("heading", { name: "Settings.", level: 1 })
-      .isVisible()) &&
+    async () =>
+      (await page
+        .getByRole("heading", { name: "Settings.", level: 1 })
+        .isVisible()) &&
       (await page
         .getByRole("region", { name: "Account" })
         .getByRole("heading", { name: "Profile", level: 3 })
@@ -1219,20 +1251,24 @@ await page.goto(BASE + "/settings");
         .getByRole("link", { name: "Account", exact: true })
         .getAttribute("aria-current")) === "page",
   );
-  check(
+  await eventually(
     "on a computer the phone's group list and back arrow stay hidden",
-    !(await page
-      .getByRole("navigation", { name: "Settings groups" })
-      .isVisible()) &&
+    async () =>
+      !(await page
+        .getByRole("navigation", { name: "Settings groups" })
+        .isVisible()) &&
       !(await page.getByRole("link", { name: "Back to Settings" }).count()),
   );
   await tabs.getByRole("link", { name: "Notifications" }).click();
   await page.waitForURL("**/settings/notifications");
   const notifRegion = page.getByRole("region", { name: "Notifications" });
   await notifRegion.getByText("Routine · Sunrise · weekdays").waitFor();
-  check(
+  await eventually(
     "Settings › Notifications › What rings lists timed routines and habits, excluding untimed routines",
-    (await notifRegion.getByText("Routine · Sunrise · weekdays").isVisible()) &&
+    async () =>
+      (await notifRegion
+        .getByText("Routine · Sunrise · weekdays")
+        .isVisible()) &&
       (await notifRegion.getByText("Habit reminder · every day").isVisible()) &&
       (await notifRegion.getByText("Evening").count()) === 0,
   );
@@ -1245,17 +1281,19 @@ await page.goto(BASE + "/settings");
   await privacyRegion
     .getByRole("heading", { name: "Signed-in devices", level: 3 })
     .waitFor();
-  check(
+  await eventually(
     "each tab is its own address, marked as the current one",
-    (await tabs
-      .getByRole("link", { name: "Privacy & security" })
-      .getAttribute("aria-current")) === "page",
+    async () =>
+      (await tabs
+        .getByRole("link", { name: "Privacy & security" })
+        .getAttribute("aria-current")) === "page",
   );
-  check(
+  await eventually(
     "a phone-only setting says where it is",
-    await privacyRegion
-      .getByText("Fingerprint lock is set in the Android app")
-      .isVisible(),
+    async () =>
+      await privacyRegion
+        .getByText("Fingerprint lock is set in the Android app")
+        .isVisible(),
   );
   await shot("08a-settings-privacy");
 }
@@ -1352,11 +1390,12 @@ check(
   );
 }
 await page.goto(BASE + "/settings/about");
-check(
+await eventually(
   "Settings links to the privacy policy",
-  (await page
-    .getByRole("link", { name: "Read the privacy policy" })
-    .getAttribute("href")) === "/privacy",
+  async () =>
+    (await page
+      .getByRole("link", { name: "Read the privacy policy" })
+      .getAttribute("href")) === "/privacy",
 );
 
 // 16a. Appearance: 4-theme picker (Light, Dark, Black, Liquid Glass),
@@ -1367,12 +1406,13 @@ await page.goto(BASE + "/settings/appearance");
     name: "Celebrate perfect days",
   });
   await celebrate.waitFor();
-  check(
+  await eventually(
     "Appearance offers the 4-theme picker with no legacy accent colours or backgrounds",
-    (await page
-      .getByRole("radiogroup", { name: "Theme" })
-      .getByRole("radio")
-      .count()) === 4 &&
+    async () =>
+      (await page
+        .getByRole("radiogroup", { name: "Theme" })
+        .getByRole("radio")
+        .count()) === 4 &&
       !(await page.getByRole("radiogroup", { name: "Background" }).count()) &&
       !(await page.getByRole("radio", { name: "Periwinkle" }).count()),
   );
@@ -1382,9 +1422,10 @@ await page.goto(BASE + "/settings/appearance");
       motion: localStorage.getItem("motion"),
       attribute: document.documentElement.dataset.motion ?? null,
     }));
-  check(
+  await eventually(
     "celebrations are on, and motion follows the device, by default",
-    (await celebrate.getAttribute("aria-checked")) === "true" &&
+    async () =>
+      (await celebrate.getAttribute("aria-checked")) === "true" &&
       (await page
         .getByRole("radio", { name: "Match device", exact: true })
         .getAttribute("aria-checked")) === "true" &&
@@ -1418,15 +1459,16 @@ await page.goto(BASE + "/settings/appearance");
   );
   await celebrate.click();
   await page.getByRole("radio", { name: "Reduce", exact: true }).click();
-  check(
+  await eventually(
     "Celebrations off and Reduce motion are remembered in this browser",
-    JSON.stringify(await stored()) ===
+    async () =>
+      JSON.stringify(await stored()) ===
       JSON.stringify({
         celebrations: "off",
         motion: "reduce",
         attribute: "reduce",
       }),
-    JSON.stringify(await stored()),
+    async () => JSON.stringify(await stored()),
   );
   await shot("08-settings-appearance");
   // With the app's code blocked, only the inline script in <head> runs: it
@@ -1443,21 +1485,23 @@ await page.goto(BASE + "/settings/appearance");
   await page.locator('button[data-theme-option="light"]').click();
   await page.reload();
   await celebrate.waitFor();
-  check(
+  await eventually(
     "Reduce motion and saved theme are on <html> before the app's code runs, and survive reload",
-    early.motion === "reduce" &&
+    async () =>
+      early.motion === "reduce" &&
       early.theme === "dark" &&
       (await celebrate.getAttribute("aria-checked")) === "false" &&
       (await page
         .getByRole("radio", { name: "Reduce", exact: true })
         .getAttribute("aria-checked")) === "true",
-    JSON.stringify(early),
+    () => JSON.stringify(early),
   );
   await celebrate.click();
   await page.getByRole("radio", { name: "Match device", exact: true }).click();
-  check(
+  await eventually(
     "switching back clears both",
-    JSON.stringify(await stored()) ===
+    async () =>
+      JSON.stringify(await stored()) ===
       JSON.stringify({ celebrations: null, motion: null, attribute: null }),
   );
 }
@@ -1627,7 +1671,7 @@ await page.goto(BASE + "/settings/appearance");
   });
   await loading.goto(BASE + "/");
   await loading.locator("h1.hp-thd__month").waitFor();
-  await loading.waitForTimeout(1000);
+  await steady(loading);
   const seen = await loading.evaluate(() => [
     ...new Set(window.accentsSeen.filter(Boolean)),
   ]);
@@ -1671,10 +1715,11 @@ await page.getByRole("button", { name: "Save", exact: true }).click();
 await page.locator(".hp-toast").getByText("Name saved").waitFor();
 await page.reload();
 await page.getByLabel("Name", { exact: true }).waitFor();
-check(
+await eventually(
   "Settings opens with the saved name in its box, and Save off until it changes",
-  (await page.getByLabel("Name", { exact: true }).inputValue()) ===
-    "Tess Tester" &&
+  async () =>
+    (await page.getByLabel("Name", { exact: true }).inputValue()) ===
+      "Tess Tester" &&
     (await page
       .getByRole("button", { name: "Save", exact: true })
       .getAttribute("aria-disabled")) === "true",
@@ -1704,15 +1749,16 @@ check(
   await next.fill("long enough now");
   await repeat.fill("long enough not");
   const mismatch = await problem();
-  check(
+  await eventually(
     "the password form says what is wrong, and stays off until it's right",
-    whileTyping === 0 &&
+    async () =>
+      whileTyping === 0 &&
       tooShort === "Use at least 8 characters." &&
       mismatch === "The passwords don’t match." &&
       (await account
         .getByRole("button", { name: "Change password" })
         .getAttribute("aria-disabled")) === "true",
-    JSON.stringify({ whileTyping, tooShort, mismatch }),
+    () => JSON.stringify({ whileTyping, tooShort, mismatch }),
   );
   await next.fill("");
   await repeat.fill("");
@@ -1788,9 +1834,9 @@ check(
   await page.getByRole("button", { name: "Sign out Work laptop" }).click();
   await page.locator(".hp-toast").getByText("Work laptop signed out").waitFor();
   await list.getByText("Work laptop").waitFor({ state: "detached" });
-  check(
+  await eventually(
     "another device signs out on its own",
-    (await list.getByText("Pixel 7").count()) === 1,
+    async () => (await list.getByText("Pixel 7").count()) === 1,
   );
   // Since bug-fix prompt 03 the button asks first, in a sheet of its own.
   await page
@@ -1805,9 +1851,10 @@ check(
     .getByText(/^\d+ devices? signed out$/)
     .waitFor();
   await list.getByText("Pixel 7").waitFor({ state: "detached" });
-  check(
+  await eventually(
     '"Sign out all other devices" leaves only this browser',
-    (await list.getByRole("listitem").count()) === 1 &&
+    async () =>
+      (await list.getByRole("listitem").count()) === 1 &&
       (await list.getByText("this device").count()) === 1 &&
       !(await page
         .getByRole("button", { name: "Sign out all other devices" })
@@ -1819,9 +1866,10 @@ check(
 // rail (the sidebar, its Ctrl+B and its saved width are gone).
 {
   const rail = page.locator(".hp-rail");
-  check(
+  await eventually(
     "Settings has the 88px rail with Settings current, and no sidebar",
-    (await rail.evaluate((el) => el.offsetWidth)) === 88 &&
+    async () =>
+      (await rail.evaluate((el) => el.offsetWidth)) === 88 &&
       (await rail
         .getByRole("link", { name: "Settings", exact: true })
         .getAttribute("aria-current")) === "page" &&
@@ -1829,12 +1877,13 @@ check(
   );
   await page.locator("body").click({ position: { x: 600, y: 5 } });
   await page.keyboard.press("Control+b");
-  await page.waitForTimeout(300);
-  check(
+  await steady(page);
+  await eventually(
     "Ctrl+B changes nothing (there is no sidebar to fold)",
-    (await page.evaluate(
-      () => document.documentElement.dataset.sidebar ?? null,
-    )) === null && (await rail.evaluate((el) => el.offsetWidth)) === 88,
+    async () =>
+      (await page.evaluate(
+        () => document.documentElement.dataset.sidebar ?? null,
+      )) === null && (await rail.evaluate((el) => el.offsetWidth)) === 88,
   );
   await rail.getByRole("link", { name: "Stats", exact: true }).click();
   await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
@@ -1842,11 +1891,12 @@ check(
     const active = el.querySelector('a[aria-current="page"]');
     return Boolean(active && active.classList.contains("is-on"));
   });
-  check(
+  await eventually(
     "the destination pressed is marked as the current active button in the rail",
-    (await rail
-      .getByRole("link", { name: "Stats", exact: true })
-      .getAttribute("aria-current")) === "page" && railActive,
+    async () =>
+      (await rail
+        .getByRole("link", { name: "Stats", exact: true })
+        .getAttribute("aria-current")) === "page" && railActive,
   );
 }
 
@@ -1854,11 +1904,12 @@ check(
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(BASE + "/");
 await scoreIs(91);
-check(
+await eventually(
   "no sideways scroll on Today (phone)",
-  await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  ),
+  async () =>
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
 );
 {
   // Every day in the week strip carries its month in its label.
@@ -1904,11 +1955,12 @@ check(
 await shot("10-today-phone");
 await page.goto(BASE + "/habits");
 await page.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
-check(
+await eventually(
   "no sideways scroll on Habits (phone)",
-  await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  ),
+  async () =>
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
 );
 await page.getByRole("button", { name: /^Edit Study\./ }).click();
 await page
@@ -1916,11 +1968,12 @@ await page
   .getByRole("link", { name: "View history & stats" })
   .click();
 await page.getByRole("heading", { name: "Study.", level: 1 }).waitFor();
-check(
+await eventually(
   "no sideways scroll on a habit's page (phone)",
-  await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  ),
+  async () =>
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
 );
 await shot("11-habit-page-phone");
 await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -1932,11 +1985,12 @@ await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
 {
   const calSection = page.locator('section[aria-label="Daily score by month"]');
   await calSection.waitFor();
-  check(
+  await eventually(
     "no sideways scroll on Stats (phone)",
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
+    async () =>
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
   );
   const firstMonth = await calSection.locator("h2").innerText();
   // Swipe right to move to previous month.
@@ -1945,7 +1999,7 @@ await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
   await page.mouse.down();
   await page.mouse.move(gridBox.x + 180, gridBox.y + 40, { steps: 5 });
   await page.mouse.up();
-  await page.waitForTimeout(300);
+  await steady(page);
   const prevMonth = await calSection.locator("h2").innerText();
   check(
     "phone Stats month calendar swipes to the previous month",
@@ -1953,7 +2007,7 @@ await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
     `${firstMonth} -> ${prevMonth}`,
   );
   await calSection.getByRole("button", { name: "Next month" }).click();
-  await page.waitForTimeout(300);
+  await steady(page);
   await calSection
     .locator('button[role="gridcell"]:not([aria-disabled="true"])')
     .first()
@@ -1966,7 +2020,7 @@ await page.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
     .first()
     .click();
 }
-await page.waitForTimeout(900);
+await steady(page);
 await shot("13-stats-phone");
 
 // 17b. A day as a routine, with its own account: five collections with
@@ -2049,9 +2103,9 @@ if (ROUTINE_EMAIL) {
     name: "How is Habits Pen funded without ads or paid tiers?",
   });
   await q1.click();
-  check(
+  await eventually(
     "the landing page renders with interactive FAQ",
-    (await q1.getAttribute("aria-expanded")) === "true",
+    async () => (await q1.getAttribute("aria-expanded")) === "true",
   );
   const seo = await page.evaluate(() => {
     const canonical =
@@ -2164,10 +2218,11 @@ await page.getByRole("heading", { name: "Settings.", level: 1 }).waitFor();
   const rows = (await groups.locator(".hp-glist__name").allInnerTexts()).join(
     ",",
   );
-  check(
+  await eventually(
     "on a phone Settings shows the profile card and 7-row grouped card with live values and no sideways scroll",
-    rows ===
-      "Account,Appearance,Notifications,Privacy & security,Data & sync,AI & MCP,About" &&
+    async () =>
+      rows ===
+        "Account,Appearance,Notifications,Privacy & security,Data & sync,AI & MCP,About" &&
       (await page.getByRole("link", { name: /^Account: / }).isVisible()) &&
       (await page
         .getByText(/^Habits Pen for the web · version \d+\.\d+\.\d+$/)
@@ -2178,7 +2233,7 @@ await page.getByRole("heading", { name: "Settings.", level: 1 }).waitFor();
       (await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
       )),
-    rows,
+    () => rows,
   );
   await shot("13b-settings-phone");
   const bar = () =>
@@ -2197,16 +2252,19 @@ await page.getByRole("heading", { name: "Settings.", level: 1 }).waitFor();
     .getByRole("heading", { name: "Export your data", level: 3 })
     .waitFor();
   const inGroup = await bar();
-  check(
+  await eventually(
     "a group opens as its own page: back arrow, its title, the bottom bar slid away",
-    (await page.getByRole("link", { name: "Back to Settings" }).isVisible()) &&
+    async () =>
+      (await page
+        .getByRole("link", { name: "Back to Settings" })
+        .isVisible()) &&
       (await page
         .getByRole("heading", { name: "Data & sync", level: 1 })
         .isVisible()) &&
       inGroup.hidden &&
       inGroup.inert &&
       !inGroup.onScreen,
-    JSON.stringify(inGroup),
+    () => JSON.stringify(inGroup),
   );
   await shot("13c-settings-data-phone");
   await page.getByRole("link", { name: "Back to Settings" }).click();
@@ -2237,15 +2295,16 @@ await page.getByRole("heading", { name: "Settings.", level: 1 }).waitFor();
   );
 }
 await page.goto(BASE + "/settings/nothing-here");
-check(
+await eventually(
   "an unknown group of Settings is not found",
-  await page
-    .getByRole("heading", { name: "Page not found" })
-    .waitFor({ timeout: 10_000 })
-    .then(
-      () => true,
-      () => false,
-    ),
+  async () =>
+    await page
+      .getByRole("heading", { name: "Page not found" })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      ),
 );
 await shot("13d-settings-unknown-group");
 
@@ -2301,16 +2360,17 @@ await shot("13d-settings-unknown-group");
   const members = await page
     .locator(`[data-group-part="${groupId}"] [data-habit-row]`)
     .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-habit-row")));
-  check(
+  await eventually(
     "Group mode: picked habits get a new group, named in a sheet",
-    moveLabel === "Move 2 to a group" &&
+    async () =>
+      moveLabel === "Move 2 to a group" &&
       picked === 2 &&
       refused.includes('"Completed" is used for done habits on Today') &&
       members.length === 2 &&
       pair.every((id) => members.includes(id)) &&
       (await page.locator('[data-habit-row][aria-pressed="true"]').count()) ===
         0,
-    JSON.stringify({ moveLabel, picked, refused, members }),
+    () => JSON.stringify({ moveLabel, picked, refused, members }),
   );
   await shot("10f-groups-tiles-phone");
 
@@ -2374,13 +2434,14 @@ await shot("13d-settings-unknown-group");
       `[data-habit-section="completed"] .hp-hpi[data-habit-id="${done}"]`,
     )
     .count();
-  check(
+  await eventually(
     "Today: the group's not-done tile under its heading, the done one in Completed",
-    (await todayFold.getAttribute("aria-expanded")) === "true" &&
+    async () =>
+      (await todayFold.getAttribute("aria-expanded")) === "true" &&
       inGroup.length === 1 &&
       inGroup[0] === todo &&
       doneInCompleted === 1,
-    JSON.stringify({ inGroup, doneInCompleted }),
+    () => JSON.stringify({ inGroup, doneInCompleted }),
   );
   await shot("10g-groups-today-phone");
   await todayFold.click();
@@ -2447,9 +2508,10 @@ await shot("13d-settings-unknown-group");
   await edit.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Done grouping" }).click();
   const finalHabits = await apiHabits();
-  check(
+  await eventually(
     "deleting a group keeps its habits, without a group",
-    (await page.locator("h3[data-group-heading]").count()) === 0 &&
+    async () =>
+      (await page.locator("h3[data-group-heading]").count()) === 0 &&
       pair.every((id) => finalHabits.some((h) => h.id === id && !h.group_id)),
   );
 }
@@ -2496,17 +2558,17 @@ check(
     );
 
   await tab.goto(BASE + "/login");
-  check(
+  await eventually(
     "after 8 hours away, the login page opens with no startup animation",
-    await noIntro(),
+    async () => await noIntro(),
   );
   await tab.getByLabel("Email").fill(EMAIL);
   await tab.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await logInButton(tab).click();
   await waitToday(tab);
-  check(
+  await eventually(
     "signing in opens Today straight away, with no startup animation",
-    tab.url() === BASE + "/" && (await noIntro()),
+    async () => tab.url() === BASE + "/" && (await noIntro()),
   );
 
   // The page as sent carries no cover of its own.
@@ -2617,6 +2679,7 @@ check(
     reducedMotion: "no-preference",
   });
   const tab = await moving.newPage();
+  const { begun, forget } = await recordMotion(tab);
   const errors = [];
   tab.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
   tab.on("console", (m) => {
@@ -2626,78 +2689,61 @@ check(
   await tab.waitForFunction(
     () => document.querySelector('button[type="submit"]')?.disabled === false,
   );
-  const floating = await tab.evaluate(
-    () =>
-      document
-        .getAnimations()
-        .filter(
-          (a) =>
-            a.playState === "running" &&
-            [...(a.effect?.target?.classList ?? [])].some((c) =>
-              /^hp-f[1-7]$/.test(c),
-            ),
-        ).length,
-  );
-  check(
+  const floating = () =>
+    tab.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter(
+            (a) =>
+              a.playState === "running" &&
+              [...(a.effect?.target?.classList ?? [])].some((c) =>
+                /^hp-f[1-7]$/.test(c),
+              ),
+          ).length,
+    );
+  await eventually(
     "the collage floats beside the form, each piece on its own rhythm",
-    floating === 7,
-    String(floating),
+    async () => (await floating()) === 7,
+    floating,
   );
 
+  await forget();
   await tab.getByRole("button", { name: "Sign up", exact: true }).click();
-  const motion = await tab.evaluate(() => {
-    const running = document.getAnimations();
-    /** opacity's delay and duration on one element, in ms. */
-    const fade = (element) => {
-      const found = running.find(
-        (a) =>
-          a.effect?.target === element && a.transitionProperty === "opacity",
-      );
-      const timing = found?.effect.getTiming();
-      return timing && [timing.delay, timing.duration];
-    };
-    const [leaving, arriving] = document.querySelectorAll(
-      ".hp-head-wide > div",
-    );
-    const pill = document.querySelector(".hp-toggle__pill");
-    return {
-      leaving: fade(leaving),
-      arriving: fade(arriving),
-      springs: running.some(
-        (a) =>
-          a.effect?.target === pill && a.transitionProperty === "transform",
-      ),
-      stretches: running.some(
-        (a) =>
-          a.effect?.target === pill.firstElementChild &&
-          a.animationName === "hp-stretch",
-      ),
-      rows: running.some(
-        (a) =>
-          a.effect?.target === document.querySelector(".hp-expand") &&
-          a.transitionProperty === "grid-template-rows",
-      ),
-    };
-  });
-  check(
+  const has = async (selector, name) =>
+    (await begun(selector)).find((m) => m.name === name);
+  const said = (selector) => async () => JSON.stringify(await begun(selector));
+  await eventually(
     "switching springs the toggle's pill across, stretching as it goes",
-    motion.springs && motion.stretches,
-    JSON.stringify(motion),
+    async () =>
+      (await has(".hp-toggle__pill", "transform"))?.duration > 0 &&
+      (await has(".hp-toggle__pill > *", "hp-stretch"))?.duration > 0,
+    said(".hp-toggle__pill, .hp-toggle__pill > *"),
   );
-  check(
+  const fade = async (nth) => {
+    const it = await has(`.hp-head-wide > div:nth-of-type(${nth})`, "opacity");
+    return `${it?.delay},${it?.duration}`;
+  };
+  await eventually(
     "the leaving words go at once, the arriving ones a beat later",
-    motion.leaving?.join() === "0,180" && motion.arriving?.join() === "110,420",
-    JSON.stringify(motion),
+    async () => (await fade(1)) === "0,180" && (await fade(2)) === "110,420",
+    said(".hp-head-wide > div"),
   );
-  check("the Name row opens smoothly", motion.rows, JSON.stringify(motion));
-  await tab.waitForTimeout(900);
+  await eventually(
+    "the Name row opens smoothly",
+    async () => (await has(".hp-expand", "grid-template-rows"))?.duration > 0,
+    said(".hp-expand"),
+  );
+  await steady(tab);
   await tab.screenshot({ path: path.join(SHOTS, "19b-signup-switched.png") });
-  check(
+  await eventually(
     "the switch happens in place: the address and the tab's title follow, no errors",
-    tab.url() === BASE + "/signup" &&
+    async () =>
+      tab.url() === BASE + "/signup" &&
       (await tab.title()) === "Sign up · Habits Pen" &&
       errors.length === 0,
-    JSON.stringify({ url: tab.url(), title: await tab.title(), errors }),
+    async () =>
+      JSON.stringify({ url: tab.url(), title: await tab.title(), errors }),
   );
   await moving.close();
 
@@ -2724,7 +2770,7 @@ check(
 // writes them to (E2E_MAIL_DIR).
 const MAIL = process.env.E2E_MAIL_DIR;
 if (!MAIL) {
-  results.push(
+  say(
     "SKIP  20. accounts: no E2E_MAIL_DIR (run through scripts/test_web_e2e.py)",
   );
 } else {
@@ -2746,7 +2792,7 @@ if (!MAIL) {
       problems.push("pageerror (accounts): " + String(e).slice(0, 300)),
     );
     const snap = async (name) => {
-      await tab.waitForTimeout(500);
+      await steady(tab);
       await tab.screenshot({
         path: path.join(SHOTS, name + ".png"),
         fullPage: true,
@@ -2783,10 +2829,10 @@ if (!MAIL) {
         typeof subject === "string"
           ? m.subject === subject
           : subject.test(m.subject);
-      for (let i = 0; i < 50; i++) {
+      for (const until = Date.now() + PATIENCE; Date.now() < until;) {
         const found = mailTo(address).filter(wanted);
         if (found.length) return found[found.length - 1];
-        await tab.waitForTimeout(200);
+        await new Promise((r) => setTimeout(r, 50));
       }
       throw new Error(`no email "${subject}" to ${address}`);
     }
@@ -2832,9 +2878,10 @@ if (!MAIL) {
       .getByRole("heading", { name: /Build the habits you keep/i, level: 1 })
       .waitFor();
     const siteText = await tab.locator(".hp-site").innerText();
-    check(
+    await eventually(
       "main website opens signed out with privacy, terms, and sign-up links",
-      tab.url() === BASE + "/site" &&
+      async () =>
+        tab.url() === BASE + "/site" &&
         siteText.includes("Habits Pen") &&
         siteText.includes("support@habitspen.com") &&
         (await tab.locator('a[href="/signup"]').count()) > 0 &&
@@ -2866,18 +2913,19 @@ if (!MAIL) {
     await tab.getByLabel("Password", { exact: true }).fill(SAM_PASSWORD);
     await tab.getByRole("button", { name: "Create account" }).click();
     await heading("Check your email").waitFor();
-    check(
+    await eventually(
       "after sign-up the page says where the link went",
-      (await tab.getByText(SAM).count()) > 0,
+      async () => (await tab.getByText(SAM).count()) > 0,
     );
     await snap("accounts-02-signup-sent");
 
     // Signing in before confirming says so, and offers a new link.
     await signIn(SAM, SAM_PASSWORD);
     await tab.getByRole("button", { name: "Send a new link" }).waitFor();
-    check(
+    await eventually(
       "signing in before confirming explains why",
-      (await tab.getByText("Confirm your email address first").count()) > 0,
+      async () =>
+        (await tab.getByText("Confirm your email address first").count()) > 0,
     );
     await snap("accounts-03-login-unconfirmed");
     await tab.getByRole("button", { name: "Send a new link" }).click();
@@ -2922,9 +2970,10 @@ if (!MAIL) {
     await dialog
       .getByRole("heading", { name: "Check your new inbox" })
       .waitFor();
-    check(
+    await eventually(
       "the change-email dialog names the new address and the one still in use",
-      (await dialog.getByText(SAM2).count()) > 0 &&
+      async () =>
+        (await dialog.getByText(SAM2).count()) > 0 &&
         (await dialog
           .getByText(`Until then you log in with ${SAM}.`)
           .count()) === 1,
@@ -2938,9 +2987,10 @@ if (!MAIL) {
     await mail(SAM, "Your Habits Pen email address is about to change");
     await tab.goto(change.link);
     await heading("Confirm your new email").waitFor();
-    check(
+    await eventually(
       "the new-address page names both addresses",
-      (await tab.getByText(SAM, { exact: true }).count()) > 0 &&
+      async () =>
+        (await tab.getByText(SAM, { exact: true }).count()) > 0 &&
         (await tab.getByText(SAM2, { exact: true }).count()) > 0,
     );
     await snap("accounts-06-confirm-email");
@@ -3087,11 +3137,12 @@ if (!MAIL) {
       .click();
     await heading("Sign-up deleted").waitFor();
     await snap("accounts-18-not-signed-up-done");
-    check(
+    await eventually(
       '"I didn\'t sign up" says until when (with the month) no sign-up emails go there',
-      /until \d{1,2} [A-Z][a-z]+ \d{4}/.test(
-        (await tab.locator("body").innerText()).replace(/\s+/g, " "),
-      ),
+      async () =>
+        /until \d{1,2} [A-Z][a-z]+ \d{4}/.test(
+          (await tab.locator("body").innerText()).replace(/\s+/g, " "),
+        ),
     );
     await tab.goto(BASE + "/signup");
     await tab.getByLabel("Email").fill(STRANGER);
@@ -3137,9 +3188,9 @@ if (!MAIL) {
     );
     await tab.goto(BASE + "/login");
     await heading("Welcome back").waitFor();
-    check(
+    await eventually(
       "the sign-in and sign-up pages fit a phone's width",
-      signupFits && (await fits()),
+      async () => signupFits && (await fits()),
     );
 
     // 21. Recent activity and "This wasn't me": a new person's sign-ins and a
@@ -3175,9 +3226,9 @@ if (!MAIL) {
     const emailsSwitch = tab.getByRole("switch", {
       name: "Email me about new sign-ins",
     });
-    check(
+    await eventually(
       "new sign-in emails are off by default",
-      (await emailsSwitch.getAttribute("aria-checked")) === "false",
+      async () => (await emailsSwitch.getAttribute("aria-checked")) === "false",
     );
     await Promise.all([
       tab.waitForResponse(
@@ -3201,9 +3252,9 @@ if (!MAIL) {
       name: "Email me about new sign-ins",
     });
     await reloaded.waitFor();
-    check(
+    await eventually(
       "the switch turns them on, and stays on",
-      (await reloaded.getAttribute("aria-checked")) === "true",
+      async () => (await reloaded.getAttribute("aria-checked")) === "true",
     );
 
     // Someone else, in another browser: a wrong password first.
@@ -3229,7 +3280,7 @@ if (!MAIL) {
     // Which address answered, when one fails (the console message doesn't say).
     away.on("response", (r) => {
       if (r.status() >= 404 && r.status() !== 410 && r.status() !== 422)
-        results.push(
+        say(
           `NOTE  other browser: ${r.status()} ${r.request().method()} ${r.url()}`,
         );
     });
@@ -3270,13 +3321,14 @@ if (!MAIL) {
     await heading("Wasn't you?").waitFor();
     // The subtitle comes in just after the heading.
     await tab.getByText(ALEX, { exact: true }).first().waitFor();
-    check(
+    await eventually(
       'the "This wasn\'t me" page names the account and asks before acting',
-      (await tab
-        .getByRole("button", {
-          name: "Secure my account",
-        })
-        .count()) === 1,
+      async () =>
+        (await tab
+          .getByRole("button", {
+            name: "Secure my account",
+          })
+          .count()) === 1,
     );
     await snap("activity-02-not-me");
     await tab
@@ -3336,16 +3388,17 @@ if (!MAIL) {
     await waitToday(tab);
     await tab.goto(BASE + "/settings/privacy");
     await recent.getByText("Password reset by email").waitFor();
-    check(
+    await eventually(
       "Recent activity shows the lock-out and the reset",
-      (await recent.getByText("Signed out every device").count()) === 1,
+      async () =>
+        (await recent.getByText("Signed out every device").count()) === 1,
     );
     await tab.getByRole("button", { name: "Show all activity" }).click();
     const all = tab.getByRole("list", { name: "All activity" });
     await all.getByText("Failed sign-in").waitFor();
-    check(
+    await eventually(
       '"Show all activity" lists everything, the oldest too',
-      (await all.getByRole("listitem").count()) >= 6,
+      async () => (await all.getByRole("listitem").count()) >= 6,
     );
     await snap("activity-04-all");
     await tab.getByRole("button", { name: "Done" }).click();
@@ -3355,7 +3408,7 @@ if (!MAIL) {
     await tab.goto(BASE + "/settings/privacy");
     await recent.getByText("Password reset by email").waitFor();
     await recent.scrollIntoViewIfNeeded();
-    await tab.waitForTimeout(400);
+    await steady(tab);
     await tab.screenshot({
       path: path.join(SHOTS, "activity-05-settings-phone.png"),
     });
@@ -3402,7 +3455,7 @@ if (DESIGN_EMAIL) {
     );
     p.on("response", (r) => {
       if (r.status() >= 500)
-        results.push(
+        say(
           `NOTE (22)  ${r.status()} for ${r.request().method()} ${r.url()} at ${new Date().toISOString()}`,
         );
     });
@@ -3516,11 +3569,12 @@ if (DESIGN_EMAIL) {
       JSON.stringify({ rail, bar }),
     );
     const railNav = tab.locator(".hp-rail");
-    check(
+    await eventually(
       "desktop: the rail marks Today and shows the account's initials, a link to Account",
-      (await railNav
-        .getByRole("link", { name: "Today", exact: true })
-        .getAttribute("aria-current")) === "page" &&
+      async () =>
+        (await railNav
+          .getByRole("link", { name: "Today", exact: true })
+          .getAttribute("aria-current")) === "page" &&
         // A link to Account since bug-fix prompt 09.
         (await railNav
           .getByRole("link", { name: "Your account" })
@@ -3573,7 +3627,7 @@ if (DESIGN_EMAIL) {
         }),
       );
     }
-    await tab.waitForTimeout(700);
+    await steady(tab);
     await tab.screenshot({
       path: path.join(SHOTS, "22-today-desktop.png"),
       fullPage: true,
@@ -3581,7 +3635,7 @@ if (DESIGN_EMAIL) {
 
     // Ultra-wide: spacious 4-column Habits masonry left, Week + Snap Cards + Write right.
     await tab.setViewportSize(SIZES.ultra);
-    await tab.waitForTimeout(300);
+    await steady(tab);
     {
       const habits = await box(".hp-a-habits");
       const week = await box(".hp-a-week");
@@ -3599,7 +3653,7 @@ if (DESIGN_EMAIL) {
         JSON.stringify({ habits, week, rout, qj }),
       );
     }
-    await tab.waitForTimeout(700);
+    await steady(tab);
     await tab.screenshot({
       path: path.join(SHOTS, "22-today-ultrawide.png"),
       fullPage: true,
@@ -3610,7 +3664,7 @@ if (DESIGN_EMAIL) {
     await tab.goto(BASE + "/habits");
     await tab.getByRole("heading", { name: "Tiles.", level: 1 }).waitFor();
     await tab.locator(".hp-arow").first().waitFor();
-    await tab.waitForTimeout(700);
+    await steady(tab);
     await tab.screenshot({
       path: path.join(SHOTS, "design-p-habits.png"),
       fullPage: false,
@@ -3618,19 +3672,19 @@ if (DESIGN_EMAIL) {
     // Phone: habit bottom sheet + routine bottom sheet.
     await tab.getByRole("button", { name: /^Edit Read 20 pages\./ }).click();
     await tab.getByRole("dialog", { name: "Edit habit" }).waitFor();
-    await tab.waitForTimeout(400);
+    await steady(tab);
     await tab.screenshot({
       path: path.join(SHOTS, "design-i-p-habit-sheet.png"),
       fullPage: false,
     });
     const smallHabitSheet = await smallText(tab);
     await tab.getByRole("button", { name: "Cancel", exact: true }).click();
-    await tab.waitForTimeout(300);
+    await steady(tab);
     await tab.getByRole("tab", { name: /^Routines/ }).click();
-    await tab.waitForTimeout(400);
+    await steady(tab);
     await tab.getByRole("button", { name: /^Edit Morning kickstart,/ }).click();
     await tab.getByRole("dialog", { name: "Edit routine" }).waitFor();
-    await tab.waitForTimeout(400);
+    await steady(tab);
     await tab.screenshot({
       path: path.join(SHOTS, "design-i-p-routine.png"),
       fullPage: false,
@@ -3643,19 +3697,20 @@ if (DESIGN_EMAIL) {
     // Desktop (1440): list left + sticky editor panel right ("Pick something to edit"),
     // then open Meditate editor + Delete confirm.
     await tab.setViewportSize(SIZES.desktop);
-    await tab.waitForTimeout(400);
+    await steady(tab);
     {
       const leftCol = await box(".hp-habits__main");
       const rightPanel = await box(".hp-habits__panel");
-      check(
+      await eventually(
         "Habits desktop: list left, sticky editor panel right with empty state",
-        leftCol !== null &&
+        async () =>
+          leftCol !== null &&
           rightPanel !== null &&
           leftCol.right < rightPanel.left &&
           (await tab
             .getByRole("heading", { name: "Pick something to edit" })
             .isVisible()),
-        JSON.stringify({ leftCol, rightPanel }),
+        () => JSON.stringify({ leftCol, rightPanel }),
       );
       await tab.screenshot({
         path: path.join(SHOTS, "design-d-habits.png"),
@@ -3665,7 +3720,7 @@ if (DESIGN_EMAIL) {
       await tab
         .getByRole("heading", { name: "Edit habit", level: 2 })
         .waitFor();
-      await tab.waitForTimeout(400);
+      await steady(tab);
       await tab.screenshot({
         path: path.join(SHOTS, "design-i-d-editor.png"),
         fullPage: false,
@@ -3677,7 +3732,7 @@ if (DESIGN_EMAIL) {
       });
       await confirmCard.waitFor();
       await confirmCard.scrollIntoViewIfNeeded();
-      await tab.waitForTimeout(300);
+      await steady(tab);
       await tab.screenshot({
         path: path.join(SHOTS, "design-i-d-confirm.png"),
         fullPage: false,
@@ -3693,7 +3748,7 @@ if (DESIGN_EMAIL) {
 
     // Ultra-wide (2560): three columns (Habits | Routines | Editor), no tab switch.
     await tab.setViewportSize(SIZES.ultra);
-    await tab.waitForTimeout(400);
+    await steady(tab);
     {
       const colH = await box(".hp-habits__col-h");
       const colR = await box(".hp-habits__col-r");
@@ -3721,7 +3776,7 @@ if (DESIGN_EMAIL) {
     await tab.goto(BASE + "/stats");
     await tab.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
     await tab.locator(".hp-hrow").first().waitFor();
-    await tab.waitForTimeout(1000);
+    await steady(tab);
     {
       const calBox = await box(".hp-stats__cal");
       const heatBox = await box(".hp-stats__heat");
@@ -3767,7 +3822,7 @@ if (DESIGN_EMAIL) {
       await tab
         .getByRole("heading", { name: "Read 20 pages.", level: 1 })
         .waitFor();
-      await tab.waitForTimeout(900);
+      await steady(tab);
       const habitColumns = await calendarColumns();
       check(
         "habit page phone: the month calendar shows each week across seven columns",
@@ -3798,7 +3853,7 @@ if (DESIGN_EMAIL) {
       );
       await tab.getByRole("button", { name: "Open calendar" }).click();
       await tab.locator(".hp-mcal .hp-mcal__day").first().waitFor();
-      await tab.waitForTimeout(500);
+      await steady(tab);
       const monthGaps = await gapTaps(".hp-mcal", ".hp-mcal__day");
       check(
         "Today phone: a tap between two days of the month calendar lands on a day",
@@ -3849,7 +3904,7 @@ if (DESIGN_EMAIL) {
     await tab.goto(BASE + "/stats");
     await tab.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
     await tab.locator(".hp-stats__heat").waitFor();
-    await tab.waitForTimeout(1000);
+    await steady(tab);
     {
       const calBox = await box(".hp-stats__cal");
       const heatBox = await box(".hp-stats__heat");
@@ -3875,7 +3930,7 @@ if (DESIGN_EMAIL) {
           obox.y + obox.height * 0.5,
         );
         await tab.locator(".hp-tip").waitFor();
-        await tab.waitForTimeout(250);
+        await steady(tab);
         await tab.screenshot({
           path: path.join(SHOTS, "design-i-d-stats-hover.png"),
           fullPage: false,
@@ -3884,7 +3939,7 @@ if (DESIGN_EMAIL) {
       }
       await tab.getByRole("button", { name: "Show as table" }).click();
       await tab.locator(".hp-table").waitFor();
-      await tab.waitForTimeout(250);
+      await steady(tab);
       smallExtra.push(
         ...(await smallText(tab)).map((f) => `/stats:table@desktop ${f}`),
       );
@@ -3898,7 +3953,7 @@ if (DESIGN_EMAIL) {
       await tab
         .getByRole("heading", { name: "Read 20 pages.", level: 1 })
         .waitFor();
-      await tab.waitForTimeout(900);
+      await steady(tab);
       await tab.screenshot({
         path: path.join(SHOTS, "design-d-habit-page.png"),
         fullPage: false,
@@ -3909,7 +3964,7 @@ if (DESIGN_EMAIL) {
     await tab.goto(BASE + "/stats");
     await tab.getByRole("heading", { name: "Stats.", level: 1 }).waitFor();
     await tab.locator(".hp-stats__heat").waitFor();
-    await tab.waitForTimeout(1000);
+    await steady(tab);
     {
       const headBox = await box(".hp-stats__head");
       const tilesBox = await box(".hp-tiles");
@@ -3934,7 +3989,7 @@ if (DESIGN_EMAIL) {
       await tab
         .getByRole("heading", { name: "Read 20 pages.", level: 1 })
         .waitFor();
-      await tab.waitForTimeout(900);
+      await steady(tab);
       await tab.screenshot({
         path: path.join(SHOTS, "design-u-habit-page.png"),
         fullPage: false,
@@ -4120,6 +4175,7 @@ if (DESIGN_EMAIL) {
       reducedMotion: "no-preference",
     });
     const live = await motion.newPage();
+    const { begun, forget } = await recordMotion(live);
     watch(live);
     await signInAs(live, BASE, DESIGN_EMAIL, PASSWORD);
     await live.goto(BASE + "/");
@@ -4175,31 +4231,25 @@ if (DESIGN_EMAIL) {
         })
         .waitFor();
     }
-    const ringPlaying = () =>
-      live.evaluate(() =>
-        document
-          .getAnimations()
-          .filter((a) => a.effect?.target?.classList?.contains("hp-cel__ring"))
-          .map((a) => (a.playState === "running" ? a.currentTime : -1)),
-      );
+    const RINGS = ".hp-cel__ring, .hp-cel__ring *";
+    const rings = async () =>
+      (await begun(RINGS)).filter(({ duration }) => duration > 500);
+    await forget();
     await read.click(); // 60% -> 100%: the crossing
-    await live.locator(".hp-cel__ring.is-live").first().waitFor();
-    const first = await ringPlaying();
-    check(
+    await eventually(
       "the ScoreRing celebration plays when today crosses into 100%",
-      first.length >= 1 && first.some((t) => t >= 0),
-      JSON.stringify(first),
+      async () => (await rings()).length >= 1,
+      async () => JSON.stringify(await begun(RINGS)),
     );
     await read.click(); // back below 100%
     await live.locator(".hp-cel").waitFor({ state: "detached" });
     check("the celebration goes when today leaves 100%", true);
+    await forget();
     await read.click(); // a new crossing
-    await live.locator(".hp-cel__ring.is-live").first().waitFor();
-    const again = await ringPlaying();
-    check(
+    await eventually(
       "the celebration replays on a new crossing",
-      again.length >= 1 && again.some((t) => t >= 0 && t < 1500),
-      JSON.stringify(again),
+      async () => (await rings()).length >= 1,
+      async () => JSON.stringify(await begun(RINGS)),
     );
     const ringLabel = await live
       .locator(".hp-ring-wrap .hp-ring")
@@ -4209,7 +4259,7 @@ if (DESIGN_EMAIL) {
       ringLabel === "Daily score 100 out of 100",
       String(ringLabel),
     );
-    await live.waitForTimeout(700);
+    await steady(live);
     await live.reload();
     await waitToday(live);
     await live.locator(".hp-cel").waitFor();
@@ -4223,23 +4273,18 @@ if (DESIGN_EMAIL) {
       resting.live === 0 && resting.flame,
       JSON.stringify(resting),
     );
-    const runningCel = () =>
-      live.evaluate(() =>
-        document
-          .getAnimations()
-          .filter(
-            (a) =>
-              a.playState === "running" &&
-              a.effect?.target?.closest?.(".hp-ring-wrap"),
-          )
-          .map((a) => a.animationName || "anim"),
-      );
+    /** Every celebration animation since the last `crossAgain` began. */
+    const celebrated = async () =>
+      (await begun(".hp-ring-wrap *"))
+        .filter(({ name, duration }) => name.startsWith("hp-cel") && duration)
+        .map(({ name }) => name);
     const crossAgain = async () => {
       await read.click();
       await live.locator(".hp-cel").waitFor({ state: "detached" });
+      await forget();
       await read.click();
       await live.locator(".hp-cel").waitFor();
-      await live.waitForTimeout(200);
+      await steady(live);
     };
     const appearance = async () => {
       await live.goto(BASE + "/settings/appearance");
@@ -4249,7 +4294,7 @@ if (DESIGN_EMAIL) {
       await live.goto(BASE + "/");
       await waitToday(live);
       await live.locator(".hp-cel").waitFor();
-      await live.waitForTimeout(200);
+      await steady(live);
     };
 
     // Reduce motion: stops celebration animations on crossing while device allows motion.
@@ -4257,13 +4302,14 @@ if (DESIGN_EMAIL) {
     await live.getByRole("radio", { name: "Reduce", exact: true }).click();
     await todayPage();
     await crossAgain();
-    const calmCrossing = await runningCel();
-    check(
+    const calmCrossing = await celebrated();
+    await eventually(
       'Settings › "Reduce" motion stops the celebration animation on a new 100% crossing',
-      calmCrossing.length === 0 &&
+      async () =>
+        calmCrossing.length === 0 &&
         (await live.evaluate(() => document.documentElement.dataset.motion)) ===
           "reduce",
-      JSON.stringify({ calmCrossing }),
+      () => JSON.stringify({ calmCrossing }),
     );
     await live.screenshot({
       path: path.join(SHOTS, "22-today-reduce-motion.png"),
@@ -4274,7 +4320,7 @@ if (DESIGN_EMAIL) {
       .click();
     await todayPage();
     await crossAgain();
-    const resumed = await runningCel();
+    const resumed = await celebrated();
     check(
       'back on "Match device", celebration plays on a new 100% crossing again',
       resumed.length > 0,
@@ -4465,11 +4511,12 @@ console.log("\n23. Journal, prompts, mood stats, and CSV export");
     await pick("done");
     await styleBtn("Underline").click();
     const underlined = await entryBox.inputValue();
-    check(
+    await eventually(
       "writer: U underlines the selection",
-      underlined === "**Heading**\n**calm** *day* __done__" &&
+      async () =>
+        underlined === "**Heading**\n**calm** *day* __done__" &&
         (await pressed("Underline")) === "true",
-      JSON.stringify(underlined),
+      () => JSON.stringify(underlined),
     );
     await jTab.screenshot({
       path: path.join(SHOTS, "23b-journal-styles.png"),
@@ -4482,10 +4529,10 @@ console.log("\n23. Journal, prompts, mood stats, and CSV export");
     // Search circle + Filter sheet
     await jTab.getByRole("button", { name: "Search", exact: true }).click();
     await jTab.getByPlaceholder("Search words or #tags").fill("Deep focus");
-    await jTab.waitForTimeout(350);
-    check(
+    await steady(jTab);
+    await eventually(
       "search finds the matching Quiet Journal entry",
-      (await jTab.locator(".hp-qe").count()) >= 1,
+      async () => (await jTab.locator(".hp-qe").count()) >= 1,
     );
     await jTab.getByRole("button", { name: "Clear search" }).click();
     await jTab.getByRole("button", { name: "Search", exact: true }).click();
@@ -4627,7 +4674,7 @@ console.log("\n24. AI & MCP Settings, /mcp live flow, and OAuth consent");
   });
   mcpTab.on("response", (r) => {
     if (r.status() >= 500)
-      results.push(
+      say(
         `NOTE (24)  ${r.status()} for ${r.request().method()} ${r.url()} at ${new Date().toISOString()}`,
       );
   });
@@ -4884,7 +4931,7 @@ if (DEFAULTS_EMAIL) {
   });
   pTab.on("response", (r) => {
     if (r.status() >= 500)
-      results.push(
+      say(
         `NOTE (25)  ${r.status()} for ${r.request().method()} ${r.url()} at ${new Date().toISOString()}`,
       );
   });
@@ -4936,7 +4983,6 @@ if (DEFAULTS_EMAIL) {
 }
 
 await browser.close();
-console.log(results.join("\n"));
 console.log(
   problems.length
     ? "\nPROBLEMS:\n" + problems.join("\n")

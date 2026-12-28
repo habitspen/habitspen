@@ -7,6 +7,8 @@
 """
 
 import re
+import subprocess
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,3 +30,13 @@ def dev_postgres_image() -> str:
     if not found:
         raise SystemExit("backend/compose.dev.yml names no postgres image")
     return found.group(1)
+
+
+def pull(image: str) -> None:
+    """Downloads an image, again when the site refuses (like scripts/retry.sh)."""
+    for wait in (5, 15, 30, 60, None):
+        if subprocess.run(["docker", "pull", "-q", image], stdout=subprocess.DEVNULL).returncode == 0:
+            return
+        if wait is None:
+            raise SystemExit(f"could not download {image}")
+        time.sleep(wait)

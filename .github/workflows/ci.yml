@@ -1,5 +1,14 @@
 name: CI/CD
 
+# Red means a fault or a threat, never bad luck (the owner's rule, 28 December
+# 2026). So:
+#   - Downloads are tried again (scripts/retry.sh). Tests never are: one that
+#     passes the second time has a fault, in itself or in the app.
+#   - Nothing starts so late that it would run past midnight
+#     (scripts/wait_past_midnight.sh).
+#   - The time limits below are for a job that hangs, not a measure of speed:
+#     each is at least twice the longest run seen.
+# How the tests themselves are kept free of chance: docs/architecture/testing.md.
 on:
   push:
     branches-ignore: ["dependabot/**"]
@@ -30,12 +39,20 @@ env:
   GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=7"
 
 jobs:
+  lint:
+    name: Workflows and shell scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/lint_pipeline.sh
+
   backend:
     name: Server tests
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      PG_PROJECT: habit-tracker-ci-backend-${{ github.run_id }}-${{ github.run_attempt }}
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: backend
@@ -50,27 +67,27 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
-      - run: uv sync --locked
+      - run: bash ../scripts/retry.sh uv sync --locked
       - name: Start the test database
-        run: |
-          set -euo pipefail
-          docker compose -p "$PG_PROJECT" -f compose.dev.yml -f compose.ci.yml up --detach --wait --quiet-pull
-          port="$(docker compose -p "$PG_PROJECT" -f compose.dev.yml -f compose.ci.yml port postgres 5432 | awk -F: '{print $NF}')"
-          echo "HABITS_TEST_POSTGRES_URL=postgresql://habits:habits@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
+        run: bash scripts/ci_database.sh start
+        working-directory: .
+      - run: bash scripts/wait_past_midnight.sh 20
+        working-directory: .
       - name: Run the tests
         run: .venv/bin/python -m pytest -n 3 --dist worksteal -q --durations=15
       - name: Database migrations match the tables
         run: .venv/bin/python devdb.py check-migrations
       - name: The deploy decision (which pushes reach the server)
         run: .venv/bin/python ../scripts/test_deploy_gate.py
-      - name: Tear down the test database
-        if: always()
-        run: docker compose -p "$PG_PROJECT" -f compose.dev.yml -f compose.ci.yml down -v --remove-orphans
+      - name: What the test database said
+        if: failure()
+        run: bash scripts/ci_database.sh logs
+        working-directory: .
 
   web:
     name: Web app checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: frontends/browser
@@ -84,15 +101,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: pnpm install --frozen-lockfile
+      - run: bash ../../scripts/retry.sh pnpm install --frozen-lockfile
       - run: pnpm run lint
       - run: pnpm run test
-      - run: pnpm run build
+      - run: python3 ../../scripts/build_web.py
 
   mobile:
     name: Android app checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: frontends/mobile
@@ -100,19 +117,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A big download without a second try of its own.
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        id: flutter
+        continue-on-error: true
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: false
-      - run: flutter pub get
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: steps.flutter.outcome == 'failure'
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - run: bash ../../scripts/retry.sh flutter pub get
+      - run: bash scripts/wait_past_midnight.sh 15
+        working-directory: .
       - run: flutter analyze
       - run: flutter test
 
+  # `gradlew check` in two halves at the same time: in one piece it took 13 to 19
+  # minutes and everything else waited for it. Each half is the whole check
+  # without what the other one does, so a new kind of check runs in both, and
+  # none can get lost between them.
   android:
-    name: Kotlin app checks
+    name: Kotlin app checks (${{ matrix.half }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - half: tests
+            without: >-
+              -x detekt -x detektMain -x detektTest -x detektDebug -x detektRelease -x detektDebugUnitTest
+              -x lint -x lintDebug -x lintJvm
+          - half: code
+            without: -x test -x testDebugUnitTest -x verifyTestCounts -x koverVerify -x verifyRoborazziDebug
     defaults:
       run:
         working-directory: frontends/android
@@ -135,15 +177,20 @@ jobs:
             ~/.gradle/wrapper
             !~/.gradle/caches/modules-2/*.lock
             !~/.gradle/caches/modules-2/gc.properties
-          key: gradle-${{ github.job }}-${{ hashFiles('frontends/android/**/*gradle.lockfile', 'frontends/android/gradle/verification-metadata.xml', 'frontends/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ github.job }}-
-      - run: sh ./gradlew check --console=plain
+          key: gradle-${{ github.job }}-${{ matrix.half }}-${{ hashFiles('frontends/android/**/*gradle.lockfile', 'frontends/android/gradle/verification-metadata.xml', 'frontends/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ github.job }}-${{ matrix.half }}-
+      - name: Check
+        run: |
+          # shellcheck disable=SC2086 # several words
+          sh ./gradlew check $WITHOUT --console=plain
+        env:
+          WITHOUT: ${{ matrix.without }}
 
   # The app as people get it: shrunk, without a key, then looked into.
   android-release:
     name: Kotlin release build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: frontends/android
@@ -180,9 +227,7 @@ jobs:
     name: Kotlin app against a real server
     needs: [backend]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      PG_PROJECT: habit-tracker-ci-android-sync-${{ github.run_id }}-${{ github.run_attempt }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -194,14 +239,10 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
-      - run: uv sync --locked
+      - run: bash ../scripts/retry.sh uv sync --locked
         working-directory: backend
       - name: Start the test database
-        run: |
-          set -euo pipefail
-          docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml up --detach --wait --quiet-pull
-          port="$(docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml port postgres 5432 | awk -F: '{print $NF}')"
-          echo "HABITS_TEST_POSTGRES_URL=postgresql://habits:habits@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
+        run: bash scripts/ci_database.sh start
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -219,18 +260,17 @@ jobs:
             !~/.gradle/caches/modules-2/gc.properties
           key: gradle-${{ github.job }}-${{ hashFiles('frontends/android/**/*gradle.lockfile', 'frontends/android/gradle/verification-metadata.xml', 'frontends/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ github.job }}-
+      - run: bash scripts/wait_past_midnight.sh 15
       - run: backend/.venv/bin/python scripts/test_live_sync.py --kotlin
-      - name: Tear down the test database
-        if: always()
-        run: docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml down -v --remove-orphans
+      - name: What the test database said
+        if: failure()
+        run: bash scripts/ci_database.sh logs
 
   sync:
     name: Phone sync against a real server
     needs: [backend, mobile]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      PG_PROJECT: habit-tracker-ci-sync-${{ github.run_id }}-${{ github.run_attempt }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -242,25 +282,31 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
-      - run: uv sync --locked
+      - run: bash ../scripts/retry.sh uv sync --locked
         working-directory: backend
       - name: Start the test database
-        run: |
-          set -euo pipefail
-          docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml up --detach --wait --quiet-pull
-          port="$(docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml port postgres 5432 | awk -F: '{print $NF}')"
-          echo "HABITS_TEST_POSTGRES_URL=postgresql://habits:habits@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
+        run: bash scripts/ci_database.sh start
+      # A big download without a second try of its own.
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        id: flutter
+        continue-on-error: true
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: false
-      - run: flutter pub get
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: steps.flutter.outcome == 'failure'
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - run: bash ../../scripts/retry.sh flutter pub get
         working-directory: frontends/mobile
+      - run: bash scripts/wait_past_midnight.sh 10
       - run: backend/.venv/bin/python scripts/test_live_sync.py
-      - name: Tear down the test database
-        if: always()
-        run: docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml down -v --remove-orphans
+      - name: What the test database said
+        if: failure()
+        run: bash scripts/ci_database.sh logs
 
   # Phones update when their owners let them, so a new server must keep working
   # with the app they have: each version below runs its own sync tests against
@@ -272,7 +318,7 @@ jobs:
     name: Older phone app (${{ matrix.version }}) against the new server
     needs: [backend, mobile]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -281,8 +327,6 @@ jobs:
             commit: b30ca5478be997586ac10529590363517e1a66bc
           - version: "4.1.0+42"
             commit: edf2f76c1a93fda0588452e79d7266fc4fb0b684
-    env:
-      PG_PROJECT: habit-tracker-ci-old-app-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -294,31 +338,35 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
-      - run: uv sync --locked
+      - run: bash ../scripts/retry.sh uv sync --locked
         working-directory: backend
       - name: Start the test database
-        run: |
-          set -euo pipefail
-          docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml up --detach --wait --quiet-pull
-          port="$(docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml port postgres 5432 | awk -F: '{print $NF}')"
-          echo "HABITS_TEST_POSTGRES_URL=postgresql://habits:habits@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
+        run: bash scripts/ci_database.sh start
+      # A big download without a second try of its own.
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        id: flutter
+        continue-on-error: true
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: steps.flutter.outcome == 'failure'
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: false
+      - run: bash scripts/wait_past_midnight.sh 10
       - run: backend/.venv/bin/python scripts/test_live_sync.py --app-at ${{ matrix.commit }}
-      - name: Tear down the test database
-        if: always()
-        run: docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml down -v --remove-orphans
+      - name: What the test database said
+        if: failure()
+        run: bash scripts/ci_database.sh logs
 
   e2e:
     name: Web app in a real browser
     needs: [backend, web]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      PG_PROJECT: habit-tracker-ci-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -330,41 +378,38 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
-      - run: uv sync --locked
+      - run: bash ../scripts/retry.sh uv sync --locked
         working-directory: backend
       - name: Start the test database
-        run: |
-          set -euo pipefail
-          docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml up --detach --wait --quiet-pull
-          port="$(docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml port postgres 5432 | awk -F: '{print $NF}')"
-          echo "HABITS_TEST_POSTGRES_URL=postgresql://habits:habits@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
+        run: bash scripts/ci_database.sh start
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontends/browser/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: pnpm install --frozen-lockfile
+      - run: bash ../../scripts/retry.sh pnpm install --frozen-lockfile
         working-directory: frontends/browser
+      - run: bash scripts/wait_past_midnight.sh 30
       - run: backend/.venv/bin/python scripts/test_web_e2e.py --built
       - name: Keep the screenshots
         if: always()
+        continue-on-error: true # They help a person; they are not a check.
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-screenshots
           path: frontends/browser/e2e/shots
           if-no-files-found: ignore
           retention-days: 7
-      - name: Tear down the test database
-        if: always()
-        run: docker compose -p "$PG_PROJECT" -f backend/compose.dev.yml -f backend/compose.ci.yml down -v --remove-orphans
+      - name: What the test database said
+        if: failure()
+        run: bash scripts/ci_database.sh logs
 
   images:
     name: Build and scan the server images
-    # Only spend VPS CPU/disk on Docker builds once all test suites pass.
-    needs: [backend, web, mobile, sync, old-apps, e2e, android, android-release, android-sync]
+    needs: [lint, backend, web, mobile, sync, old-apps, e2e, android, android-release, android-sync]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
@@ -378,93 +423,66 @@ jobs:
         run: |
           (bash scripts/scan_vulnerabilities.sh --prepare >"$RUNNER_TEMP/scanner.log" 2>&1
            echo $? >"$RUNNER_TEMP/scanner.done") &
-          echo $! >"$RUNNER_TEMP/scanner.pid"
-      # Native host daemon BuildKit: warm local layer cache, zero extra
-      # buildx_buildkit container RAM overhead, no slow tarball load step.
+      # The computer's own Docker builds: no extra container, and nothing to
+      # load back afterwards.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver: docker
-      - name: Publish only from main
-        id: publish
-        run: echo "yes=${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}" >> "$GITHUB_OUTPUT"
-      - name: Today's date
-        id: day
-        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-      # Tag only :$GITHUB_SHA during build so PR runs never overwrite :latest.
-      # Shared flock prevents overlapping builds with sibling runner jobs.
-      - name: Build server images (serialised across runners)
-        env:
-          OS_UPDATES: ${{ steps.day.outputs.date }}
+      # Tagged with the commit only: ":latest" is given when it is published.
+      - name: Build the server images
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.cache"
-          # shellcheck disable=SC2016
-          flock -w 1200 "$HOME/.cache/docker-build.lock" bash -c '
-            set -euo pipefail
-            for target in \
-              "api:backend" \
-              "web:frontends/browser" \
-              "postgres:deploy/postgres"; do
-              name="${target%%:*}"
-              ctx="${target#*:}"
-              echo "::group::Building ${name} image"
-              docker buildx build \
-                --load \
-                --build-arg "OS_UPDATES=${OS_UPDATES}" \
-                --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-                -t "${REGISTRY_PATH}-${name}:${GITHUB_SHA}" \
-                "${ctx}"
-              echo "::endgroup::"
-            done
-          '
+          today="$(date -u +%F)"
+          for target in "api:backend" "web:frontends/browser" "postgres:deploy/postgres"; do
+            name="${target%%:*}"
+            echo "::group::Building the ${name} image"
+            # Again after a failed download; what was built already is kept.
+            bash scripts/retry.sh docker buildx build \
+              --load \
+              --build-arg "OS_UPDATES=${today}" \
+              --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+              -t "${REGISTRY_PATH}-${name}:${GITHUB_SHA}" \
+              "${target#*:}"
+            echo "::endgroup::"
+          done
+      - name: The images behind nginx, as on the server
+        run: |
+          set -euo pipefail
+          docker tag "$REGISTRY_PATH-api:$GITHUB_SHA" habits-nginxtest-api:latest
+          docker tag "$REGISTRY_PATH-web:$GITHUB_SHA" habits-nginxtest-web:latest
+          python3 scripts/test_nginx.py --skip-build
       - name: Scan for known vulnerabilities
         run: |
-          for _ in $(seq 1 180); do [ -f "$RUNNER_TEMP/scanner.done" ] && break; sleep 1; done
+          for _ in $(seq 1 600); do [ -f "$RUNNER_TEMP/scanner.done" ] && break; sleep 1; done
           cat "$RUNNER_TEMP/scanner.log"
-          if [ ! -f "$RUNNER_TEMP/scanner.done" ] || [ "$(cat "$RUNNER_TEMP/scanner.done")" != "0" ]; then
-            echo "::error::Vulnerability scanner preparation failed or timed out."
+          if [ "$(cat "$RUNNER_TEMP/scanner.done" 2>/dev/null)" != "0" ]; then
+            echo "::error::The vulnerability scanner could not be downloaded, so nothing was scanned."
             exit 1
           fi
           bash scripts/scan_vulnerabilities.sh "$REGISTRY_PATH-api:$GITHUB_SHA" \
             "$REGISTRY_PATH-web:$GITHUB_SHA" "$REGISTRY_PATH-postgres:$GITHUB_SHA"
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: steps.publish.outputs.yes == 'true'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-          logout: true
       - name: Publish the images
-        if: steps.publish.outputs.yes == 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io' EXIT
+          # shellcheck disable=SC2016 # the inner shell reads them
+          bash scripts/retry.sh bash -c \
+            'printf %s "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin'
           for name in api web postgres; do
             docker tag "$REGISTRY_PATH-$name:$GITHUB_SHA" "$REGISTRY_PATH-$name:latest"
-            docker push --quiet "$REGISTRY_PATH-$name:$GITHUB_SHA"
-            docker push --quiet "$REGISTRY_PATH-$name:latest"
+            bash scripts/retry.sh docker push --quiet "$REGISTRY_PATH-$name:$GITHUB_SHA"
+            bash scripts/retry.sh docker push --quiet "$REGISTRY_PATH-$name:latest"
           done
-      - name: Clean up background scanner and unpublished images
-        if: always()
-        env:
-          SHOULD_PUBLISH: ${{ steps.publish.outputs.yes }}
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          if [ -f "$RUNNER_TEMP/scanner.pid" ]; then
-            kill "$(cat "$RUNNER_TEMP/scanner.pid")" 2>/dev/null || true
-          fi
-          # Remove local SHA tags immediately on PRs or failed runs; keep them
-          # on a passing main build.
-          if [ "$SHOULD_PUBLISH" != "true" ] || [ "$JOB_STATUS" != "success" ]; then
-            for name in api web postgres; do
-              docker rmi "$REGISTRY_PATH-$name:$GITHUB_SHA" 2>/dev/null || true
-            done
-          fi
 
   deploy:
     name: Deploy to the server
     needs: [images]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     environment: production
     concurrency:
       group: deploy-production
@@ -489,8 +507,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
         run: python3 scripts/deploy_gate.py --head "$GITHUB_SHA" ${FORCE:+"$FORCE"}
-      # Single step with umask 077 + mktemp + EXIT trap so no key or known_hosts
-      # file ever persists in /home/github-runner.
+      # Single step with umask 077 + mktemp + EXIT trap: no key or known_hosts
+      # file outlives it. Only connecting is tried again, never the deploy.
       - name: Deploy over SSH
         if: steps.gate.outputs.deploy == 'true'
         env:
@@ -533,6 +551,9 @@ jobs:
               -o UserKnownHostsFile="$KNOWN_HOSTS_FILE" \
               -o BatchMode=yes \
               -o ConnectTimeout=15 \
+              -o ConnectionAttempts=5 \
+              -o ServerAliveInterval=15 \
+              -o ServerAliveCountMax=8 \
               "${DEPLOY_USER}@${DEPLOY_HOST}" \
               "habits-deploy $GITHUB_SHA $scripts $REGISTRY_USER"
 
@@ -547,15 +568,3 @@ jobs:
           get https://web.habitspen.com/login >/dev/null
           get https://habitspen.com/ >/dev/null
           echo "Verified: the API, the web app's sign-in page and the website answer."
-
-      # Surgically remove old habit-tracker SHA tags only (never touches
-      # sibling Next.js images or currently running containers).
-      - name: Prune superseded habit-tracker images
-        if: always()
-        run: |
-          for name in api web postgres; do
-            repo="$REGISTRY_PATH-$name"
-            docker images --format '{{.Repository}}:{{.Tag}}' "$repo" \
-              | grep -v -E ":(latest|${GITHUB_SHA}|<none>)$" \
-              | xargs -r docker rmi 2>/dev/null || true
-          done

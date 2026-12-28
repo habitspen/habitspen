@@ -65,7 +65,7 @@ def list_groups(auth: AuthDep, db: DbDep):
     return db.scalars(
         select(Group)
         .where(Group.user_id == auth.user.id, Group.deleted.is_(False))
-        .order_by(Group.position, func.lower(Group.name), Group.name)
+        .order_by(Group.position, func.lower(Group.name), Group.name, Group.id)
     ).all()
 
 
@@ -110,7 +110,7 @@ def reorder_groups(body: GroupReorderIn, auth: WriteAuthDep, db: DbDep) -> None:
         db.scalars(
             select(Group)
             .where(Group.user_id == user_id, Group.deleted.is_(False))
-            .order_by(Group.position, func.lower(Group.name), Group.name)
+            .order_by(Group.position, func.lower(Group.name), Group.name, Group.id)
         )
     )
     by_id = {g.id: g for g in groups}

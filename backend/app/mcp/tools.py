@@ -121,7 +121,7 @@ def _live_routine_map(db: Session, user_id: int) -> dict[str, Category]:
     rows = db.scalars(
         select(Category)
         .where(Category.user_id == user_id, Category.deleted.is_(False))
-        .order_by(Category.position, func.lower(Category.name), Category.name)
+        .order_by(Category.position, func.lower(Category.name), Category.name, Category.id)
     ).all()
     return {row.id: row for row in rows}
 
@@ -143,7 +143,7 @@ def _set_routine_habits(db: Session, user_id: int, category_id: str, habit_ids: 
     affected = db.scalars(
         select(Habit)
         .where(Habit.user_id == user_id, Habit.deleted.is_(False), or_(*matches))
-        .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+        .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
         .execution_options(populate_existing=True)
     ).all()
     for habit in affected:
@@ -188,13 +188,15 @@ def _get_today(db: Session, auth: McpAuth, args: GetTodayIn) -> dict[str, Any]:
         db.scalars(
             select(Habit)
             .where(Habit.user_id == user_id, Habit.deleted.is_(False))
-            .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+            .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
         )
     )
     entries = {
         e.habit_id: e
         for e in db.scalars(
-            select(Entry).where(Entry.user_id == user_id, Entry.day == day, Entry.deleted.is_(False))
+            select(Entry)
+            .where(Entry.user_id == user_id, Entry.day == day, Entry.deleted.is_(False))
+            .order_by(Entry.habit_id)
         )
     }
     day_note = db.get(DayNote, (user_id, day))
@@ -265,7 +267,7 @@ def _list_habits(db: Session, auth: McpAuth, args: ListHabitsIn) -> dict[str, An
     query = select(Habit).where(Habit.user_id == auth.user_id, Habit.deleted.is_(False))
     if not args.include_archived:
         query = query.where(Habit.archived_on.is_(None))
-    habits = db.scalars(query.order_by(Habit.position, func.lower(Habit.name), Habit.name)).all()
+    habits = db.scalars(query.order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)).all()
     groups = _live_group_names(db, auth.user_id)
     items = [_serialize_habit(h, routines, groups) for h in habits]
     return {"habits": items, "count": len(items)}
@@ -276,7 +278,7 @@ def _list_routines(db: Session, auth: McpAuth, _: EmptyIn) -> dict[str, Any]:
     habits = db.scalars(
         select(Habit)
         .where(Habit.user_id == auth.user_id, Habit.deleted.is_(False))
-        .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+        .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
     ).all()
     members: dict[str, list[dict[str, str]]] = defaultdict(list)
     for habit in habits:
@@ -304,7 +306,7 @@ def _get_stats(db: Session, auth: McpAuth, args: GetStatsIn) -> dict[str, Any]:
         db.scalars(
             select(Habit)
             .where(Habit.user_id == user_id, Habit.deleted.is_(False))
-            .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+            .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
         )
     )
     values: dict[str, dict[date, int]] = defaultdict(dict)
@@ -673,7 +675,7 @@ def _get_mood_stats(db: Session, auth: McpAuth, args: GetMoodStatsIn) -> dict[st
         db.scalars(
             select(Habit)
             .where(Habit.user_id == user_id, Habit.deleted.is_(False))
-            .order_by(Habit.position, func.lower(Habit.name), Habit.name)
+            .order_by(Habit.position, func.lower(Habit.name), Habit.name, Habit.id)
         )
     )
     values: dict[str, dict[date, int]] = defaultdict(dict)
@@ -688,13 +690,15 @@ def _get_mood_stats(db: Session, auth: McpAuth, args: GetMoodStatsIn) -> dict[st
         values[habit_id][day] = value
 
     journal_rows = db.execute(
-        select(JournalEntry.day, JournalEntry.entry_at, JournalEntry.id, JournalEntry.mood).where(
+        select(JournalEntry.day, JournalEntry.entry_at, JournalEntry.id, JournalEntry.mood)
+        .where(
             JournalEntry.user_id == user_id,
             JournalEntry.deleted.is_(False),
             JournalEntry.day >= window_start,
             JournalEntry.day <= ref_today,
             JournalEntry.mood.is_not(None),
         )
+        .order_by(JournalEntry.day, JournalEntry.entry_at, JournalEntry.id)
     ).all()
 
     mood_counts = {m: 0 for m in JOURNAL_MOODS}

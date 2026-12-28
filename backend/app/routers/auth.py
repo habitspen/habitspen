@@ -210,7 +210,7 @@ def _open_session(
     surplus = (
         select(AuthSession.id)
         .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None), AuthSession.expires_at > now)
-        .order_by(AuthSession.last_used_at.desc(), AuthSession.created_at.desc())
+        .order_by(AuthSession.last_used_at.desc(), AuthSession.created_at.desc(), AuthSession.id)
         .offset(devices)
     )
     db.execute(update(AuthSession).where(AuthSession.id.in_(surplus)).values(revoked_at=now))
@@ -319,7 +319,7 @@ def list_sessions(auth: AuthDep, db: DbDep) -> list[SessionOut]:
             AuthSession.revoked_at.is_(None),
             AuthSession.expires_at > now_ms(),
         )
-        .order_by(AuthSession.last_used_at.desc())
+        .order_by(AuthSession.last_used_at.desc(), AuthSession.id)
     ).all()
     return [
         SessionOut(

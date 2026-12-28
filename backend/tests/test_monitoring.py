@@ -573,7 +573,7 @@ def test_watchdog_loop_exits_promptly_when_stopped(status):
     dog.check = check_once  # type: ignore[method-assign]
     thread = threading.Thread(target=watchdog._run, args=(dog, stop), daemon=True)
     thread.start()
-    assert ran.wait(timeout=5)
+    assert ran.wait(timeout=30)
     stop.set()
-    thread.join(timeout=2)
+    thread.join(timeout=30)  # the next look is a minute away
     assert not thread.is_alive()

@@ -122,6 +122,19 @@ def stopped_at(monkeypatch, owner, name):
         monkeypatch.setattr(owner, name, real)
 
 
+class HandClock:
+    """The clock of ``import_jobs.wait_for``, moved by hand: how soon a busy
+    machine gets anywhere then doesn't decide what an app that waits is told."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.now, self.looks = 0.0, 0
+        monkeypatch.setattr(import_jobs, "time", self)
+
+    def monotonic(self) -> float:
+        self.looks += 1
+        return self.now
+
+
 PREPARING = (store, "new_day_note")
 SAVING = (store, "save_day_notes")
 
@@ -399,9 +412,11 @@ def test_another_process_finds_what_was_left_behind_by_itself(web, by_hand, monk
         asked = []
         note = lambda _c, _cu, statement, *_: asked.append(statement)  # noqa: E731
         event.listen(engine, "before_cursor_execute", note)
-        time.sleep(0.5)
+        give_up = time.monotonic() + 30
+        while len(asked) < 5 and time.monotonic() < give_up:
+            time.sleep(0.02)
         event.remove(engine, "before_cursor_execute", note)
-        assert asked and all(statement.startswith("SELECT") for statement in asked)
+        assert len(asked) >= 5 and all(statement.startswith("SELECT") for statement in asked)
     finally:
         import_jobs.stop()
         monkeypatch.setattr(import_jobs, "LOOK_EVERY_S", 3600)
@@ -533,9 +548,9 @@ def test_cancelling_too_late_says_what_became_of_it(web, monkeypatch):
     with stopped_at(monkeypatch, *SAVING) as paused:
         key = sent_id(web)
         paused.reached()
-        began = time.monotonic()
+        # It doesn't wait for the account's lock, which is held until this block
+        # ends: that wait would run into the statement time limit, a 503.
         assert cancelled(web, key)["state"] == "saving"
-        assert time.monotonic() - began < 2  # it doesn't wait for the account's lock
     assert ended(web, key)["state"] == "done"
     assert cancelled(web, key)["state"] == "done" and held() == ONCE
 
@@ -545,14 +560,19 @@ def test_cancel_racing_the_save_has_one_winner(web, monkeypatch):
     outcomes = set()
     file = {"mode": "merge", "categories": [{"name": "R"}]}
     real = import_jobs._start_saving
-    for i in range(100):
+    # How much later than the cancelling the saving starts, in seconds (below
+    # zero: earlier). It moves towards whichever is losing, in bigger steps
+    # until both have won once and then in smaller ones: on a machine of any
+    # speed the two end up side by side, which is where a fault would show.
+    later, step = 0.0, 0.002
+    for i in range(40):
         if i >= 24 and len(outcomes) == 2:
             break
         barrier = threading.Barrier(2)
 
-        def together(job, barrier=barrier, later=i % 12 * 0.004):
+        def together(job, barrier=barrier, later=later):
             barrier.wait(30)
-            time.sleep(later)
+            time.sleep(max(later, 0))
             real(job)
 
         monkeypatch.setattr(import_jobs, "_start_saving", together)
@@ -561,6 +581,7 @@ def test_cancel_racing_the_save_has_one_winner(web, monkeypatch):
             db.commit()
         key = sent_id(web, file)
         barrier.wait(30)
+        time.sleep(max(-later, 0))
         said = cancelled(web, key)["state"]
         last = ended(web, key)["state"]
         imports_idle()
@@ -568,6 +589,8 @@ def test_cancel_racing_the_save_has_one_winner(web, monkeypatch):
         with OwnerSession() as db:
             assert db.scalar(select(func.count()).select_from(Category)) == int(last == "done")
         outcomes.add(last)
+        step = step / 2 if len(outcomes) == 2 else step * 2
+        later += max(step, 0.0005) * (1 if last == "done" else -1)
     assert outcomes == {"cancelled", "done"}, "the race was never close"
 
 
@@ -625,9 +648,9 @@ def test_the_account_goes_on_saving_while_a_file_is_prepared(web, phone, monkeyp
     with stopped_at(monkeypatch, *PREPARING) as paused:
         key = sent_id(web, {**FILE, "mode": "replace"})
         paused.reached()
-        began = time.monotonic()
+        # Were the account locked, this would run into the statement time limit, a 503.
         new = phone.post("/api/habits", json={"name": "Meanwhile", "kind": "check", "start_date": DAY.isoformat()})
-        assert new.status_code == 201 and time.monotonic() - began < 2
+        assert new.status_code == 201, new.text
     assert ended(web, key)["state"] == "done"
     # "Replace all" replaces what there is when it saves, that habit too.
     assert sorted(h["name"] for h in web.get("/api/habits").json()) == ["Read", "Water"]
@@ -698,29 +721,36 @@ def test_an_unexpected_error_is_told_apart_from_a_refusal(web, monkeypatch, poin
 
 
 def test_an_import_that_outlasts_the_wait_leaves_nothing(phone, monkeypatch):
-    monkeypatch.setattr(import_jobs, "ANSWER_WITHIN_S", 0.4)
+    clock, replies = HandClock(monkeypatch), []
     with stopped_at(monkeypatch, *PREPARING) as paused:
-        reply = phone.post("/api/import", json=FILE)
+        thread = threading.Thread(target=lambda: replies.append(phone.post("/api/import", json=FILE)))
+        thread.start()
         paused.reached()
+        clock.now += import_jobs.ANSWER_WITHIN_S
+        thread.join(30)
+        [reply] = replies
         assert (reply.status_code, reply.json()["detail"], reply.headers["retry-after"]) == (503, BUSY, "5")
         assert held() == NOTHING
     imports_idle()
     assert held() == NOTHING
     assert phone.get("/api/imports/current").json()["state"] == "cancelled"
-    monkeypatch.setattr(import_jobs, "ANSWER_WITHIN_S", 50)
     assert phone.post("/api/import", json=FILE).status_code == 200  # trying again imports it once
     assert held() == ONCE
 
 
 def test_an_app_that_waits_gets_the_counts_even_when_saving_takes_long(phone, monkeypatch):
-    monkeypatch.setattr(import_jobs, "ANSWER_WITHIN_S", 0.5)
-    replies = []
+    clock, replies = HandClock(monkeypatch), []
+    asked, find = [], import_jobs.find
+    monkeypatch.setattr(import_jobs, "find", lambda *args: asked.append(1) or find(*args))
     with stopped_at(monkeypatch, *SAVING) as paused:
         thread = threading.Thread(target=lambda: replies.append(phone.post("/api/import", json=FILE)))
         thread.start()
         paused.reached()
-        time.sleep(1.2)
-        assert replies == []
+        clock.now += 2 * import_jobs.ANSWER_WITHIN_S
+        asked.clear()
+        while len(asked) < 4 and thread.is_alive():  # it looks, and goes on waiting
+            time.sleep(0.02)
+        assert replies == [] and thread.is_alive()
     thread.join(30)
     assert replies[0].status_code == 200
     assert replies[0].json() == {"mode": "merge", "imported": {

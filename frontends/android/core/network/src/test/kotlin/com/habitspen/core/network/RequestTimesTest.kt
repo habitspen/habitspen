@@ -3,6 +3,7 @@ package com.habitspen.core.network
 import com.habitspen.core.syncprotocol.SyncRequest
 import com.habitspen.core.syncprotocol.SyncRows
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 
 /** How long each request may take, on which thread it is read, and that it can be called off. */
 public class RequestTimesTest {
@@ -54,8 +56,11 @@ public class RequestTimesTest {
         }
     }
 
+    /** The answer takes 16 minutes and the app would wait for an hour: only calling it off ends this in time. */
     @Test
-    public fun `a request that is called off in the middle of its answer ends at once`() = withBench { bench ->
+    public fun `a request that is called off in the middle of its answer ends at once`() = withBench(
+        ApiBench(times = ApiTimes(normal = 1.hours, large = 1.hours)),
+    ) { bench ->
         bench.web.enqueue(
             MockResponse.Builder()
                 .body("[" + "1,".repeat(500_000) + "1]")
@@ -67,10 +72,8 @@ public class RequestTimesTest {
         }
         withContext(bench.io) { bench.web.takeRequest() }
 
-        val before = System.nanoTime()
-        request.cancel()
-        request.join()
+        request.cancelAndJoin()
 
-        assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - before) < 5)
+        assertTrue(request.isCancelled)
     }
 }

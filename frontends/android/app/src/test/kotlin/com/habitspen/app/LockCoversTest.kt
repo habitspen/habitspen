@@ -111,7 +111,7 @@ public class LockCoversTest {
 
         lock(isLocked = false)
 
-        compose.waitUntil { AppEvent.LinkFollowed in events }
+        compose.waitUntil(timeoutMillis = 60_000L) { AppEvent.LinkFollowed in events }
     }
 
     @Test

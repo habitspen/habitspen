@@ -133,10 +133,13 @@ DEV_PASSWORDS = {name: name for name in NAMES}
 LOCK = 7_461_003
 
 
-def ensure_roles(conn: psycopg.Connection, passwords: dict[str, str]) -> None:
+def ensure_roles(conn: psycopg.Connection, passwords: dict[str, str], *, limit_connections: bool = True) -> None:
     """Create or correct every role. ``conn`` is a superuser's, in a
     transaction; the caller commits. Passwords travel as SCRAM verifiers,
-    never as plain text."""
+    never as plain text. ``limit_connections``: production's limits. A role's
+    limit counts its connections to every database of the server, so test runs
+    side by side, each with a database of its own, would use up each other's
+    (devdb.py)."""
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
     for role in ROLES:
         name = sql.Identifier(role.name)
@@ -152,7 +155,7 @@ def ensure_roles(conn: psycopg.Connection, passwords: dict[str, str]) -> None:
             ).format(
                 name,
                 sql.SQL("BYPASSRLS" if role.bypass_rls else "NOBYPASSRLS"),
-                sql.Literal(role.connection_limit),
+                sql.Literal(role.connection_limit if limit_connections else -1),
                 sql.Literal(verifier),
             )
         )

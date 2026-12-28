@@ -36,9 +36,9 @@ run_trivy() {
 gate=(--quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
     --ignorefile .trivyignore.yaml --skip-db-update --cache-backend memory --timeout 5m)
 
-docker pull -q "$trivy" >/dev/null
+bash scripts/retry.sh docker pull -q "$trivy" >/dev/null
 # Downloads the database only when the cached one is out of date.
-run_trivy image --download-db-only --quiet
+bash scripts/retry.sh docker run --rm -v "$cache:/root/.cache" "$trivy" image --download-db-only --quiet
 [ "${1:-}" = --prepare ] && exit 0
 
 if [ "${1:-}" = --android ]; then

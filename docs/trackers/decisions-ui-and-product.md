@@ -70,6 +70,7 @@ The owner: *"ensure that pushing the code does some basic checks but does not br
 |---|---|---|---|
 | **O1** | What must a push guarantee? | It runs checks and **doesn't break the production server or the Flutter app** | In force |
 | **O2** | Which pushes touch the server? | Only those with a change that goes to the server since the last successful deploy | In force once merged and pushed |
+| **O4** | May a check fail by chance? | **Never** (*"nothing should fail by chance ... it should fail on actual bugs or threats"*, 28 Dec 2026). A red run is repaired at its cause, not run again; the checks stay strict | Built 28 Dec 2026 ([how](../architecture/testing-without-chance.md), [log](../logs/work/2026-12/2026-12-28-pipeline-without-chance.md)); in force once merged and pushed |
 | **O3** | How is the Flutter app protected? | The sync tests of 4.0.0 and 4.1.0 run against every new server; a failure stops the deploy | In force once merged and pushed |
 
 ## Journal Text (24 December 2026)

@@ -33,6 +33,10 @@ until a script signs in as one of the accounts. Stop it with Ctrl+C: killed
 any other way, it leaves its database behind (the next run drops it once it
 is six hours old).
 
+Add `--slow 6` to give every page only a sixth of the computer: a check that
+passes by being quick enough fails there every time, instead of now and then
+in the pipeline (e2e/steady.mjs). Run it after changing these tests.
+
 Add `--only imports` to run just the checks of imports in the background
 (e2e/imports.mjs, section 26), and set E2E_LARGE_IMPORT=1 to have them send
 the largest file too (about a minute more).
@@ -45,7 +49,6 @@ links from (section 20) and which is removed afterwards.
 
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -59,7 +62,9 @@ BACKEND = ROOT / "backend"
 BROWSER = ROOT / "frontends" / "browser"
 
 sys.path.insert(0, str(BACKEND))
+import build_web  # noqa: E402
 import devdb  # noqa: E402
+from devdb import free_port  # noqa: E402
 
 EMAIL = "e2e-test@example.com"
 # A second account for the day as a routine (e2e/routine.mjs, section 17b).
@@ -73,13 +78,7 @@ DEFAULTS_EMAIL = "e2e-defaults@example.com"
 PASSWORD = "e2e-test-password"
 
 
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
-def wait_until_up(url: str, process: subprocess.Popen, name: str, seconds: float = 90) -> None:
+def wait_until_up(url: str, process: subprocess.Popen, name: str, seconds: float = 180) -> None:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if process.poll() is not None:
@@ -112,11 +111,19 @@ def stop(process: subprocess.Popen | None) -> None:
         process.kill()
 
 
+def option(name: str) -> str | None:
+    """What follows ``name`` on the command line."""
+    words = sys.argv[1:]
+    return words[words.index(name) + 1] if name in words[:-1] else None
+
+
 def main() -> int:
     built = "--built" in sys.argv[1:]
     serve = "--serve" in sys.argv[1:]
-    if "--only" in sys.argv[1:] and sys.argv[1:][-1:] != ["imports"]:
+    if "--only" in sys.argv[1:] and option("--only") != "imports":
         sys.exit("The one part that runs alone is: --only imports")
+    if "--slow" in sys.argv[1:] and not (option("--slow") or "").isdigit():
+        sys.exit("How many times slower? For example: --slow 6")
     node = shutil.which("node")
     if node is None:
         sys.exit("node was not found on PATH.")
@@ -170,13 +177,8 @@ def run(
         if built:
             # The backend's address is fixed into the app when it is built.
             print("Building the web app...", flush=True)
-            subprocess.run(
-                [node, str(next_cli), "build"],
-                cwd=BROWSER,
-                env=web_env,
-                stdout=subprocess.DEVNULL,
-                check=True,
-            )
+            if build_web.build(web_env, quiet=True) != 0:
+                sys.exit("The web app could not be built.")
         if built:
             web_stderr = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
         web = subprocess.Popen(
@@ -212,6 +214,7 @@ def run(
             env={
                 **os.environ,
                 "E2E_BASE_URL": web_url,
+                "E2E_SLOW": option("--slow") or "1",
                 "E2E_EMAIL": EMAIL,
                 "E2E_ROUTINE_EMAIL": ROUTINE_EMAIL,
                 "E2E_DESIGN_EMAIL": DESIGN_EMAIL,

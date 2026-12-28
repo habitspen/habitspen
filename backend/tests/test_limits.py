@@ -6,6 +6,7 @@ through nginx and two API processes are in scripts/test_flood.py.
 
 import json
 import threading
+import time
 import uuid
 from datetime import date, timedelta
 
@@ -142,9 +143,10 @@ def test_the_owners_own_typos_are_forgiven_after_a_success(_app):
         assert sign_in(home).status_code == 200
 
 
-def test_forty_simultaneous_sign_ins_are_counted_before_any_password_check(_app, clock):
+def test_forty_simultaneous_sign_ins_are_counted_before_any_password_check(_app, clock, monkeypatch):
     """The review: 40 sign-ins at once. Counting first means at most the free
     tries get a password check, however they are timed."""
+    monkeypatch.setattr(security, "HASH_WAIT_SECONDS", 120)  # a slow PC isn't "busy" here
     attacker = browser(_app, "203.0.113.40")
     codes: list[int] = []
     start = threading.Barrier(40)
@@ -432,9 +434,10 @@ def test_heavy_requests_take_turns_and_cached_answers_never_wait(phone, monkeypa
         assert phone.get("/api/export").status_code == 503
         assert phone.get(f"/api/days/{today}").status_code == 200  # light requests don't wait
         monkeypatch.setattr(stats, "WAITING_AT_MOST", 0)  # the waiting line is full
-        began = now_ms()
+        monkeypatch.setattr(stats, "TURN_WAIT_SECONDS", 60)
+        began = time.monotonic()
         assert phone.get(f"/api/stats/scores?start={today}&end={today}").status_code == 503
-        assert now_ms() - began < 350  # refused at once
+        assert time.monotonic() - began < 30  # refused at once, not after a minute in line
     finally:
         stats._turn.release()
     monkeypatch.setattr(stats, "WAITING_AT_MOST", 6)

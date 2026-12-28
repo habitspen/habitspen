@@ -66,7 +66,6 @@ import io
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import tarfile
@@ -83,18 +82,13 @@ ANDROID = ROOT / "frontends" / "android"
 
 sys.path.insert(0, str(BACKEND))
 import devdb  # noqa: E402
+from devdb import free_port  # noqa: E402
 
 EMAIL = "live-test@example.com"
 PASSWORD = "live-test-password"
 
 
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
-def wait_until_up(url: str, server: subprocess.Popen, seconds: float = 30) -> None:
+def wait_until_up(url: str, server: subprocess.Popen, seconds: float = 120) -> None:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if server.poll() is not None:
@@ -212,25 +206,39 @@ def simulate(action: str, mode: str | None) -> int:
 
 def print_confirmation_token(address: str) -> int:
     """The secret of the newest sign-up confirmation link sent to this address
-    (backend/app/emails.py: verify), read from the temporary mail folder."""
+    (backend/app/emails.py: verify), read from the temporary mail folder.
+    The server sends it just after it has answered the app: wait for it."""
     folder = Path(os.environ["HABITS_MAIL_FOLDER"])
-    for path in sorted(folder.glob("*.eml"), reverse=True):
-        message = email.message_from_bytes(path.read_bytes(), policy=email.policy.default)
-        if message["To"] != address or not message["Subject"].startswith("Confirm your email"):
-            continue
-        body = message.get_body(preferencelist=("plain",))
-        match = body and re.search(r"/verify-email#([A-Za-z0-9_-]+)", body.get_content())
-        if match:
-            print(match.group(1))
-            return 0
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        for path in sorted(folder.glob("*.eml"), reverse=True):
+            message = email.message_from_bytes(path.read_bytes(), policy=email.policy.default)
+            if message["To"] != address or not str(message["Subject"]).startswith("Confirm your email"):
+                continue
+            body = message.get_body(preferencelist=("plain",))
+            match = body and re.search(r"/verify-email#([A-Za-z0-9_-]+)", body.get_content())
+            if match:
+                print(match.group(1))
+                return 0
+        time.sleep(0.1)
     sys.exit(f"no confirmation email to {address}")
+
+
+def download(command: list[str], folder: Path) -> None:
+    """Runs a command that downloads something, again when the site refuses."""
+    for wait in (5, 15, 30, 60):
+        if subprocess.run(command, cwd=folder).returncode == 0:
+            return
+        print(f"Failed: {' '.join(command)}. Trying again in {wait} seconds.", flush=True)
+        time.sleep(wait)
+    subprocess.run(command, cwd=folder, check=True)
 
 
 def unpack_app(commit: str, folder: Path) -> Path:
     """The phone app (and the shared files it reads) as committed at ``commit``."""
     if subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT).returncode != 0:
         # CI checks out one commit only.
-        subprocess.run(["git", "fetch", "--quiet", "--depth=1", "origin", commit], cwd=ROOT, check=True)
+        download(["git", "fetch", "--quiet", "--depth=1", "origin", commit], ROOT)
     archive = subprocess.run(
         ["git", "archive", "--format=tar", commit, "frontends/mobile", "shared"],
         cwd=ROOT,
@@ -261,7 +269,7 @@ def main() -> int:
         app = MOBILE
         if commit is not None:
             app = unpack_app(commit, Path(folder))
-            subprocess.run([flutter, "pub", "get"], cwd=app, check=True)
+            download([flutter, "pub", "get"], app)
         return with_throwaway_server(lambda env: run(flutter, app, env))
 
 

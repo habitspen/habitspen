@@ -41,7 +41,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from tool_images import dev_postgres_image, tool_image
+from tool_images import dev_postgres_image, pull, tool_image
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE_DOMAIN = "habitspen.com"
@@ -116,7 +116,7 @@ def build(skip: bool) -> None:
 def start() -> tuple[int, int]:
     say("Starting nginx 1.24 laid out like the server's, then the stack behind it")
     image = tool_image("nginx")
-    run("docker", "pull", "-q", image)
+    pull(image)
     run("docker", "run", "-d", *LABEL, "--name", NGINX, "-p", "127.0.0.1:0:443", "-p", "127.0.0.1:0:80", image)
     # Ubuntu's nginx.conf also reads sites-enabled; the image's own default
     # site stays, standing in for the server's other sites.
@@ -134,6 +134,7 @@ def start() -> tuple[int, int]:
     # The database, the API and the web app share nginx's network, so nginx
     # reaches them on 127.0.0.1:18000 and :13000, exactly as on the server.
     shared = [*LABEL, "--network", f"container:{NGINX}"]
+    pull(dev_postgres_image())
     run("docker", "run", "-d", "--name", PG, *shared, "-e", "POSTGRES_USER=habits", "-e", "POSTGRES_PASSWORD=habits",
         "-e", "POSTGRES_DB=habits", "--tmpfs", "/var/lib/postgresql", dev_postgres_image())
     run("docker", "run", "-d", "--name", API, *shared, "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL",
@@ -144,7 +145,7 @@ def start() -> tuple[int, int]:
         "--tmpfs", "/app/.next/cache:uid=1000,gid=1000", "--cap-drop", "ALL", "-e", "PORT=13000", WEB_IMAGE)
     ports = json.loads(run("docker", "inspect", "-f", "{{json .NetworkSettings.Ports}}", NGINX).stdout)
     https, plain = int(ports["443/tcp"][0]["HostPort"]), int(ports["80/tcp"][0]["HostPort"])
-    for _ in range(60):
+    for _ in range(180):
         ready = in_nginx("curl -fsS -o /dev/null 127.0.0.1:18000/api/health && curl -fsS -o /dev/null 127.0.0.1:13000/login",
                          check_rc=False)
         if ready.returncode == 0:
@@ -271,17 +272,23 @@ def replies(https: int, plain: int) -> None:
     # Sensitive public auth writes hit the strict zone (6 a minute, bursts of 5),
     # separate from normal /api/auth/ reads. Send invalid JSON so the API answers
     # 422 when nginx lets a request through and nginx answers 429 beyond the burst.
-    with ThreadPoolExecutor(6) as pool:
-        strict_tries = list(
-            pool.map(
-                lambda _: fetch(https, "POST", "/api/auth/login", b'{"email": 5}',
-                                headers={"Content-Type": "application/json"}),
-                range(12),
+    def flood_login() -> list:
+        with ThreadPoolExecutor(6) as pool:
+            return list(
+                pool.map(
+                    lambda _: fetch(https, "POST", "/api/auth/login", b'{"email": 5}',
+                                    headers={"Content-Type": "application/json"}),
+                    range(12),
+                )
             )
-        )
+
+    began = time.monotonic()
+    strict_tries = flood_login()
+    # One more may pass for every 10 seconds this took (a busy computer).
+    allowed = 6 + int((time.monotonic() - began) / 10)
     strict_passed = [t for t in strict_tries if t[0] == 422]
     strict_refused = [t for t in strict_tries if t[0] == 429]
-    check(1 <= len(strict_passed) <= 6 and len(strict_refused) >= 6,
+    check(1 <= len(strict_passed) <= allowed and len(strict_refused) == 12 - len(strict_passed),
           f"nginx strict auth zone caps /api/auth/login ({len(strict_passed)} passed, {len(strict_refused)} of 12 refused)")
     if strict_refused:
         status, msg, body = strict_refused[0]
@@ -296,8 +303,14 @@ def replies(https: int, plain: int) -> None:
           f"/api/auth/logout stays isolated from strict auth and auth-read zones (status={logout_status})")
 
     # Argon2-heavy authenticated writes (e.g. /api/auth/password) share habits_auth_strict.
-    pw_status, pw_msg, _ = fetch(https, "POST", "/api/auth/password", b"{}",
-                                 headers={"Content-Type": "application/json"})
+    # Right after a flood of the other one: 10 seconds later one may pass again.
+    for _ in range(5):
+        began = time.monotonic()
+        flood_login()
+        pw_status, pw_msg, _ = fetch(https, "POST", "/api/auth/password", b"{}",
+                                     headers={"Content-Type": "application/json"})
+        if time.monotonic() - began < 8:
+            break
     check(pw_status == 429 and pw_msg.get("Cache-Control") == "no-store",
           f"Argon2 write /api/auth/password shares strict auth zone (status={pw_status})")
 

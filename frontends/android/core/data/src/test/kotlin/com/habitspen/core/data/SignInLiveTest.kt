@@ -42,6 +42,22 @@ public class SignInLiveTest {
     }
 
     @Test
+    public fun `a change goes up by itself`(): Unit = liveTest {
+        val mail = "by.itself@example.com"
+        simulate("account", mail)
+        val phone = phone(syncsByItself = true)
+        assertEquals<LogInResult>(
+            expected = LogInResult.LoggedIn,
+            actual = phone.logIn(address = mail, secret = THROWAWAY),
+        )
+
+        phone.addHabit("Sent by itself")
+
+        eventually("the change is on the server") { phone.waiting() == 0 }
+        assertEquals(expected = setOf("Sent by itself"), actual = phone.serverHabits().keys)
+    }
+
+    @Test
     public fun `the phone of a deleted account is signed out and emptied`(): Unit = liveTest {
         val gone = "deleted.phone@example.com"
         simulate("account", gone)

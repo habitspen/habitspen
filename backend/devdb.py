@@ -35,9 +35,11 @@ app/db_roles.py imports nothing from the app, so it is used here.
 
 import contextlib
 import os
+import random
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -108,6 +110,20 @@ def ensure_running() -> None:
     sys.exit("[devdb] The local PostgreSQL started but does not accept connections.")
 
 
+def free_port() -> int:
+    """A port for a test server. Not one the system gives out itself (port 0):
+    between asking for it and starting the server, any new connection of this
+    computer, one to the database say, could be given the same."""
+    for port in random.sample(range(20_000, 30_000), 200):
+        with socket.socket() as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+    sys.exit("[devdb] No free port between 20000 and 30000.")
+
+
 def server_url() -> str:
     """A superuser connection to a server where temporary databases may be created."""
     configured = os.environ.get(SERVER_ENV)
@@ -162,7 +178,7 @@ def prepare(server: str, name: str) -> Database:
     from app import db_roles
 
     with psycopg.connect(server) as conn:  # the maintenance database: role changes take turns here
-        db_roles.ensure_roles(conn, db_roles.DEV_PASSWORDS)
+        db_roles.ensure_roles(conn, db_roles.DEV_PASSWORDS, limit_connections=False)
     target = database(server, name)
     with psycopg.connect(_libpq(target.admin_url)) as conn:
         moved = db_roles.prepare_database(conn)

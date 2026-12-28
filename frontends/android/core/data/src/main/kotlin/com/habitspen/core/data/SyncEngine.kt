@@ -19,7 +19,8 @@ import kotlin.time.toJavaDuration
 import kotlin.time.toKotlinDuration
 import java.time.Duration as JavaDuration
 
-private val AFTER_A_CHANGE = 800.milliseconds
+/** How long after the last change it goes up by itself. */
+internal val AFTER_A_CHANGE: Duration = 800.milliseconds
 private val WHILE_OPEN = 1.minutes
 private val DEFAULT_WAIT = 30.seconds
 private const val SECONDS_A_MINUTE = 60
@@ -31,6 +32,7 @@ private const val SECONDS_A_MINUTE = 60
 internal class SyncEngine(
     private val scope: CoroutineScope,
     private val parts: RoundParts,
+    private val afterAChange: Duration,
     private val onRefused: suspend (session: StoredSession, accountDeleted: Boolean) -> Unit,
 ) {
     private val mutableStatus = MutableStateFlow(SyncStatus())
@@ -90,7 +92,7 @@ internal class SyncEngine(
         if (parts.sessions.current == null || status.value.updateRequired) return
         afterChange?.cancel()
         afterChange = scope.launch {
-            delay(AFTER_A_CHANGE)
+            delay(afterAChange)
             begin(isManual = false)
         }
     }

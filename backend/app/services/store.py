@@ -43,7 +43,9 @@ PostgreSQL runs many requests at once, so three rules keep this correct:
    number while holding the lock and keeps the lock until it commits, so every
    revision up to the counter's committed value is already committed, and no
    change can ever commit below a value a device was given as its cursor. The
-   sync pull relies on this (routers/sync.py).
+   sync pull relies on this (routers/sync.py). A change to several rows gives
+   them their revisions in a fixed order (the order of their old ones), never
+   in whatever order the database happens to return them.
 3. Each save is a single INSERT ... ON CONFLICT statement that only updates a
    row the account owns, and only with a newer change. Two identical requests
    at once, even from two accounts sending the same id, can't make it fail.
@@ -610,6 +612,7 @@ def uncategorise_habits(db: Session, user_id: int, category_id: str) -> None:
             Habit.deleted.is_(False),
             (Habit.category_id == category_id) | Habit.category_ids.contains([category_id]),
         )
+        .order_by(Habit.rev)
         .execution_options(populate_existing=True)
     ).all()
     for habit in habits:
@@ -628,6 +631,7 @@ def uncategorise_habits(db: Session, user_id: int, category_id: str) -> None:
             JournalEntry.deleted.is_(False),
             JournalEntry.category_id == category_id,
         )
+        .order_by(JournalEntry.rev)
         .execution_options(populate_existing=True)
     ).all()
     for entry in journal_entries:
@@ -680,6 +684,7 @@ def ungroup_habits(db: Session, user_id: int, group_id: str) -> None:
     habits = db.scalars(
         select(Habit)
         .where(Habit.user_id == user_id, Habit.deleted.is_(False), Habit.group_id == group_id)
+        .order_by(Habit.rev)
         .execution_options(populate_existing=True)
     ).all()
     for habit in habits:
@@ -1052,6 +1057,7 @@ def _unlink_journal_habit(db: Session, user_id: int, habit_id: str) -> None:
             JournalEntry.deleted.is_(False),
             JournalEntry.habit_id == habit_id,
         )
+        .order_by(JournalEntry.rev)
         .execution_options(populate_existing=True)
     ).all()
     for entry in entries:

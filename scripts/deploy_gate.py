@@ -24,6 +24,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -50,6 +52,7 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 DEPLOY, SKIP, REFUSE = "deploy", "skip", "refuse"
+RETRY_WAITS = (2, 5, 15, 30)
 
 
 def decide(deployed: str | None, head: str, *, force: bool = False, repo: Path = ROOT) -> tuple[str, str]:
@@ -82,8 +85,16 @@ def last_deployed(repository: str, token: str, api: str = "https://api.github.co
             url,
             headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
         )
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return json.load(response)
+        for wait in (*RETRY_WAITS, None):
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    return json.load(response)
+            except OSError as error:
+                # GitHub was not there for a moment. A refusal (4xx) is an answer.
+                refused = isinstance(error, urllib.error.HTTPError) and error.code < 500 and error.code != 429
+                if refused or wait is None:
+                    raise
+                time.sleep(wait)
 
     base = f"{api}/repos/{repository}/deployments"
     for deployment in get(f"{base}?environment=production&per_page=30"):

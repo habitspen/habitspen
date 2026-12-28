@@ -17,7 +17,8 @@ from psycopg import errors
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError
 
-from app import db_roles, models
+import devdb
+from app import db, db_roles, models
 from app.db import SessionLocal, act_as, engine
 from app.deps import AuthDep, DbDep, WriteAuthDep
 from app.main import _database_error
@@ -403,11 +404,23 @@ def test_the_logins_have_only_their_attributes():
         assert not (role.rolsuper or role.rolcreatedb or role.rolcreaterole or role.rolreplication), name
         assert role.rolbypassrls == (name in (db_roles.OWNER, db_roles.BACKUP)), name
     app = roles[db_roles.APP]
-    assert app.rolconnlimit == db_roles.APP_CONNECTIONS
     assert set(app.config) == {"statement_timeout=10s", "idle_in_transaction_session_timeout=30s"}
     assert members == {db_roles.BACKUP: ["pg_read_all_data", "pg_read_all_settings"]}
     assert owners == {db_roles.OWNER}  # the API owns nothing, and neither does the superuser any more
     assert connect == set(db_roles.NAMES)  # no PUBLIC connections or temporary tables
+
+
+def test_production_limits_the_connections_of_each_login():
+    """The test server's logins have no limit (devdb.py): what production sets
+    up is made here and taken back."""
+    with psycopg.connect(devdb.server_url()) as conn:
+        db_roles.ensure_roles(conn, db_roles.DEV_PASSWORDS)
+        limits = dict(conn.execute("SELECT rolname, rolconnlimit FROM pg_roles WHERE rolname LIKE 'habits\\_%'"))
+        conn.rollback()
+    assert limits == {role.name: role.connection_limit for role in db_roles.ROLES}
+    assert limits[db_roles.APP] == db_roles.APP_CONNECTIONS
+    # Room for both API processes at their busiest (WEB_CONCURRENCY=2).
+    assert db_roles.APP_CONNECTIONS >= 2 * (db.POOL_SIZE + db.POOL_OVERFLOW)
 
 
 def test_the_database_keeps_the_api_logins_time_limits():

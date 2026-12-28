@@ -5,14 +5,17 @@
 #   on the dev port 23174 (fixes P43).
 # - RAM-backed tmpfs + fsync=off / synchronous_commit=off for fast throwaway
 #   test databases (never used for local dev data or production).
-# - Explicit memory cap and project label for clean resource hygiene on spot.
+# - The database lives in memory, so it must never outgrow it: the write-ahead
+#   log is kept small (its default limit, 1 GB, was twice the whole disk), and
+#   disk and memory have several times what the tests use (180 MB and 410 MB
+#   at most, measured on 28 December 2026). Full, it would fail any test.
 services:
   postgres:
     ports: !override
       - "127.0.0.1::5432"
     volumes: !override []
     tmpfs:
-      - /var/lib/postgresql:size=512M
+      - /var/lib/postgresql:size=2G
     command:
       - postgres
       - -c
@@ -24,7 +27,11 @@ services:
       - -c
       - shared_buffers=128MB
       - -c
-      - max_connections=150
-    mem_limit: 768m
+      - max_connections=300
+      - -c
+      - max_wal_size=128MB
+      - -c
+      - min_wal_size=32MB
+    mem_limit: 3g
     labels:
       project: habit-tracker

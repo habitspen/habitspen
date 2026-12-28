@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** Room for the first frame on a busy computer. */
-private const val PATIENCE_MS = 10_000L
+private const val PATIENCE_MS = 60_000L
 private const val REORDER = "Reorder habits"
 
 /** What the Tiles tab tells the Home shell: while Reorder is on, and how Back ends it. */

@@ -8,6 +8,7 @@
 // 19:30 in Pakistan's time zone, so "Now" and "Next" are always the same.
 
 import path from "node:path";
+import { steady } from "./steady.mjs";
 
 export const ROUTINE = [
   {
@@ -189,7 +190,7 @@ export async function routineDay(
   );
 
   const shot = async (name) => {
-    await page.waitForTimeout(700);
+    await steady(page);
     await page.screenshot({
       path: path.join(dir, `${prefix}-${name}.png`),
       fullPage: true,
