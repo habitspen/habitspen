@@ -34,7 +34,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.controls.rememberEchoedTextState
 import com.habitspen.core.designsystem.icons.HpIcon
@@ -69,6 +68,7 @@ internal fun SearchReveal(search: SearchState, onEvent: (JournalEvent) -> Unit) 
 
 /** The pill glides in from an eighth of its own height above. */
 private const val GLIDE_SHARE = 8
+private const val HINT_SP = 14f
 
 @Composable
 private fun SearchPill(text: String, onEvent: (JournalEvent) -> Unit) {
@@ -117,7 +117,7 @@ private fun SearchPill(text: String, onEvent: (JournalEvent) -> Unit) {
                     if (state.text.isEmpty()) {
                         BasicText(
                             text = hint,
-                            style = style.copy(fontSize = 14.sp, color = colors.placeholder),
+                            style = style.copy(fontSize = HpType.sp(HINT_SP), color = colors.placeholder),
                             maxLines = 1,
                         )
                     }

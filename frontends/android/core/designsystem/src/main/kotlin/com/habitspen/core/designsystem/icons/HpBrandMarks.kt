@@ -42,6 +42,7 @@ import com.habitspen.core.designsystem.theme.HpBrandColors
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpFonts
 import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.designsystem.theme.HpType
 
 private const val BRAND_GRID = 160f
 private const val EYE_GRID = 24f
@@ -195,7 +196,7 @@ public fun HpBrandLockup(
         withStyle(
             SpanStyle(
                 fontFamily = HpFonts.Outfit,
-                fontSize = fontSizeSp.sp,
+                fontSize = HpType.sp(fontSizeSp),
                 fontWeight = FontWeight.Light,
                 color = colors.accentText,
             ),
@@ -213,7 +214,7 @@ public fun HpBrandLockup(
             text = wordmark,
             style = TextStyle(
                 fontFamily = HpFonts.Outfit,
-                fontSize = fontSizeSp.sp,
+                fontSize = HpType.sp(fontSizeSp),
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.4f).sp,
                 color = colors.ink,

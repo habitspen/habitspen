@@ -1,5 +1,6 @@
 package com.habitspen.feature.settings.appearance
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
@@ -11,11 +12,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.data.Appearance
 import com.habitspen.core.data.DeviceSetting
+import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.ThemeId
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.core.testingandroid.hasGlassTopLine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +50,23 @@ public class AppearanceTest {
                 }
             }
         }
+    }
+
+    @Test
+    public fun `on Liquid Glass a theme card has the light line along its top`() {
+        rule.compose.setContent {
+            HpTheme(theme = ThemeId.GLASS) {
+                Box(modifier = Modifier.background(HpColors.GlassBase)) {
+                    AppearanceContent(state = AppearanceUiState(appearance = Appearance()), onEvent = {}, onBack = {})
+                }
+            }
+        }
+
+        val card = rule.compose.onNodeWithContentDescription("Black: True black for OLED").performScrollTo()
+
+        assertTrue(card.hasGlassTopLine())
+        // Over the coloured edge of the picked one too.
+        assertTrue(rule.compose.onNodeWithContentDescription("Light: Grey mist").performScrollTo().hasGlassTopLine())
     }
 
     @Test

@@ -51,7 +51,7 @@ private const val LABEL_FADE_MS = 200
 private val SWITCH_INSET = 4.dp
 private val HALF_HEIGHT = 40.dp
 private val LABEL_MIN_SP = 9.sp
-private val LABEL_SP = 14.sp
+private const val LABEL_SP = 14f
 
 /** Celebrations, motion, and the tick under the finger. */
 @Composable
@@ -212,8 +212,11 @@ private fun MotionSwitch(
                     BasicText(
                         text = label,
                         maxLines = 1,
-                        autoSize = TextAutoSize.StepBased(minFontSize = LABEL_MIN_SP, maxFontSize = LABEL_SP),
-                        style = HpType.body(sizeSp = LABEL_SP.value, weight = FontWeight.Bold, color = ink),
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = LABEL_MIN_SP,
+                            maxFontSize = HpType.sp(LABEL_SP),
+                        ),
+                        style = HpType.body(sizeSp = LABEL_SP, weight = FontWeight.Bold, color = ink),
                     )
                 }
             }

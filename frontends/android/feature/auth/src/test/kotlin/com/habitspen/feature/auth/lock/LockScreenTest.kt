@@ -5,11 +5,16 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.habitspen.core.designsystem.motion.HpMotion
+import com.habitspen.core.designsystem.motion.MotionLevel
 import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.model.ThemeId
 import com.habitspen.core.security.LockProblem
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.core.testingandroid.hasGlassTopLine
 import com.habitspen.feature.auth.navigation.LockScreen
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +53,17 @@ public class LockScreenTest {
         rule.compose.onNodeWithContentDescription(UNLOCK).performClick()
 
         assertEquals(1, taps)
+    }
+
+    @Test
+    public fun `on Liquid Glass the button has the light line along its top`() {
+        rule.compose.setContent {
+            HpTheme(theme = ThemeId.GLASS, motion = HpMotion(MotionLevel.NONE)) {
+                LockScreen(problem = null, isAsking = false, onUnlock = {})
+            }
+        }
+
+        assertTrue(rule.compose.onNodeWithContentDescription(UNLOCK).hasGlassTopLine())
     }
 
     @Test

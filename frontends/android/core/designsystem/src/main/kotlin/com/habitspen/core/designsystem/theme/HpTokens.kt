@@ -134,7 +134,7 @@ public fun Modifier.hpShadows(shadows: List<HpShadow>, shape: Shape): Modifier =
 }
 
 /**
- * Draws Liquid Glass's subtle 1 px top specular edge (`_TopHighlightPainter` in `hp_theme.dart`)
+ * Draws Liquid Glass's subtle 1 dp top specular edge (`_TopHighlightPainter` in `hp_theme.dart`)
  * without triggering a full-card `clip` stencil pass (stage-b.md §6.2 S6).
  */
 public fun Modifier.hpTopHighlight(color: Color?, cornerRadius: Dp): Modifier {
@@ -143,10 +143,13 @@ public fun Modifier.hpTopHighlight(color: Color?, cornerRadius: Dp): Modifier {
         drawContent()
         val rx = min(a = cornerRadius.toPx(), b = size.width / 2f)
         val ry = min(a = cornerRadius.toPx(), b = size.height / 2f)
-        val cornerInset = if (rx <= 0f || ry <= 0.5f) {
+        // A dp as in today's app, where one pixel would be lost in the box's border.
+        val line = 1.dp.toPx()
+        val middle = line / 2f
+        val cornerInset = if (rx <= 0f || ry <= middle) {
             0f
         } else {
-            val ratio = (ry - 0.5f) / ry
+            val ratio = (ry - middle) / ry
             val sq = max(a = 0f, b = 1f - ratio * ratio)
             rx * (1f - sqrt(sq))
         }
@@ -155,9 +158,9 @@ public fun Modifier.hpTopHighlight(color: Color?, cornerRadius: Dp): Modifier {
         if (right > inset) {
             drawLine(
                 color = color,
-                start = Offset(x = inset, y = 0.5f),
-                end = Offset(x = right, y = 0.5f),
-                strokeWidth = 1f,
+                start = Offset(x = inset, y = middle),
+                end = Offset(x = right, y = middle),
+                strokeWidth = line,
             )
         }
     }

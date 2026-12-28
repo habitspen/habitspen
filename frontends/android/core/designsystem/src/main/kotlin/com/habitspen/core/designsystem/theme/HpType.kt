@@ -1,5 +1,6 @@
 package com.habitspen.core.designsystem.theme
 
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.R
@@ -102,6 +104,18 @@ public object HpType {
     @ReadOnlyComposable
     private fun unscaled(spacing: Float): TextUnit = (spacing / LocalDensity.current.fontScale).sp
 
+    /**
+     * A text size of [size] that grows with the phone's text setting as in today's app. Before
+     * Android 14 every size grows by the same share; the toolkit would grow large sizes less there.
+     * From Android 14 on both follow Android's own curve.
+     */
+    @Composable
+    @ReadOnlyComposable
+    public fun sp(size: Float): TextUnit {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return size.sp
+        return with(LocalDensity.current) { (size * fontScale).dp.toSp() }
+    }
+
     /** The heights of the two fonts' own lines, as multiples of the size. */
     private const val OUTFIT_LINE = 1.26f
     private const val URBANIST_LINE = 1.2f
@@ -124,7 +138,7 @@ public object HpType {
         val clampedWeight = if (weight.weight > MAX_WEIGHT) FontWeight.Bold else weight
         return TextStyle(
             fontFamily = HpFonts.Outfit,
-            fontSize = clampedSize.sp,
+            fontSize = sp(clampedSize),
             fontWeight = clampedWeight,
             color = color,
             letterSpacing = unscaled(letterSpacingSp),
@@ -153,7 +167,7 @@ public object HpType {
         val clampedWeight = if (weight.weight > MAX_WEIGHT) FontWeight.Bold else weight
         return TextStyle(
             fontFamily = HpFonts.Urbanist,
-            fontSize = clampedSize.sp,
+            fontSize = sp(clampedSize),
             fontWeight = clampedWeight,
             color = color,
             letterSpacing = unscaled(letterSpacingSp),

@@ -43,6 +43,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.model.Importance
 import com.habitspen.core.ui.clockText
 import com.habitspen.core.ui.daysText
@@ -81,6 +82,7 @@ internal fun HabitRow(row: HabitRowState, selected: Boolean?, onClick: () -> Uni
         modifier = modifier
             .fillMaxWidth()
             .hpPress(onClick = onClick, pressedScale = ROW_PRESSED_SCALE)
+            .hpTopHighlight(colors.hairTopHighlight, HpRadii.R20)
             .background(color = colors.card, shape = shape)
             .border(
                 width = if (selected == true) 2.dp else 1.dp,
@@ -234,7 +236,7 @@ private fun ArchivedHeading(count: Int, open: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun ArchivedRow(look: HabitLook, onOpen: () -> Unit, onRestore: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ArchivedRow(look: HabitLook, onOpen: () -> Unit, onRestore: () -> Unit, modifier: Modifier = Modifier) {
     val colors = HpTheme.colors
     val shape = RoundedCornerShape(HpRadii.R20)
     val openDescription = stringResource(R.string.tiles_archived_open, look.name)
@@ -244,6 +246,7 @@ private fun ArchivedRow(look: HabitLook, onOpen: () -> Unit, onRestore: () -> Un
             .fillMaxWidth()
             .background(color = colors.card, shape = shape)
             .border(width = 1.dp, color = colors.line, shape = shape)
+            .hpTopHighlight(colors.hairTopHighlight, HpRadii.R20)
             .padding(start = 13.dp, top = 11.dp, end = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

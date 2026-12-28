@@ -145,6 +145,47 @@ class Runs(unittest.TestCase):
         self.assertEqual(speed.passes(run(1.0, 130), run(1.0, 130), True), "yes")
 
 
+def android_12_trace(*moments: int) -> bytes:
+    """Pictures as the A01 notes them: on the clock that stands still while the phone sleeps."""
+    asleep = 100_000_000_000
+
+    def clock(number: int, time: int) -> bytes:
+        return message(clock=(1, number), time=(2, time))
+
+    clocks = message(uptime=(1, clock(6, asleep + 1)), awake=(1, clock(3, 1)))
+    trace = message(packet=(1, message(clocks=(6, clocks))))
+    for cookie, at in enumerate(moments, start=1):
+        for kind, values in ((2, {"cookie": (1, cookie), "token": (2, cookie)}), (5, {"cookie": (1, cookie)})):
+            body = message(event=(kind, message(**values)))
+            trace += message(packet=(1, message(time=(8, at), frame=(76, body), clock=(58, 3))))
+    return trace
+
+
+class Recording(unittest.TestCase):
+    def test_a_picture_from_before_the_touch_is_no_part_of_the_movement(self) -> None:
+        # Android redraws something as the recording starts. It looked like a pause of 1.5 s.
+        trace = android_12_trace(10_000_000_000, 11_500_000_000, 11_516_000_000)
+        touched = 111_000_000_000  # as the phone's uptime counts, sleep included
+        shown = speed.screen_pictures(trace, "com.habitspen.app", since=touched)
+        self.assertEqual(shown, [111_500_000_000, 111_516_000_000])
+        self.assertEqual(len(speed.screen_pictures(trace, "com.habitspen.app")), 3)
+
+    def test_a_recorder_that_can_say_when_it_is_ready_is_asked_to(self) -> None:
+        self.assertIn("--background-wait", speed.start_recording(can_wait=True))
+
+    def test_an_older_recorder_is_given_time_to_start(self) -> None:
+        # Android 12 (the A01) doesn't know the option: asked for it, it never starts.
+        script = speed.start_recording(can_wait=False)
+        self.assertNotIn("--background-wait", script)
+        self.assertIn("--background ", script)
+        self.assertIn("sleep", script)
+
+    def test_no_touch_is_made_where_the_recording_did_not_start(self) -> None:
+        # Without this the script waited forever for a recorder that wasn't there.
+        for can_wait in (True, False):
+            self.assertIn('[ -n "$pid" ] || {', speed.start_recording(can_wait))
+
+
 class Plan(unittest.TestCase):
     def test_every_action_has_its_places_for_both_apps_on_every_phone(self) -> None:
         plan = json.loads(speed.ACTIONS.read_text(encoding="utf-8"))

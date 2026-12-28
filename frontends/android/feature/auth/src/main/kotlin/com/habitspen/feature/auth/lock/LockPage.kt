@@ -53,6 +53,7 @@ import com.habitspen.core.designsystem.theme.HpShadow
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpShadows
+import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.security.LockProblem
 import com.habitspen.feature.auth.R
 
@@ -189,6 +190,7 @@ private fun FingerButton(isAsking: Boolean, onUnlock: () -> Unit) {
                 shadows = if (colors.isDark) colors.raisedShadows else lightShadow(colors.ink),
                 shape = CircleShape,
             )
+            .hpTopHighlight(colors.raisedTopHighlight, BUTTON / 2)
             .background(color = if (colors.isDark) colors.raised else colors.reverse, shape = CircleShape)
             .border(width = EDGE, color = colors.accent, shape = CircleShape),
         contentAlignment = Alignment.Center,

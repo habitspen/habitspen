@@ -27,6 +27,7 @@ import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpThemePreview
 import com.habitspen.core.designsystem.theme.HpType
+import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.model.AccentId
 import com.habitspen.core.model.ThemeId
 import com.habitspen.feature.settings.R
@@ -91,6 +92,7 @@ private fun ThemeCard(
                     true
                 }
             }
+            .hpTopHighlight(colors.hairTopHighlight, CARD_CORNER)
             .background(color = colors.card, shape = shape)
             .border(width = if (isPicked) 2.dp else 1.dp, color = edge, shape = shape)
             // The edge and the padding make 11 dp together, so nothing inside moves when picked.

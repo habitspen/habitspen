@@ -266,7 +266,7 @@ private fun BottomBarTabItem(
             text = label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            autoSize = TextAutoSize.StepBased(minFontSize = BAR_LABEL_MIN_SP.sp, maxFontSize = BAR_LABEL_SP.sp),
+            autoSize = TextAutoSize.StepBased(minFontSize = BAR_LABEL_MIN_SP.sp, maxFontSize = HpType.sp(BAR_LABEL_SP)),
             style = HpType.body(
                 sizeSp = BAR_LABEL_SP,
                 weight = FontWeight.SemiBold,

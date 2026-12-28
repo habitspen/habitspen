@@ -41,6 +41,7 @@ import com.habitspen.core.designsystem.theme.HpSpace
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.forName
+import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.model.RoutineTime
 import com.habitspen.core.model.WeekdayMask
 import com.habitspen.core.model.minuteOfDay
@@ -110,7 +111,7 @@ private fun ringText(row: RoutineRowState): String? = when {
 }
 
 @Composable
-private fun RoutineRow(row: RoutineRowState, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RoutineRow(row: RoutineRowState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = HpTheme.colors
     val color = HabitColors.forRoutine(row.color, colors.isDark).color
     val meta = listOfNotNull(
@@ -125,6 +126,7 @@ private fun RoutineRow(row: RoutineRowState, onClick: () -> Unit, modifier: Modi
         modifier = modifier
             .fillMaxWidth()
             .hpPress(onClick = onClick, pressedScale = ROW_PRESSED_SCALE)
+            .hpTopHighlight(colors.hairTopHighlight, HpRadii.R20)
             .background(
                 color = if (row.doneToday) HabitColors.doneRowColor(color, colors) else colors.card,
                 shape = shape,

@@ -37,6 +37,9 @@ private val SIDE_MIN_WIDTH = 72.dp
 private const val SIDE_PRESSED_SCALE = 0.96f
 private const val SAVE_PRESSED_SCALE = 0.92f
 
+/** Low enough that a word at the largest text still fits its side of a 320 dp phone. */
+private val SIDE_MIN_TEXT = 6.sp
+
 /**
  * Editor sheet header (`HpEditorHeader`): a quiet Cancel, the centred title, the [saveLabel] pill
  * and a hairline under them. Each side gets at most a little over a quarter of the width; large
@@ -61,7 +64,7 @@ public fun HpEditorHeader(
                     text = title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 18.sp),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = HpType.sp(18f)),
                     style = HpType.display(sizeSp = 18f, weight = FontWeight.SemiBold, color = colors.ink)
                         .copy(textAlign = TextAlign.Center),
                     modifier = Modifier.weight(1f).padding(horizontal = HpSpace.XS),
@@ -112,7 +115,7 @@ private fun SideLabel(text: String, weight: FontWeight, color: Color) {
     BasicText(
         text = text,
         maxLines = 1,
-        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 16.sp),
+        autoSize = TextAutoSize.StepBased(minFontSize = SIDE_MIN_TEXT, maxFontSize = HpType.sp(16f)),
         style = HpType.body(weight = weight, color = color),
     )
 }

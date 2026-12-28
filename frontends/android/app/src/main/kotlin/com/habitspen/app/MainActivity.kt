@@ -1,11 +1,8 @@
 package com.habitspen.app
 
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -36,7 +33,6 @@ class MainActivity : FragmentActivity() {
         val shouldPlayColdIntro = !introPlayed
         processStarted = true
         super.onCreate(restoredState)
-        enableEdgeToEdge()
         SteadyRefreshRate.apply(this)
 
         val graph = (application as HabitsApplication).graph
@@ -45,6 +41,8 @@ class MainActivity : FragmentActivity() {
         linkAtStart(intent, isNewActivity = savedInstanceState == null)?.let(::openLink)
         graph.store.open()
         val appStateFlow = appViewModel.state
+        val bars = SystemBars(this) { appStateFlow.value.theme.isDark }
+        bars.apply()
         splashScreen.setKeepOnScreenCondition {
             appStateFlow.value.screenMode is AppScreenMode.Opening
         }
@@ -67,16 +65,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             // Also while stopped, so that the lock is in the picture before the app is seen again.
             val appState by appStateFlow.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
-            LaunchedEffect(appState.theme) {
-                val barStyle = if (appState.theme.isDark) {
-                    SystemBarStyle.dark(TRANSPARENT_SCRIM)
-                } else {
-                    SystemBarStyle.light(TRANSPARENT_SCRIM, TRANSPARENT_SCRIM)
-                }
-                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
-                // With three buttons Android keeps them on a veil, as behind today's app.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = true
-            }
+            LaunchedEffect(appState.theme) { bars.apply() }
             AppRoot(
                 state = appState,
                 playColdIntro = shouldPlayColdIntro,
@@ -133,7 +122,6 @@ class MainActivity : FragmentActivity() {
     }
 
     private companion object {
-        const val TRANSPARENT_SCRIM: Int = 0
         var processStarted: Boolean = false
         var introPlayed: Boolean = false
     }
