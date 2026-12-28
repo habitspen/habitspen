@@ -1,0 +1,3 @@
+interface:
+  display_name: "Fixing CI"
+  short_description: "Find why a pipeline failed, repair it, and close the gap"
