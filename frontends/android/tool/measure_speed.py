@@ -52,6 +52,8 @@ TRACE_CONFIG = (
     "duration_ms: 20000"
 )
 WARM_DEGREES = 38.0
+# Nothing on the phone takes this long but compiling an app on the slow one.
+ADB_WAIT_S = 600
 
 
 # -- reading Android's trace ---------------------------------------------------------------------
@@ -95,17 +97,29 @@ def fields(data: bytes):
 PACKET, TIMESTAMP, FRAME_EVENT = 1, 8, 76
 SCREEN_PICTURE, WINDOW_PICTURE, PICTURE_END = 2, 4, 5
 COOKIE, TOKEN, SCREEN_TOKEN, LAYER = 1, 2, 3, 5
+# TracePacket.clock_snapshot and .timestamp_clock_id, and Android's two clocks in them.
+CLOCKS, TIMESTAMP_CLOCK = 6, 58
+CLOCK_ID, CLOCK_TIME = 1, 2
+AWAKE_CLOCK, UPTIME_CLOCK = 3, 6
 
 
-def screen_pictures(trace: bytes, package: str) -> list[int]:
-    """When each picture of the screen was shown, in nanoseconds, without those of other windows."""
+def screen_pictures(trace: bytes, package: str, since: int = 0) -> list[int]:
+    """When each picture of the screen was shown, in nanoseconds, without those of other windows.
+
+    [since] leaves out what was drawn before the touch, on the clock of the phone's uptime.
+    """
     screens: dict[int, int] = {}  # cookie -> token of a picture of the screen
     windows: dict[int, list[str]] = {}  # that token -> the windows Android knows were in it
     ends: dict[int, int] = {}
+    asleep = 0  # how far the clock that stands still in sleep lags behind the uptime
     for number, packet in fields(trace):
         if number != PACKET:
             continue
         parts = dict(fields(packet))
+        if CLOCKS in parts:
+            clocks = [dict(fields(clock)) for kind, clock in fields(parts[CLOCKS]) if kind == 1]
+            times = {clock[CLOCK_ID]: clock[CLOCK_TIME] for clock in clocks}
+            asleep = times.get(UPTIME_CLOCK, 0) - times.get(AWAKE_CLOCK, 0)
         if FRAME_EVENT not in parts:
             continue
         for kind, event in fields(parts[FRAME_EVENT]):
@@ -116,14 +130,17 @@ def screen_pictures(trace: bytes, package: str) -> list[int]:
                 name = values.get(LAYER, b"").decode("utf-8", "replace")
                 windows.setdefault(values.get(SCREEN_TOKEN, 0), []).append(name)
             elif kind == PICTURE_END:
-                ends[values[COOKIE]] = parts[TIMESTAMP]
+                # Android 12 (the A01) times pictures on the awake clock, newer ones on the uptime.
+                lag = asleep if parts.get(TIMESTAMP_CLOCK) == AWAKE_CLOCK else 0
+                ends[values[COOKIE]] = parts[TIMESTAMP] + lag
 
     # A picture that names no window had nothing newly drawn in it. Where Android names the app's
     # window (Kapp), such a picture is no movement of the app. It never names Fapp's, so there
     # every unnamed one counts.
     named = {token for token, names in windows.items() if any(f"{package}/" in name for name in names)}
     mine = named or {token for token in screens.values() if not windows.get(token)}
-    return sorted(ends[cookie] for cookie, token in screens.items() if cookie in ends and token in mine)
+    shown = (ends[cookie] for cookie, token in screens.items() if cookie in ends and token in mine)
+    return sorted(moment for moment in shown if moment >= since)
 
 
 def movement(times: list[int], period: int, pauses: bool) -> dict:
@@ -208,12 +225,28 @@ def report(results: dict) -> str:
 # -- the phone -----------------------------------------------------------------------------------
 
 
+def start_recording(can_wait: bool) -> str:
+    """The phone's shell commands that start a recording and leave its process number in `$pid`.
+
+    Android 13's recorder says when it is ready. Android 12's (the A01) doesn't know how, so it
+    is given a moment instead.
+    """
+    option = "--background-wait" if can_wait else "--background"
+    pause = "" if can_wait else "sleep 0.5; "
+    return (
+        f"pid=$(cat {CONFIG} | perfetto --txt -c - {option} -o {TRACE}); "
+        '[ -n "$pid" ] || { echo "the recording did not start" >&2; exit 1; }; '
+        f"{pause}"
+    )
+
+
 class Phone:
     def __init__(self, serial: str) -> None:
         self.serial = serial
 
     def adb(self, *args: str) -> str:
-        done = subprocess.run(["adb", "-s", self.serial, *args], capture_output=True, check=False)
+        command = ["adb", "-s", self.serial, *args]
+        done = subprocess.run(command, capture_output=True, check=False, timeout=ADB_WAIT_S)
         if done.returncode != 0:
             raise RuntimeError(done.stderr.decode("utf-8", "replace").strip() or f"adb {args} failed")
         return done.stdout.decode("utf-8", "replace")
@@ -227,6 +260,9 @@ class Phone:
 
     def refresh_ns(self) -> int:
         return int(self.shell("dumpsys SurfaceFlinger --latency").split()[0])
+
+    def recorder_can_wait(self) -> bool:
+        return "--background-wait" in self.shell("perfetto --help 2>&1 || true")
 
     def size(self) -> tuple[int, int]:
         width, height = re.findall(r"(\d+)x(\d+)", self.shell("wm size"))[-1]
@@ -300,6 +336,7 @@ class Run:
         self.width, self.height = size
         self.refresh = phone.refresh_ns()
         self.places = {**places.get("both", {}), **places.get(app, {})}
+        self.can_wait = phone.recorder_can_wait()
 
     def point(self, name: str) -> str:
         x, y = self.places[name]
@@ -335,18 +372,18 @@ class Run:
         settle = touch.get("settle_ms", 1300) / 1000
         script = (
             f"b={picture}; sleep 0.6; "
-            f"pid=$(cat {CONFIG} | perfetto --txt -c - --background-wait -o {TRACE}); "
-            f"{self.command(touch['do'])}; sleep {settle}; "
+            f"{start_recording(self.can_wait)}"
+            f"read at rest </proc/uptime; {self.command(touch['do'])}; sleep {settle}; "
             "kill -TERM $pid; while [ -d /proc/$pid ]; do sleep 0.05; done; "
-            f"echo \"== proof $b {picture}\"; dumpsys window | grep mCurrentFocus"
+            f"echo \"== proof $b {picture} $at\"; dumpsys window | grep mCurrentFocus"
         )
         first, *focus = self.phone.shell(script).split("== proof ", 1)[1].splitlines()
-        before, after = first.split()
+        before, after, touched = first.split()
         if not any(self.package in line for line in focus):
             return {}, f"another window was in front: {' '.join(focus).strip()}"
         if before == after:
             return {}, "the screen didn't change"
-        times = screen_pictures(self.phone.read_trace(), self.package)
+        times = screen_pictures(self.phone.read_trace(), self.package, since=round(float(touched) * 1e9))
         return movement(times, self.refresh, touch.get("pauses", False)), ""
 
     def measure(self, action: dict) -> dict:

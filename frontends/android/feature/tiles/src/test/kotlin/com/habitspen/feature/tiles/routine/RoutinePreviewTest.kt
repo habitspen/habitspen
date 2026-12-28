@@ -1,6 +1,8 @@
 package com.habitspen.feature.tiles.routine
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onNodeWithText
+import com.habitspen.core.designsystem.theme.HpFonts
 import com.habitspen.core.designsystem.theme.HpTheme
 import com.habitspen.core.testingandroid.ScreenshotRule
 import com.habitspen.core.testingandroid.letterSpacing
@@ -37,5 +39,21 @@ public class RoutinePreviewTest {
             -0.6f,
             rule.compose.onNodeWithText("7:00", substring = true, useUnmergedTree = true).letterSpacing(),
         )
+    }
+
+    @Test
+    public fun `PM and the space before it are written in the small text font`() {
+        rule.compose.setContent {
+            HpTheme {
+                RoutinePreview(draft = RoutineDraft(startMinute = 19 * 60), picked = emptyList())
+            }
+        }
+
+        val time = rule.compose.onNodeWithText("7:00 PM", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        val small = time.spanStyles.single()
+
+        assertEquals(" PM", time.text.substring(startIndex = small.start, endIndex = small.end))
+        assertEquals(HpFonts.Urbanist, small.item.fontFamily)
     }
 }

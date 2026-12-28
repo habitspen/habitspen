@@ -31,7 +31,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.controls.HpFieldHeader
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.icons.HpIcon
@@ -112,7 +111,7 @@ private fun HabitPickTile(habit: Habit, selected: Boolean, onClick: () -> Unit, 
     val colors = HpTheme.colors
     val habitColor = HabitColors.forPalette(habit.color.palette, colors.isDark)
     val shape = RoundedCornerShape(HpRadii.R20)
-    val nameLines = with(LocalDensity.current) { NAME_SIZE.sp.toDp() } * NAME_LINE * 2
+    val nameLines = with(LocalDensity.current) { HpType.sp(NAME_SIZE).toDp() } * NAME_LINE * 2
     Row(
         modifier = modifier
             .hpPress(onClick = onClick, pressedScale = 0.96f)

@@ -54,6 +54,7 @@ import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpRaised
 import com.habitspen.core.designsystem.theme.hpShadows
 import com.habitspen.core.designsystem.theme.hpSurface
+import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.model.Importance
 
 private const val SWITCH_ANIM_MS = 300
@@ -215,7 +216,10 @@ public fun HpSegmented(
 private fun Modifier.segmentTrack(colors: HpColors): Modifier {
     val shape = RoundedCornerShape(HpRadii.FULL)
     val track = background(color = colors.card, shape = shape)
-    return if (colors.isGlass) track.border(width = 1.dp, color = colors.hairBorder, shape = shape) else track
+    if (!colors.isGlass) return track
+    return track
+        .border(width = 1.dp, color = colors.hairBorder, shape = shape)
+        .hpTopHighlight(colors.hairTopHighlight, HpRadii.FULL)
 }
 
 // Reason: private segment forwards its label, state and slot without a holder object.

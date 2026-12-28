@@ -25,12 +25,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.motion.HpEasing
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.designsystem.theme.HpType
 import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.core.designsystem.theme.hpSurface
+import com.habitspen.core.designsystem.theme.hpTopHighlight
 import com.habitspen.core.model.MONTH_SHORT
 import com.habitspen.core.model.WEEKDAY_SHORT
 import com.habitspen.core.model.weekdayIndex
@@ -42,12 +43,12 @@ internal val CARD_RADIUS = 24.dp
 internal val TILE_RADIUS = 22.dp
 
 // The plan's "large text": 14 sp drawn as 20 dp or more.
-private const val LARGE_PROBE_SP = 14
+private const val LARGE_PROBE_SP = 14f
 private val LARGE_FROM = 20.dp
 
 /** True when the phone's text is large enough that things side by side move under each other. */
 @Composable
-internal fun isLargeText(): Boolean = with(LocalDensity.current) { LARGE_PROBE_SP.sp.toDp() >= LARGE_FROM }
+internal fun isLargeText(): Boolean = with(LocalDensity.current) { HpType.sp(LARGE_PROBE_SP).toDp() >= LARGE_FROM }
 
 /** *"Today, 25 Nov"*, *"Yesterday, 24 Nov"*, *"Thu, 5 Nov"* or *"Thu, 5 Nov 2025"*: always with the month. */
 @Composable
@@ -106,6 +107,7 @@ internal fun Modifier.cardSlice(colors: HpColors, isFirst: Boolean, isLast: Bool
         )
     }
 }
+    .then(if (isFirst) Modifier.hpTopHighlight(colors.hairTopHighlight, CARD_RADIUS) else Modifier)
     .padding(start = 1.dp, top = if (isFirst) 1.dp else 0.dp, end = 1.dp, bottom = if (isLast) 1.dp else 0.dp)
 
 /**
@@ -116,5 +118,9 @@ internal fun Modifier.statTile(colors: HpColors, isReversed: Boolean): Modifier 
     if (!isReversed) return hpSurface(colors, TILE_RADIUS, colors.card).hpInsideEdge()
     val shape = RoundedCornerShape(TILE_RADIUS)
     val filled = background(colors.reverse, shape)
-    return if (colors.isGlass) filled.border(1.dp, colors.raisedBorder, shape).hpInsideEdge() else filled
+    if (!colors.isGlass) return filled
+    return filled
+        .border(1.dp, colors.raisedBorder, shape)
+        .hpTopHighlight(colors.raisedTopHighlight, TILE_RADIUS)
+        .hpInsideEdge()
 }

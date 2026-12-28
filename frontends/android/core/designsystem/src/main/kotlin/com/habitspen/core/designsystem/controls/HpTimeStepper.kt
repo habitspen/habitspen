@@ -52,9 +52,9 @@ private val LIGHT_READOUT = Color(0x8CFFFFFF)
 private val LIGHT_READOUT_EDGE = Color(0x240A0A0A)
 
 /** The readout's sizes: [large] on its own, small inside a switch card. */
-private enum class ReadoutSize(val time: Float, val period: Int, val tracking: Float) {
-    LARGE(time = 46f, period = 20, tracking = -1.8f),
-    SMALL(time = 30f, period = 15, tracking = -1f),
+private enum class ReadoutSize(val time: Float, val period: Float, val tracking: Float) {
+    LARGE(time = 46f, period = 20f, tracking = -1.8f),
+    SMALL(time = 30f, period = 15f, tracking = -1f),
 }
 
 /**
@@ -157,7 +157,7 @@ private fun TimeReadout(text: String, hint: String, size: ReadoutSize, onClick: 
         append(text)
         if (periodAt >= 0) {
             addStyle(
-                style = SpanStyle(fontSize = size.period.sp, letterSpacing = 0.sp),
+                style = SpanStyle(fontSize = HpType.sp(size.period), letterSpacing = 0.sp),
                 start = periodAt,
                 end = text.length,
             )

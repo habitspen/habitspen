@@ -202,6 +202,7 @@ private fun ServerButton(isOpen: Boolean, isActive: Boolean, onClick: () -> Unit
                 toggleableState = ToggleableState(isOpen)
             }
             .size(44.dp)
+            .hpTopHighlight(colors.hairTopHighlight, 22.dp)
             .background(color = if (colors.isDark) colors.card else colors.surface, shape = CircleShape)
             .border(
                 width = 1.dp,

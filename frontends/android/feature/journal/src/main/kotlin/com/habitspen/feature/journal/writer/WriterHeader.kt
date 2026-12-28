@@ -41,7 +41,11 @@ import com.habitspen.core.designsystem.theme.hpInsideEdge
 import com.habitspen.feature.journal.R
 
 private const val SIDE_SHARE = 0.28f
+private const val SIDE_SP = 16f
 private val SIDE_MIN = 68.dp
+
+/** Low enough that **Cancel** at the largest text still fits its side of a 320 dp phone. */
+private val SIDE_MIN_TEXT = 6.sp
 
 /** The painted part of **Add**, for the test of its size. */
 internal const val SAVE_PILL = "writer-save-pill"
@@ -154,7 +158,7 @@ private fun SideWord(text: String, weight: FontWeight, color: Color) {
     BasicText(
         text = text,
         maxLines = 1,
-        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 16.sp),
-        style = HpType.body(sizeSp = 16f, weight = weight, color = color),
+        autoSize = TextAutoSize.StepBased(minFontSize = SIDE_MIN_TEXT, maxFontSize = HpType.sp(SIDE_SP)),
+        style = HpType.body(sizeSp = SIDE_SP, weight = weight, color = color),
     )
 }

@@ -31,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.controls.hpPress
 import com.habitspen.core.designsystem.icons.HpIcon
 import com.habitspen.core.designsystem.icons.HpIconName
@@ -86,12 +85,12 @@ internal fun Modifier.cardSlice(colors: HpColors, isFirst: Boolean, isLast: Bool
         .padding(start = 1.dp, top = if (isFirst) 1.dp else 0.dp, end = 1.dp, bottom = if (isLast) 1.dp else 0.dp)
 
 // The plan's "large text": 14 sp drawn as 20 dp or more.
-private const val LARGE_PROBE_SP = 14
+private const val LARGE_PROBE_SP = 14f
 private val LARGE_FROM = 20.dp
 
 /** True when the phone's text is large enough that things side by side move under each other. */
 @Composable
-internal fun isLargeText(): Boolean = with(LocalDensity.current) { LARGE_PROBE_SP.sp.toDp() >= LARGE_FROM }
+internal fun isLargeText(): Boolean = with(LocalDensity.current) { HpType.sp(LARGE_PROBE_SP).toDp() >= LARGE_FROM }
 
 /** A heading, a line under it, and what belongs to it (`_SettingsSection`). */
 @Composable

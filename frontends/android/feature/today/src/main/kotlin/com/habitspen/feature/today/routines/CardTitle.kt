@@ -51,6 +51,7 @@ import com.habitspen.feature.today.RoutineStatus
 
 private const val ICON_PRESSED = 0.90f
 private const val LONG_STATUS = 10
+private const val PROBE_SP = 14f
 
 /** From this size of text the pill stands under the name. */
 private const val LARGE_TEXT = 1.35f
@@ -63,7 +64,7 @@ private const val PILL_SHARE = 0.45f
 
 /** How much larger than usual the person has made the text. */
 @Composable
-private fun textScale(): Float = with(LocalDensity.current) { 14.sp.toDp() / 14.dp }
+private fun textScale(): Float = with(LocalDensity.current) { HpType.sp(PROBE_SP).toDp() / PROBE_SP.dp }
 
 /** The card's icon, its name and what is left. The icon opens the editor when [onEdit] is there. */
 @Composable
@@ -225,7 +226,7 @@ private fun timeText(time: RoutineTime?, muted: Color): AnnotatedString {
     val (start, startHalf) = clockParts(minute = time.start.minuteOfDay, is24Hour = is24Hour)
     val end = time.end?.let { clockParts(minute = it.minuteOfDay, is24Hour = is24Hour) }
     val small = HpType.body(sizeSp = 14f, weight = FontWeight.SemiBold, color = muted).toSpanStyle()
-    val dash = SpanStyle(fontSize = 22.sp, fontWeight = FontWeight.Normal, color = muted, letterSpacing = 0.sp)
+    val dash = SpanStyle(fontSize = HpType.sp(22f), fontWeight = FontWeight.Normal, color = muted, letterSpacing = 0.sp)
     return buildAnnotatedString {
         append(start)
         if (startHalf != null && startHalf != end?.second) half(startHalf, small)

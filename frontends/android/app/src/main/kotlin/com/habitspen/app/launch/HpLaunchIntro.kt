@@ -29,6 +29,7 @@ import com.habitspen.core.designsystem.theme.HpBrandColors
 import com.habitspen.core.designsystem.theme.HpColors
 import com.habitspen.core.designsystem.theme.HpFonts
 import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.designsystem.theme.HpType
 import kotlinx.coroutines.delay
 import com.habitspen.core.designsystem.R as DesignR
 
@@ -154,7 +155,7 @@ private fun LaunchWordmark(progressProvider: () -> Float) {
         },
         style = TextStyle(
             fontFamily = HpFonts.Outfit,
-            fontSize = WORD_SIZE.sp,
+            fontSize = HpType.sp(WORD_SIZE),
             fontWeight = FontWeight.SemiBold,
             letterSpacing = WORD_LETTER_SPACING.sp,
             color = HpColors.ToastBackground,

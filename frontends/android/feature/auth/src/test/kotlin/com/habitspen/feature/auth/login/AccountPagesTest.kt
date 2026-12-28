@@ -18,11 +18,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.theme.HpTheme
+import com.habitspen.core.model.ThemeId
 import com.habitspen.core.testingandroid.ScreenshotRule
+import com.habitspen.core.testingandroid.hasGlassTopLine
 import com.habitspen.feature.auth.parts.AuthMainButton
 import com.habitspen.feature.auth.welcomeback.WelcomeBackScreen
 import com.habitspen.feature.auth.welcomeback.WelcomeBackUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +62,17 @@ public class AccountPagesTest {
         rule.compose.onNodeWithText("Start without an account").performScrollTo().performClick()
 
         assertEquals(listOf<LogInEvent>(LogInEvent.StartWithoutAccount), sent)
+    }
+
+    @Test
+    public fun `on Liquid Glass the server button has the light line along its top`() {
+        rule.compose.setContent {
+            HpTheme(theme = ThemeId.GLASS) { LogInScreen(state = LogInUiState(), onEvent = {}, links = links) }
+        }
+
+        val button = rule.compose.onNodeWithContentDescription("Self-hosted server").performScrollTo()
+
+        assertTrue(button.hasGlassTopLine())
     }
 
     @Test

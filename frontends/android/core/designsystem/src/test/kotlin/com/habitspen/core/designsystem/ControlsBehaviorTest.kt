@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -34,10 +33,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.habitspen.core.designsystem.controls.HpColorSwatches
@@ -332,7 +329,7 @@ public class ControlsBehaviorTest {
                 }
             }
         }
-        for (word in listOf("Low", "Medium", "High")) assertWhole(word)
+        for (word in listOf("Low", "Medium", "High")) composeRule.assertWhole(word)
     }
 
     /** A long value on the right gets at most half the row, so the label beside it stays whole. */
@@ -349,16 +346,7 @@ public class ControlsBehaviorTest {
                 }
             }
         }
-        assertWhole("Vibration")
-    }
-
-    private fun assertWhole(word: String) {
-        val layouts = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText(word, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        val text = layouts.single()
-        val isWhole = !text.isLineEllipsized(0) && text.getLineEnd(0, visibleEnd = true) == word.length
-        assertTrue("$word is cut", isWhole && text.getLineRight(0) <= text.size.width + 1f)
+        composeRule.assertWhole("Vibration")
     }
 
     @Test

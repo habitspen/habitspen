@@ -97,9 +97,10 @@ internal fun RoutineCardView(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 164.dp)
+            // Before the edge, so that the line lies over it, the featured card's coloured one too.
+            .hpTopHighlight(color = colors.hairTopHighlight, cornerRadius = CARD_RADIUS)
             .background(color = ground, shape = shape)
             .border(width = if (card.featured) 2.dp else 1.dp, color = edge, shape = shape)
-            .hpTopHighlight(color = colors.hairTopHighlight, cornerRadius = CARD_RADIUS)
             // Flutter's border takes its own room inside the card.
             .padding(if (card.featured) 18.dp else 17.dp),
     ) {

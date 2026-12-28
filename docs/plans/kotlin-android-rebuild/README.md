@@ -65,11 +65,7 @@ Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part CHECK + FI
 
 ### Next: laptopB
 
-Once **both** Stage F chats 1 (laptopA) and [2](../../logs/work/2026-12/2026-12-26-kotlin-stage-f-chat-2.md) (laptopB) are in `main`. Connect and unlock the A01. Start Docker Desktop.
-
-```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 3.
-```
+Nothing to start: [Stage F's BUILD chat 3](../../logs/work/2026-12/2026-12-28-kotlin-stage-f-chat-3.md) is done. The next chat is laptopA's CHECK + FIX, which needs the A01.
 
 ### Every text to paste
 

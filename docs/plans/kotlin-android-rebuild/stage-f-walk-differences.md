@@ -104,3 +104,20 @@ Each difference between **Kapp** (5.0.0, this branch) and **Fapp** (4.1.2 on the
 | 85 | ST-07 | The AI setup steps name the address of the server you are signed in to | Always name `https://web.habitspen.com/mcp`, also for a self-hosted server | Alike on the live site. [stage-e-screens.md](stage-e-screens.md) asks for Kapp's; recommended: keep it |
 | 87 | E-06 | With unsaved changes a swipe down is held back (at most 56 dp), then asks | The sheet follows the finger, springs back, then asks | [stage-b.md §5.1](stage-b.md#51-sheets-hpsheet-and-hpdialog) asks for Kapp's; recommended: keep it |
 | 88 | SH-02 | While a swipe between tabs is held, animations in the two tabs run (on a first drag to Stats its numbers count up under the finger) | They wait until the finger lets go, and show 0 until then | Seen only on a first visit by drag; recommended: keep |
+
+## Found on the A01
+
+| # | Rows | Kapp did | Fapp does | Outcome |
+|---|---|---|---|---|
+| 89 | SH-05 | Liquid Glass: the 1 dp light line along a box's top was one pixel thin, lay under a coloured edge, and was missing on Tiles, Archived and Routine rows, theme cards, long Stats cards, the filled number tile, the two-way switch, the lock button and the server button | 1 dp, over the edge, on all of these | **Repaired** (`HpTokens.kt` and each box; `TopHighlightTest`, `Glass*Test`) |
+| 91 | E-04 | The new routine's preview wrote *AM* or *PM* and the space before it in the heading font, farther from the time | The small text font, close to the time | **Repaired** (`RoutinePreview.kt`; `RoutinePreviewTest`) |
+| 93 | TL-02, S-04 and other rows with two lines of text | A line of small text, or the space around it, is up to 1 dp taller, so a long list ends a few dp lower | | Open, tiny: rounding to the screen's pixels |
+| 95 | TL-08 | A long name cut in a timeline chip ends one letter earlier (*Stretch for ten minutes …*) | *…minutes b…* | Open, tiny |
+| 97 | J-05 | The writer's toolbar sits about 4 dp higher | | Open, tiny |
+| 99 | E-02 | Under **Importance**, the unlit bar of a choice that isn't picked is as dark as on the picked one, and the three bars are a hair wider | That bar is a shade lighter | Open, tiny |
+| 101 | SH-08 | On Android 12 with large text, big text grew much less than in Fapp: tab titles stayed near their normal size | Every size grows by the same share before Android 14, as Fapp | **Repaired** (`HpType.sp` and every place that sets a size; `TextScaleTest`) |
+| 103 | E-01, J-05 | With large text and the largest display size, **Cancel** in the editor and the writer read *"Cance"* | **Cancel** shrinks until it fits | **Repaired** (`HpEditorHeader.kt`, `WriterHeader.kt`; `ControlsBehaviorTest`, `WriterContentTest`) |
+| 105 | TL-01 | With large text the **Habits / Routines** switch stands a few dp taller in Kapp | | Open: tiny |
+| 107 | SH-05 | Turned sideways, draws to the edge beside the camera | Leaves a black strip there | Fapp's fault; recommended: keep Kapp's |
+
+Fapp on the A01 is 4.1.0. Difference 40 doesn't show there: on Android 12 both apps put a dark ground under the buttons in the dark themes.

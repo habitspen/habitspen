@@ -41,7 +41,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.habitspen.core.designsystem.controls.HpPillButton
 import com.habitspen.core.designsystem.controls.HpSheet
 import com.habitspen.core.designsystem.controls.HpTallSheet
@@ -60,6 +59,7 @@ import com.habitspen.feature.journal.R
 import com.habitspen.feature.journal.sheets.SheetTitleRow
 
 private const val PROMPTS_SHARE = 0.92f
+private const val HINT_SP = 14f
 internal const val PROMPTS_LAYER = "writer-prompts"
 
 // 14, and the 4 that Flutter adds inside an outlined field.
@@ -148,7 +148,7 @@ private fun PromptField(field: TextFieldState, onAdd: () -> Unit, modifier: Modi
             if (field.text.isEmpty()) {
                 BasicText(
                     text = hint,
-                    style = style.copy(color = colors.placeholder, fontSize = 14.sp),
+                    style = style.copy(color = colors.placeholder, fontSize = HpType.sp(HINT_SP)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
