@@ -14,18 +14,22 @@ The owner's rule (`O4`, 28 December 2026): **a red pipeline means a fault or a t
 | **The next step comes before the last one is saved** | The app shows a change before the server has it, so a quick test asked the server too early | `e2e/steady.mjs`: leaving a page or asking the server directly waits until the page's changes are answered |
 | **A phone syncs by itself in the middle of a test** | 0.8 seconds after a change, so between any two steps on a slow computer | The phones of Kapp's live tests sync only when told (`LiveWorld.phone`); one test of its own lets a phone do it by itself |
 | **A new minute or day begins** | A screen refreshed in the middle of a test; "today" changed halfway | Fapp's tests: a clock that stands still (`test/flutter_test_config.dart`). The pipeline: `scripts/wait_past_midnight.sh` |
-| **A download is refused** | "429 Too Many Requests" and the like | `scripts/retry.sh`, five tries; Gradle's own seven; `scripts/build_web.py` for the two fonts the web build fetches |
+| **A download is refused, hangs or crawls** | "429 Too Many Requests"; Flutter's 1.5 GB at a fortieth of the usual speed (28 December 2026); a connection that says nothing more | Five tries, each with a time limit, a longer one each time: `scripts/retry.sh`, `tool_images.download()`. `scripts/install_flutter.sh` drops a slow connection and goes on where it stopped. `scripts/build_web.py` for the two fonts the web build fetches. Gradle's own seven tries. A limit for silent checkouts in the workflows. Every run tries them out on a made-up bad site (`scripts/test_downloads.py`) |
+| **A command only asks for a change** | `nginx -s reload` returns at once, but for a tenth of a second the old processes still answer. The nginx check asked right away and met them: two red runs out of two | `changeover()` in `scripts/test_nginx.py` waits until the old processes are gone |
+| **This PC is slower than GitHub** | That check passed here every time: connections to a container take a detour through Windows, which hid the fault | `scripts/test_like_github.py` (rule 7). On Sundays GitHub itself runs the nginx check 20 times and all server tests 10 times in a row (`deep-checks.yml`) |
 | **The test database fills up** | It lives in memory, and its log could outgrow it | `backend/compose.ci.yml`: a small log, ten times the space used |
 | **A port is taken** | Another program got the "free" port first | `devdb.free_port()`: ports the system never gives out itself |
 
 ## Rules for new tests
 
 1. **Never try a test again.** `scripts/retry.sh` is for downloads only. A test that passes the second time has a fault, in itself or in the app.
-2. **Never wait a fixed time.** Wait for what should happen, with a limit so long (a minute) that only "never" reaches it. A limit is for a test that hangs, not a measure of speed.
+2. **Never wait a fixed time, and never not at all.** After something that only asks for a change (a reload, a click, a start in the background), wait for what should happen, with a limit so long (a minute) that only "never" reaches it. A limit is for a test that hangs, not a measure of speed.
 3. **Never compare times** ("under 2 seconds") unless the wrong behaviour takes many times longer, and say so beside it.
 4. **Give the clock.** Where the code asks for the time or the day, the test says which it is.
 5. **Say the order.** Every query that can return several rows ends its order with the id. The server tests insist on it.
 6. **Prove it on a bad day:** `scripts/test_web_e2e.py --built --slow 4` gives the browser a quarter of the computer. Whatever works only by being quick fails there every time.
+7. **Prove it where it will run.** Before a check that uses Docker or the network becomes part of the pipeline, and after a change to its runner, it passes twenty times in a row on a computer like GitHub's: `scripts/test_like_github.py`. One good run on this PC says next to nothing.
+8. **Every download has a time limit and a second try.** Through `scripts/retry.sh` or `tool_images.download()`, never bare. The limit must leave room for a connection forty times slower than usual.
 
 ## What may still turn it red without a change of ours
 

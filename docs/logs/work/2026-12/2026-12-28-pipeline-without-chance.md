@@ -62,7 +62,7 @@ Tests, their runners, the workflows, and the order of the server's reads. In Kap
 
 ## Follow-up
 
-- Watch the first run on GitHub: the workflow's new steps could only be checked for mistakes here, not run there.
+- Watch the first run on GitHub: the workflow's new steps could only be checked for mistakes here, not run there. *(It was red, because of the nginx check added here: [the next log](2026-12-28-nginx-check-and-slow-downloads.md).)*
 - `scripts/test_alerts.py` and `scripts/test_attacks.py` could join the Sunday run (roadmap).
 
 ## Files changed

@@ -8,7 +8,9 @@ certificate where certbot keeps the real one:
 
   1. deploy/nginx-install.sh installs the four files; "nginx -t" passes and
      nginx reloads. Running it again changes nothing. A broken file is put
-     back and nginx keeps serving.
+     back and nginx keeps serving. deploy/habits-switch-slot changes from one
+     version of the site to the other while visitors keep coming: none of them
+     sees an error, and afterwards everybody gets the new one.
   2. The API and web app images built from this tree run behind it exactly as
      on the server (nginx reaches them on 127.0.0.1:18000 and :13000), with
      the production settings (API docs off).
@@ -31,6 +33,7 @@ reuses the images of an earlier run. --keep leaves the containers running
 """
 
 import argparse
+import contextlib
 import http.client
 import json
 import re
@@ -38,6 +41,8 @@ import ssl
 import subprocess
 import sys
 import time
+from collections import Counter
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -74,6 +79,25 @@ ssl_prefer_server_ciphers off;
 ssl_ciphers "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384";
 """
 
+# The other version of the site, which runs next to the first one during a
+# deploy: here something that answers 203 to everything, so an answer tells
+# which version it came from.
+BLUE, GREEN = "200", "203"
+GREEN_VERSION = b"server { listen 127.0.0.1:18001; listen 127.0.0.1:13001; return 203; }\n"
+# Visitors who ask again as soon as they have an answer, always as somebody new
+# (another address), so the limits per visitor don't stop them.
+VISITORS = f"""
+visit() {{
+    n=0
+    while [ ! -e /tmp/enough ]; do
+        n=$((n + 1))
+        curl -sk -o /dev/null -w '%{{http_code}}\\n' --max-time 30 --interface "127.$1.$((n / 250)).$((n % 250 + 1))" \\
+            --resolve "{DOMAIN}:443:127.0.0.1" "https://{DOMAIN}$2"
+    done
+}}
+visit 1 /api/health & visit 2 /login & visit 3 /api/health & visit 4 /login & wait
+"""
+
 results: list[tuple[bool, str]] = []
 
 
@@ -100,6 +124,53 @@ def in_nginx(command: str, input: bytes | None = None, check_rc: bool = True) ->
     return run("docker", "exec", "-i", NGINX, "bash", "-c", command, input=input, check_rc=check_rc)
 
 
+def eventually(happened: Callable[[], bool], seconds: int = 60) -> bool:
+    """Whether it happens at all: the limit is for "never", not a measure of speed."""
+    until = time.monotonic() + seconds
+    while not happened():
+        if time.monotonic() > until:
+            return False
+        time.sleep(0.1)
+    return True
+
+
+def workers() -> set[str]:
+    """The processes of nginx that answer visitors (its first one, number 1, starts them)."""
+    return set(in_nginx("grep -lE '^PPid:[[:space:]]+1$' /proc/[0-9]*/status 2>/dev/null || true").stdout.split())
+
+
+@contextlib.contextmanager
+def changeover() -> Iterator[None]:
+    """For what makes nginx read its settings again. Afterwards they hold for every visitor.
+
+    "nginx -s reload" only asks for it and returns at once: for about a tenth
+    of a second more, the processes with the old settings answer visitors next
+    to the new ones. On the server that is harmless, because the old version
+    keeps running meanwhile. A check that comes so early meets either of them
+    (28 December 2026: six 502s on GitHub, none on a slower PC).
+    """
+    old = workers()
+    yield
+    if not eventually(lambda: not old & workers()):
+        raise SystemExit("a minute later nginx still answers with its old settings: it never took the new ones")
+
+
+@contextlib.contextmanager
+def visitors() -> Iterator[Counter[str]]:
+    """Visitors all the while; afterwards, how often they got which answer."""
+    seen: Counter[str] = Counter()
+    in_nginx("rm -f /tmp/enough")
+    people = subprocess.Popen(["docker", "exec", NGINX, "bash", "-c", VISITORS], stdout=subprocess.PIPE, text=True)
+    assert people.stdout is not None
+    # They are there before anything changes.
+    seen.update(people.stdout.readline().strip() for _ in range(20))
+    try:
+        yield seen
+    finally:
+        in_nginx("touch /tmp/enough")
+        seen.update(people.communicate(timeout=120)[0].split())
+
+
 def cleanup() -> None:
     run("docker", "rm", "-fv", NGINX, API, WEB, PG, check_rc=False)
 
@@ -118,6 +189,8 @@ def start() -> tuple[int, int]:
     image = tool_image("nginx")
     pull(image)
     run("docker", "run", "-d", *LABEL, "--name", NGINX, "-p", "127.0.0.1:0:443", "-p", "127.0.0.1:0:80", image)
+    if not eventually(lambda: bool(workers())):
+        raise SystemExit("nginx never started")
     # Ubuntu's nginx.conf also reads sites-enabled; the image's own default
     # site stays, standing in for the server's other sites.
     in_nginx(
@@ -128,15 +201,22 @@ def start() -> tuple[int, int]:
         f"-keyout live/{SITE_DOMAIN}/privkey.pem -out live/{SITE_DOMAIN}/fullchain.pem 2>/dev/null; "
         f"openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN={DOMAIN} "
         f"-keyout live/{DOMAIN}/privkey.pem -out live/{DOMAIN}/fullchain.pem 2>/dev/null; "
-        "openssl dhparam -dsaparam -out ssl-dhparams.pem 2048 2>/dev/null; nginx -s reload"
+        "openssl dhparam -dsaparam -out ssl-dhparams.pem 2048 2>/dev/null"
     )
     in_nginx("cat > /etc/letsencrypt/options-ssl-nginx.conf", input=OPTIONS_SSL.encode())
+    in_nginx("cat > /etc/nginx/conf.d/green-version.conf", input=GREEN_VERSION)
+    with changeover():
+        in_nginx("nginx -s reload")
     # The database, the API and the web app share nginx's network, so nginx
     # reaches them on 127.0.0.1:18000 and :13000, exactly as on the server.
     shared = [*LABEL, "--network", f"container:{NGINX}"]
     pull(dev_postgres_image())
     run("docker", "run", "-d", "--name", PG, *shared, "-e", "POSTGRES_USER=habits", "-e", "POSTGRES_PASSWORD=habits",
         "-e", "POSTGRES_DB=habits", "--tmpfs", "/var/lib/postgresql", dev_postgres_image())
+    # As on the server (deploy/docker-compose.yml): the API waits for the database.
+    ready = ("docker", "exec", PG, "pg_isready", "-q", "-h", "127.0.0.1", "-U", "habits")
+    if not eventually(lambda: run(*ready, check_rc=False).returncode == 0, 180):
+        raise SystemExit("PostgreSQL never started")
     run("docker", "run", "-d", "--name", API, *shared, "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL",
         "-e", "HABITS_DATABASE_URL=postgresql+psycopg://habits:habits@127.0.0.1:5432/habits",
         "-e", "HABITS_COOKIE_SECURE=true", API_IMAGE,
@@ -145,18 +225,16 @@ def start() -> tuple[int, int]:
         "--tmpfs", "/app/.next/cache:uid=1000,gid=1000", "--cap-drop", "ALL", "-e", "PORT=13000", WEB_IMAGE)
     ports = json.loads(run("docker", "inspect", "-f", "{{json .NetworkSettings.Ports}}", NGINX).stdout)
     https, plain = int(ports["443/tcp"][0]["HostPort"]), int(ports["80/tcp"][0]["HostPort"])
-    for _ in range(180):
-        ready = in_nginx("curl -fsS -o /dev/null 127.0.0.1:18000/api/health && curl -fsS -o /dev/null 127.0.0.1:13000/login",
-                         check_rc=False)
-        if ready.returncode == 0:
-            break
-        time.sleep(1)
-    else:
+    if not eventually(lambda: answers("127.0.0.1:18000/api/health") and answers("127.0.0.1:13000/login"), 180):
         raise SystemExit("the API or the web app never answered")
     return https, plain
 
 
-def install() -> None:
+def answers(address: str) -> bool:
+    return in_nginx(f"curl -fsS -o /dev/null {address}", check_rc=False).returncode == 0
+
+
+def install(https: int) -> None:
     say("1. deploy/nginx-install.sh installs the files; nginx -t passes")
     for name in ("nginx-install.sh", "nginx-habits.conf", "nginx-habits-headers.conf", "nginx-habits-api.conf",
                  "nginx-habits-limits.conf", "nginx-habits-upstreams.conf", "habits-switch-slot"):
@@ -165,9 +243,12 @@ def install() -> None:
         if name not in ("nginx-install.sh", "habits-switch-slot"):
             text = text.replace(b"\n", b"\r\n")
         in_nginx(f"cat > /install/{name}", input=text)
-    result = in_nginx("bash /install/nginx-install.sh", check_rc=False)
-    out = result.stdout + result.stderr
-    print("\n".join("    | " + line for line in out.strip().splitlines()))
+    with changeover():
+        result = in_nginx("bash /install/nginx-install.sh", check_rc=False)
+        out = result.stdout + result.stderr
+        print("\n".join("    | " + line for line in out.strip().splitlines()))
+        if result.returncode != 0:
+            raise SystemExit("nginx-install.sh failed")
     check(result.returncode == 0 and "test is successful" in out and "nginx reloaded" in out,
           "installed; nginx -t passes; nginx reloaded")
     site = in_nginx(f"cat /etc/nginx/sites-available/{SITE_DOMAIN}").stdout
@@ -181,19 +262,31 @@ def install() -> None:
     # Blue/green slot switcher: check, switch green (preserved across nginx-install.sh), switch back blue, refuse invalid.
     chk = in_nginx("bash /install/habits-switch-slot check", check_rc=False)
     check(chk.returncode == 0, "habits-switch-slot check succeeds")
-    to_green = in_nginx("bash /install/habits-switch-slot green", check_rc=False)
-    green_conf = in_nginx("cat /etc/nginx/conf.d/habits-upstreams.conf").stdout
+    green_conf = switch(https, "green", GREEN, "18001", "13001")
     reinstall = in_nginx("bash /install/nginx-install.sh", check_rc=False)
     still_green = in_nginx("cat /etc/nginx/conf.d/habits-upstreams.conf").stdout
-    check(to_green.returncode == 0 and "127.0.0.1:18001;" in green_conf and "127.0.0.1:13001;" in green_conf
-          and reinstall.returncode == 0 and "nothing changed" in reinstall.stdout and still_green == green_conf,
-          "habits-switch-slot switches to green (18001/13001), and re-running nginx-install.sh keeps green intact")
+    check(reinstall.returncode == 0 and "nothing changed" in reinstall.stdout and still_green == green_conf,
+          "re-running nginx-install.sh keeps green intact")
     bad = in_nginx("bash /install/habits-switch-slot invalid", check_rc=False)
-    to_blue = in_nginx("bash /install/habits-switch-slot blue", check_rc=False)
-    blue_conf = in_nginx("cat /etc/nginx/conf.d/habits-upstreams.conf").stdout
-    check(bad.returncode != 0 and to_blue.returncode == 0
-          and "127.0.0.1:18000;" in blue_conf and "127.0.0.1:13000;" in blue_conf,
-          "habits-switch-slot refuses invalid arguments and switches cleanly back to blue (18000/13000)")
+    check(bad.returncode != 0, "habits-switch-slot refuses invalid arguments")
+    switch(https, "blue", BLUE, "18000", "13000")
+
+
+def switch(https: int, slot: str, answer: str, api_port: str, web_port: str) -> str:
+    """What a deploy does once the new version is healthy, both versions running."""
+    with visitors() as seen, changeover():
+        switched = in_nginx(f"bash /install/habits-switch-slot {slot}", check_rc=False)
+        if switched.returncode != 0:
+            raise SystemExit(f"habits-switch-slot {slot} failed: {switched.stderr}")
+    conf = in_nginx("cat /etc/nginx/conf.d/habits-upstreams.conf").stdout
+    check(f"127.0.0.1:{api_port};" in conf and f"127.0.0.1:{web_port};" in conf,
+          f"habits-switch-slot switches to {slot} ({api_port}/{web_port})")
+    check(set(seen) <= {BLUE, GREEN} and sum(seen.values()) >= 20,
+          f"no visitor sees an error meanwhile ({seen[BLUE]} answers from blue, {seen[GREEN]} from green"
+          + "".join(f", {count} times {status}" for status, count in seen.items() if status not in (BLUE, GREEN)) + ")")
+    afterwards = {str(fetch(https, "GET", path)[0]) for path in ("/api/health", "/login") for _ in range(5)}
+    check(afterwards == {answer}, f"afterwards everybody gets {slot} (answers: {', '.join(sorted(afterwards))})")
+    return conf
 
 
 def broken_install(https: int) -> None:
@@ -215,9 +308,9 @@ def fetch(port: int, method: str, path: str, body: bytes | None = None, tls: boo
         context = ssl.create_default_context()
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
-        connection = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=20)
+        connection = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=60)
     else:
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
     try:
         connection.request(method, path, body=body, headers={"Host": host, **(headers or {})})
         reply = connection.getresponse()
@@ -412,8 +505,9 @@ def request_ids(https: int) -> None:
           and json.loads(body).get("detail") == "Not Found" and msg.get("X-Request-ID"),
           "the detailed health check is refused through nginx with Cache-Control: no-store")
     headers_right("nginx: the detailed check refused", status, msg, {404})
-    logged = run("docker", "logs", NGINX).stdout + run("docker", "logs", NGINX).stderr
-    check(f"request_id={rid}" in logged, "nginx's access log records the id next to the visitor's address")
+    # nginx writes the line after it has answered, and Docker passes it on a little later.
+    check(eventually(lambda: f"request_id={rid}" in run("docker", "logs", NGINX).stdout),
+          "nginx's access log records the id next to the visitor's address")
 
     run("docker", "stop", API)
     try:
@@ -426,10 +520,8 @@ def request_ids(https: int) -> None:
         headers_right("nginx: the API down", status, msg, {502})
     finally:
         run("docker", "start", API)
-        for _ in range(60):
-            if in_nginx("curl -fsS -o /dev/null 127.0.0.1:18000/api/health", check_rc=False).returncode == 0:
-                break
-            time.sleep(1)
+        if not eventually(lambda: answers("127.0.0.1:18000/api/health"), 180):
+            raise SystemExit("the API never answered again after its restart")
 
 
 def main() -> int:
@@ -442,7 +534,7 @@ def main() -> int:
     try:
         build(args.skip_build)
         https, plain = start()
-        install()
+        install(https)
         replies(https, plain)
         import_route(https)
         request_ids(https)

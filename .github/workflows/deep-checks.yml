@@ -17,6 +17,9 @@ env:
   NODE_VERSION: "24"
   UV_VERSION: "0.13.9"
   UV_PYTHON_DOWNLOADS: never
+  # A checkout that gets nothing for five minutes is given up and tried again.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "300"
 
 jobs:
   server:
@@ -96,3 +99,52 @@ jobs:
           path: frontends/browser/e2e/shots
           if-no-files-found: ignore
           retention-days: 7
+
+  # A check that now and then comes a moment too early passes nearly every time,
+  # and turns the pipeline red one day for nothing (28 December 2026). So these
+  # run many times in a row, and every run has to pass.
+  nginx-many-times:
+    name: nginx and the server images, 20 times
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the server images
+        run: |
+          set -euo pipefail
+          for target in "api:backend" "web:frontends/browser"; do
+            RETRY_LIMITS="900 1200 1800 1800 1800" bash scripts/retry.sh docker build --quiet \
+              -t "habits-nginxtest-${target%%:*}:latest" "${target#*:}"
+          done
+      - run: bash scripts/run_many_times.sh 20 python3 scripts/test_nginx.py --skip-build
+      - run: bash scripts/run_many_times.sh 20 python3 scripts/test_downloads.py
+        if: success() || failure()
+
+  server-many-times:
+    name: All server tests, 10 times
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: bash ../scripts/retry.sh uv sync --locked
+      - name: Start the test database
+        run: bash ../scripts/ci_database.sh start
+      - run: bash ../scripts/wait_past_midnight.sh 60
+      - run: bash ../scripts/run_many_times.sh 10 .venv/bin/python -m pytest -n 3 --dist worksteal -q
+      - name: What the test database said
+        if: failure()
+        run: bash ../scripts/ci_database.sh logs
