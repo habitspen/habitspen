@@ -9,6 +9,10 @@ on:
     tags:
       - "v*"
 
+concurrency:
+  group: release-android-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 

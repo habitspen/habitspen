@@ -1,0 +1,18 @@
+title = "Habits Pen secret scan"
+
+[extend]
+useDefault = true
+
+# Only exact, verified synthetic test strings and Android Keystore algorithm
+# constants that look high-entropy to generic-api-key. Never allowlist whole
+# files or folders: a real secret placed in a test file must still fail CI.
+[[allowlists]]
+description = "Verified synthetic test markers and Android Keystore algorithm names"
+regexTarget = "secret"
+regexes = [
+    '''^PRIVATE_JOURNAL_MARKER_987654321(0_XYZZY)?$''',
+    '''^Second-Planted-Pass-4410$''',
+    '''^Plant3d-Passw0rd-launch$''',
+    '''^Wr0ng-Plant3d-launch$''',
+    '''^RSA_ECB_OAEPwithSHA_256andMGF1Padding$''',
+]

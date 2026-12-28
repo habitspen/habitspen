@@ -10,7 +10,7 @@ From the repository's root in PowerShell, unless it says Git Bash. Docker Deskto
 
 | Job | Repeat it with |
 |---|---|
-| `lint`, *Workflows and shell scripts* | Git Bash: `bash scripts/lint_pipeline.sh`; the downloads: `backend\.venv\Scripts\python scripts\test_like_github.py --times 1 -- python3 scripts/test_downloads.py` |
+| `lint`, *Workflows, scripts and secrets* | Git Bash: `bash scripts/lint_pipeline.sh` (`actionlint`, `zizmor`, `shellcheck`) and `bash scripts/scan_secrets.sh` (`gitleaks`); the downloads: `backend\.venv\Scripts\python scripts\test_like_github.py --times 1 -- python3 scripts/test_downloads.py` |
 | `backend`, *Server tests* | `cd backend; uv sync --locked; .venv\Scripts\python -m pytest -n 3 --dist worksteal`, then `.venv\Scripts\python devdb.py check-migrations` and `.venv\Scripts\python ..\scripts\test_deploy_gate.py` |
 | `web`, *Web app checks* | `cd frontends\browser; pnpm install --frozen-lockfile; pnpm lint; pnpm test; pnpm build` |
 | `android`, *Kotlin app checks (tests)* and *(code)* | `cd frontends\android; .\gradlew.bat check` (the pipeline does it in two halves) |

@@ -32,6 +32,8 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 ### 2. Technical Architecture (`docs/architecture/`)
 - [testing.md](architecture/testing.md) — All test suites, Docker test runners, CI pipeline, locked dependencies, performance & load baselines
 - [testing-without-chance.md](architecture/testing-without-chance.md) — Why no check may fail by chance, what guards against it, rules for new tests
+- [kotlin-ui-test-timing-findings.md](architecture/kotlin-ui-test-timing-findings.md) — Proven root cause of run `52323918851` (`FollowLinkTest`), other Kotlin UI test races fixed, and future UI test rules
+- [pipeline-gaps-and-tradeoffs.md](architecture/pipeline-gaps-and-tradeoffs.md) — Remaining unbuilt CI/CD gaps with plain-language benefit, cost, and priority
 - [backend-overview-for-learning.md](architecture/backend-overview-for-learning.md) — The backend explained for a beginner and for an agent that teaches one: parts, language, one request followed end to end, learning order, exercises
 - [backend-data-and-sync.md](architecture/backend-data-and-sync.md) — PostgreSQL locking/concurrency, `store.py` rules, sync protocol & app versions, migrations `0001`–`0024`
 - [backend-security-and-ops.md](architecture/backend-security-and-ops.md) — Database roles & RLS, accounts/email guard, limits, housekeeping, monitoring & watchdog, pytest suite guide
@@ -44,6 +46,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 - [backups-and-restore.md](operations/backups-and-restore.md) — WAL-G continuous encrypted backups, Backblaze B2 setup/limits, PITR & lost-server restore
 - [email-and-monitoring.md](operations/email-and-monitoring.md) — Resend SMTP setup/limits, structured logs, Sentry, watchdog alerts, Discord & UptimeRobot
 - [vps-hardening.md](operations/vps-hardening.md) — Ubuntu VPS host firewall (`ufw`), SSH hardening, `fail2ban`, `sysctl`, swap, and DDoS/Cloudflare notes
+- [pipeline-threat-review-2026-12.md](operations/pipeline-threat-review-2026-12.md) — Full workflow, script, Dockerfile, and GitHub Settings threat review (`threats.md`, `zizmor`, `gitleaks`)
 
 ### 4. Living Trackers (`docs/trackers/`), Glossary & ADRs
 - [decisions-ui-and-product.md](trackers/decisions-ui-and-product.md) — Product & UX decisions made in this repository (from 19 Dec 2026: Today polish & Groups, `G1`–`G27`)

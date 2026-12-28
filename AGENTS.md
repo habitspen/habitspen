@@ -91,4 +91,4 @@ Run everything you touched before reporting done. Detailed runner docs & baselin
 | **Rate limits & floods** (~15 min) | `backend/.venv/Scripts/python scripts/test_flood.py` |
 | **Watchdog & alerts** (~4 min) | `backend/.venv/Scripts/python scripts/test_alerts.py` |
 | **Pre-release load (~40 min) & attacks (~20 min)** | `backend/.venv/Scripts/python scripts/test_load.py` / `scripts/test_attacks.py` |
-| **CVEs / workflow & shell lint** (Git Bash) | `bash scripts/scan_vulnerabilities.sh <images>` / `bash scripts/lint_pipeline.sh` |
+| **CVEs / workflow, shell & secret scans** (Git Bash) | `bash scripts/scan_vulnerabilities.sh <images>` / `bash scripts/lint_pipeline.sh` / `bash scripts/scan_secrets.sh` |

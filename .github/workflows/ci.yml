@@ -48,14 +48,19 @@ env:
 
 jobs:
   lint:
-    name: Workflows and shell scripts
+    name: Workflows, scripts and secrets
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: bash scripts/lint_pipeline.sh
+          # Full history so the secret scanner checks every commit too.
+          fetch-depth: 0
+      - name: Workflows (syntax and security) and shell scripts
+        run: bash scripts/lint_pipeline.sh
+      - name: Leaked secrets (files and history)
+        run: bash scripts/scan_secrets.sh
       - name: Downloads over a bad connection
         run: python3 scripts/test_downloads.py
 
@@ -318,7 +323,7 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-      packages: write
+      packages: write # Publishes the API, web and PostgreSQL images to ghcr.io.
     env:
       REGISTRY_PATH: ghcr.io/${{ github.repository }}
     steps:
@@ -399,8 +404,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      packages: read
-      deployments: read
+      packages: read # Hands a read-only token to the VPS so it can pull the images.
+      deployments: read # deploy_gate.py reads the last successful production deployment.
     env:
       REGISTRY_PATH: ghcr.io/${{ github.repository }}
     steps:
