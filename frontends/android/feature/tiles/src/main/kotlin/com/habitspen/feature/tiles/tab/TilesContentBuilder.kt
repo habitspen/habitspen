@@ -12,6 +12,7 @@ import com.habitspen.core.domain.routine.isFinished
 import com.habitspen.core.domain.routine.resolveRoutineIcon
 import com.habitspen.core.domain.routine.routineTimeline
 import com.habitspen.core.model.Habit
+import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.Routine
 import com.habitspen.core.model.minuteOfDay
 import java.time.LocalDate
@@ -93,6 +94,8 @@ private fun reorderRows(snapshot: Snapshot, active: List<Habit>): List<ReorderRo
 /** A card per Routine with something due today, in day order. */
 private fun timeline(stops: List<RoutineStop>, routines: List<Routine>, minute: Int): List<TimelineStop> {
     val byRoutine = stops.associateBy { it.routine?.id }
+    // One chip a habit, however many Routines it is in.
+    val chips = HashMap<HabitId, TimelineChip>()
     return routines.mapNotNull { routine ->
         val stop = byRoutine[routine.id]?.takeIf { it.total > 0 } ?: return@mapNotNull null
         val done = stop.complete
@@ -105,7 +108,9 @@ private fun timeline(stops: List<RoutineStop>, routines: List<Routine>, minute: 
             done = done,
             status = status(stop, routine, minute),
             chips = stop.items.map { item ->
-                TimelineChip(look = item.habit.look(), done = isFinished(item.habit.kind, item.value))
+                chips.getOrPut(item.habit.id) {
+                    TimelineChip(look = item.habit.look(), done = isFinished(item.habit.kind, item.value))
+                }
             },
         )
     }

@@ -188,11 +188,10 @@ def passes(kapp: dict, fapp: dict, serial_is_a15: bool) -> str:
     """§2.4 for one action: at most Fapp + 1 point (and under 5 % on the A15), no new long pause."""
     if "share" not in kapp or "share" not in fapp:
         return "not measured"
-    limit = fapp["share"] + 1.0
-    if serial_is_a15:
-        limit = min(limit, 5.0)
+    if any(result.get("runs", 3) < 3 for result in (kapp, fapp)):
+        return "incomplete"
     problems = []
-    if kapp["share"] > limit:
+    if kapp["share"] > fapp["share"] + 1.0 or (serial_is_a15 and kapp["share"] >= 5.0):
         problems.append("late")
     if kapp["longest_ms"] > 100 and fapp["longest_ms"] <= 100:
         problems.append("pause")
@@ -312,7 +311,9 @@ class Steady:
         phone.shell("settings put system screen_brightness_mode 0; svc power stayon usb")
         # A phone that is picked up must not turn the screen away from the places the taps go to.
         phone.shell("settings put system accelerometer_rotation 0; settings put system user_rotation 0")
-        phone.shell("cmd notification set_dnd priority; am kill-all")
+        if self.before[2] == "0":
+            phone.shell("cmd notification set_dnd priority")
+        phone.shell("am kill-all")
         phone.shell(f"echo '{TRACE_CONFIG}' > {CONFIG}")
 
     def __exit__(self, *_: object) -> None:
@@ -323,7 +324,7 @@ class Steady:
         self.phone.shell(f"settings put global stay_on_while_plugged_in {stay_on}")
         if zen == "0":
             self.phone.shell("cmd notification set_dnd off")
-        self.phone.shell(f"rm -f {CONFIG}")
+        self.phone.shell(f"rm -f {CONFIG} {TRACE}")
         self.file.unlink()
 
 
@@ -354,11 +355,19 @@ class Run:
             return f"sleep {step[1] / 1000}"
         raise ValueError(f"unknown step {step}")
 
+    def has_focus(self, focus: str) -> bool:
+        return f" {self.package}/" in focus
+
+    def require_focus(self) -> None:
+        if not self.has_focus(self.phone.shell("dumpsys window | grep mCurrentFocus")):
+            raise RuntimeError("another window was in front, stopping before the next touch")
+
     def steps(self, steps: list) -> None:
         for step in steps:
             if step[0] == "use":
                 self.steps(self.macros[step[1]])
             else:
+                self.require_focus()
                 self.phone.shell(f"{self.command(step)}; sleep {STEP_WAIT_S}")
 
     def start(self) -> None:
@@ -367,6 +376,7 @@ class Run:
 
     def touch(self, touch: dict) -> tuple[dict, str]:
         """The touch, its pictures and the proof that it hit, all in one call: no cable pauses."""
+        self.require_focus()
         skip = 16 + self.width * STATUS_BAR_ROWS * 4 + 1
         picture = f"$(screencap | tail -c +{skip} | md5sum | cut -c1-32)"
         settle = touch.get("settle_ms", 1300) / 1000
@@ -379,7 +389,7 @@ class Run:
         )
         first, *focus = self.phone.shell(script).split("== proof ", 1)[1].splitlines()
         before, after, touched = first.split()
-        if not any(self.package in line for line in focus):
+        if not any(self.has_focus(line) for line in focus):
             return {}, f"another window was in front: {' '.join(focus).strip()}"
         if before == after:
             return {}, "the screen didn't change"
@@ -396,6 +406,8 @@ class Run:
             touch = touch if isinstance(touch, dict) else {"do": touch}
             self.steps(touch.get("before", []))
             result, problem = self.touch(touch)
+            if problem.startswith("another window"):
+                return {"not_measured": problem}
             self.steps(touch.get("after", []))  # also after a miss: it takes a tick back
             if problem:
                 return {"not_measured": f"touch {number + 1}: {problem}"}

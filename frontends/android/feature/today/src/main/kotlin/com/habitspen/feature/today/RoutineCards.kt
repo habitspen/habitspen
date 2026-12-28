@@ -6,8 +6,10 @@ import com.habitspen.core.domain.routine.currentRoutineIndex
 import com.habitspen.core.domain.routine.inDayOrder
 import com.habitspen.core.domain.routine.resolveRoutineIcon
 import com.habitspen.core.domain.routine.routineTimeline
+import com.habitspen.core.domain.scoring.DayItem
 import com.habitspen.core.domain.scoring.DayView
 import com.habitspen.core.domain.scoring.isComplete
+import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.Routine
 import com.habitspen.core.model.minuteOfDay
 
@@ -20,6 +22,8 @@ internal fun routineCards(view: DayView, routines: List<Routine>, minute: Int?, 
         .mapNotNull { stop -> stop.routine?.let { it.id to stop } }
         .toMap()
     val ordered = inDayOrder(routines)
+    // One row a habit, however many Routines it is in.
+    val rows = HashMap<HabitId, RoutineRow>()
     val cards = ordered.map { routine ->
         val stop = stops[routine.id]?.takeIf { it.total > 0 }
         RoutineCard(
@@ -31,16 +35,7 @@ internal fun routineCards(view: DayView, routines: List<Routine>, minute: Int?, 
             status = if (stop == null) RoutineStatus.NoHabits else status(stop, routine, minute, isFuture),
             featured = stop != null && !isFuture && !stop.complete && stop.featured,
             finished = stop?.finished ?: 0,
-            rows = stop?.items.orEmpty().map { item ->
-                RoutineRow(
-                    id = item.habit.id,
-                    name = item.habit.name,
-                    kind = item.habit.kind,
-                    icon = item.habit.icon,
-                    color = item.habit.color,
-                    done = isComplete(item.value),
-                )
-            },
+            rows = stop?.items.orEmpty().map { item -> rows.getOrPut(item.habit.id) { rowOf(item) } },
         )
     }
     val due = cards.filter { it.total > 0 }.mapTo(HashSet()) { it.id }
@@ -54,6 +49,15 @@ internal fun routineCards(view: DayView, routines: List<Routine>, minute: Int?, 
         },
     )
 }
+
+private fun rowOf(item: DayItem): RoutineRow = RoutineRow(
+    id = item.habit.id,
+    name = item.habit.name,
+    kind = item.habit.kind,
+    icon = item.habit.icon,
+    color = item.habit.color,
+    done = isComplete(item.value),
+)
 
 private fun status(stop: RoutineStop, routine: Routine, minute: Int?, isFuture: Boolean): RoutineStatus {
     val start = routine.time?.start?.minuteOfDay

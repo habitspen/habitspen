@@ -14,6 +14,7 @@ import java.time.LocalTime
 import java.time.YearMonth
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -34,6 +35,14 @@ class TodayContentTest {
 
     private fun TodayBench.content(day: LocalDate = DAY, at: LocalTime = LocalTime.NOON): TodayUiState =
         todayContent(snapshot = snapshot(), now = DAY.atTime(at), day = day, monday = mondayOf(day))
+
+    @Test
+    fun `a habit in two cards needs only one row`() = today {
+        habit("Run", look = HabitLook(routines = listOf(routine("Morning"), routine("Evening"))))
+        val cards = content().routines.cards
+        assertEquals(expected = 2, actual = cards.size)
+        assertSame(expected = cards.first().rows.single(), actual = cards.last().rows.single())
+    }
 
     @Test
     fun `before the store is open there is the right day and nothing on it`() {

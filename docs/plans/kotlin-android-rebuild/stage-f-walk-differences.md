@@ -110,6 +110,7 @@ Each difference between **Kapp** (5.0.0, this branch) and **Fapp** (4.1.2 on the
 | # | Rows | Kapp did | Fapp does | Outcome |
 |---|---|---|---|---|
 | 89 | SH-05 | Liquid Glass: the 1 dp light line along a box's top was one pixel thin, lay under a coloured edge, and was missing on Tiles, Archived and Routine rows, theme cards, long Stats cards, the filled number tile, the two-way switch, the lock button and the server button | 1 dp, over the edge, on all of these | **Repaired** (`HpTokens.kt` and each box; `TopHighlightTest`, `Glass*Test`) |
+| 90 | SY-05, ST-06 | With an app too old for the server, **Data & sync** said *"Update required. Update required. Install the latest version…"* | Says it once | **Repaired** (`SyncCard.kt`; `SyncCardTest`) |
 | 91 | E-04 | The new routine's preview wrote *AM* or *PM* and the space before it in the heading font, farther from the time | The small text font, close to the time | **Repaired** (`RoutinePreview.kt`; `RoutinePreviewTest`) |
 | 93 | TL-02, S-04 and other rows with two lines of text | A line of small text, or the space around it, is up to 1 dp taller, so a long list ends a few dp lower | | Open, tiny: rounding to the screen's pixels |
 | 95 | TL-08 | A long name cut in a timeline chip ends one letter earlier (*Stretch for ten minutes …*) | *…minutes b…* | Open, tiny |

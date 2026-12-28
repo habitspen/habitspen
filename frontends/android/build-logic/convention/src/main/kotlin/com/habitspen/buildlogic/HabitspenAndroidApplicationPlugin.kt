@@ -8,7 +8,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
-import java.io.FileInputStream
+import java.io.File
 import java.util.Properties
 
 /**
@@ -35,18 +35,17 @@ class HabitspenAndroidApplicationPlugin : Plugin<Project> {
             SUPPORTED_ABIS
         }
 
-        val keyPropertiesFile = target.rootProject.file("key.properties")
-        val uploadKey = Properties().apply {
-            if (keyPropertiesFile.exists()) {
-                FileInputStream(keyPropertiesFile).use { load(it) }
-            }
-        }
-        val hasUploadKey = UPLOAD_KEY_FIELDS.all { !uploadKey.getProperty(it).isNullOrBlank() }
         val hasInjectedSigning = INJECTED_SIGNING_PROPS.all {
             !target.providers.gradleProperty(it).orNull.isNullOrBlank()
         }
         val allowUnsignedRelease =
             target.providers.gradleProperty("habitspen.unsignedRelease").orNull == "true"
+        val uploadKey = uploadProperties(
+            target.rootProject.file("key.properties"),
+            unsigned = allowUnsignedRelease,
+            injected = hasInjectedSigning,
+        )
+        val hasUploadKey = UPLOAD_KEY_FIELDS.all { !uploadKey.getProperty(it).isNullOrBlank() }
 
         target.extensions.configure(ApplicationExtension::class.java) { app ->
             app.compileSdk {
@@ -218,4 +217,8 @@ class HabitspenAndroidApplicationPlugin : Plugin<Project> {
             "android.injected.signing.key.password",
         )
     }
+}
+
+internal fun uploadProperties(file: File, unsigned: Boolean, injected: Boolean): Properties = Properties().apply {
+    if (!unsigned && !injected && file.exists()) file.inputStream().use { load(it) }
 }

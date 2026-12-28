@@ -123,7 +123,7 @@ private fun mark(headline: SyncHeadline): Pair<HpIconName, Color> {
     val colors = HpTheme.colors
     return when (headline) {
         SyncHeadline.FirstDownload, SyncHeadline.Syncing -> HpUiIcons.REFRESH to colors.accent
-        is SyncHeadline.UpdateRequired, is SyncHeadline.Problem -> HpUiIcons.INFO to colors.destructive
+        SyncHeadline.UpdateRequired, is SyncHeadline.Problem -> HpUiIcons.INFO to colors.destructive
         SyncHeadline.Offline -> HpUiIcons.OFFLINE to colors.destructive
         is SyncHeadline.Synced -> HpUiIcons.CLOUD_CHECK to colors.good
         SyncHeadline.NeverSynced -> HpUiIcons.CLOUD_CHECK to colors.muted
@@ -133,20 +133,11 @@ private fun mark(headline: SyncHeadline): Pair<HpIconName, Color> {
 @Composable
 private fun headlineText(headline: SyncHeadline): String = when (headline) {
     SyncHeadline.FirstDownload -> stringResource(R.string.settings_sync_first)
-
     SyncHeadline.Syncing -> stringResource(R.string.settings_value_syncing)
-
-    is SyncHeadline.UpdateRequired -> stringResource(
-        R.string.settings_sync_update,
-        headline.message ?: stringResource(R.string.settings_sync_update_message),
-    )
-
+    SyncHeadline.UpdateRequired -> stringResource(R.string.settings_sync_update)
     SyncHeadline.Offline -> stringResource(R.string.settings_sync_offline)
-
     is SyncHeadline.Problem -> headline.message
-
     is SyncHeadline.Synced -> stringResource(R.string.settings_sync_done, headline.ago)
-
     SyncHeadline.NeverSynced -> stringResource(R.string.settings_sync_never)
 }
 

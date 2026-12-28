@@ -70,6 +70,32 @@ public class ShellSwipeTest {
     }
 
     @Test
+    public fun journalFlickWithOnlyDownAndUpReachesStats() {
+        showShell(HomeTab.JOURNAL)
+        composeRule.onNodeWithTag("shell").performTouchInput {
+            down(Offset(x = width * 0.85f, y = centerY))
+            updatePointerTo(pointerId = 0, position = Offset(x = width * 0.15f, y = centerY))
+            advanceEventTime(8L)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Body STATS").assertIsDisplayed()
+    }
+
+    @Test
+    public fun liftingAfterVerticalMovementDoesNotTurnThePage() {
+        showShell(HomeTab.JOURNAL)
+        composeRule.onNodeWithTag("shell").performTouchInput {
+            // Start above the Settings button in the tab bar.
+            down(Offset(x = width * 0.85f, y = height * 0.75f))
+            updatePointerTo(pointerId = 0, position = Offset(x = width * 0.15f, y = height * 0.05f))
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Body JOURNAL").assertIsDisplayed()
+    }
+
+    @Test
     public fun flickBackCancelsTheDragAndStaysOnTheTab() {
         showShell(HomeTab.TILES)
         composeRule.onNodeWithTag("shell").performTouchInput {

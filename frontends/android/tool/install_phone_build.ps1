@@ -39,9 +39,20 @@ if ($BackupFile) {
         throw "The backup file was not found: $BackupFile"
     }
     $BackupFile = (Resolve-Path -LiteralPath $BackupFile).ProviderPath
-    if ([IO.File]::ReadAllText($BackupFile) -notmatch '"format"\s*:\s*"habits-pen-backup"') {
+    # A partial download can still contain the format marker. This preflight supplements
+    # the required full restore in Habits Pen (new) before replacing a guest's app.
+    try {
+        $contents = [IO.File]::ReadAllText($BackupFile) | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        throw "This is not a backup file of Habits Pen: unreadable JSON in $BackupFile"
+    }
+    if ($contents.format -cne 'habits-pen-backup' -or $contents.version -notin 1, 2 -or
+        $contents.habits -isnot [array] -or $contents.entries -isnot [array] -or
+        $contents.categories -isnot [array]) {
         throw "This is not a backup file of Habits Pen: $BackupFile"
     }
+    $contents = $null
+    $backupHash = (Get-FileHash -LiteralPath $BackupFile).Hash
 }
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
@@ -225,9 +236,13 @@ if ($BuildType -eq 'release') {
     $null = Get-TestKeyFingerprint
     $there = Get-InstalledVersion $fapp
     if ($there -like '4.*') {
-        # Into a new folder first, so that a failure leaves an earlier copy as it was.
-        $fresh = "$savedFapp.new"
-        if (Test-Path $fresh) { Remove-Item -Path $fresh -Recurse -Force }
+        if (-not $BackupFile -and -not $SignedInAndSynced) {
+            throw ("The Flutter app $there on '$Serial' would lose its data. Save a backup file in it " +
+                '(Settings > Data & sync), pull it to this PC and pass it with -BackupFile <path>. ' +
+                'Signed in, with "0 changes waiting" after Sync now: pass -SignedInAndSynced. Nothing was installed.')
+        }
+        $attempt = [guid]::NewGuid().ToString('N')
+        $fresh = "$savedFapp.new-$attempt"
         $null = New-Item -ItemType Directory -Path $fresh -Force
         $paths = @(& adb -s $Serial shell pm path $fapp | ForEach-Object { "$_".Trim() } |
             Where-Object { $_ -like 'package:*' } | ForEach-Object { $_.Substring('package:'.Length) })
@@ -237,22 +252,22 @@ if ($BuildType -eq 'release') {
             if ($LASTEXITCODE -ne 0) { throw "Could not save $path from '$Serial'." }
         }
         Assert-TestKeySigned $fresh
-        if (Test-Path $savedFapp) { Remove-Item -Path $savedFapp -Recurse -Force }
-        Rename-Item -Path $fresh -NewName $Serial
-        Write-Output "Saved the app file of the Flutter app $there in $savedFapp."
-
-        if (-not $BackupFile -and -not $SignedInAndSynced) {
-            throw ("The Flutter app $there on '$Serial' would lose its data. Save a backup file in it " +
-                '(Settings > Data & sync), pull it to this PC and pass it with -BackupFile <path>. ' +
-                'Signed in, with "0 changes waiting" after Sync now: pass -SignedInAndSynced. Nothing was installed.')
-        }
         $restore = if ($BackupFile) {
-            Copy-Item -LiteralPath $BackupFile -Destination (Join-Path $savedFapp 'backup.json')
+            $copy = Join-Path $fresh 'backup.json'
+            Copy-Item -LiteralPath $BackupFile -Destination $copy
+            if ((Get-FileHash -LiteralPath $copy).Hash -ne $backupHash) {
+                throw 'The saved backup differs from the original. Nothing was installed.'
+            }
             "Now restore this backup in it (Settings > Data & sync): $savedFapp\backup.json"
         } else {
             'Now log in again: this phone was signed in and synced.'
         }
-        Set-Content -Path (Join-Path $savedFapp 'restore.txt') -Value $restore -Encoding ASCII
+        Set-Content -Path (Join-Path $fresh 'restore.txt') -Value $restore -Encoding UTF8
+        if (Test-Path -LiteralPath $savedFapp) {
+            Rename-Item -LiteralPath $savedFapp -NewName "$Serial.previous-$attempt"
+        }
+        Rename-Item -LiteralPath $fresh -NewName $Serial
+        Write-Output "Saved the app file of the Flutter app $there in $savedFapp."
     }
 }
 Write-Output "Phone $Serial ($abi) -> building $BuildType APK for $abi."

@@ -51,7 +51,7 @@ public suspend fun PointerInputScope.detectHpSlide(
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val finger = SlideFinger(down = down, slop = viewConfiguration.touchSlop, mayStart = mayStart)
-        horizontalDrag(down.id) { change ->
+        fun move(change: PointerInputChange) {
             val wasSliding = finger.isSliding
             val dx = finger.follow(change)
             if (finger.isSliding) {
@@ -60,10 +60,13 @@ public suspend fun PointerInputScope.detectHpSlide(
                 onDrag(dx)
             }
         }
+        horizontalDrag(down.id, ::move)
+        // A busy phone can deliver the entire swipe with the lift, without a move event.
+        val lifted = currentEvent.changes.firstOrNull {
+            it.id == down.id && !it.pressed && !it.isConsumed && it.position != it.previousPosition
+        }
+        if (lifted != null) move(lifted)
         if (finger.isSliding) {
-            // Where the finger left the screen counts too: a busy phone may tell the last stretch only then.
-            val lifted = currentEvent.changes.firstOrNull { it.id == down.id && it.position != it.previousPosition }
-            if (lifted != null) onDrag(finger.follow(lifted))
             onEnd(finger.velocityAt(currentEvent.changes.maxOf { it.uptimeMillis }))
         }
     }
@@ -90,13 +93,15 @@ private class SlideFinger(
      * step is measured between two places read at the same moment, never against one read earlier.
      */
     fun follow(change: PointerInputChange): Float {
+        val onlyLift = !isSliding && !change.pressed
         var from = change.previousPosition
         var dx = 0f
         for (past in change.historical) {
             dx += step(from = from, to = past.position, atMs = past.uptimeMillis)
             from = past.position
         }
-        return dx + step(from = from, to = change.position, atMs = change.uptimeMillis)
+        dx += step(from = from, to = change.position, atMs = change.uptimeMillis)
+        return if (onlyLift) change.position.x - change.previousPosition.x else dx
     }
 
     private fun step(from: Offset, to: Offset, atMs: Long): Float {

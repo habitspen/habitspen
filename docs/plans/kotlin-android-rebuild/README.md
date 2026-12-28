@@ -32,7 +32,7 @@ What was dropped is kept in [after-the-first-version.md](after-the-first-version
 | **C** | Journal, Stats, Habit page, Settings, backup and import | load a backup of today's app and compare the two apps side by side | **done** · [split, seams, slices](stage-c.md) · [Journal](stage-c-journal.md) · [Settings, Stats, Habit page](stage-c-screens.md) · [check and repairs on both phones](stage-c-check.md) |
 | **D** | reminders, sounds, App Lock | it rings on time; it locks | **done** · [split, lock, slices](stage-d.md) · [reminders](stage-d-reminders.md) · [check and repairs](stage-d-check.md) |
 | **E** | log in, sign up, sync, moving a guest's habits into an account | the same habits on the phone and on the website | **done** · [split, shared names, slices](stage-e.md) · [requests and sync](stage-e-sync.md) · [screens](stage-e-screens.md) · [check and repairs](stage-e-check.md) |
-| **F** | comparing every screen, speed on both phones, fixing, the release build | the finished app | planned · [split, slices, your decisions](stage-f.md) · [the walk and the speed](stage-f-compare.md) · [release, clean start, Google Play](stage-f-release.md) |
+| **F** | comparing every screen, speed on both phones, fixing, the release build | the finished app | **done** · [split, slices, your decisions](stage-f.md) · [the walk and the speed](stage-f-compare.md) · [release, clean start, Google Play](stage-f-release.md) · [check and repairs](stage-f-check.md) |
 
 The full brief of each stage is in [stages.md](stages.md). Until Stage F the app is called **Habits Pen (new)** on the phone and sits beside today's app; neither can touch the other's data.
 
@@ -57,15 +57,11 @@ PLAN  →  BUILD chat 1  →  BUILD chat 2  →  BUILD chat 3  →  CHECK + FIX 
 
 ### Next: laptopA
 
-Once Stage F's BUILD chats 2 and 3 (laptopB) are in `main`, and [chat 1's work](../../logs/work/2026-12/2026-12-26-kotlin-stage-f-chat-1.md) with them. Connect both phones to laptopA and unlock them. Start Docker Desktop for the local accounts.
-
-```text
-Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part CHECK + FIX.
-```
+Nothing to start: [Stage F's CHECK + FIX](../../logs/work/2026-12/2026-12-28-kotlin-stage-f-check-fix.md) is done, and with it the rebuild. Use Kapp 5.0.0 yourself for a week, then answer questions 2 to 6 of [stage-f.md §6](stage-f.md#6-what-the-owner-decides). The files for Google Play: [play-store-release.md](../../product/play-store-release.md#each-google-play-upload).
 
 ### Next: laptopB
 
-Nothing to start: [Stage F's BUILD chat 3](../../logs/work/2026-12/2026-12-28-kotlin-stage-f-chat-3.md) is done. The next chat is laptopA's CHECK + FIX, which needs the A01.
+Nothing to start: [Stage F's BUILD chat 3](../../logs/work/2026-12/2026-12-28-kotlin-stage-f-chat-3.md) is done, and so is the CHECK + FIX on laptopA. The A01 can go back to laptopB.
 
 ### Every text to paste
 
@@ -116,10 +112,10 @@ Nothing to start: [Stage F's BUILD chat 3](../../logs/work/2026-12/2026-12-28-ko
 | Chat | Laptop | Model, effort | Paste this |
 |---|---|---|---|
 | PLAN | **B** | [done](../../logs/work/2026-12/2026-12-25-kotlin-stage-f-plan.md) (Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part PLAN.` |
-| BUILD chat 1 | A | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 1.` |
-| BUILD chat 2 | **B** | Claude Opus 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 2.` |
-| BUILD chat 3 | **B** | Claude Sonnet 5.6, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 3.` |
-| CHECK + FIX | A | GPT-6.3 Astra, high | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part CHECK + FIX.` |
+| BUILD chat 1 | A | [done](../../logs/work/2026-12/2026-12-26-kotlin-stage-f-chat-1.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 1.` |
+| BUILD chat 2 | **B** | [done](../../logs/work/2026-12/2026-12-26-kotlin-stage-f-chat-2.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 2.` |
+| BUILD chat 3 | **B** | [done](../../logs/work/2026-12/2026-12-28-kotlin-stage-f-chat-3.md) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part BUILD, chat 3.` |
+| CHECK + FIX | A | [done](../../logs/work/2026-12/2026-12-28-kotlin-stage-f-check-fix.md) (GPT-6.3 Astra, finished by Claude Opus 5.6) | `Read docs/plans/kotlin-android-rebuild/README.md and do Stage F, part CHECK + FIX.` |
 
 **If a chat stops before its end** (out of room, the PC restarted, or you change the model), don't commit. Open a fresh chat on the same laptop and paste its text again with this sentence behind it:
 
@@ -233,6 +229,7 @@ For the model that reads this. They come on top of the repository's [AGENTS.md](
 | Stage F: who builds what, slices, what the owner decides | [stage-f.md](stage-f.md) |
 | Stage F: how every screen is compared, how speed is measured, what passes | [stage-f-compare.md](stage-f-compare.md) |
 | Stage F: signing, what is in the app file, the clean start over the old app, pipeline, Google Play | [stage-f-release.md](stage-f-release.md) |
+| Stage F: what the check found and how it was repaired | [stage-f-check.md](stage-f-check.md) |
 | Versions, checks, phone script and CI of the Kotlin project | [stage-a-setup.md](stage-a-setup.md) |
 | Why something was decided | [adr/](adr/) |
 | What waits for later | [after-the-first-version.md](after-the-first-version.md) |

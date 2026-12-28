@@ -8,6 +8,7 @@ import com.habitspen.core.model.HabitId
 import com.habitspen.core.model.HabitKind
 import com.habitspen.core.model.IconKey
 import com.habitspen.core.model.Importance
+import com.habitspen.core.model.RoutineId
 import com.habitspen.core.model.ScheduleSegment
 import com.habitspen.core.model.TileSize
 import com.habitspen.core.model.WeekdayMask
@@ -263,17 +264,24 @@ public class HabitWriter internal constructor(
 internal fun readLiveHabits(cache: StatementCache): LoadedRows<Habit> =
     cache.use(key = HabitSql.SELECT_LIVE, prepare = { it.prepare(HabitSql.SELECT_LIVE) }) { stmt ->
         val out = ArrayList<Habit>()
+        val routineIds = HashMap<RoutineId, RoutineId>()
         var skipped = 0
         while (stmt.step()) {
             val habit = habitRowOf(stmt).toHabit()
             if (habit != null) {
-                out.add(habit)
+                out.add(habit.copy(routineIds = routineIds.keptOnce(habit.routineIds)))
             } else {
                 skipped++
             }
         }
         LoadedRows(items = out.toList(), skippedRows = skipped)
     }
+
+/**
+ * [items] with one object for all that are equal: 1,024 habits in 128 Routines each would otherwise
+ * hold 131,072 copies of 128 IDs. Generic, so that the object a value class is wrapped in is shared too.
+ */
+private fun <T : Any> HashMap<T, T>.keptOnce(items: List<T>): List<T> = items.map { item -> getOrPut(item) { item } }
 
 internal fun readHabitRowById(cache: StatementCache, id: HabitId): HabitRow? =
     cache.use(key = HabitSql.SELECT_BY_ID, prepare = { it.prepare(HabitSql.SELECT_BY_ID) }) { stmt ->

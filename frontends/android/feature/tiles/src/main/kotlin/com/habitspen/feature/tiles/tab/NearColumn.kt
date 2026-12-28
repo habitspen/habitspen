@@ -36,6 +36,9 @@ private const val URGENT_SCREENS = 0.25f
 private const val NEAR_SCREENS = 1f
 private const val ROWS_A_FRAME = 2
 
+/** Where far rows aren't kept, one is let go this many screens away. */
+private const val KEPT_SCREENS = 2f
+
 /** After this many frames without movement the other rows are built too. */
 private const val STILL_FRAMES = 12
 
@@ -57,10 +60,14 @@ private class View(val at: Offset, val screen: Int, val tops: IntArray) {
 /**
  * Which rows of a [NearColumn] are built, and how tall each one was when it last was. Kept above the
  * column it remembers both while the column is gone, as during Reorder.
+ *
+ * With [keepsFarRows] all rows are built in the end and stay. Without it, for rows that would fill the
+ * phone's memory, only those near the screen are.
  */
 @Stable
 internal class NearRows(
     private val atOnce: Int,
+    private val keepsFarRows: Boolean = true,
     built: IntRange = 0 until atOnce,
     private var width: Int = 0,
     private var saved: List<Int> = emptyList(),
@@ -111,12 +118,20 @@ internal class NearRows(
         val now = View(at = at, screen = screen, tops = tops)
         view = now
         val urgent = now.rows(URGENT_SCREENS)
-        val have = built.first..built.last.coerceAtMost(tops.lastIndex.coerceAtLeast(atOnce) - 1)
+        val have = kept(now)
         built = when {
             urgent.isEmpty() -> have
             have.isEmpty() || urgent.first > have.last + 1 || urgent.last < have.first - 1 -> urgent
             else -> have.first.coerceAtMost(urgent.first)..have.last.coerceAtLeast(urgent.last)
         }
+    }
+
+    /** What is built and may stay so. */
+    private fun kept(now: View): IntRange {
+        val last = built.last.coerceAtMost(tops.lastIndex.coerceAtLeast(atOnce) - 1)
+        if (keepsFarRows) return built.first..last
+        val room = now.rows(KEPT_SCREENS)
+        return built.first.coerceAtLeast(room.first)..last.coerceAtMost(room.last)
     }
 
     /** Builds the other rows, a few in each frame, once the column was seen. */
@@ -135,14 +150,15 @@ internal class NearRows(
     private fun next(isStill: Boolean): IntRange {
         val now = view ?: return built
         val near = now.rows(NEAR_SCREENS)
+        val buildsFar = isStill && keepsFarRows
         var first = built.first
         var last = built.last
         repeat(ROWS_A_FRAME) {
             when {
                 last < near.last -> last++
                 first > near.first -> first--
-                isStill && last < now.last -> last++
-                isStill && first > 0 && keys.getOrNull(first - 1) in heights -> first--
+                buildsFar && last < now.last -> last++
+                buildsFar && first > 0 && keys.getOrNull(first - 1) in heights -> first--
             }
         }
         return first..last
@@ -153,22 +169,29 @@ internal class NearRows(
 
 /** A [NearRows] that builds the first [atOnce] rows with its first frame, and outlives a turned phone. */
 @Composable
-internal fun rememberNearRows(atOnce: Int): NearRows = rememberSaveable(
+internal fun rememberNearRows(atOnce: Int, keepsFarRows: Boolean = true): NearRows = rememberSaveable(
+    keepsFarRows,
     saver = Saver<NearRows, ArrayList<Int>>(
         save = { ArrayList(it.toSave()) },
         restore = { all ->
             val (width, first, last) = all
-            NearRows(atOnce = atOnce, built = first..last, width = width, saved = all.drop(SAVED_HEAD))
+            NearRows(
+                atOnce = atOnce,
+                keepsFarRows = keepsFarRows,
+                built = first..last,
+                width = width,
+                saved = all.drop(SAVED_HEAD),
+            )
         },
     ),
-) { NearRows(atOnce = atOnce) }
+) { NearRows(atOnce = atOnce, keepsFarRows = keepsFarRows) }
 
 /**
  * Rows under each other for a list inside a page that scrolls as a whole. The first look builds only
  * what can be seen; the others keep their room, the height they had or a guess, and follow in the
- * quiet. Once built they stay, so scrolling builds nothing. A hidden page isn't placed and its
- * lifecycle stands still, so there nothing is built. The row whose key [onTop] says is drawn over
- * the others, as a dragged one is.
+ * quiet. Once built they stay, so scrolling builds nothing, unless [near] keeps no far rows. A hidden
+ * page isn't placed and its lifecycle stands still, so there nothing is built. The row whose key
+ * [onTop] says is drawn over the others, as a dragged one is.
  */
 @Composable
 internal fun <T : Any> NearColumn(

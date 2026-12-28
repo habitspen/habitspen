@@ -43,11 +43,18 @@ internal const val ROWS_AT_ONCE = 12
 /** About how tall a Group's heading is, or the line of one without habits. */
 private val OTHER_GUESS = 48.dp
 
+/**
+ * Up to here all rows are built in the end and stay, so scrolling builds nothing. A row names all its
+ * Routines under each other: 512 habits in 128 Routines each would fill the memory of the A01.
+ */
+private const val MANY_ROWS = 320
+private const val MANY_ROUTINE_NAMES = 1_024
+
 /** The Habits segment: Group and Reorder, the habits in their Groups, then Archived. */
 @Composable
 internal fun HabitsPane(state: TilesUiState, onEvent: (TilesEvent) -> Unit, actions: TilesActions) {
     // Above Reorder, which takes the list's place, so Done comes back to the same rows.
-    val near = rememberNearRows(atOnce = ROWS_AT_ONCE)
+    val near = rememberNearRows(atOnce = ROWS_AT_ONCE, keepsFarRows = remember(state.parts) { isLight(state.parts) })
     val isArriving = LocalSyncNews.current.arrivingRows != null
     if (isArriving && state.activeCount == 0 && state.archived.isEmpty()) {
         DownloadPlaceholder(DownloadShape.TILES_HABITS)
@@ -67,6 +74,9 @@ internal fun HabitsPane(state: TilesUiState, onEvent: (TilesEvent) -> Unit, acti
         ArchivedHabits(state = state, onEvent = onEvent, onOpen = actions.onOpenHistory)
     }
 }
+
+private fun isLight(parts: List<GroupPart>): Boolean = parts.sumOf { it.rows.size } <= MANY_ROWS &&
+    parts.sumOf { part -> part.rows.sumOf { it.routineNames.size } } <= MANY_ROUTINE_NAMES
 
 /** One thing in the list of habits. */
 private sealed interface PaneItem {

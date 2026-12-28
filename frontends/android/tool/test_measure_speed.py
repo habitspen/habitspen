@@ -7,6 +7,7 @@ import json
 import pathlib
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -120,6 +121,10 @@ class Movement(unittest.TestCase):
 
 
 class Runs(unittest.TestCase):
+    def test_one_run_is_a_diagnostic_not_a_pass(self) -> None:
+        row = {"kapp": [self.run_with(1)], "fapp": [self.run_with(1)] * 3}
+        self.assertIn("incomplete", speed.report({"actions": {"tab_change": row}}))
+
     def run_with(self, share: float) -> dict:
         return {"share": share, "longest_ms": share * 10, "pictures": 100}
 
@@ -141,6 +146,7 @@ class Runs(unittest.TestCase):
         # Above 5 % on the A15 being close to Fapp isn't enough; on the A01 it is.
         self.assertEqual(speed.passes(run(7.0, 40), run(7.0, 40), True), "late")
         self.assertEqual(speed.passes(run(7.0, 40), run(7.0, 40), False), "yes")
+        self.assertEqual(speed.passes(run(5.0, 40), run(4.0, 40), True), "late")
         self.assertEqual(speed.passes(run(1.0, 130), run(1.0, 40), True), "pause")
         self.assertEqual(speed.passes(run(1.0, 130), run(1.0, 130), True), "yes")
 
@@ -162,6 +168,41 @@ def android_12_trace(*moments: int) -> bytes:
 
 
 class Recording(unittest.TestCase):
+    def test_a_setup_step_stops_if_the_app_has_lost_focus(self) -> None:
+        phone = Mock()
+        phone.shell.return_value = "mCurrentFocus=Window{123 u0 com.example/.Other}"
+        run = speed.Run(phone, {}, (720, 1520), "kapp", {})
+        with self.assertRaisesRegex(RuntimeError, "another window"):
+            run.steps([["back"]])
+        self.assertFalse(any("input " in call.args[0] for call in phone.shell.call_args_list))
+
+    def test_an_existing_dnd_mode_is_left_alone(self) -> None:
+        phone = Mock(serial="test")
+        phone.setting.side_effect = lambda table, key: "2" if key == "zen_mode" else "0"
+        with speed.Steady(phone):
+            pass
+        self.assertFalse(any("set_dnd" in call.args[0] for call in phone.shell.call_args_list))
+
+    def test_the_other_app_is_not_a_hit_even_when_the_package_is_a_prefix(self) -> None:
+        phone = Mock()
+        phone.refresh_ns.return_value = REFRESH
+        phone.shell.side_effect = [
+            "mCurrentFocus=Window{123 u0 " + speed.APPS["fapp"][1] + "}",
+            "== proof old new 123\nmCurrentFocus=Window{123 u0 " + speed.APPS["kapp"][1] + "}",
+        ]
+        phone.read_trace.return_value = b""
+        run = speed.Run(phone, {}, (720, 1520), "fapp", {})
+        _, problem = run.touch({"do": ["back"]})
+        self.assertIn("another window", problem)
+
+    def test_no_more_input_after_losing_the_window(self) -> None:
+        phone = Mock()
+        run = speed.Run(phone, {}, (720, 1520), "kapp", {})
+        action = {"touches": [{"do": ["back"], "after": [["back"]]}]}
+        with patch.object(run, "start"), patch.object(run, "touch", return_value=({}, "another window was in front")):
+            run.measure(action)
+        self.assertFalse(any("input " in call.args[0] for call in phone.shell.call_args_list))
+
     def test_a_picture_from_before_the_touch_is_no_part_of_the_movement(self) -> None:
         # Android redraws something as the recording starts. It looked like a pause of 1.5 s.
         trace = android_12_trace(10_000_000_000, 11_500_000_000, 11_516_000_000)

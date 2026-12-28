@@ -81,8 +81,7 @@
     <string name="settings_sync_title">Sync</string>
     <string name="settings_sync_account_line">How your changes stay up to date between this phone and the web.</string>
     <string name="settings_sync_first">Downloading your data…</string>
-    <string name="settings_sync_update">Update required. %1$s</string>
-    <string name="settings_sync_update_message">Install the latest version of Habits Pen to keep syncing.</string>
+    <string name="settings_sync_update">Update required. Install the latest version of Habits Pen to keep syncing.</string>
     <string name="settings_sync_offline">Offline.</string>
     <string name="settings_sync_done">Synced %1$s.</string>
     <string name="settings_sync_never">Not synced yet.</string>

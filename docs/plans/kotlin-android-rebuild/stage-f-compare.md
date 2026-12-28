@@ -92,7 +92,7 @@ For each action, ten times:
 ### 2.2 Fair
 
 - Same phone, same hour, same data (`--size heavy`, restored in both), same theme, same place in the list.
-- **Runs alternate:** Kapp, Fapp, Kapp, Fapp, Kapp, Fapp. The middle of three counts.
+- **Runs alternate:** Kapp, Fapp, Kapp, Fapp, Kapp, Fapp. The middle of three counts. Fewer than three measured runs for either app gives an incomplete comparison. Single runs are useful for diagnosis.
 - Screen on 60 Hz, brightness fixed, battery above 40 %, not warm (`dumpsys battery`, under 38 °C; otherwise wait), battery saver off, nothing downloading, other apps closed.
 - Both compiled the way Google Play leaves them after a night: `adb shell cmd package compile -m speed-profile -f <package>`, once before the first run. Fapp's Dart code is compiled already; the line is harmless there.
 - Light first. Then Liquid Glass, the heaviest, for the actions marked **G**.

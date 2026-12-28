@@ -107,6 +107,8 @@ class CheckReleaseTest(unittest.TestCase):
             "classes.dex": b"dex" * 100,
             "assets/dexopt/baseline.prof": b"pro",
             "res/n1.xml": bytes(500),
+            "res/f1.ttf": bytes(500),
+            "res/f2.ttf": bytes(500),
             **{f"res/{sound}.wav": WAV for sound in check.SOUNDS},
             **{f"lib/{chip}/libsqliteJni.so": library(64 if "64" in chip else 32) for chip in check.CHIPS},
         }
@@ -121,6 +123,8 @@ class CheckReleaseTest(unittest.TestCase):
             check.PROFILE_IN_BUNDLE: b"pro",
             "base/dex/classes.dex": b"dex" * 100,
             "base/res/drawable/ic_stat_habit.xml": bytes(500),
+            "base/res/font/outfit_regular.ttf": bytes(500),
+            "base/res/font/urbanist_bold.ttf": bytes(500),
             **{f"base/res/raw/{sound}.wav": WAV for sound in check.SOUNDS},
             **{f"base/lib/{chip}/libsqliteJni.so": library(64 if "64" in chip else 32) for chip in check.CHIPS},
         }
@@ -266,6 +270,14 @@ class CheckReleaseTest(unittest.TestCase):
     def test_a_mapping_of_another_build(self):
         self.aab_files[check.MAPPING_IN_BUNDLE] = b"other -> x:\n"
         self.assert_found("aab: its mapping is not the one of this build")
+
+    def test_an_apk_font_name_without_the_actual_file_is_not_enough(self):
+        del self.apk_files["res/f1.ttf"]
+        self.assertIn("apk: the font outfit is missing", self.findings())
+
+    def test_the_play_bundle_needs_the_fonts_too(self):
+        del self.aab_files["base/res/font/urbanist_bold.ttf"]
+        self.assertIn("aab: the font urbanist is missing", self.findings())
 
     def test_who_signed_it(self):
         self.assertEqual([], list(check.check_signers(check.SIGNER, check.SIGNER, signed=True)))

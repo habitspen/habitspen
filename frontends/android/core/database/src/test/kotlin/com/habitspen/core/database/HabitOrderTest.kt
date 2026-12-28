@@ -36,6 +36,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /**
  * Verifies canonical snapshot read orders (`position, name, id`, `is_main DESC`, SQLite `BINARY`
@@ -44,6 +45,22 @@ import kotlin.test.assertNull
 public class HabitOrderTest {
 
     private val day: LocalDate = LocalDate.of(2026, 12, 22)
+
+    @Test
+    public fun `a snapshot keeps one string per shared routine id`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        TempHabitsDb.open(io = dispatcher).use { temp ->
+            val shared = listOf(RoutineId("morning"))
+            temp.gate(writer = dispatcher).turn {
+                val run = habit(id = "a", name = "Run", position = 0)
+                val read = habit(id = "b", name = "Read", position = 1)
+                habits.put(run.copy(routineIds = shared), dirty = true)
+                habits.put(read.copy(routineIds = shared), dirty = true)
+            }
+            val ids = temp.db.readOnReader { habits().items.map { it.routineIds.single().value } }
+            assertSame(expected = ids.first(), actual = ids.last())
+        }
+    }
 
     @Test
     public fun `habits, routines, groups, journals, and prompts load in exact 04 §4 order`() = runTest {

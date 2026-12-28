@@ -9,7 +9,7 @@ Native Kotlin + Jetpack Compose rebuild of **Habits Pen**, built beside the Flut
 - **System architecture & module allowlist:** [../../docs/plans/kotlin-android-rebuild/02-system-architecture.md](../../docs/plans/kotlin-android-rebuild/02-system-architecture.md)
 - **Coding standards & automated gates:** [../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md](../../docs/plans/kotlin-android-rebuild/02b-coding-standards-and-slop-ban.md)
 - **Stage C's plan:** [stage-c.md](../../docs/plans/kotlin-android-rebuild/stage-c.md) (who builds what, shared names, slices), [stage-c-journal.md](../../docs/plans/kotlin-android-rebuild/stage-c-journal.md) and [stage-c-screens.md](../../docs/plans/kotlin-android-rebuild/stage-c-screens.md) (each screen)
-- **Stage F:** [stage-f.md](../../docs/plans/kotlin-android-rebuild/stage-f.md) (split, slices), [stage-f-compare.md](../../docs/plans/kotlin-android-rebuild/stage-f-compare.md) (the walk, speed) and [stage-f-release.md](../../docs/plans/kotlin-android-rebuild/stage-f-release.md) (release build, clean start, pipeline). Building for Google Play: [play-store-release.md](../../docs/product/play-store-release.md)
+- **Stage F:** [stage-f.md](../../docs/plans/kotlin-android-rebuild/stage-f.md) (split, slices), [stage-f-compare.md](../../docs/plans/kotlin-android-rebuild/stage-f-compare.md) (the walk, speed) and [stage-f-release.md](../../docs/plans/kotlin-android-rebuild/stage-f-release.md) (release build, clean start, pipeline), [what its check found](../../docs/plans/kotlin-android-rebuild/stage-f-check.md). Building for Google Play: [play-store-release.md](../../docs/product/play-store-release.md)
 - **Stage E's plan and [check](../../docs/plans/kotlin-android-rebuild/stage-e-check.md):** [stage-e.md](../../docs/plans/kotlin-android-rebuild/stage-e.md) (the names screens call, slices), [stage-e-sync.md](../../docs/plans/kotlin-android-rebuild/stage-e-sync.md) (requests, one sync round, a guest's move) and [stage-e-screens.md](../../docs/plans/kotlin-android-rebuild/stage-e-screens.md)
 - **Stage D:** [stage-d.md](../../docs/plans/kotlin-android-rebuild/stage-d.md) (App Lock, slices), [stage-d-reminders.md](../../docs/plans/kotlin-android-rebuild/stage-d-reminders.md) and [the check on both phones](../../docs/plans/kotlin-android-rebuild/stage-d-check.md)
 - **Stage B's plan, whose rules for look, movement and speed still hold:** [stage-b.md](../../docs/plans/kotlin-android-rebuild/stage-b.md) (look, frame, slices) and [stage-b-screens.md](../../docs/plans/kotlin-android-rebuild/stage-b-screens.md) (each screen)
@@ -28,7 +28,7 @@ Each of these was wrong once and is now covered by a test:
 - **Taller than 48 dp after `hpPress`** takes `heightIn(min = …)`: the press has set the least 48 dp by then, so `defaultMinSize` does nothing.
 - **Swipes go through `detectHpSlide`:** a slow phone delivers a quick flick in one piece, and it reads that too. It also reads right on a row that its own drag moves. A row in a tab that runs out of its own pages hands the rest of the drag to the tabs through `LocalHpTabSwipe`.
 - **12 or 24 hours** comes from `HpTheme.is24Hour`, never from `DateFormat` directly: it follows the phone's setting while the app is open.
-- **A list that can hold hundreds of rows** inside a page that scrolls as a whole is a `NearColumn` (`:feature:tiles`). Never compose all rows in one frame.
+- **A list that can hold hundreds of rows** inside a page that scrolls as a whole is a `NearColumn` (`:feature:tiles`). Never compose all rows in one frame. Rows that could fill the memory (a full phone has 512 habits in 128 Routines) keep only what is near the screen: `keepsFarRows = false`. In such lists make one object a habit, not one for each place it shows.
 - **Every write from the server compares session and `epoch` first** (`RoundTurns`): a late answer never lands in another account's data.
 - **A restored copy may have an ID that another account holds.** On a definite collision, change that ID and all links together. Never change IDs after a lost answer.
 - **A deletion keeps the row's kind:** the server refuses a habit whose kind changes, deleted or not.
@@ -102,6 +102,7 @@ powershell -ExecutionPolicy Bypass -File tool\install_phone_build.ps1 -Serial <s
 .\gradlew.bat :app:bundleRelease :app:assembleRelease "-Phabitspen.unsignedRelease=true"
 python tool\check_release.py --unsigned
 python -m unittest discover -s tool
+powershell -ExecutionPolicy Bypass -File tool\test_phone_backup.ps1 # mock adb, no phone needed
 
 # 10. Make the start-up profile again (A15 only, about 20 minutes; after screens were added or moved)
 $env:ANDROID_SERIAL='RF8WC04AAZY'; .\gradlew.bat :app:generateBaselineProfile --no-configuration-cache

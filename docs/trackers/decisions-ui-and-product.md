@@ -61,6 +61,7 @@ Answers given while resolving the [Gate 1 audit](../plans/kotlin-android-rebuild
 | ID | Question | Chosen | Status |
 |---|---|---|---|
 | **K22** | What are the two Android apps called, and which one is worked on? | **Kapp** is the Kotlin app (`frontends/android/`, `5.0.0`), **Fapp** the Flutter app (`frontends/mobile/`). Reports and chats use these names with the version, never *"today's app"* or *"the new app"*. **Work only on Kapp.** Fapp is only read as the reference: never changed, built or released. Changes `K12` | In force since 25 Dec 2026: Kotlin [README §4](../plans/kotlin-android-rebuild/README.md#4-rules-for-every-session) |
+| **K23** | May Stage F replace Fapp on the two test phones? | **Once per phone, as the last step.** Save and check its backup first. Skip that phone if saving or reading fails. Put Fapp and its data back afterwards | 28 Dec 2026, limited to [Stage F §6](../plans/kotlin-android-rebuild/stage-f-release.md#6-installed-over-fapp-in-check--fix) |
 
 ## Pipeline (23 December 2026)
 

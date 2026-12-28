@@ -71,8 +71,8 @@ Gate G9, in one Python script without extra packages, for the PC and GitHub alik
 
 **It would replace Fapp, so it refuses,** unless `-ReplaceFapp` is written too. With it, in this order:
 
-1. reads the installed version; if it is a `4.x`: saves the app file (`adb shell pm path`, `adb pull`; all of them if Android split it) to `%TEMP%\habitspen-fapp\<serial>\` and checks with `apksigner` that its certificate is the phone-test key's. Another certificate: stop, because Android would refuse the update;
-2. asks for the backup with `-BackupFile <path>`, or `-SignedInAndSynced`. Neither given: stop;
+1. checks the backup's JSON, format, version and main lists. A `4.x` install requires `-BackupFile <path>` or `-SignedInAndSynced`. For this trial the owner requires a tested backup on each phone (§6).
+2. pulls every installed APK and checks each certificate against the phone-test key. Copies the backup and checks its hash. Keeps any previous recovery folder alongside the new `%TEMP%\habitspen-fapp\<serial>\` copy.
 3. `adb install -r`, **without opening the app**.
 
 `-PutFappBack` uninstalls the release Kapp, installs the saved app file, and says which backup to restore. It stops if there is no saved app file.

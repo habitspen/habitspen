@@ -26,8 +26,8 @@ internal sealed interface SyncHeadline {
 
     data object Syncing : SyncHeadline
 
-    /** [message] says what to do; null when the server gave none. */
-    data class UpdateRequired(val message: String?) : SyncHeadline
+    /** Said in the app's own words: the server's begin with the same two. */
+    data object UpdateRequired : SyncHeadline
 
     data object Offline : SyncHeadline
 
@@ -134,7 +134,7 @@ internal class SyncViewModel(private val store: HabitStore, private val clock: C
         val last = status.lastSyncedAt
         return when {
             status.running -> if (status.firstDownload) SyncHeadline.FirstDownload else SyncHeadline.Syncing
-            status.updateRequired -> SyncHeadline.UpdateRequired(problem)
+            status.updateRequired -> SyncHeadline.UpdateRequired
             status.offline -> SyncHeadline.Offline
             problem != null -> SyncHeadline.Problem(problem)
             last != null -> SyncHeadline.Synced(timeAgo(Instant.ofEpochMilli(last), clock))

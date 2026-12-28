@@ -69,7 +69,7 @@ public class SyncCardTest {
             "Uploading your changes",
         )
         shows(
-            SyncCardState(headline = SyncHeadline.UpdateRequired(message = null)),
+            SyncCardState(headline = SyncHeadline.UpdateRequired),
             "Update required. Install the latest version of Habits Pen to keep syncing.",
         )
         shows(

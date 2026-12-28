@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -68,6 +69,9 @@ private val RAIL_WIDTH = 22.dp
 private const val STOPS_AT_ONCE = 4
 private val STOP_GUESS = 104.dp
 
+/** With more chips than this only the stops near the screen are kept: a full phone has 65,536. */
+private const val MANY_CHIPS = 512
+
 /** Where the rail changes from the line above a dot to the line below it. */
 private val RAIL_TURN = 11.dp
 
@@ -109,9 +113,10 @@ internal fun TodayTimeline(stops: List<TimelineStop>, onTick: (TimelineChip) -> 
                     .padding(horizontal = HpSpace.L, vertical = 18.dp),
             )
         }
+        val isHeavy = remember(stops) { stops.sumOf { it.chips.size } > MANY_CHIPS }
         NearColumn(
             rows = stops,
-            near = rememberNearRows(atOnce = STOPS_AT_ONCE),
+            near = rememberNearRows(atOnce = if (isHeavy) 0 else STOPS_AT_ONCE, keepsFarRows = !isHeavy),
             keyOf = { it.id.value },
             guess = { STOP_GUESS },
         ) { index, stop ->

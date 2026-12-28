@@ -287,7 +287,11 @@ def check_resources(app, archive):
         elif name.startswith("raw/") and any(archive.read(file)[:4] != b"RIFF" for file in files):
             yield f"apk: {name} is no sound any more"
     for font in FONTS:
-        if not any(name.startswith(f"font/{font}") for name in app.resources):
+        if not any(
+            file in archive.namelist() and archive.getinfo(file).file_size >= SMALLEST_RESOURCE
+            for name, files in app.resources.items() if name.startswith(f"font/{font}_")
+            for file in files
+        ):
             yield f"apk: the font {font} is missing"
     if "assets/dexopt/baseline.prof" not in archive.namelist():
         yield "apk: the start-up profile assets/dexopt/baseline.prof is missing"
@@ -301,6 +305,12 @@ def check_bundle_contents(archive, mapping):
         yield "aab: its mapping is not the one of this build"
     if PROFILE_IN_BUNDLE not in names:
         yield "aab: the start-up profile is missing"
+    for font in FONTS:
+        if not any(
+            name.startswith(f"base/res/font/{font}_") and archive.getinfo(name).file_size >= SMALLEST_RESOURCE
+            for name in names
+        ):
+            yield f"aab: the font {font} is missing"
     for sound in SOUNDS:
         if not any(re.fullmatch(rf"base/res/raw(-[^/]+)?/{sound}\.\w+", name) for name in names):
             yield f"aab: raw/{sound} was shrunk away"

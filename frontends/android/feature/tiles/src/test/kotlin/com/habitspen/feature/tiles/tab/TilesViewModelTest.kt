@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** What the Tiles tab shows and does (TL-01, TL-02, TL-06, TL-07, TL-08). */
@@ -28,6 +29,16 @@ class TilesViewModelTest {
     @AfterTest
     fun resetMain() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `one chip per habit even when it appears at several stops`() = runTest {
+        editors(this) {
+            habit("Run", routines = listOf(routine("Morning", LocalTime.MIN), routine("Evening", LocalTime.NOON)))
+            val stops = tilesModel().state.value.timeline
+            assertEquals(expected = 2, actual = stops.size)
+            assertSame(expected = stops.first().chips.single(), actual = stops.last().chips.single())
+        }
     }
 
     @Test
