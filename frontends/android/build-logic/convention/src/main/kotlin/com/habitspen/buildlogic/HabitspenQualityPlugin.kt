@@ -16,6 +16,8 @@ import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.artifacts.dsl.LockMode
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
@@ -230,6 +232,13 @@ class HabitspenQualityPlugin : Plugin<Project> {
         project.tasks.withType(Test::class.java).configureEach { testTask ->
             testTask.maxParallelForks = 1
             testTask.maxHeapSize = "512m"
+            testTask.testLogging { logging ->
+                logging.events(TestLogEvent.FAILED)
+                logging.exceptionFormat = TestExceptionFormat.FULL
+                logging.showExceptions = true
+                logging.showCauses = true
+                logging.showStackTraces = true
+            }
             testTask.systemProperty("habitspen.shared", sharedDir.absolutePath)
             testTask.systemProperty("habitspen.backend", backendAppDir.absolutePath)
             if (sharedDir.exists()) {

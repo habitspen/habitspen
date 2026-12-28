@@ -10,6 +10,9 @@ import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -36,6 +39,7 @@ import java.io.File
 private const val OPEN_READ = "Open Read"
 private const val PAGE = "Edit"
 private const val LOCKED = "Habits Pen is locked."
+private const val TODAY_TAB = "Today, tab 1 of 5"
 private const val SETTINGS_TAB = "Settings, tab 5 of 5"
 private const val NOT_YET = "Comes in a later stage of the new app."
 private const val DELETE_QUESTION = "Delete habit"
@@ -138,8 +142,9 @@ public class LockCoversTest {
         lock(isLocked = false)
 
         compose.onNodeWithText(PAGE).assertDoesNotExist()
-        compose.onNodeWithText("Appearance").assertDoesNotExist()
-        compose.onNodeWithContentDescription(OPEN_READ).assertExists()
+        compose.onNodeWithContentDescription(TODAY_TAB).assertIsSelected()
+        compose.onNodeWithText("Appearance").assertIsNotDisplayed()
+        compose.onNodeWithContentDescription(OPEN_READ).assertIsDisplayed()
     }
 
     @Test

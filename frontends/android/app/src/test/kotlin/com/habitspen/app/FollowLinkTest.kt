@@ -79,6 +79,7 @@ public class FollowLinkTest {
 
     /** The page of [name] is on top, with the way back to Today, and nothing else is open. */
     private fun assertPageOf(name: String) {
+        compose.waitForDescription(name)
         compose.waitForDescription(BACK)
         compose.waitForWords(PAGE)
         compose.onNodeWithContentDescription(name).assertExists()
@@ -134,6 +135,7 @@ public class FollowLinkTest {
         compose.waitForWords("Mood")
 
         compose.runOnIdle { link = AppLink.Reminder.OfRoutine("routine-1") }
+        compose.waitUntilNoWords("Mood")
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription(TODAY_TAB).assertIsSelected()
@@ -149,9 +151,11 @@ public class FollowLinkTest {
         compose.waitForDescription("Close create menu")
 
         compose.runOnIdle { link = AppLink.Reminder.OfRoutine("routine-1") }
+        compose.waitUntilNoDescription("Close create menu")
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Close create menu").assertDoesNotExist()
+        assertEquals(1, followed)
     }
 
     @Test

@@ -49,6 +49,7 @@ One Kotlin test, run anew each time (first `$env:JAVA_HOME='C:\Program Files\And
 | nginx check red on GitHub, green here | Asked before the old nginx processes were gone | Chance |
 | `429 Too Many Requests` from a library site | Refused download, given up too soon | Download |
 | *"the grid was rebuilt"* | A new minute began during the test | Chance |
+| `FollowLinkTest` / `LockCoversTest` red on GitHub, green here | `waitForIdle()` didn't wait for a ViewModel's `Dispatchers.Default` state, or `HomeShell` pre-composed a hidden tab while waiting | Chance |
 
 Add a row when a new cause has been **proven**.
 

@@ -164,6 +164,18 @@ jobs:
           sh ./gradlew check $WITHOUT --console=plain
         env:
           WITHOUT: ${{ matrix.without }}
+      - name: Keep the test reports
+        if: failure()
+        continue-on-error: true # They help a person; they are not a check.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kotlin-test-reports-${{ matrix.half }}
+          path: |
+            frontends/android/**/build/reports/tests
+            frontends/android/**/build/test-results
+            frontends/android/**/build/outputs/roborazzi
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The app as people get it: shrunk, without a key, then looked into.
   android-release:
@@ -244,6 +256,17 @@ jobs:
       - name: What the test database said
         if: failure()
         run: bash scripts/ci_database.sh logs
+      - name: Keep the test reports
+        if: failure()
+        continue-on-error: true # They help a person; they are not a check.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kotlin-live-sync-reports
+          path: |
+            frontends/android/core/data/build/reports/tests
+            frontends/android/core/data/build/test-results
+          if-no-files-found: ignore
+          retention-days: 7
 
   e2e:
     name: Web app in a real browser

@@ -17,6 +17,9 @@ env:
   NODE_VERSION: "24"
   UV_VERSION: "0.13.9"
   UV_PYTHON_DOWNLOADS: never
+  # A library site can refuse a download for a moment ("429 Too Many Requests").
+  # Gradle then tries for about a minute (7 times) instead of 3 seconds.
+  GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=7"
   # A checkout that gets nothing for five minutes is given up and tried again.
   GIT_HTTP_LOW_SPEED_LIMIT: "1"
   GIT_HTTP_LOW_SPEED_TIME: "300"
@@ -148,3 +151,45 @@ jobs:
       - name: What the test database said
         if: failure()
         run: bash ../scripts/ci_database.sh logs
+
+  kotlin-many-times:
+    name: All Kotlin tests, 10 times
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: frontends/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      # Only downloads, never test results: Gradle checks every library against
+      # gradle/verification-metadata.xml.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-${{ github.job }}-${{ hashFiles('frontends/android/**/*gradle.lockfile', 'frontends/android/gradle/verification-metadata.xml', 'frontends/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ github.job }}-
+      - run: bash ../../scripts/wait_past_midnight.sh 60
+      - run: bash ../../scripts/run_many_times.sh 10 sh ./gradlew test --rerun testDebugUnitTest --rerun --console=plain
+      - name: Keep the test reports
+        if: failure()
+        continue-on-error: true # They help a person; they are not a check.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kotlin-many-times-test-reports
+          path: |
+            frontends/android/**/build/reports/tests
+            frontends/android/**/build/test-results
+            frontends/android/**/build/outputs/roborazzi
+          if-no-files-found: ignore
+          retention-days: 7

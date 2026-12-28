@@ -77,6 +77,14 @@ internal fun ComposeContentTestRule.waitForDescription(description: String) {
     waitUntil(WAIT_MS) { onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
 }
 
+internal fun ComposeContentTestRule.waitUntilNoDescription(description: String) {
+    waitUntil(WAIT_MS) { onAllNodesWithContentDescription(description).fetchSemanticsNodes().isEmpty() }
+}
+
 internal fun ComposeContentTestRule.waitForWords(words: String) {
     waitUntil(WAIT_MS) { onAllNodesWithText(words).fetchSemanticsNodes().isNotEmpty() }
+}
+
+internal fun ComposeContentTestRule.waitUntilNoWords(words: String) {
+    waitUntil(WAIT_MS) { onAllNodesWithText(words).fetchSemanticsNodes().isEmpty() }
 }
