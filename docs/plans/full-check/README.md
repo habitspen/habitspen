@@ -26,7 +26,7 @@ This makes a second copy of the project, `C:\Users\ammar\dev\habitspen-check`, w
 - **Your own work meanwhile** can be anything but the tests that start whole servers in Docker (`test_nginx.py`, `test_production_stack.py`, `test_flood.py`, `test_attacks.py`): theirs use the same names, and one would end the other.
 - **A chat reached its limit?** Open a new one and paste the same line, with either model. It goes on where the report stops.
 - **Your part in Stage 4:** the agent asks you to run one look-only script on the server.
-- **Stage 3 uses the emulator.** If it may use your test phone, plug it in and write *"The phone is free."*
+- **Stages 3 and 5 need a real phone,** plugged in with USB debugging allowed: the A15 for most of it, the A01 as well if you can. They ask for it, keep it off the live site, use only **Habits Pen (new)**, and put the settings back. While they use it the phone has no internet.
 - **At the end** read `full-check.local\RESULT.md` in the copy: one ranked list in plain words. Then bring everything over and remove the copy:
 
 ```powershell
@@ -66,7 +66,7 @@ python docs\plans\full-check\check.py run --stage 1 --heavy --in backend -- pyth
 
 - It gives tests a database of their own and makes sure nothing reaches the owner's. `python` then means the backend's, `bash` means Git Bash.
 - **`--heavy` waits for its turn,** maybe half an hour. Start it in the background or with a long time limit, and do light work meanwhile: read, write proofs, run single tests. Your own stage's next command goes through while you have the turn.
-- **Heavy** is: a whole test suite, every Gradle command, `pnpm build`, the browser tests, every runner in `scripts/` that starts containers, building images, the emulator. When unsure, it is heavy.
+- **Heavy** is: a whole test suite, every Gradle command, `pnpm build`, the browser tests, every runner in `scripts/` that starts containers, building images. When unsure, it is heavy.
 - **A server you leave running** is only heavy at its start: add `--minutes 5`.
 - **To end a server or a run early:** `python docs\plans\full-check\check.py end --stage 1` ends everything your stage still runs, and lets it tidy up. Don't kill it.
 - **If a time limit cut a run off,** look with `docker ps` for containers it left (`launch-*`, `prodtest-*`, `nginxtest-*`, `flood-*`) before the next one, and remove only what your stage started, with `docker rm -fv`.
@@ -128,7 +128,7 @@ The last part matters as much as the findings: it tells the owner what can be re
 ## 5. When a Stage Is Finished
 
 - Every step's *Done when* is met, or the report says why not. `git status --short` shows nothing.
-- What you started is stopped: servers, containers, the emulator.
+- What you started is stopped: servers, containers. A phone you used is put back as [Stage 3](stage-3-android.md) says.
 - The last message in the chat, in plain words, for someone who doesn't read code: how many findings of each level, the serious ones in one sentence each, what couldn't be tested, and what the owner has to do. No commands, no commit message.
 
 ## 6. Repairing

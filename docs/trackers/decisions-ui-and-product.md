@@ -113,6 +113,7 @@ The owner wants the whole application tested for data leaks, security holes, bug
 | **V2** | What does an agent do with a fault? | **Prove it, don't repair it.** The owner picks afterwards what gets repaired | Agreed |
 | **V3** | Where is it written down? | **In MD files:** proven faults, serious ones first, and one for each stage that says what its agent did, found and couldn't test. A last one, `RESULT.md`, is written for the owner | Agreed |
 | **V4** | Do those files go to GitHub? (agent's choice, told) | **No.** This repository is public and the holes are open until they are repaired, so the files stay in `full-check.local/`, which git ignores. The agents work in a second copy of the project, `habitspen-check`, so that they and the owner don't get in each other's way | Told 29 Dec 2026 |
+| **V5** | Emulator or real phone? | **Real phones only.** An agent asks for a phone instead of starting an emulator: it leaves the laptop more memory, and the A15 has the newest Android (17). The emulator was deleted from laptopB. Name lookup is switched off on the phone during such tests, so that the app can't reach the live site | In force 29 Dec 2026 ([log](../logs/work/2026-12/2026-12-29-real-phones-only.md)) |
 
 ## Passwords, Sign-Up and AI Connections (29 December 2026)
 

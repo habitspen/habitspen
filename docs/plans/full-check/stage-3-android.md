@@ -4,26 +4,37 @@
 
 Rules, commands and the shape of your files: [README.md](README.md). **Read first:** [frontends/android/AGENTS.md](../../../frontends/android/AGENTS.md), what the earlier checks found ([D](../kotlin-android-rebuild/stage-d-check.md), [E](../kotlin-android-rebuild/stage-e-check.md), [F](../kotlin-android-rebuild/stage-f-check.md)) with the parts they call *Not proven*, [behaviour.md](../../product/behaviour.md), [privacy-and-retention.md](../../product/privacy-and-retention.md).
 
-**The phone** is the emulator on this PC, unless the owner writes *"The phone is free."* Only ever touch **Habits Pen (new)**, `com.habitspen.app.next`. On a real phone leave the real app, `com.habitspen.app`, and its data alone, and put changed settings back. There the PC is `http://127.0.0.1:<port>` after `adb reverse tcp:<port> tcp:<port>`, and only your own care keeps the app off the live server.
+**The phone is a real one, never an emulator** (owner, 29 Dec 2026: `V5` in the [decisions](../../trackers/decisions-ui-and-product.md)). `adb devices` shows what is connected. None there? Ask the owner in the chat to plug one in and to allow USB debugging, do the work that needs no phone meanwhile, and end your message with that request if nothing else is left. Don't download an emulator instead.
+
+| Phone | Serial | For |
+|---|---|---|
+| Galaxy A15 | `RF8WC04AAZY` | everything, and the newest Android (17) |
+| Galaxy A01 | `R9PN108PDGJ` | an old Android, 32 bit, a small screen, little memory |
+
+Only ever touch **Habits Pen (new)**, `com.habitspen.app.next`. Leave the real app, `com.habitspen.app`, its data and everything else on the phone alone.
 
 **A proof in Kotlin** goes to `<module>/src/test/kotlin/full-check.local/X.kt` and runs with `--in frontends/android -- gradlew.bat :core:domain:test --tests "*X*" --console=plain` (heavy). Move it to `full-check.local/stage-3/` afterwards.
 
-**The emulator** keeps your turn as long as it runs, and your other commands go through meanwhile. So start it for a walk, not for the whole day. It runs without a window or sound, so that it doesn't disturb the owner; look at it with `adb exec-out screencap -p`. Build the app first (this PC hasn't the memory for both at once), start the emulator in the background, wait about two minutes, install:
+**The app talks to the live server until you set another one,** and does so as soon as its log-in page opens. So take the phone's name lookup away **before the app is installed or opened**. Note first what these say, to put it back at the end:
 
 ```powershell
-python docs\plans\full-check\check.py run --stage 3 --heavy --in frontends/android -- gradlew.bat :app:assembleDebug "-Phabitspen.abi=x86_64"
-python docs\plans\full-check\check.py run --stage 3 --heavy -- $env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe -avd Medium_Phone_API_37.0 -dns-server 127.0.0.1 -no-window -no-audio -no-boot-anim -no-snapshot
-adb -s emulator-5554 wait-for-device shell 'while [ -z $(getprop sys.boot_completed) ]; do sleep 1; done'
-adb -s emulator-5554 wait-for-device shell 'settings put global captive_portal_mode 0; svc wifi disable; svc wifi enable; sleep 8; ping -c 1 example.com'
-python docs\plans\full-check\check.py run --stage 3 --heavy -- powershell -ExecutionPolicy Bypass -File frontends\android\tool\install_phone_build.ps1 -Serial emulator-5554 -BuildType debug
-adb -s emulator-5554 emu kill
+adb -s <serial> shell 'settings get global private_dns_mode; settings get global private_dns_specifier'
+adb -s <serial> shell 'settings put global private_dns_specifier nowhere.invalid; settings put global private_dns_mode hostname; sleep 12; ping -c 1 example.com'
 ```
 
-**The app talks to the live server until you set another one,** and does so as soon as its log-in page opens. So the emulator is started without name lookup, and Android is told to count the network as working all the same, or background sync wouldn't run. The fourth line must say *unknown host*; if it says anything else, don't open the app. Set the server before you type anything else, and read the field again before you press *Log in*.
+The second line must say *unknown host*. If it says anything else, don't open the app; switch on flight mode and Wi-Fi off, and try again. Look once more after every restart of the phone. The phone warns that it has no internet; that is right.
 
-The last line ends the emulator. Its data stays for the next start; `-wipe-data` at the start gives a new phone.
+**Install it, and give it a server on this PC.** The phone reaches the PC through the cable, which needs no name lookup:
 
-**A server for it:** `python scripts/test_live_sync.py --serve` (prints port, email, password). In the debug build, Welcome › Log in lets you set the server: `http://10.0.2.2:<port>` is this PC. Only the debug build accepts that, and only there can `adb shell run-as com.habitspen.app.next` read the app's files.
+```powershell
+python docs\plans\full-check\check.py run --stage 3 --heavy -- powershell -ExecutionPolicy Bypass -File frontends\android\tool\install_phone_build.ps1 -Serial <serial> -BuildType debug
+python docs\plans\full-check\check.py run --stage 3 --minutes 5 --heavy -- python scripts/test_live_sync.py --serve
+adb -s <serial> reverse tcp:<port> tcp:<port>
+```
+
+The server prints its port, an email address and a password. In the debug build, Welcome › Log in lets you set the server: `http://127.0.0.1:<port>`. Set it before you type anything else, and read the field again before you press *Log in*. Only the debug build accepts such an address, and only there can `adb shell run-as com.habitspen.app.next` read the app's files. After the cable was out, give the `reverse` line again. Look at the screen with `adb exec-out screencap -p`.
+
+**When you stop, also for the day, put the phone back:** remove Habits Pen (new) or set its server again first, because with name lookup it finds the live site. Then the two settings as you noted them (`null` means `settings delete global <name>`), `adb reverse --remove-all`, and everything else you changed: time, language, text size, `wm size reset`, `wm density reset`, the PIN.
 
 ---
 
@@ -66,7 +77,7 @@ The last line ends the emulator. Its data stays for the next start; `-wipe-data`
 ## Step 5: A Walk Through the Whole App
 
 1. **[behaviour.md](../../product/behaviour.md) sentence by sentence,** everything about Android: *true*, *not true* or *can't be tried*, with a picture of each fault. Look and taste are the owner's work at the moment and no findings.
-2. **What earlier checks could never try:** App Lock opened with a finger (`adb emu finger touch 1`) and a PIN (`adb shell locksettings set-pin 1234`), a restart with the PIN not entered yet, TalkBack switched on, reminders over two days and through deep sleep, a new time zone and a changed clock, summer time, notifications or exact alarms refused and allowed later.
+2. **What earlier checks could never try:** App Lock opened with a finger (ask the owner to touch the sensor, once, with everything ready) and a PIN (`adb shell locksettings set-pin 1234` only if the phone has none, `locksettings clear --old 1234` afterwards; never change the owner's own), a restart with the PIN not entered yet, TalkBack switched on, reminders over two days and through deep sleep, a new time zone and a changed clock, summer time, notifications or exact alarms refused and allowed later.
 3. **Other phones:** 360×640 (`wm size`, `wm density`), twice as large text, sideways, right-to-left, the four themes, 24 and 12 hours, no space left, flight mode.
 4. **Everything at its limit** (`python tool\make_sample_backup.py --size heavy --today <date>`, then up to the real limits): every habit, entry and routine can still be reached; no crash, no *isn't responding*.
 5. Look at `adb logcat -b crash` at the end of every walk.
@@ -84,4 +95,4 @@ The last line ends the emulator. Its data stays for the next start; `-wipe-data`
 
 ## Step 7: Write It Up
 
-Findings in order, report complete, emulator closed, test files moved out of the modules, last message as in [README §5](README.md#5-when-a-stage-is-finished). For each finding say whether it is in the version people already have: that takes a release to repair, not a deploy.
+Findings in order, report complete, the phone put back, test files moved out of the modules, last message as in [README §5](README.md#5-when-a-stage-is-finished). For each finding say whether it is in the version people already have: that takes a release to repair, not a deploy.

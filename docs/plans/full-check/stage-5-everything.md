@@ -4,7 +4,7 @@
 
 Rules, commands and the shape of your files: [README.md](README.md). **Start only when** the four reports `stage-1-report.md` to `stage-4-report.md` say *Finished*. If one doesn't, tell the owner which and what is missing, and ask whether to go on without it. **Read first:** all findings and reports, [behaviour.md](../../product/behaviour.md), [accounts-and-limits.md](../../product/accounts-and-limits.md), [privacy-and-retention.md](../../product/privacy-and-retention.md).
 
-You are alone on the PC now, but keep using `--heavy`. How to start each part is at the top of the other stages' files: [server](stage-1-server.md), [website](stage-2-website.md), [Android](stage-3-android.md). For all of it on one server, start the website's (`test_web_e2e.py --built --serve`): the phone reaches it at `http://10.0.2.2:<the website's port>`. An AI app needs the backend's port, `http://127.0.0.1:<the backend's port>/mcp`: on the real server nginx passes that address on, and here there is none.
+You are alone on the PC now, but keep using `--heavy`. How to start each part is at the top of the other stages' files: [server](stage-1-server.md), [website](stage-2-website.md), [Android](stage-3-android.md). For all of it on one server, start the website's (`test_web_e2e.py --built --serve`): a real phone (never an emulator, [Stage 3](stage-3-android.md) says how to keep it off the live site) reaches it at `http://127.0.0.1:<the website's port>` after `adb reverse tcp:<port> tcp:<port>`. An AI app needs the backend's port, `http://127.0.0.1:<the backend's port>/mcp`: on the real server nginx passes that address on, and here there is none.
 
 ---
 
@@ -20,10 +20,10 @@ You are alone on the PC now, but keep using `--heavy`. How to start each part is
 
 ## Step 2: One Person's Whole Life
 
-One person, a marker word in everything they write, on one server with the website, the app on the emulator and an AI connection:
+One person, a marker word in everything they write, on one server with the website, the app on a real phone and an AI connection:
 
 1. Starts as a guest on the phone, writes for "two weeks", then makes an account and moves in.
-2. Uses the website and the phone in turns, one of them offline for a while; adds a second phone; connects an AI app that reads and writes; imports an old file on the website; exports everything.
+2. Uses the website and the phone in turns, one of them offline for a while; adds a second phone (if only one is connected: Habits Pen (new) removed and installed again counts as one); connects an AI app that reads and writes; imports an old file on the website; exports everything.
 3. Reaches limits; travels across time zones; changes email and password; forgets the password; loses a phone and presses *This wasn't me*.
 4. Signs out here and there, comes back after months, deletes the account.
 

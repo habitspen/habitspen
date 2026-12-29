@@ -13,7 +13,7 @@ The Flutter app's long list (widget tests, `dart format`, `pubspec.lock`, its sp
 
 ## Speed
 
-- An emulator can't show stutter: it runs on the PC's fast processor. Use it only for faults of old Android versions.
+- Test on a real phone, never on an emulator (owner, 29 Dec 2026). Is none connected, ask for one. An emulator can't show stutter anyway: it runs on the PC's fast processor.
 - Measure the shrunk build on a phone, never the debug build: `frontends/android/tool/measure_speed.py`.
 
 ## Weak-Phone Simulation (17 Dec 2026)
