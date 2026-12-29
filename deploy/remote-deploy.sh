@@ -146,8 +146,8 @@ If that is intended, change deploy/compose-policy.py and install it on the serve
 
 say "Checking nginx blue/green slot switching"
 if ! sudo -n "$HERE/habits-switch-slot" check; then
-    stop_unchanged "nginx blue/green slot switching is not ready on this server.
-Install the updated deploy scripts and nginx files first (deploy/README.md,
+    stop_unchanged "nginx can't switch to a new version now; the line starting with [slot] says why.
+If something is missing, install the deploy scripts and nginx files first (deploy/README.md,
 'Updating the deploy scripts' and 'nginx'), then re-run this deploy."
 fi
 

@@ -19,6 +19,8 @@
 #                                    slot is never overwritten on re-runs)
 # 4. Checks everything with "nginx -t" and reloads. If the check fails, it puts
 #    every file back as it was and doesn't reload: the sites keep running.
+# 5. Looks whether nginx really took the new settings. If it refuses them, it
+#    says so and what to do: the files stay, for nginx to read when it restarts.
 # Running it again is harmless. It touches no other site's files.
 set -euo pipefail
 
@@ -33,6 +35,57 @@ ENABLED="$NGINX_DIR/sites-enabled/$SITE_DOMAIN"
 
 say() { printf '[nginx] %s\n' "$*"; }
 [ "$(id -u)" = 0 ] || { say "run it with sudo"; exit 1; }
+
+# The same lines stand in habits-switch-slot, which is copied to the server by itself.
+# Asking nginx to reload is not enough: the command succeeds at once, and nginx
+# may still refuse the settings (after a passed "nginx -t" too, when a
+# rate-limit zone in use gets another key) and go on with the old ones. On 29
+# December 2026 visitors were so sent to a version that was already stopped.
+# nginx took the settings when it has started new worker processes.
+nginx_workers() {
+    local file
+    file="$(nginx -T 2>/dev/null | awk '$1 == "pid" && !found { sub(/;.*/, "", $2); print $2; found = 1 }' || true)"
+    [ -n "$file" ] || file="$(nginx -V 2>&1 | tr ' ' '\n' | sed -n 's/^--pid-path=//p')"
+    { grep -lE "^PPid:[[:space:]]+$(cat "$file")\$" /proc/[0-9]*/status 2>/dev/null || true; } | sort
+}
+# Reloads nginx; fails, with the reason in REFUSED, if it keeps its old settings.
+reload_nginx() {
+    local log=/var/log/nginx/error.log size=0 before until=$((SECONDS + 30))
+    REFUSED=""
+    before="$(nginx_workers)"
+    if [ -z "$before" ]; then
+        REFUSED="nginx is not running"
+        return 1
+    fi
+    # (In a container the log can be a pipe, which must not be read.)
+    if [ -f "$log" ]; then size="$(stat -Lc %s "$log")"; fi
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet nginx; then
+        systemctl reload nginx || true
+    else
+        nginx -s reload 2>/dev/null || true
+    fi
+    while [ -z "$(comm -13 <(printf '%s\n' "$before") <(nginx_workers))" ]; do
+        if [ -z "$REFUSED" ] && [ -f "$log" ]; then
+            REFUSED="$(tail -c "+$((size + 1))" "$log" | sed -n 's/^.*\[emerg\] [0-9#]*: //p' | tail -n 1)"
+            # It said no: two more seconds, in case that was about something else.
+            if [ -n "$REFUSED" ]; then until=$((SECONDS + 2)); fi
+        fi
+        if [ "$SECONDS" -ge "$until" ]; then
+            REFUSED="${REFUSED:-no reason found in $log}"
+            return 1
+        fi
+        sleep 0.2
+    done
+}
+reload_or_explain() {
+    reload_nginx && return
+    say "NOT IN USE YET: nginx does not take the installed files:"
+    say "  $REFUSED"
+    say "Nothing changed for visitors, but no deploy works until nginx has restarted. Now run:"
+    say "  sudo systemctl restart nginx"
+    say "(\"nginx -t\" passed. Every site on this server is away for about a second.)"
+    exit 1
+}
 
 # source file in this folder -> where it goes
 FILES=(
@@ -133,13 +186,12 @@ fi
 
 if [ ${#CHANGED[@]} -eq 0 ]; then
     say "every file was already up to date; nothing changed"
+    nginx -t 2>/dev/null || { say "but \"nginx -t\" fails: run it to see why"; exit 1; }
+    reload_or_explain
+    say "nginx uses them"
     exit 0
 fi
 
 nginx -t || put_back "nginx -t failed"
-if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet nginx; then
-    systemctl reload nginx
-else
-    nginx -s reload
-fi
+reload_or_explain
 say "nginx reloaded. The replaced files are kept next to them as *.before-$STAMP"

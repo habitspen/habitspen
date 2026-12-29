@@ -43,7 +43,8 @@ deploys over it. In order:
      container's log is capped;
   4c. a compose file asking for more than the stack needs (mounting /, a
      privileged container), and a version whose deploy scripts the server
-     doesn't have yet, both stop before anything changes;
+     doesn't have yet, both stop before anything changes; so does any deploy
+     while nginx refuses new settings, and no visitor notices;
   5. backups reach MinIO encrypted, the backup key can't delete them, and a
      base backup and a restore check work as the backup role;
   5b. the backup container asks the bucket for its list once, not every round,
@@ -54,6 +55,9 @@ deploys over it. In order:
      roles and tables before the site starts; phones are told the database
      was restored to an earlier time;
   7. a later deploy that fails its health check rolls back cleanly;
+  7b. the server loses its power in the middle of a deploy, before and just
+     after the switch: it comes back by itself, with the data, on the version
+     nginx points to, and the next deploy works;
   8. after "losing the server", a new one restores everything from the bucket,
      and phones are told to send everything they hold; a file that was
      waiting for its import doesn't come back with it.
@@ -1171,6 +1175,21 @@ def step_refused_deploys(tokens: dict, expected: dict) -> None:
           "a version needing other deploy scripts stops, asking to install them")
     check(srv("sha256sum habit-tracker/docker-compose.yml").stdout == compose_before
           and env_value("IMAGE_TAG") == "new2" and healthy(), "compose file and version unchanged; the site serves")
+    # 29 December 2026: "nginx -t" passed, but the running nginx refused every
+    # reload, and the deploy stopped the version visitors were still sent to.
+    zone = "/etc/nginx/conf.d/another-site.conf"
+    as_root(f"echo 'limit_req_zone $binary_remote_addr zone=another:1m rate=1r/s;' > {zone} && nginx -s reload && sleep 2"
+            f" && echo 'limit_req_zone $remote_addr zone=another:1m rate=1r/s;' > {zone} && nginx -t")
+    running = containers()
+    with LiveTraffic(tokens["phone_token"], check_db=True) as probe:
+        result = deploy("new")
+    check(result.returncode != 0 and "STOPPED before changing anything" in result.stdout
+          and "while previously it used" in result.stdout + result.stderr
+          and containers() == running and env_value("IMAGE_TAG") == "new2",
+          "an nginx that refuses new settings stops the deploy, with nginx's reason")
+    check(probe.report["total"] >= 10 and not probe.report["failures"],
+          f"and no visitor notices ({probe.report['counts']})")
+    as_root(f"rm {zone} && nginx -s reload")
     check(summary(tokens["phone_token"]) == expected, "data unchanged")
 
 
@@ -1386,6 +1405,66 @@ def step_failed_later_deploy(tokens: dict, expected: dict) -> None:
     check(summary(tokens["phone_token"]) == expected, "data unchanged")
 
 
+def power_cut_during(tag: str, moment: str) -> None:
+    """Starts a deploy, takes the server's power away when it says ``moment``, and
+    starts the server again, with what starts by itself on the real one."""
+    sending = subprocess.Popen(
+        ["docker", "exec", "-i", SERVER, "bash", "-c",
+         f"{SSH} -i /root/github_key deploy@127.0.0.1 'habits-deploy {tag} {scripts_sha()} github-actions' 2>&1"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    assert sending.stdin is not None and sending.stdout is not None
+    sending.stdin.write(b"no-registry-login\n" + (ROOT / "deploy" / "docker-compose.yml").read_bytes())
+    sending.stdin.close()
+    said = ""
+    for line in sending.stdout:
+        said += line.decode("utf-8", "replace")
+        if moment in said:
+            break
+    else:
+        raise SystemExit(f"the deploy never said {moment!r}:\n{said}")
+    run("docker", "kill", SERVER)
+    sending.wait(timeout=60)
+    run("docker", "start", SERVER)
+    for _ in range(120):
+        if run("docker", "exec", SERVER, "docker", "info", check_rc=False).returncode == 0:
+            break
+        time.sleep(1)
+    as_root("chgrp docker /var/run/docker.sock && chmod 660 /var/run/docker.sock && /usr/sbin/sshd && nginx")
+
+
+def comes_back() -> str:
+    """The version visitors get through nginx once the server answers again, or ""."""
+    ask = " && ".join(f"curl -fsSk -o /dev/null --max-time 5 --resolve {DOMAIN}:443:127.0.0.1 https://{DOMAIN}{path}"
+                      for path in ("/api/health", "/login"))
+    until = time.monotonic() + 180
+    while as_root(ask, check_rc=False).returncode != 0:
+        if time.monotonic() > until:
+            return ""
+        time.sleep(1)
+    image = srv(f"docker inspect habit-tracker-api-{active_slot()}-1 --format '{{{{.Config.Image}}}}'").stdout
+    return image.strip().rsplit(":", 1)[-1]
+
+
+def step_power_cut(tokens: dict, expected: dict) -> None:
+    say("7b. The server loses its power in the middle of a deploy")
+    slot = active_slot()
+    power_cut_during("broken", "Waiting for the")
+    back = comes_back()
+    check(back == "new2" and active_slot() == slot,
+          f"before the switch: it starts again by itself with the earlier version ({back or 'never answered'})")
+    check(summary(tokens["phone_token"]) == expected, "data unchanged")
+    power_cut_during("new", "Draining and stopping")
+    back = comes_back()
+    check(back == "new" and active_slot() != slot,
+          f"just after the switch: it starts again by itself with the new version ({back or 'never answered'})")
+    check(summary(tokens["phone_token"]) == expected, "data unchanged")
+    with LiveTraffic(tokens["phone_token"], check_db=True) as probe:
+        result = deploy("new2")
+    check(result.returncode == 0 and comes_back() == "new2" and not probe.report["failures"]
+          and len([name for name in containers() if name.startswith("api-")]) == 1,
+          f"the next deploy works, tidies up, and no visitor notices ({probe.report['counts']})")
+
+
 def step_server_lost(tokens: dict, expected: dict) -> None:
     say("8. The server is lost: a new one restores everything from the bucket")
     identity_before = json.loads(client("identity", tokens["phone_token"]))
@@ -1478,6 +1557,7 @@ def main() -> int:
         step_bucket_requests()
         expected = step_point_in_time(tokens, point)
         step_failed_later_deploy(tokens, expected)
+        step_power_cut(tokens, expected)
         step_server_lost(tokens, expected)
     finally:
         if not args.keep:

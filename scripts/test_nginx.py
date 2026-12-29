@@ -6,6 +6,11 @@ In an nginx 1.24 container laid out like Ubuntu's (conf.d plus
 sites-available/sites-enabled, another site already there), with a throwaway
 certificate where certbot keeps the real one:
 
+  0. New files that pass "nginx -t" but that a running nginx refuses (a
+     rate-limit zone in use gets another key): nginx-install.sh and
+     habits-switch-slot say so and visitors keep the old version; after a
+     restart of nginx both work. On 29 December 2026 they reported success, and
+     the deploy stopped the version visitors were still sent to.
   1. deploy/nginx-install.sh installs the four files; "nginx -t" passes and
      nginx reloads. Running it again changes nothing. A broken file is put
      back and nginx keeps serving. deploy/habits-switch-slot changes from one
@@ -86,6 +91,8 @@ ssl_ciphers "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECD
 # which version it came from.
 BLUE, GREEN = "200", "203"
 GREEN_VERSION = b"server { listen 127.0.0.1:18001; listen 127.0.0.1:13001; return 203; }\n"
+# Stands in for the version visitors have, before the real one is started.
+BLUE_VERSION = b"server { listen 127.0.0.1:18000; listen 127.0.0.1:13000; return 200; }\n"
 # Visitors who ask again as soon as they have an answer, always as somebody new
 # (another address), so the limits per visitor don't stop them.
 VISITORS = f"""
@@ -209,6 +216,7 @@ def start() -> tuple[int, int]:
     in_nginx("cat > /etc/nginx/conf.d/green-version.conf", input=GREEN_VERSION)
     with changeover():
         in_nginx("nginx -s reload")
+    refused_settings()
     # The database, the API and the web app share nginx's network, so nginx
     # reaches them on 127.0.0.1:18000 and :13000, exactly as on the server.
     shared = [*LABEL, "--network", f"container:{NGINX}"]
@@ -236,8 +244,7 @@ def answers(address: str) -> bool:
     return in_nginx(f"curl -fsS -o /dev/null {address}", check_rc=False).returncode == 0
 
 
-def install(https: int) -> None:
-    say("1. deploy/nginx-install.sh installs the files; nginx -t passes")
+def copy_files() -> None:
     for name in ("nginx-install.sh", "nginx-habits.conf", "nginx-habits-headers.conf", "nginx-habits-api.conf",
                  "nginx-habits-limits.conf", "nginx-habits-upstreams.conf", "habits-switch-slot"):
         # As copied from Windows: CRLF line endings, which the script removes.
@@ -245,6 +252,64 @@ def install(https: int) -> None:
         if name not in ("nginx-install.sh", "habits-switch-slot"):
             text = text.replace(b"\n", b"\r\n")
         in_nginx(f"cat > /install/{name}", input=text)
+
+
+def refused_settings() -> None:
+    say("0. Settings that pass nginx -t, but that a running nginx refuses")
+
+    def restart() -> None:
+        run("docker", "restart", NGINX)
+        if not eventually(lambda: bool(workers())):
+            raise SystemExit("nginx never started again")
+
+    def visitors_get() -> str:
+        return in_nginx(f"for path in /api/health /login; do curl -sk -o /dev/null -w '%{{http_code}} ' --max-time 30 "
+                        f"--resolve {DOMAIN}:443:127.0.0.1 https://{DOMAIN}$path; done").stdout.strip()
+
+    copy_files()
+    in_nginx("cat > /etc/nginx/conf.d/blue-version.conf", input=BLUE_VERSION)
+    # A log that is a file, as on the server; the image's own is a pipe.
+    in_nginx("rm /var/log/nginx/error.log && touch /var/log/nginx/error.log")
+    in_nginx("cp /install/nginx-habits-limits.conf /tmp/limits && "
+             r"sed -i -E 's/^(limit_[a-z]+_zone) \$habits_limit_key/\1 $binary_remote_addr/' /install/nginx-habits-limits.conf")
+    with changeover():
+        earlier = in_nginx("bash /install/nginx-install.sh", check_rc=False)
+    in_nginx("cp /tmp/limits /install/nginx-habits-limits.conf")
+    check(earlier.returncode == 0 and visitors_get() == f"{BLUE} {BLUE}", "with other rate-limit keys, nginx runs")
+
+    reason = 'uses the "$habits_limit_key" key while previously it used the "$binary_remote_addr" key'
+    for what in ("the new files", "running it again"):
+        result = in_nginx("bash /install/nginx-install.sh", check_rc=False)
+        check(result.returncode != 0 and "NOT IN USE YET" in result.stdout and reason in result.stdout
+              and "sudo systemctl restart nginx" in result.stdout and "nginx reloaded" not in result.stdout,
+              f"nginx-install.sh, {what}: says that nginx refuses them, why, and what to do")
+    in_nginx("nginx -t")
+    result = in_nginx("bash /install/habits-switch-slot check", check_rc=False)
+    check(result.returncode != 0 and reason in result.stderr and "sudo systemctl restart nginx" in result.stderr,
+          "habits-switch-slot check fails, so a deploy stops before it changes anything")
+    result = in_nginx("bash /install/habits-switch-slot green", check_rc=False)
+    conf = in_nginx("cat /etc/nginx/conf.d/habits-upstreams.conf").stdout
+    check(result.returncode != 0 and reason in result.stderr and "switched" not in result.stdout
+          and "127.0.0.1:18000;" in conf and visitors_get() == f"{BLUE} {BLUE}",
+          "a switch that nginx refuses fails and is taken back; visitors keep the old version")
+
+    restart()
+    ready = in_nginx("bash /install/nginx-install.sh && bash /install/habits-switch-slot check", check_rc=False)
+    check(ready.returncode == 0 and "nginx uses them" in ready.stdout, "after a restart of nginx it takes them")
+    with changeover():
+        result = in_nginx("bash /install/habits-switch-slot green", check_rc=False)
+    check(result.returncode == 0 and visitors_get() == f"{GREEN} {GREEN}", "and the switch reaches the visitors")
+
+    # As it was before, for the checks that follow.
+    in_nginx("rm -rf /etc/nginx/conf.d/habits-*.conf /etc/nginx/conf.d/blue-version.conf /etc/nginx/snippets "
+             "/etc/nginx/sites-available /etc/nginx/sites-enabled/* "
+             "&& ln -sf /dev/stderr /var/log/nginx/error.log")
+    restart()
+
+
+def install(https: int) -> None:
+    say("1. deploy/nginx-install.sh installs the files; nginx -t passes")
+    copy_files()
     with changeover():
         result = in_nginx("bash /install/nginx-install.sh", check_rc=False)
         out = result.stdout + result.stderr

@@ -48,6 +48,7 @@ One Kotlin test, run anew each time (first `$env:JAVA_HOME='C:\Program Files\And
 | Two equal accounts differ, now and then | Rows read without a complete order | Chance |
 | nginx check red on GitHub, green here | Asked before the old nginx processes were gone | Chance |
 | `429 Too Many Requests` from a library site | Refused download, given up too soon | Download |
+| *Verify live deployment*: 502, though the deploy says *Deployed* and healthy | nginx refused every reload since `nginx-install.sh` had changed a rate-limit key (`[emerg] … while previously it used`), so visitors were sent to the stopped version. Both scripts now look whether nginx took the settings | Script fault |
 | *"the grid was rebuilt"* | A new minute began during the test | Chance |
 | `FollowLinkTest` / `LockCoversTest` red on GitHub, green here | `waitForIdle()` didn't wait for a ViewModel's `Dispatchers.Default` state, or `HomeShell` pre-composed a hidden tab while waiting | Chance |
 

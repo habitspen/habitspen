@@ -2,7 +2,7 @@
 
 ## Branch, date and status
 
-`docs/real-phones-only` (from `main`) · 29 Dec 2026 · laptopB · **Done. Not committed.** Only documents: a push deploys nothing.
+`docs/real-phones-only` (from `main`) · 29 Dec 2026 · laptopB · **Done. Not committed.** Only documents. (Corrected later that day: a push deploys all the same, because the deploy before it had failed; see [the log](2026-12-29-nginx-refused-the-switch.md).)
 
 ## Owner decisions
 

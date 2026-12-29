@@ -9,6 +9,10 @@
 #   sudo -n /usr/local/lib/habits-deploy/habits-switch-slot green
 #   sudo -n /usr/local/lib/habits-deploy/habits-switch-slot check
 #
+# "check" (before a deploy changes anything) reloads nginx with the settings it
+# has, to see that it still takes new ones. A switch that nginx refuses is taken
+# back and fails, so that the deploy leaves the old version running.
+#
 # Reads no user-writable files and accepts no arbitrary arguments.
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -21,6 +25,48 @@ PREV="$NGINX_DIR/conf.d/.habits-upstreams.prev"
 say() { printf '[slot] %s\n' "$*"; }
 fail() { printf '[slot] ERROR: %s\n' "$*" >&2; exit 1; }
 
+# The same lines stand in nginx-install.sh, which is copied to the server by itself.
+# Asking nginx to reload is not enough: the command succeeds at once, and nginx
+# may still refuse the settings (after a passed "nginx -t" too, when a
+# rate-limit zone in use gets another key) and go on with the old ones. On 29
+# December 2026 visitors were so sent to a version that was already stopped.
+# nginx took the settings when it has started new worker processes.
+nginx_workers() {
+    local file
+    file="$(nginx -T 2>/dev/null | awk '$1 == "pid" && !found { sub(/;.*/, "", $2); print $2; found = 1 }' || true)"
+    [ -n "$file" ] || file="$(nginx -V 2>&1 | tr ' ' '\n' | sed -n 's/^--pid-path=//p')"
+    { grep -lE "^PPid:[[:space:]]+$(cat "$file")\$" /proc/[0-9]*/status 2>/dev/null || true; } | sort
+}
+# Reloads nginx; fails, with the reason in REFUSED, if it keeps its old settings.
+reload_nginx() {
+    local log=/var/log/nginx/error.log size=0 before until=$((SECONDS + 30))
+    REFUSED=""
+    before="$(nginx_workers)"
+    if [ -z "$before" ]; then
+        REFUSED="nginx is not running"
+        return 1
+    fi
+    # (In a container the log can be a pipe, which must not be read.)
+    if [ -f "$log" ]; then size="$(stat -Lc %s "$log")"; fi
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet nginx; then
+        systemctl reload nginx || true
+    else
+        nginx -s reload 2>/dev/null || true
+    fi
+    while [ -z "$(comm -13 <(printf '%s\n' "$before") <(nginx_workers))" ]; do
+        if [ -z "$REFUSED" ] && [ -f "$log" ]; then
+            REFUSED="$(tail -c "+$((size + 1))" "$log" | sed -n 's/^.*\[emerg\] [0-9#]*: //p' | tail -n 1)"
+            # It said no: two more seconds, in case that was about something else.
+            if [ -n "$REFUSED" ]; then until=$((SECONDS + 2)); fi
+        fi
+        if [ "$SECONDS" -ge "$until" ]; then
+            REFUSED="${REFUSED:-no reason found in $log}"
+            return 1
+        fi
+        sleep 0.2
+    done
+}
+
 [ "$(id -u)" = 0 ] || fail "must run as root"
 [ "$#" -eq 1 ] || fail "usage: habits-switch-slot blue|green|check"
 
@@ -28,6 +74,8 @@ case "$1" in
     check)
         [ -f "$TARGET" ] || fail "$TARGET is missing (run sudo bash deploy/nginx-install.sh)"
         nginx -t >/dev/null 2>&1 || fail "nginx -t failed"
+        reload_nginx || fail "nginx does not take its settings: $REFUSED
+[slot] Restarting it helps (every site on this server is away for about a second): sudo systemctl restart nginx"
         exit 0
         ;;
     blue)
@@ -66,12 +114,13 @@ if ! nginx -t >/dev/null 2>&1; then
     mv -f "$PREV" "$TARGET"
     fail "nginx -t failed after writing $TARGET; restored previous upstreams"
 fi
-rm -f "$PREV"
-
-if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet nginx; then
-    systemctl reload nginx
-else
-    nginx -s reload
+if ! reload_nginx; then
+    why="$REFUSED"
+    mv -f "$PREV" "$TARGET"
+    # In case nginx was only slow and takes the new file after all.
+    reload_nginx || true
+    fail "nginx did not switch: $why. Restored the previous upstreams"
 fi
+rm -f "$PREV"
 
 say "nginx switched to $SLOT (api 127.0.0.1:$API_PORT, web 127.0.0.1:$WEB_PORT)"
