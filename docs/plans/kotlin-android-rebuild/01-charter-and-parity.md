@@ -132,7 +132,7 @@ Every Flutter `4.1.0+42` feature, with a stable ID for tests and reviews. "Flutt
 | SH-11 | Toasts (`#0A0A0A`, 4.5 s; Undo 6 s / 6.5 s), sheets (28 dp radius, guarded swipe-down) | `ui/hp_theme.dart`, `ui/hp_controls.dart` | designsystem |
 | SH-12 | WCAG AA colours in every theme; 48 dp touch targets; TalkBack labels everywhere | `ui/hp_*.dart` | designsystem |
 | SH-13 | Dates always show the month (year when not this year), weeks start Monday | `core/dates.dart` | model |
-| SH-14 | Steady 60 Hz requested on start, resume and focus | `data/system_channel.dart`, `MainActivity.kt` | app |
+| SH-14 | Steady 60 Hz requested on start, resume and focus. **Changed by `K26`** (28 Dec 2026, from `5.0.1`): full speed while a page scrolls, 60 Hz otherwise | `data/system_channel.dart`, `MainActivity.kt` | app |
 | SH-15 | Notification tap opens Today, or the Habit page for a habit's reminder (`routine:<id>`, `habit:<id>`), after unlock; it doesn't pick out the routine | `ui/home_shell.dart`, `data/reminders.dart` | app, reminders |
 | SH-16 | Memory warnings drop derived figures, never data | `data/repository.dart` | data |
 | SH-17 | Scoring (daily score, perfect day, streaks, perfect-day streak) identical to the server | `core/scoring.dart` | domain (`shared/scoring-cases.json`) |
@@ -276,7 +276,7 @@ The Kotlin app begins with an empty database and the welcome screen, like any fi
 |---|---|
 | C1 | `5.0.0` targets Android 16 like today's app; Android 17's changes come in their own later release. |
 | C2 | On hold with widgets and the watch ([after-the-first-version.md](after-the-first-version.md)). |
-| C3 | Steady 60 Hz stays, as in `4.1.0+42`, until phone measurements show higher refresh rates are just as smooth. |
+| C3 | Steady 60 Hz stays, as in `4.1.0+42`, until phone measurements show higher refresh rates are just as smooth. **Changed by `K26`** (28 Dec 2026): full speed while a page scrolls, measured on the Pixel 7. |
 | C4 | The Flutter code is removed once you are happy with the Kotlin app, in its own change, with your approval. Until then it is the example every screen is compared with. |
 | C5 | Importing a Habits Pen JSON file brings habits in without their Groups, as Flutter, the web and the server do today (restoring a guest backup keeps them). `5.0.0` keeps this; changing it is a separate decision. |
 

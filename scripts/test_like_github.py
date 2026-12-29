@@ -5,6 +5,8 @@
       --times 20     how many times; every one has to pass
       --cpus 4       processors (GitHub's computers have 4; 1 is a very bad day)
       --image NAME   a Docker image of this PC that the command needs (repeatable)
+      --commit SHA   a commit the command takes files from: the computer has
+                     today's files, but no history without this
       --keep         leave the computer running and use it again next time: only
                      the first run then waits for downloads (a call without
                      --keep removes it)
@@ -32,6 +34,7 @@ import io
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 
@@ -82,10 +85,29 @@ def start(cpus: int) -> None:
     docker("exec", COMPUTER, "sh", "-c", f"apk add --no-cache {TOOLS} >/dev/null")
 
 
-def fill(images: list[str]) -> None:
+def history(commit: str) -> bytes:
+    """A .git folder that knows one commit, as GitHub's computers have after fetching it."""
+    with tempfile.TemporaryDirectory(prefix="habits-one-commit-") as folder:
+        subprocess.run(["git", "init", "--quiet", folder], check=True)
+        # The full name, because a commit isn't handed out by its short one; and where the history
+        # really is, because a second working folder (git worktree) has none of its own.
+        full, here = subprocess.run(
+            ["git", "rev-parse", f"{commit}^{{commit}}", "--path-format=absolute", "--git-common-dir"],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        ).stdout.split("\n")[:2]  # fmt: skip
+        subprocess.run(["git", "fetch", "--quiet", "--depth=1", Path(here).as_uri(), full], cwd=folder, check=True)
+        packed = io.BytesIO()
+        with tarfile.open(fileobj=packed, mode="w") as archive:
+            archive.add(Path(folder) / ".git", ".git")
+        return packed.getvalue()
+
+
+def fill(images: list[str], commit: str | None) -> None:
     """Puts today's files and images on the computer."""
     docker("exec", COMPUTER, "sh", "-c", "rm -rf /project && mkdir /project")
     docker("exec", "-i", COMPUTER, "tar", "-xf", "-", "-C", "/project", input=project())
+    if commit:
+        docker("exec", "-i", COMPUTER, "tar", "-xf", "-", "-C", "/project", input=history(commit))
     if images:
         with subprocess.Popen(["docker", "save", *images], stdout=subprocess.PIPE) as saved:
             docker("exec", "-i", COMPUTER, "docker", "load", "-q", stdin=saved.stdout, stdout=subprocess.DEVNULL)
@@ -98,6 +120,7 @@ def main() -> int:
     parser.add_argument("--times", type=int, default=20)
     parser.add_argument("--cpus", type=int, default=4)
     parser.add_argument("--image", action="append", default=[])
+    parser.add_argument("--commit")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("command", nargs="+")
     args = parser.parse_args()
@@ -112,7 +135,7 @@ def main() -> int:
         else:
             remove()
             start(args.cpus)
-        fill(args.image)
+        fill(args.image, args.commit)
         many = ["bash", "scripts/run_many_times.sh", str(args.times), *args.command]
         return subprocess.run(["docker", "exec", "-w", "/project", COMPUTER, *many]).returncode
     finally:

@@ -69,6 +69,7 @@ public class MetaKeyTest {
             "today_folded_groups",
             "tiles_folded_groups",
             "last_journal_id",
+            "scroll_limit",
             "wipe_pending",
             "vacuum_after_wipe",
         )
@@ -94,6 +95,7 @@ public class MetaKeyTest {
             "today_completed_folded",
             "today_folded_groups",
             "tiles_folded_groups",
+            "scroll_limit",
         )
     }
 

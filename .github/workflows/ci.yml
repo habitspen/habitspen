@@ -256,8 +256,13 @@ jobs:
             !~/.gradle/caches/modules-2/gc.properties
           key: gradle-${{ github.job }}-${{ hashFiles('frontends/android/**/*gradle.lockfile', 'frontends/android/gradle/verification-metadata.xml', 'frontends/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ github.job }}-
-      - run: bash scripts/wait_past_midnight.sh 15
+      - run: bash scripts/wait_past_midnight.sh 25
       - run: backend/.venv/bin/python scripts/test_live_sync.py
+      # What people have on their phones has to sync with every new server, for
+      # as long as min_android_version lets it in. A line for each release: when
+      # a new version comes out, add the commit it was built from.
+      - name: The released 5.0.0 against this server
+        run: backend/.venv/bin/python scripts/test_live_sync.py --app-at 9482218b5de6bb981b569e2da9e77d695b6648ee
       - name: What the test database said
         if: failure()
         run: bash scripts/ci_database.sh logs

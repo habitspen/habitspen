@@ -20,6 +20,12 @@ Exit code 0 means every live test ran and passed.
 first writes the server's answers into the app's test files (live_answers.py),
 then runs the tests.
 
+    ... scripts/test_live_sync.py --app-at <commit>
+
+runs the app as it was at that commit, with its own tests, against today's
+server: what a phone that hasn't updated will do. The versions the pipeline
+tries are in .github/workflows/ci.yml.
+
     ... scripts/test_live_sync.py --serve
 
 only starts the server, prints its port and the test account, and waits for
@@ -55,10 +61,13 @@ and read a confirmation link for a sign-up made in a test:
 import contextlib
 import email
 import email.policy
+import io
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.request
@@ -72,6 +81,7 @@ ANDROID = ROOT / "frontends" / "android"
 sys.path.insert(0, str(BACKEND))
 import devdb  # noqa: E402
 from devdb import free_port  # noqa: E402
+from tool_images import download  # noqa: E402
 
 EMAIL = "live-test@example.com"
 PASSWORD = "live-test-password"
@@ -213,13 +223,38 @@ def print_confirmation_token(address: str) -> int:
     sys.exit(f"no confirmation email to {address}")
 
 
+def unpack_app(commit: str, folder: Path) -> Path:
+    """The Android app (and the shared files it reads) as committed at ``commit``."""
+    if subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT, capture_output=True).returncode != 0:
+        # CI checks out one commit only.
+        download(["git", "fetch", "--quiet", "--depth=1", "origin", commit], ROOT)
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", commit, "frontends/android", "shared"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as files:
+        files.extractall(folder, filter="data")
+    app = folder / "frontends" / "android"
+    # Where this PC keeps the Android SDK. GitHub's computers say it in ANDROID_HOME.
+    here = ANDROID / "local.properties"
+    if here.exists():
+        shutil.copy(here, app)
+    return app
+
+
 def main() -> int:
     if sys.argv[1:2] == ["--simulate"]:
         return simulate(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
     options = sys.argv[1:]
+    if len(options) == 2 and options[0] == "--app-at":
+        with tempfile.TemporaryDirectory(prefix="habits-old-app-", ignore_cleanup_errors=True) as folder:
+            app = unpack_app(options[1], Path(folder))
+            return with_throwaway_server(lambda env: run([], env, app))
     if options not in ([], ["--record"], ["--serve"]):
-        sys.exit("usage: test_live_sync.py [--record | --serve]")
-    return with_throwaway_server(lambda env: run(options, env))
+        sys.exit("usage: test_live_sync.py [--app-at <commit> | --record | --serve]")
+    return with_throwaway_server(lambda env: run(options, env, ANDROID))
 
 
 def with_throwaway_server(job: Callable[[dict], int]) -> int:
@@ -275,8 +310,8 @@ def values_for_tests(url: str, env: dict) -> dict[str, str]:
     }
 
 
-def run(options: list[str], env: dict) -> int:
-    """The Android app against the server, or the server alone."""
+def run(options: list[str], env: dict, app: Path) -> int:
+    """The Android app in the folder ``app`` against the server, or the server alone."""
     with running_server(env) as url:
         if options == ["--serve"]:
             print(f"port {url.rsplit(':', 1)[1]}\nemail {EMAIL}\npassword {PASSWORD}\nCtrl+C ends it.", flush=True)
@@ -290,11 +325,14 @@ def run(options: list[str], env: dict) -> int:
             live_answers.record(url, EMAIL, PASSWORD, ANDROID / "core/sync-protocol/src/test/resources/answers")
         print(f"Backend running at {url}; running the app's live tests...\n", flush=True)
         # Git keeps gradlew without the mark that would let Linux start it by itself.
-        gradle = [str(ANDROID / "gradlew.bat")] if os.name == "nt" else ["sh", str(ANDROID / "gradlew")]
+        gradle = [str(app / "gradlew.bat")] if os.name == "nt" else ["sh", str(app / "gradlew")]
+        if app != ANDROID:
+            # A Gradle that stays would hold on to the temporary folder.
+            gradle.append("--no-daemon")
         values = values_for_tests(url, env)
         tests = subprocess.run(
             [*gradle, ":core:data:liveSyncTest"],
-            cwd=ANDROID,
+            cwd=app,
             env={**env, **{f"HABITS_TEST_{name}": value for name, value in values.items()}},
         )
         return tests.returncode

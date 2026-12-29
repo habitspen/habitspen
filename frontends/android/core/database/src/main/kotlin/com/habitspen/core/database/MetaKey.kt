@@ -84,6 +84,9 @@ public enum class MetaKey(
     /** Last opened journal ID. */
     LAST_JOURNAL_ID(wire = "last_journal_id", observable = true, keptAcrossWipe = false),
 
+    /** The speed this phone was found to scroll evenly at, or absent (K26). */
+    SCROLL_LIMIT(wire = "scroll_limit", observable = true, keptAcrossWipe = true),
+
     /** Marker recording a wipe that must finish on next open (04 §7, 04c §3). */
     WIPE_PENDING(wire = "wipe_pending", observable = false, keptAcrossWipe = false),
 

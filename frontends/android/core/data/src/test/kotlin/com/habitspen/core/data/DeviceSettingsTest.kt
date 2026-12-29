@@ -31,6 +31,7 @@ public class DeviceSettingsTest {
                 assertEquals(WriteResult.Saved(Unit), store.settings.set(DeviceSetting.Celebrations(false)))
                 assertEquals(WriteResult.Saved(Unit), store.settings.set(DeviceSetting.ReduceMotion(true)))
                 assertEquals(WriteResult.Saved(Unit), store.settings.set(DeviceSetting.Haptics(false)))
+                assertEquals(WriteResult.Saved(Unit), store.settings.set(DeviceSetting.ScrollLimit("90|1|5.0.1")))
                 assertEquals(WriteResult.Saved(Unit), store.settings.set(DeviceSetting.TodayCompletedFolded(true)))
                 assertEquals(
                     WriteResult.Saved(Unit),
@@ -68,6 +69,7 @@ public class DeviceSettingsTest {
                 assertFalse(meta.appearance.celebrations)
                 assertTrue(meta.appearance.reduceMotion)
                 assertFalse(meta.appearance.haptics)
+                assertEquals("90|1|5.0.1", meta.scrollLimit)
                 assertTrue(meta.todayCompletedFolded)
                 assertEquals(setOf(gA, gB), meta.todayFoldedGroups)
                 assertEquals(setOf(gB), meta.tilesFoldedGroups)
