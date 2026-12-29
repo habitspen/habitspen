@@ -1,5 +1,3 @@
-# Labels of our own self-hosted runners, so actionlint accepts them in runs-on.
+# Every job runs on GitHub's own computers: we have no self-hosted runners.
 self-hosted-runner:
-  labels:
-    - spot
-    - contabo
+  labels: []

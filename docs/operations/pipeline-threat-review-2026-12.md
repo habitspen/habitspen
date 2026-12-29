@@ -45,7 +45,7 @@ These do not form a complete exploit on their own today because other controls a
 2. **`ci.yml` job `images` declares `packages: write` on the whole job while building and scanning images.**
    - *Protected today by:* Every checkout sets `persist-credentials: false`, `GITHUB_TOKEN` is passed only into the final `Publish the images` step's `env:` (gated on `github.event_name != 'pull_request' && github.ref == 'refs/heads/main'`), and GitHub automatically downgrades fork PR tokens to read-only. Splitting build/scan from publish is tracked in [pipeline-gaps-and-tradeoffs.md](../architecture/pipeline-gaps-and-tradeoffs.md).
 3. **Stale self-hosted runner labels in `.github/actionlint.yaml`.**
-   - `.github/actionlint.yaml` still lists `spot` and `contabo`, which are no longer used (every workflow runs on GitHub-hosted `ubuntu-latest`). Harmless; can be removed when convenient.
+   - `.github/actionlint.yaml` still lists `spot` and `contabo`, which are no longer used (every workflow runs on GitHub-hosted `ubuntu-latest`). Harmless. *Removed on 29 Dec 2026.*
 
 ---
 

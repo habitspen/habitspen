@@ -9,6 +9,24 @@ The application stack already runs in read-only, capability-free Docker containe
 
 ---
 
+## The Short Way: One Script for Every Server
+
+[scripts/server/vps-secure.sh](../../scripts/server/vps-secure.sh) does sections 1 to 5 on any of the owner's Ubuntu servers, whatever port its SSH answers on. Copy it there with `scp`, log in, and run it:
+
+| Command | What it does |
+|---|---|
+| `sudo bash vps-secure.sh check` | Looks and changes nothing: SSH, keys, runner, firewall, `fail2ban`, updates, kernel |
+| `sudo bash vps-secure.sh apply` | Repairs what `check` reports, then bans a test address to prove that a ban reaches the firewall on the real SSH port |
+| `sudo bash vps-secure.sh keys` | Who can log in, with which key, and when it was last used |
+| `sudo bash vps-secure.sh remove-key <name>` | Removes an old key. Refused until another key of yours has logged in; keeps a copy of the file |
+| `sudo bash vps-secure.sh retire-runner` | Stops a GitHub runner for good and locks its account |
+
+It adds firewall rules and never removes one. Every workflow runs on GitHub's own computers, so no server needs a runner. After changing the script, run its rehearsal: `scripts/test_vps_secure.py`.
+
+The sections below explain the same settings, for doing them by hand.
+
+---
+
 ## 1. Firewall (`ufw`) & Open-Port Check
 
 Only SSH (`22` or your custom SSH port), HTTP (`80`), and HTTPS (`443`) should be reachable from the internet. PostgreSQL (`5432`) and the blue/green app ports (`18000`, `18001`, `13000`, `13001`) must listen on `127.0.0.1` only.
@@ -97,6 +115,7 @@ ignoreip = 127.0.0.1/8 ::1
 
 [sshd]
 enabled = true
+port = <your SSH port>
 
 [nginx-limit-req]
 enabled = true
@@ -106,6 +125,8 @@ findtime = 2m
 maxretry = 15
 bantime = 30m
 ```
+
+Without `port`, bans block port 22 only, which does nothing for SSH on another port.
 
 (`nginx-limit-req` reads nginx's error log. Refused journal searches aren't written there, because the line would hold the searched words; nginx refuses them all the same.)
 
