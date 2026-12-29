@@ -553,19 +553,36 @@ def test_codes_that_dont_work_slow_the_address_down(client):
     assert slowed.status_code == 429 and "codes that didn't work" in slowed.json()["detail"]
 
 
-def test_a_reset_uses_up_every_other_link(client, clock):
+def test_a_reset_uses_up_every_other_link(client, web, clock):
     client.post("/api/auth/delete/request", json={"email": EMAIL})
     delete_token = sent(EMAIL)[0].token()
+    assert web.post("/api/auth/email", json={"new_email": "moved-reset@example.com", "password": PASSWORD}).status_code == 202
+    email_change_token = sent("moved-reset@example.com")[0].token()
     clock.wait(61)
     client.post("/api/auth/password/forgot", json={"email": EMAIL})
     token = reset_token(client, EMAIL)
-    clock.wait(121)
-    client.post("/api/auth/password/forgot", json={"email": EMAIL})  # a code left open
-    open_code = sent(EMAIL)[-1].code()
     assert client.post("/api/auth/password/reset", json={"token": token, "new_password": NEW_PASSWORD}).status_code == 204
     assert client.post("/api/auth/delete/confirm", json={"token": delete_token}).status_code == 410
-    assert code_reply(client, EMAIL, open_code).status_code == 400
+    assert client.post("/api/auth/email/confirm", json={"token": email_change_token}).status_code == 410
     assert account(EMAIL) is not None
+
+
+def test_requesting_a_new_reset_code_ends_an_already_swapped_reset_token(client, clock):
+    """Asking for a new reset code ends both the older 6-digit code and any
+    30-minute reset secret already swapped from it."""
+    assert client.post("/api/auth/password/forgot", json={"email": EMAIL}).status_code == 202
+    first_token = reset_token(client, EMAIL)
+    assert client.post("/api/auth/links/check", json={"token": first_token}).status_code == 200
+
+    clock.wait(61)
+    assert client.post("/api/auth/password/forgot", json={"email": EMAIL}).status_code == 202
+    assert client.post("/api/auth/links/check", json={"token": first_token}).status_code == 410
+    assert client.post("/api/auth/password/reset", json={"token": first_token, "new_password": NEW_PASSWORD}).status_code == 410
+
+    # The newer code works cleanly.
+    second_token = reset_token(client, EMAIL)
+    assert client.post("/api/auth/password/reset", json={"token": second_token, "new_password": NEW_PASSWORD}).status_code == 204
+    assert login(client, EMAIL, NEW_PASSWORD).status_code == 200
 
 
 def test_a_reset_confirms_an_unconfirmed_address(client, clock):
@@ -808,6 +825,45 @@ def test_invalid_addresses_are_refused_at_sign_up(client):
         reply = sign_up(client, email=bad)
         assert reply.status_code == 422, bad
     assert sent() == []
+
+
+def test_invisible_characters_in_email_are_refused(client, web):
+    invisible = (
+        "user\u200b@example.com",
+        "\u200buser@example.com",
+        "user@example.com\u200b",
+        "user\u200c@example.com",
+        "user\u200d@example.com",
+        "user\ufeff@example.com",
+        "user\u00ad@example.com",
+        "user\u202e@example.com",
+        "user\u2060@example.com",
+        "user\u00a0@example.com",
+        "\u00a0user@example.com",
+        "user\u3164@example.com",
+        "user\u2800@example.com",
+        "user\u034f@example.com",
+        "user\ufe0f@example.com",
+        "user\x07@example.com",
+        "user\r\n@example.com",
+        "user@example.com\r\n",
+        "\tuser@example.com",
+    )
+    for bad in invisible:
+        r_signup = sign_up(client, email=bad)
+        assert r_signup.status_code == 422 and "valid email" in r_signup.json()["detail"], repr(bad)
+        assert client.post("/api/auth/verify/resend", json={"email": bad}).status_code == 422, repr(bad)
+        assert client.post("/api/auth/password/forgot", json={"email": bad}).status_code == 422, repr(bad)
+        assert client.post("/api/auth/password/code", json={"email": bad, "code": "123456"}).status_code == 422, repr(bad)
+        assert client.post("/api/auth/delete/request", json={"email": bad}).status_code == 422, repr(bad)
+        assert web.post("/api/auth/email", json={"new_email": bad, "password": PASSWORD}).status_code == 422, repr(bad)
+        assert login(client, bad, PASSWORD).status_code == 422, repr(bad)
+    with pytest.raises(SystemExit, match="valid email"):
+        cli.create_user("user\u200b@example.com", "Name", NEW_PASSWORD)
+    assert sent() == []
+    # Ordinary surrounding ASCII spaces and international letters keep working.
+    assert login(client, f"  {EMAIL.upper()}  ", PASSWORD).status_code == 200
+    assert sign_up(client, email="jos\u00e9@example.com").status_code == 202
 
 
 # ---------------------------------------------------------------- limits

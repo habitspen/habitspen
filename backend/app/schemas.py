@@ -12,6 +12,7 @@ because of a row stored before a rule existed.
 
 import re
 import time
+import unicodedata
 from datetime import date
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -19,6 +20,7 @@ from urllib.parse import urlsplit
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     StringConstraints,
@@ -48,8 +50,89 @@ def _storable(value: str) -> str:
     return value
 
 
+# Every Unicode line-break character Python's str.splitlines() treats as a line break.
+_LINE_BREAKS = frozenset("\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029")
+_LINE_BREAKS_STR = "\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+# Invisible / blank / default-ignorable characters outside Unicode C* / Z* categories
+# (combining grapheme joiner, Hangul/Khmer/Braille blank fillers).
+_EXTRA_INVISIBLE = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
+
+
+def has_line_break(value: str) -> bool:
+    """True if ``value`` contains any ASCII or Unicode line-break character."""
+    return not _LINE_BREAKS.isdisjoint(value)
+
+
+def one_line(value: str) -> str:
+    """``value`` with every line break, and the spaces around it, as one space."""
+    if not has_line_break(value):
+        return value
+    return " ".join(part.strip() for part in value.splitlines() if part.strip())
+
+
+def with_names_on_one_line(row: Any) -> Any:
+    """An uploaded or imported row whose name or title is put on one line.
+
+    Typed into the website or sent by an AI app, a name with a line break is
+    refused and its writer told. A phone would remove the refused row instead,
+    and a habit's log with it (SyncRules.kt), and an import would refuse the
+    whole file, so there the line break becomes a space."""
+    if not isinstance(row, dict):
+        return row
+    broken = {
+        field: one_line(row[field])
+        for field in ("name", "title", "source_label")
+        if isinstance(row.get(field), str) and has_line_break(row[field])
+    }
+    return {**row, **broken} if broken else row
+
+
+def has_invisible_char(value: str) -> bool:
+    """True if ``value`` contains control, format, line-break, non-ASCII space,
+    zero-width, or other invisible characters (plain ASCII space is excluded)."""
+    for ch in value:
+        cat = unicodedata.category(ch)
+        if cat[0] == "C" or cat in ("Zl", "Zp") or (cat == "Zs" and ch != " ") or not ch.isprintable():
+            return True
+        if ch in _EXTRA_INVISIBLE:
+            return True
+        cp = ord(ch)
+        if 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF:
+            return True
+    return False
+
+
+def _single_line(value: Any) -> Any:
+    if isinstance(value, str) and has_line_break(value):
+        raise ValueError("Must not contain line breaks")
+    return value
+
+
+def _no_edge_line_breaks(value: Any) -> Any:
+    """Reject leading/trailing line breaks before Pydantic strips whitespace.
+    Internal line breaks on existing rows are checked against the stored value
+    in services/store.py so names stored before this rule keep working."""
+    if isinstance(value, str) and value != value.strip(_LINE_BREAKS_STR):
+        raise ValueError("Must not contain line breaks")
+    return value
+
+
+def _strip_ascii_spaces(value: Any) -> Any:
+    return value.strip(" ") if isinstance(value, str) else value
+
+
+def _no_invisible(value: str) -> str:
+    if has_invisible_char(value):
+        raise ValueError("Must not contain invisible characters")
+    return value
+
+
 # Free text that is stored. Patterned fields (ids, colours, times) can't hold NUL anyway.
 Storable = AfterValidator(_storable)
+SingleLine = BeforeValidator(_single_line)
+NoEdgeLineBreaks = BeforeValidator(_no_edge_line_breaks)
+StripAsciiSpaces = BeforeValidator(_strip_ascii_spaces)
+NoInvisible = AfterValidator(_no_invisible)
 
 
 def describe(error: ValidationError) -> str:
@@ -149,8 +232,10 @@ Color = Literal[
 ReminderTime = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 # A time of day, "HH:MM": a collection's start on Today's timeline.
 ClockTime = ReminderTime
-CategoryName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
-HabitName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), Storable]
+CategoryName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
+SyncCategoryName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
+HabitName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), Storable]
+SyncHabitName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), Storable]
 Description = Annotated[str, StringConstraints(max_length=2000), Storable]
 Note = Annotated[str, StringConstraints(max_length=5000), Storable]
 Kind = Literal["check", "percent", "avoid"]
@@ -317,17 +402,21 @@ def _non_empty_body(value: str) -> str:
 
 
 JournalTags = Annotated[list[str], Field(max_length=50), AfterValidator(_normalize_tags)]
-JournalTitle = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120), Storable]
+JournalTitle = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, max_length=120), Storable]
+SyncJournalTitle = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, max_length=120), Storable]
 JournalBody = Annotated[str, StringConstraints(max_length=50_000), Storable, AfterValidator(_non_empty_body)]
 JournalPromptText = Annotated[str, StringConstraints(max_length=300), Storable]
 JournalCustomPromptText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), Storable]
-SourceLabel = Annotated[str, StringConstraints(max_length=60), Storable]
-JournalName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
+SourceLabel = Annotated[str, SingleLine, StringConstraints(max_length=60), Storable]
+SyncSourceLabel = Annotated[str, NoEdgeLineBreaks, StringConstraints(max_length=60), Storable]
+JournalName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
+SyncJournalName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
 # A group's name as typed in the apps (REST create and rename): 40 characters.
 # Sync takes up to the column's 60, so a name typed on a phone (which counts
 # an emoji as one character) is never refused.
-GroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
-SyncGroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
+GroupName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
+ExistingGroupName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
+SyncGroupName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
 JOURNAL_COLORS = ("blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red", "gray")
 JournalColor = Literal["blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red", "gray"]
 
@@ -525,7 +614,7 @@ class SegmentIn(BaseModel):
 class CategoryIn(BaseModel):
     id: Uuid
     updated_at: UpdatedAt
-    name: CategoryName = None  # type: ignore[assignment]
+    name: SyncCategoryName = None  # type: ignore[assignment]
     color: Color = None  # type: ignore[assignment]
     position: Position = None  # type: ignore[assignment]
     # Phones before 1.6.0 don't send it: an existing collection keeps its time.
@@ -569,7 +658,7 @@ class HabitIn(BaseModel):
     # Phones up to 1.8.0 don't send category_ids or icon: the store preserves
     # existing values (services/store.py).
     category_ids: CategoryIds = None  # type: ignore[assignment]
-    name: HabitName = None  # type: ignore[assignment]
+    name: SyncHabitName = None  # type: ignore[assignment]
     description: Description = None  # type: ignore[assignment]
     kind: Kind = None  # type: ignore[assignment]
     weight: Weight = None  # type: ignore[assignment]
@@ -623,7 +712,7 @@ class DayNoteIn(BaseModel):
 class JournalIn(BaseModel):
     id: Uuid
     updated_at: UpdatedAt
-    name: JournalName = None  # type: ignore[assignment]
+    name: SyncJournalName = None  # type: ignore[assignment]
     color: JournalColor = None  # type: ignore[assignment]
     is_main: bool = None  # type: ignore[assignment]
     position: Position = None  # type: ignore[assignment]
@@ -642,14 +731,14 @@ class JournalEntryIn(BaseModel):
     journal_id: Uuid | None = None
     day: Day = None  # type: ignore[assignment]
     entry_at: EntryAt = None  # type: ignore[assignment]
-    title: JournalTitle = None  # type: ignore[assignment]
+    title: SyncJournalTitle = None  # type: ignore[assignment]
     body: JournalBody = None  # type: ignore[assignment]
     mood: JournalMood | None = None
     tags: JournalTags = None  # type: ignore[assignment]
     habit_id: Uuid | None = None
     category_id: Uuid | None = None
     prompt_text: JournalPromptText = None  # type: ignore[assignment]
-    source_label: SourceLabel = None  # type: ignore[assignment]
+    source_label: SyncSourceLabel = None  # type: ignore[assignment]
     deleted: bool = None  # type: ignore[assignment]
     known: bool = None  # type: ignore[assignment]
 
@@ -699,7 +788,7 @@ class CategoryCreate(BaseModel):
 
 
 class CategoryUpdate(BaseModel):
-    name: CategoryName = None  # type: ignore[assignment]
+    name: SyncCategoryName = None  # type: ignore[assignment]
     color: Color = None  # type: ignore[assignment]
     position: Position = None  # type: ignore[assignment]
     start_time: ClockTime | None = None
@@ -739,7 +828,7 @@ class HabitCreate(BaseModel):
 
 
 class HabitUpdate(BaseModel):
-    name: HabitName = None  # type: ignore[assignment]
+    name: SyncHabitName = None  # type: ignore[assignment]
     description: Description = None  # type: ignore[assignment]
     weight: Weight = None  # type: ignore[assignment]
     color: Color = None  # type: ignore[assignment]
@@ -789,7 +878,7 @@ class GroupCreate(BaseModel):
 
 
 class GroupUpdate(BaseModel):
-    name: GroupName = None  # type: ignore[assignment]
+    name: ExistingGroupName = None  # type: ignore[assignment]
     position: Position = None  # type: ignore[assignment]
 
 
@@ -829,7 +918,7 @@ class JournalCreate(BaseModel):
 
 
 class JournalUpdate(BaseModel):
-    name: JournalName = None  # type: ignore[assignment]
+    name: SyncJournalName = None  # type: ignore[assignment]
     color: JournalColor = None  # type: ignore[assignment]
     is_main: bool = None  # type: ignore[assignment]
     position: Position = None  # type: ignore[assignment]
@@ -859,7 +948,7 @@ class JournalEntryPatch(BaseModel):
     journal_id: Uuid | None = None
     day: Day = None  # type: ignore[assignment]
     entry_at: EntryAt = None  # type: ignore[assignment]
-    title: JournalTitle = None  # type: ignore[assignment]
+    title: SyncJournalTitle = None  # type: ignore[assignment]
     body: JournalBody = None  # type: ignore[assignment]
     mood: JournalMood | None = None
     tags: JournalTags | None = None
@@ -888,10 +977,14 @@ class JournalPromptPatch(BaseModel):
 # ---------------------------------------------------------------- auth
 
 
+DisplayName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, max_length=100), Storable]
+DeviceName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, max_length=100), Storable]
+
+
 class LoginIn(BaseModel):
-    email: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=254), Storable]
+    email: Annotated[str, StripAsciiSpaces, StringConstraints(min_length=3, max_length=254), Storable, NoInvisible]
     password: Annotated[str, StringConstraints(min_length=1, max_length=200)]
-    device_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100), Storable] = ""
+    device_name: DeviceName = ""
     platform: Literal["web", "android", "other"] = "web"
     # The phone app's own random id (from 1.4.0), the same at every sign-in,
     # so a new device can be told from a known one (app/activity.py).
@@ -919,7 +1012,7 @@ class ProfileUpdate(BaseModel):
     """Settings' account fields. A field left out keeps its value (apps
     before the switch for sign-in emails send only the name)."""
 
-    display_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100), Storable] | None = None
+    display_name: DisplayName | None = None
     sign_in_emails: bool | None = None
 
 
@@ -930,9 +1023,10 @@ class PasswordChangeIn(BaseModel):
     new_password: Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
-# An email address as typed. Whether it looks like one is checked by the
-# routes (routers/account.py), which answer with one readable sentence.
-EmailText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=254), Storable]
+# An email address as typed. Only surrounding ASCII spaces are trimmed here so
+# invisible characters and line breaks reach the route's email check
+# (routers/account.py), which answers with one readable sentence.
+EmailText = Annotated[str, StripAsciiSpaces, StringConstraints(min_length=1, max_length=254), Storable]
 PasswordText = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 # A link's secret: 43 URL-safe characters (security.new_session_token). Up to
 # 100 accepted, so a pasted link with something extra is "expired or used",
@@ -943,7 +1037,7 @@ TokenText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1
 class SignUpIn(BaseModel):
     email: EmailText
     password: PasswordText
-    display_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100), Storable] = ""
+    display_name: DisplayName = ""
     # A guest phone signing up (DECISIONS.md T8) sends its own main journal's
     # id, so the new account's main journal is that same journal and the
     # guest's entries upload into it unchanged. Taken by another row: the
@@ -1214,8 +1308,8 @@ class HabitStats(BaseModel):
 
 # ---------------------------------------------------------------- MCP & OAuth 2.1
 
-McpConnectionName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
-OAuthClientName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), Storable]
+McpConnectionName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
+OAuthClientName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), Storable]
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 

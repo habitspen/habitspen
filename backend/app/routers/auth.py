@@ -9,7 +9,7 @@ from ..config import get_settings
 from ..db import act_as
 from ..deps import DAY_MS, AuthDep, DbDep, WriteAuthDep, client_ip
 from ..errors import Refused
-from ..models import AuthSession, EmailLink, User
+from ..models import LINK_NOT_ME, AuthSession, EmailLink, User
 from ..schemas import (
     ActivityPage,
     LoginIn,
@@ -273,10 +273,15 @@ def change_password(
     limits.forget(db, key)
     auth.user.password_hash = hash_password(body.new_password)
     # Cancels any open emailed link too, such as an email change someone else
-    # started (the notice to the old address says so).
+    # started (the notice to the old address says so), while leaving open
+    # "This wasn't me" links valid for their 7 days.
     db.execute(
         update(EmailLink)
-        .where(EmailLink.user_id == auth.user.id, EmailLink.used_at.is_(None))
+        .where(
+            EmailLink.user_id == auth.user.id,
+            EmailLink.used_at.is_(None),
+            EmailLink.purpose != LINK_NOT_ME,
+        )
         .values(used_at=now_ms())
     )
     # A password change signs out every other device, AI apps and keys included.

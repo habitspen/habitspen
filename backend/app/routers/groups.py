@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from ..deps import AuthDep, DbDep, WriteAuthDep
 from ..models import Group
-from ..schemas import GroupCreate, GroupMoveIn, GroupReorderIn, GroupRow, GroupUpdate
+from ..schemas import GroupCreate, GroupMoveIn, GroupReorderIn, GroupRow, GroupUpdate, has_line_break
 from ..services import store
 from .habits import _get_group, _get_habit, _refused
 
@@ -143,7 +143,9 @@ def update_group(group_id: str, body: GroupUpdate, auth: WriteAuthDep, db: DbDep
     user_id = auth.user.id
     group = _get_group(db, user_id, group_id)
     changes = body.model_dump(exclude_unset=True)
-    if "name" in changes:
+    if "name" in changes and changes["name"] != group.name:
+        if has_line_break(changes["name"]):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "name: Must not contain line breaks")
         _check_name(db, user_id, changes["name"], renaming=group.id)
     if changes:
         fields = {**changes, "id": group.id, "updated_at": store.stamp(group.updated_at)}

@@ -25,6 +25,7 @@ from ..schemas import (
     OAuthClientLookupOut,
     OAuthClientRegisterIn,
     OAuthClientRegisterOut,
+    one_line,
 )
 from ..security import PREFIX_ACCESS, PREFIX_CODE, PREFIX_REFRESH, hash_token, new_prefixed_token
 from ..services.store import lock_user, now_ms
@@ -187,7 +188,7 @@ def authorize(body: OAuthAuthorizeIn, auth: WriteAuthDep, db: DbDep) -> OAuthAut
 
     now = now_ms()
     raw_code, code_hash, _ = new_prefixed_token(PREFIX_CODE)
-    conn_name = (body.connection_name or client.client_name)[:60].strip() or "AI App"
+    conn_name = one_line(body.connection_name or client.client_name)[:60].strip() or "AI App"
     db.add(
         OAuthCode(
             code_hash=code_hash,

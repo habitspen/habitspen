@@ -250,3 +250,264 @@ def test_color_allowlist_icons_and_vibration_validation(web, phone):
     ).json()
     assert len(scores) == 2
     assert [s["day"] for s in scores] == [today.isoformat(), latest.isoformat()]
+
+
+def test_line_breaks_in_names_are_refused_everywhere(web, phone, anon):
+    """Names and titles of every kind refuse ASCII and Unicode line breaks,
+    while multi-line descriptions, notes and journal bodies keep allowing them."""
+    import pytest
+    from app import cli
+    from .conftest import EMAIL, PASSWORD, PHONE_APP
+    from .test_mcp_protocol import _create_pat, _rpc
+
+    h = habit(web)
+    cat = web.post("/api/categories", json={"name": "Morning"}).json()
+    grp = web.post("/api/groups", json={"name": "Health"}).json()
+    jrn = web.post("/api/journals", json={"name": "Work", "color": "blue"}).json()
+    je = web.post("/api/journal", json={"day": MON, "title": "First", "body": "Body"}).json()
+    pat, pat_id = _create_pat(web, "AI Key", {"can_write_habits": True, "can_write_journal": True})
+
+    reg = anon.post("/api/oauth/register", json={"client_name": "Clean AI", "redirect_uris": ["https://ai.example/cb"]})
+    assert reg.status_code == 201
+    cid = reg.json()["client_id"]
+
+    for bad in ("A\r\nB", "A\nB", "A\rB", "A\u2028B", "A\u2029B", "A\x85B", "A\n"):
+        assert anon.post("/api/auth/signup", json={"email": "new@example.com", "password": "long password 1", "display_name": bad}).status_code == 422, repr(bad)
+        assert web.patch("/api/auth/me", json={"display_name": bad}).status_code == 422, repr(bad)
+        assert (
+            anon.post(
+                "/api/auth/login",
+                json={"email": EMAIL, "password": PASSWORD, "platform": "android", "device_name": bad},
+                headers=PHONE_APP,
+            ).status_code
+            == 422
+        ), repr(bad)
+        assert web.post("/api/habits", json={"name": bad, "kind": "check", "start_date": MON}).status_code == 422, repr(bad)
+        assert web.patch(f"/api/habits/{h['id']}", json={"name": bad}).status_code == 422, repr(bad)
+        assert web.post("/api/categories", json={"name": bad}).status_code == 422, repr(bad)
+        assert web.patch(f"/api/categories/{cat['id']}", json={"name": bad}).status_code == 422, repr(bad)
+        assert web.post("/api/groups", json={"name": bad}).status_code == 422, repr(bad)
+        assert web.patch(f"/api/groups/{grp['id']}", json={"name": bad}).status_code == 422, repr(bad)
+        assert web.post("/api/journals", json={"name": bad, "color": "blue"}).status_code == 422, repr(bad)
+        assert web.patch(f"/api/journals/{jrn['id']}", json={"name": bad}).status_code == 422, repr(bad)
+        assert web.post("/api/journal", json={"day": MON, "title": bad, "body": "Body"}).status_code == 422, repr(bad)
+        assert web.patch(f"/api/journal/{je['id']}", json={"title": bad}).status_code == 422, repr(bad)
+        assert web.post("/api/mcp/keys", json={"name": bad}).status_code == 422, repr(bad)
+        assert web.patch(f"/api/mcp/connections/{pat_id}", json={"name": bad}).status_code == 422, repr(bad)
+        assert anon.post("/api/oauth/register", json={"client_name": bad, "redirect_uris": ["https://ai.example/cb"]}).status_code == 422, repr(bad)
+        assert (
+            web.post(
+                "/api/oauth/authorize",
+                json={
+                    "client_id": cid,
+                    "redirect_uri": "https://ai.example/cb",
+                    "code_challenge": "a" * 43,
+                    "connection_name": bad,
+                },
+            ).status_code
+            == 422
+        ), repr(bad)
+
+    # MCP tool calls also reject line breaks in names and titles.
+    for tool, args in (
+        ("create_habits", {"habits": [{"name": "Bad\nHabit", "kind": "check", "start_date": MON}]}),
+        ("update_habits", {"habits": [{"habit_id": h["id"], "name": "Bad\nHabit"}]}),
+        ("create_routines", {"routines": [{"name": "Bad\nRoutine"}]}),
+        ("update_routines", {"routines": [{"routine_id": cat["id"], "name": "Bad\nRoutine"}]}),
+        ("add_journal_entries", {"entries": [{"title": "Bad\nTitle", "body": "Body", "day": MON}]}),
+    ):
+        reply = _rpc(anon, pat, "tools/call", {"name": tool, "arguments": args})
+        assert reply.status_code == 200 and reply.json()["result"]["isError"] is True, tool
+
+    with pytest.raises(SystemExit, match="single line"):
+        cli.create_user("cli-nl@example.com", "Line 1\nLine 2", "a long password 1")
+
+    # Multi-line fields still allow line breaks.
+    assert web.patch(f"/api/habits/{h['id']}", json={"description": "Line 1\nLine 2"}).status_code == 200
+    assert web.put(f"/api/entries/{h['id']}/{MON}", json={"value": 100, "note": "Line 1\nLine 2"}).status_code == 200
+    assert web.put(f"/api/days/{MON}/note", json={"note": "Line 1\nLine 2"}).status_code == 200
+    assert web.post("/api/journal", json={"day": MON, "title": "Single line", "body": "Line 1\n\nLine 2"}).status_code == 201
+
+
+def test_already_stored_names_with_line_breaks_keep_working(web, phone, anon):
+    """Names already stored before the single-line rule keep working for reads,
+    edits to other fields, older-app full-row syncs, deletions, and emails."""
+    from sqlalchemy import update
+    from app import emails, models
+    from .conftest import EMAIL, OwnerSession, sent, user_id
+    from .test_mcp_protocol import _create_pat
+
+    h = habit(web)
+    cat = web.post("/api/categories", json={"name": "Morning"}).json()
+    grp = web.post("/api/groups", json={"name": "Health"}).json()
+    jrn = web.post("/api/journals", json={"name": "Work", "color": "blue"}).json()
+    je = web.post("/api/journal", json={"day": MON, "title": "Old title", "body": "Body"}).json()
+    _, pat_id = _create_pat(web, "AI Key", {"can_read_journal": False})
+    uid = user_id(EMAIL)
+
+    # Plant pre-existing multi-line names directly in PostgreSQL as if stored before this rule.
+    with OwnerSession() as db:
+        db.execute(update(models.User).where(models.User.id == uid).values(display_name="Alice,\r\n\r\nForged line"))
+        db.execute(update(models.Habit).where(models.Habit.id == h["id"]).values(name="Morning\nRun"))
+        db.execute(update(models.Category).where(models.Category.id == cat["id"]).values(name="AM\nRoutine"))
+        db.execute(update(models.Group).where(models.Group.id == grp["id"]).values(name="Body\nGroup"))
+        db.execute(update(models.Journal).where(models.Journal.id == jrn["id"]).values(name="Work\nLog"))
+        db.execute(
+            update(models.JournalEntry)
+            .where(models.JournalEntry.id == je["id"])
+            .values(title="-Old\nTitle", source_label="Old\nAI")
+        )
+        db.execute(update(models.McpConnection).where(models.McpConnection.id == pat_id).values(name="Old\nAI"))
+        db.commit()
+
+    # Reads, exports, and editing other fields via REST all keep working.
+    assert web.get("/api/auth/me").json()["display_name"] == "Alice,\r\n\r\nForged line"
+    assert web.patch("/api/auth/me", json={"sign_in_emails": True}).status_code == 200
+    assert web.patch(f"/api/habits/{h['id']}", json={"color": "green"}).status_code == 200
+    assert web.post("/api/habits/reorder", json={"ids": [h["id"]]}).status_code == 204
+    assert web.post("/api/groups/move", json={"habit_ids": [h["id"]], "group_id": grp["id"]}).status_code == 204
+    assert web.patch(f"/api/categories/{cat['id']}", json={"color": "red"}).status_code == 200
+    assert web.patch(f"/api/groups/{grp['id']}", json={"position": 2}).status_code == 200
+    assert web.patch(f"/api/journals/{jrn['id']}", json={"color": "green"}).status_code == 200
+    # The web journal composer sends the unchanged title alongside body edits.
+    assert web.patch(f"/api/journal/{je['id']}", json={"title": "-Old\nTitle", "body": "Edited body"}).status_code == 200
+    assert web.patch(f"/api/mcp/connections/{pat_id}", json={"can_read_journal": True}).status_code == 200
+    assert web.get("/api/export").status_code == 200
+    assert web.get("/api/export/journal.csv").status_code == 200
+
+    # Emails flatten any already-stored line breaks onto one line so no extra paragraphs appear.
+    assert anon.post("/api/auth/password/forgot", json={"email": EMAIL}).status_code == 202
+    first_line = sent(EMAIL)[-1].text.splitlines()[0]
+    assert first_line == "Hi Alice, Forged line,"
+    sign_in_mail = emails.new_sign_in(EMAIL, "Alice\r\nForged", "Pixel\r\nFake", "1.2.3.4", now_ms(), "tok")
+    assert "Pixel Fake" in sign_in_mail.text and "Pixel\nFake" not in sign_in_mail.text
+
+    # An older app syncing full rows (including unchanged stored names) after editing other fields succeeds.
+    ts = now_ms() + 20_000
+    synced = phone.post(
+        "/api/sync",
+        json={
+            "cursor": 0,
+            "changes": {
+                "categories": [{"id": cat["id"], "name": "AM\nRoutine", "color": "blue", "updated_at": ts}],
+                "groups": [{"id": grp["id"], "name": "Body\nGroup", "position": 3, "updated_at": ts}],
+                "habits": [
+                    {
+                        "id": h["id"],
+                        "name": "Morning\nRun",
+                        "kind": "check",
+                        "color": "orange",
+                        "schedule": [{"start": MON, "weekdays": 127}],
+                        "start_date": MON,
+                        "updated_at": ts,
+                    }
+                ],
+                "journals": [{"id": jrn["id"], "name": "Work\nLog", "color": "violet", "updated_at": ts}],
+                "journal_entries": [
+                    {
+                        "id": je["id"],
+                        "journal_id": jrn["id"],
+                        "day": MON,
+                        "entry_at": ts,
+                        "title": "-Old\nTitle",
+                        "body": "Synced body",
+                        "updated_at": ts,
+                    }
+                ],
+            },
+        },
+    )
+    assert synced.status_code == 200, synced.text
+    assert synced.json()["rejected"] == []
+    assert web.get("/api/habits").json()[0]["color"] == "orange"
+
+    # Renaming an already-stored multi-line name to a different multi-line name is refused,
+    # while cleaning it to a single-line name succeeds.
+    assert web.patch(f"/api/habits/{h['id']}", json={"name": "Different\nBreak"}).status_code == 422
+    assert web.patch(f"/api/habits/{h['id']}", json={"name": "Morning Run"}).status_code == 200
+    assert web.patch(f"/api/habits/{h['id']}", json={"name": "Morning\nRun"}).status_code == 422
+
+
+def test_sync_puts_names_with_line_breaks_on_one_line(web, phone):
+    """A phone removes a new row the server refuses, and a habit's log with it
+    (SyncRules.kt), so a line break pasted into a name there never refuses the
+    row: the name is saved on one line, and the phone gets it back that way."""
+    h = habit(web)
+    cat = web.post("/api/categories", json={"name": "Morning"}).json()
+    ts = now_ms() + 10_000
+    ids = {name: str(uuid.uuid4()) for name in ("category", "group", "habit", "journal", "entry")}
+    reply = phone.post(
+        "/api/sync",
+        json={
+            "cursor": 0,
+            "changes": {
+                "categories": [
+                    {"id": ids["category"], "name": "New\r\nRoutine", "updated_at": ts},
+                    {"id": cat["id"], "name": "Renamed\u2028Routine", "updated_at": ts},
+                ],
+                "groups": [{"id": ids["group"], "name": "New\nGroup", "updated_at": ts}],
+                "habits": [
+                    {"id": ids["habit"], "name": "New \n\n Habit\n", "description": "Line 1\nLine 2", "kind": "check",
+                     "schedule": [{"start": MON, "weekdays": 127}], "start_date": MON, "updated_at": ts},
+                    {"id": h["id"], "name": "Renamed\nHabit", "updated_at": ts},
+                ],
+                "entries": [{"habit_id": ids["habit"], "day": MON, "value": 100, "note": "Line 1\nLine 2", "updated_at": ts}],
+                "journals": [{"id": ids["journal"], "name": "New\nJournal", "color": "blue", "updated_at": ts}],
+                "journal_entries": [
+                    {"id": ids["entry"], "journal_id": ids["journal"], "day": MON, "entry_at": ts,
+                     "title": "New\nTitle", "body": "Line 1\nLine 2", "updated_at": ts}
+                ],
+            },
+        },
+    )
+    assert reply.status_code == 200, reply.text
+    synced = reply.json()
+    assert synced["rejected"] == []
+    changes = synced["changes"]
+    names = {row["id"]: row["name"] for table in ("categories", "groups", "habits", "journals") for row in changes[table]}
+    assert names[ids["category"]] == "New Routine" and names[cat["id"]] == "Renamed Routine"
+    assert names[ids["group"]] == "New Group" and names[ids["journal"]] == "New Journal"
+    assert names[ids["habit"]] == "New Habit" and names[h["id"]] == "Renamed Habit"
+    # Text of several lines stays as it was typed, and nothing logged is lost.
+    assert next(r for r in changes["habits"] if r["id"] == ids["habit"])["description"] == "Line 1\nLine 2"
+    assert [r["note"] for r in changes["entries"] if r["habit_id"] == ids["habit"]] == ["Line 1\nLine 2"]
+    entry = next(r for r in changes["journal_entries"] if r["id"] == ids["entry"])
+    assert entry["title"] == "New Title" and entry["body"] == "Line 1\nLine 2"
+
+    # Nothing but line breaks is still no name.
+    empty = phone.post(
+        "/api/sync",
+        json={"cursor": 0, "changes": {"categories": [{"id": str(uuid.uuid4()), "name": "\n\n", "updated_at": ts}]}},
+    ).json()
+    assert [r["reason"] for r in empty["rejected"]] == ["invalid"]
+
+
+def test_an_export_with_old_line_breaks_in_names_can_be_imported(web):
+    """A file saved before names had to be one line, or from another app, is
+    imported whole: its names are put on one line instead of refusing the file."""
+    from sqlalchemy import update
+    from app import models
+    from .conftest import OwnerSession
+
+    h = habit(web)
+    cat = web.post("/api/categories", json={"name": "Morning"}).json()
+    jrn = web.post("/api/journals", json={"name": "Work", "color": "blue"}).json()
+    je = web.post("/api/journal", json={"day": MON, "title": "Old title", "body": "Line 1\nLine 2", "journal_id": jrn["id"]}).json()
+    main = next(j for j in web.get("/api/journals").json() if j["is_main"])
+    with OwnerSession() as db:
+        db.execute(update(models.Habit).where(models.Habit.id == h["id"]).values(name="Morning\nRun"))
+        db.execute(update(models.Category).where(models.Category.id == cat["id"]).values(name="AM\r\nRoutine"))
+        db.execute(update(models.Journal).where(models.Journal.id == jrn["id"]).values(name="Work\nLog"))
+        db.execute(update(models.Journal).where(models.Journal.id == main["id"]).values(name="My\nJournal"))
+        db.execute(update(models.JournalEntry).where(models.JournalEntry.id == je["id"]).values(title="Old\nTitle"))
+        db.commit()
+
+    backup = web.get("/api/export").json()
+    for mode in ("merge", "replace"):
+        reply = web.post("/api/import", json={**backup, "mode": mode})
+        assert reply.status_code == 200, f"{mode}: {reply.text}"
+    assert [r["name"] for r in web.get("/api/habits").json()] == ["Morning Run"]
+    assert [r["name"] for r in web.get("/api/categories").json()] == ["AM Routine"]
+    assert {r["name"] for r in web.get("/api/journals").json()} == {"My Journal", "Work Log"}
+    entries = web.get("/api/export").json()["journal_entries"]
+    assert [(r["title"], r["body"]) for r in entries] == [("Old Title", "Line 1\nLine 2")]

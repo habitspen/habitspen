@@ -123,6 +123,8 @@ The owner wants the whole application tested for data leaks, security holes, bug
 | **Z2** | An address is signed up twice before it is confirmed: who decides the password? | **The person with the email.** The link then asks for the password. This changes the choice of 25 Nov 2026 ("Option A": signing up again quietly replaces name and password); no second email within a minute stays | Built 29 Dec 2026 (same log) |
 | **Z3** | May an AI app see notes on days and habits without the journal permission? | **No, for now they come back empty.** The owner is going to redesign the AI connection | Built 29 Dec 2026 (same log) |
 | **Z4** | Who writes the account emails? | **The owner redesigns them all**, so that each one says plainly what it is about (confirming, a new password). Agents leave their design alone | Open, with the owner |
+| **Z5** | Does *This wasn't me* also block the old password? | **Yes, at once.** The person then sets a new one with the emailed code, or with *Forgot password?* if that email is late. Before, the old password worked until the new one was set | Built 29 Dec 2026 ([log](../logs/work/2026-12/2026-12-29-account-recovery.md)); in force once merged and pushed |
+| **Z6** | What happens to a line break in a name? (agent's choice, told) | **Typed on the website or sent by an AI app: refused with a message. From a phone or an imported file: it becomes a space,** so nobody loses a habit or a backup over it. Names saved earlier go on working | Built 29 Dec 2026 (same log) |
 
 ## Deploys and Restarts (29 December 2026)
 

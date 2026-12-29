@@ -80,7 +80,7 @@ Run everything you touched before reporting done. Detailed runner docs & baselin
 
 | Area | Command |
 |---|---|
-| **Backend** (660 tests + migration check) | `cd backend && uv sync --locked && .venv/Scripts/python -m pytest && .venv/Scripts/python devdb.py check-migrations` |
+| **Backend** (668 tests + migration check) | `cd backend && uv sync --locked && .venv/Scripts/python -m pytest && .venv/Scripts/python devdb.py check-migrations` |
 | **Web checks** (lint + 634 unit tests + build) | `cd frontends/browser && pnpm lint && pnpm test && pnpm build` |
 | **Web E2E** (243 Edge checks; `--built` for prod build, `--serve` for `design.mjs`) | `backend/.venv/Scripts/python scripts/test_web_e2e.py --built` |
 | **Kotlin app** (format, rules, lint, unit/UI tests; how many: `frontends/android/config/test-counts.properties`) | `cd frontends/android && ./gradlew check` (PowerShell: `.\gradlew.bat check`; Java: `$env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'`) |

@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 // around it is app/(info)/layout.tsx.
 
 /** Shown at the top; change it with every change below. */
-const UPDATED = "27 December 2026";
+const UPDATED = "29 December 2026";
 
 /**
  * Where people can write about their data (Google Play requirement).
@@ -241,8 +241,9 @@ export default function PrivacyPage() {
             </li>
             <li>
               If a security email from Habits Pen describes something you
-              didn&apos;t do, its &ldquo;This wasn&apos;t me&rdquo; link signs
-              out every device and helps you secure the account.
+              didn&apos;t do, its &ldquo;This wasn&apos;t me&rdquo; link blocks
+              the current password, signs out every device and helps you secure
+              the account.
             </li>
           </ul>
         </Part>

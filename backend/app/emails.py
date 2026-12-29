@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from .config import get_settings
 from .mail import Email
+from .schemas import one_line
 
 # Parts of an email.
 P = "p"  # a paragraph
@@ -45,7 +46,8 @@ def _minutes(minutes: int) -> str:
 
 
 def _hello(name: str) -> str:
-    return f"Hi {name}," if name else "Hi,"
+    clean = one_line(name)
+    return f"Hi {clean}," if clean else "Hi,"
 
 
 def _build(to: str, subject: str, parts: list[tuple], purpose: str) -> Email:
@@ -245,8 +247,9 @@ def email_changed(to: str, name: str, new_email: str, not_me_token: str) -> Emai
             (P, "If this was you, there's nothing to do."),
             (
                 P,
-                "If it wasn't you, someone else may know your password. This link signs out every device, "
-                "puts this address back on the account and sends a 6-digit code to choose a new password:",
+                "If it wasn't you, someone else may know your password. This link blocks the current password, "
+                "signs out every device, puts this address back on the account and sends a 6-digit code to "
+                "choose a new password:",
             ),
             (BUTTON, "This wasn't me", _url("/not-me", not_me_token)),
             (SMALL, f"The link works for {_days(get_settings().not_me_link_days)}."),
@@ -315,8 +318,8 @@ def _not_me(token: str, what: str) -> list[tuple]:
         (P, "If this was you, there's nothing to do."),
         (
             P,
-            f"If it wasn't you, {what} This link signs out every device and sends a 6-digit code to choose "
-            "a new password:",
+            f"If it wasn't you, {what} This link blocks the current password, signs out every device and sends "
+            "a 6-digit code to choose a new password:",
         ),
         (BUTTON, "This wasn't me", _url("/not-me", token)),
         (SMALL, f"The link works for {_days(get_settings().not_me_link_days)}."),
@@ -324,13 +327,15 @@ def _not_me(token: str, what: str) -> list[tuple]:
 
 
 def new_sign_in(to: str, name: str, device: str, address: str, when_ms: int, not_me_token: str) -> Email:
-    where = f" from the address {address}" if address else ""
+    clean_address = one_line(address)
+    where = f" from the address {clean_address}" if clean_address else ""
+    clean_device = one_line(device) or "an unknown device"
     return _build(
         to,
         "New log-in to your Habits Pen account",
         [
             (P, _hello(name)),
-            (P, f"Your Habits Pen account was logged in to on a new device: {device or 'an unknown device'}{where}, "
+            (P, f"Your Habits Pen account was logged in to on a new device: {clean_device}{where}, "
                 f"on {stamp(when_ms)}."),
             *_not_me(not_me_token, "someone else knows your password."),
         ],
@@ -364,7 +369,8 @@ def reset_after_not_me(to: str, name: str, code: str, restored_email: bool) -> E
             (P, _hello(name)),
             (
                 P,
-                "You said a change to your Habits Pen account wasn't you, so every device was signed out."
+                "You said a change to your Habits Pen account wasn't you, so every device was signed out "
+                "and your old password no longer works."
                 f"{back} Now choose a new password, one you don't use anywhere else. Enter this code on the "
                 "page where you pressed \u201cThis wasn\u2019t me\u201d:",
             ),

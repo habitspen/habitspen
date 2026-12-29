@@ -315,7 +315,7 @@ def test_journal_csv_export_neutralizes_formulas(web):
     samples = [
         (MON, 1_772_440_000_000, "=Title", "=1+1", habit["id"], None, "@prompt", None),
         (TUE, 1_772_520_000_000, "+Title", "+2", None, cat["id"], "-prompt", work_j["id"]),
-        (WED, 1_772_600_000_000, "-Title\n=CMD()", "\t\r\n=CMD()", None, None, "Normal prompt", None),
+        (WED, 1_772_600_000_000, "-Title", "\t\r\n=CMD()", None, None, "Normal prompt", None),
     ]
     for day, ts, title, body, hid, cid, prompt, jid in samples:
         r = web.post(
@@ -341,7 +341,7 @@ def test_journal_csv_export_neutralizes_formulas(web):
     assert rows[0] == ["day", "journal", "entry_at", "mood", "tags", "linked_type", "linked_name", "prompt", "source", "title", "body"]
     assert len(rows) == 4
     # Newest first: WED, TUE, MON
-    assert rows[1][0] == WED and rows[1][1] == "Journal" and rows[1][9] == "'-Title\n=CMD()" and rows[1][10] == "'\t\r\n=CMD()"
+    assert rows[1][0] == WED and rows[1][1] == "Journal" and rows[1][9] == "'-Title" and rows[1][10] == "'\t\r\n=CMD()"
     assert rows[2][0] == TUE and rows[2][1] == "'@Work" and rows[2][5:8] == ["routine", "'+Routine", "'-prompt"] and rows[2][9:11] == ["'+Title", "'+2"]
     assert rows[3][0] == MON and rows[3][1] == "Journal" and rows[3][5:8] == ["habit", "'=Habit", "'@prompt"] and rows[3][9:11] == ["'=Title", "'=1+1"]
     assert rows[3][4] == "work;focus"

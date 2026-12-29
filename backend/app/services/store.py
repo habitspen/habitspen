@@ -112,6 +112,8 @@ from ..schemas import (
     JournalIn,
     JournalPromptIn,
     describe,
+    has_line_break,
+    one_line,
 )
 from . import scoring
 
@@ -371,6 +373,24 @@ def _checked_row(model, schema: type[BaseModel], merged: dict[str, Any]) -> dict
     return _checked(schema, merged)
 
 
+def _check_single_line(existing, row: dict[str, Any], *fields: str) -> None:
+    """Refuse line breaks in new or changed names. A name stored before this
+    rule existed keeps working when another field is edited, until it is
+    renamed. Sync and imports put names on one line before they get here
+    (schemas.with_names_on_one_line)."""
+    if row.get("deleted"):
+        return
+    for field in fields:
+        value = row.get(field)
+        if not value or not has_line_break(value):
+            continue
+        if existing is not None:
+            stored = getattr(existing, field, None)
+            if isinstance(stored, str) and (stored == value or stored.strip() == value):
+                continue
+        raise Rejected("invalid", f"{field}: Must not contain line breaks")
+
+
 def _delete_log(db: Session, user_id: int, habit_id: str) -> None:
     """Delete (and blank) every live entry of a habit that was just deleted,
     each with a revision of its own. Only call it while holding the account's
@@ -577,9 +597,10 @@ _CATEGORY_RULES: dict[str, Any] = {
 }
 
 
-def _category_row(merged: dict[str, Any]) -> dict[str, Any]:
+def _category_row(merged: dict[str, Any], *, existing: Category | None = None) -> dict[str, Any]:
     """The row to store for a change of a routine, checked against every rule but the quota."""
     row = _checked_row(Category, CategoryIn, merged)
+    _check_single_line(existing, row, "name")
     if not row["deleted"] and row["start_time"] is None:
         row["end_time"] = None
     return row
@@ -593,7 +614,7 @@ def apply_category(
     existing, merged = _merge(db, Category, fields["id"], user_id, fields, **_CATEGORY_RULES, only_new=only_new)
     if merged is None:
         return existing, False
-    row = _category_row(merged)
+    row = _category_row(merged, existing=existing)
     delta = _quota(db, Category, user_id, existing, row)
     values = {name: row[name] for name in _CATEGORY} | {"user_id": user_id}
     saved = _save(db, Category, user_id, rev, values, ["id"], existed=existing is not None, only_new=only_new)
@@ -646,6 +667,13 @@ def uncategorise_habits(db: Session, user_id: int, category_id: str) -> None:
 _GROUP = ("id", "name", "position", "updated_at", "deleted")
 
 
+def _group_row(merged: dict[str, Any], *, existing: Group | None = None) -> dict[str, Any]:
+    """The row to store for a change of a group, checked against every rule but the quota."""
+    row = _checked_row(Group, GroupIn, merged)
+    _check_single_line(existing, row, "name")
+    return row
+
+
 def apply_group(
     db: Session, user_id: int, fields: dict[str, Any], *, only_new: bool = False
 ) -> tuple[Group, bool]:
@@ -668,7 +696,7 @@ def apply_group(
     )
     if merged is None:
         return existing, False
-    row = _checked_row(Group, GroupIn, merged)
+    row = _group_row(merged, existing=existing)
     delta = _quota(db, Group, user_id, existing, row)
     values = {name: row[name] for name in _GROUP} | {"user_id": user_id}
     saved = _save(db, Group, user_id, rev, values, ["id"], existed=existing is not None, only_new=only_new)
@@ -867,7 +895,7 @@ _HABIT_RULES: dict[str, Any] = {
 }
 
 
-def _habit_row(merged: dict[str, Any], *, starts: bool) -> dict[str, Any]:
+def _habit_row(merged: dict[str, Any], *, starts: bool, existing: Habit | None = None) -> dict[str, Any]:
     """The row to store for a change of a habit, checked against every rule but
     the quotas and what it points to. ``starts``: the change says its start date."""
     if (
@@ -899,6 +927,7 @@ def _habit_row(merged: dict[str, Any], *, starts: bool) -> dict[str, Any]:
                 )
             merged = {**merged, "schedule": shorter}
     row = _checked_row(Habit, HabitIn, merged)
+    _check_single_line(existing, row, "name")
     if not row["deleted"]:
         if starts:
             _future(row["start_date"])
@@ -923,7 +952,7 @@ def apply_habit(
     existing, merged = _merge(db, Habit, fields["id"], user_id, fields, **_HABIT_RULES, only_new=only_new)
     if merged is None:
         return existing, False
-    row = _habit_row(merged, starts=existing is None or "start_date" in fields)
+    row = _habit_row(merged, starts=existing is None or "start_date" in fields, existing=existing)
     if existing is not None and row["kind"] != existing.kind:
         raise Rejected("kind_changed", "A habit's kind can't be changed")
     # Active: neither archived nor deleted. Restoring an archived habit adds one.
@@ -1187,6 +1216,13 @@ _JOURNAL_RULES: dict[str, Any] = {
 }
 
 
+def _journal_row(merged: dict[str, Any], *, existing: Journal | None = None) -> dict[str, Any]:
+    """The row to store for a change of a journal, checked against every rule but the quota."""
+    row = _checked_row(Journal, JournalIn, merged)
+    _check_single_line(existing, row, "name")
+    return row
+
+
 def apply_journal(
     db: Session, user_id: int, fields: dict[str, Any], *, only_new: bool = False
 ) -> tuple[Journal, bool]:
@@ -1199,7 +1235,7 @@ def apply_journal(
         (existing is not None and existing.is_main) or (existing is None and merged.get("is_main"))
     ):
         raise Rejected("main_journal", "The main journal can't be deleted.")
-    row = _checked_row(Journal, JournalIn, merged)
+    row = _journal_row(merged, existing=existing)
     if existing is not None and row["is_main"] != existing.is_main:
         if row["is_main"]:
             raise Rejected("main_journal", "Only one main journal is allowed.")
@@ -1256,10 +1292,11 @@ _JOURNAL_ENTRY_RULES: dict[str, Any] = {
 }
 
 
-def _journal_entry_row(merged: dict[str, Any]) -> dict[str, Any]:
+def _journal_entry_row(merged: dict[str, Any], *, existing: JournalEntry | None = None) -> dict[str, Any]:
     """The row to store for a change of a journal entry, checked against every
     rule but the limits and what it points to."""
     row = _checked_row(JournalEntry, JournalEntryIn, merged)
+    _check_single_line(existing, row, "title", "source_label")
     if not row["deleted"]:
         _future(row["day"])
     return row
@@ -1281,7 +1318,7 @@ def apply_journal_entry(
     )
     if merged is None:
         return existing, False
-    row = _journal_entry_row(merged)
+    row = _journal_entry_row(merged, existing=existing)
     if not row["deleted"]:
         if row["journal_id"] is None:
             journal_id = ensure_main_journal(db, user_id).id
@@ -1294,7 +1331,7 @@ def apply_journal_entry(
         habit_id = _own_habit(db, user_id, row["habit_id"])
         category_id = _own_category(db, user_id, row["category_id"]) if habit_id is None else None
         source_label = (
-            forced_source_label
+            one_line(forced_source_label)[:60]
             if forced_source_label is not None
             else (existing.source_label if existing is not None else "")
         )
@@ -1486,7 +1523,7 @@ def new_journals() -> NewRows:
 
 def new_journal(fields: dict[str, Any]) -> dict[str, Any]:
     """The row ``apply_journal`` would store for a new journal that isn't the main one."""
-    return _checked_row(Journal, JournalIn, _merged(None, fields, **_JOURNAL_RULES))  # type: ignore[arg-type]
+    return _journal_row(_merged(None, fields, **_JOURNAL_RULES))  # type: ignore[arg-type]
 
 
 def new_journal_entries() -> NewRows:

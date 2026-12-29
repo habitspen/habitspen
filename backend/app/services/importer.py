@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,7 @@ from ..models import (
     JournalEntry,
     JournalPrompt,
 )
+from ..schemas import with_names_on_one_line
 from . import store
 
 
@@ -49,6 +50,13 @@ class ImportPayload(BaseModel):
     journals: list[dict[str, Any]] = Field(default_factory=list, max_length=64)
     journal_entries: list[dict[str, Any]] = Field(default_factory=list, max_length=50_000)
     journal_prompts: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def _names_on_one_line(self) -> "ImportPayload":
+        """A file saved before names had to be one line is still imported whole."""
+        for rows in (self.categories, self.habits, self.journals, self.journal_entries):
+            rows[:] = map(with_names_on_one_line, rows)
+        return self
 
 
 class ImportCounts(BaseModel):

@@ -40,7 +40,7 @@ export default function NotMePage() {
     const done = secure.data;
     const signedOut = (
       <>
-        Every device was logged out
+        Every device was logged out and your old password no longer works
         {done.restored_email && (
           <>
             , and the account&apos;s email is <Email>{done.email}</Email> again
@@ -112,6 +112,7 @@ export default function NotMePage() {
       }
     >
       <ul className="hp-list">
+        <li>Your current password stops working right away.</li>
         <li>Every device is logged out, this one too.</li>
         <li>
           Any change waiting for confirmation, such as a new email address, is

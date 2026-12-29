@@ -137,9 +137,11 @@ export default function HelpPage() {
         <section>
           <h2>An email about something you didn&apos;t do</h2>
           <p>
-            Press &ldquo;This wasn&apos;t me&rdquo; in that email. It signs out
-            every device, cancels any change waiting for confirmation, and sends
-            you a code to choose a new password.
+            Press &ldquo;This wasn&apos;t me&rdquo; in that email. It blocks
+            your current password, signs out every device, cancels any change
+            waiting for confirmation, and sends you a code to choose a new
+            password. If the code is late, use &ldquo;Forgot password?&rdquo; to
+            get another.
           </p>
         </section>
 

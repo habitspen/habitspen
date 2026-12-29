@@ -21,7 +21,9 @@ from sqlalchemy import func, select, update
 
 from . import ai_connections, gate, housekeeping, passwords
 from .db import SessionLocal, act_as
-from .models import AuthSession, EmailLink, User
+from .models import LINK_NOT_ME, AuthSession, EmailLink, User
+from .routers.account import BAD_EMAIL, _EMAIL
+from .schemas import has_invisible_char, has_line_break
 from .security import hash_password
 from .services import store
 from .services.store import now_ms
@@ -39,7 +41,14 @@ def _ask_password(given: str | None, email: str) -> str:
 
 
 def create_user(email: str, name: str, password: str | None) -> None:
-    email = email.strip().lower()
+    email = email.strip(" ").lower()
+    if has_invisible_char(email) or not _EMAIL.fullmatch(email):
+        sys.exit(BAD_EMAIL)
+    if "\x00" in name or has_line_break(name):
+        sys.exit("Display name must be a single line without NUL characters.")
+    name = name.strip()
+    if len(name) > 100:
+        sys.exit("Display name must be at most 100 characters.")
     with SessionLocal() as db:
         if gate.account_for_email(db, email) is not None:
             sys.exit(f"An account for {email} already exists.")
@@ -79,7 +88,8 @@ def set_password(email: str, password: str | None) -> None:
         user.email_verified = True
         user.choose_password = False
         # Sign every device out; they must log in with the new password. AI
-        # apps and keys, and any emailed link still open, stop working too.
+        # apps and keys, and any emailed link still open (other than open
+        # "This wasn't me" links), stop working too.
         now = now_ms()
         db.execute(
             update(AuthSession)
@@ -88,7 +98,13 @@ def set_password(email: str, password: str | None) -> None:
         )
         ai_connections.end_all(db, user.id, now)
         db.execute(
-            update(EmailLink).where(EmailLink.user_id == user.id, EmailLink.used_at.is_(None)).values(used_at=now)
+            update(EmailLink)
+            .where(
+                EmailLink.user_id == user.id,
+                EmailLink.used_at.is_(None),
+                EmailLink.purpose != LINK_NOT_ME,
+            )
+            .values(used_at=now)
         )
         db.commit()
     print(f"Password updated for {email}. All devices were signed out, all AI apps and keys disconnected.")

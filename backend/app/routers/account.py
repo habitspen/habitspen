@@ -19,7 +19,9 @@ Rules every route here keeps:
 - **Links** carry 256 random bits after "#" (never sent to a server by the
   browser), are stored only as SHA-256 hashes (models.EmailLink), work once, and
   run out (app/config.py). Using one uses up the account's other open links of
-  that kind; a new password or a new address uses up all of them.
+  that kind; a new password or a new address uses up every other open link
+  except "This wasn't me" links, which keep working for their 7 days until
+  pressed.
 - **Password reset codes** (the owner's choice, 24 November 2026): "Forgot
   password?" and "This wasn't me" email six digits instead of a link. Only the
   newest code of an account works, for ``reset_code_minutes``; wrong tries are
@@ -84,6 +86,7 @@ from ..schemas import (
     SignUpIn,
     TokenIn,
     VerifyIn,
+    has_invisible_char,
 )
 from ..security import SESSION_COOKIE, hash_password, hash_token, new_session_token, verify_password
 from ..services import store
@@ -119,8 +122,8 @@ _EMAIL = re.compile(r"[^@\s]+@[^@\s.][^@\s]*\.[^@\s.]+")
 
 
 def _email(value: str) -> str:
-    email = value.strip().lower()
-    if not _EMAIL.fullmatch(email):
+    email = value.strip(" ").lower()
+    if has_invisible_char(email) or not _EMAIL.fullmatch(email):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, BAD_EMAIL)
     return email
 
@@ -221,8 +224,10 @@ def _code_hash(user_id: int, created_at: int, code: str) -> str:
 
 def _new_reset_code(db: Session, user: User) -> str:
     """A fresh 6-digit code for this account (the caller emails it). Its older
-    open codes stop working, and the wrong tries on its address start again."""
+    open codes and any reset already begun from an older code stop working, and
+    the wrong tries on its address start again."""
     _use_up(db, user.id, LINK_RESET_CODE)
+    _use_up(db, user.id, LINK_RESET)
     code = f"{secrets.randbelow(1_000_000):06d}"
     now = now_ms()
     db.add(
@@ -239,10 +244,16 @@ def _new_reset_code(db: Session, user: User) -> str:
 
 
 def _use_up(db: Session, user_id: int, purpose: str | None = None) -> None:
-    """Every open link of this account (of one kind, if given) stops working."""
+    """Every open link of this account (of one kind, if given) stops working.
+
+    With ``purpose`` omitted, open ``not_me`` links are left untouched so a
+    later password or email change cannot cancel a 7-day "This wasn't me" link.
+    """
     condition = [EmailLink.user_id == user_id, EmailLink.used_at.is_(None)]
     if purpose is not None:
         condition.append(EmailLink.purpose == purpose)
+    else:
+        condition.append(EmailLink.purpose != LINK_NOT_ME)
     db.execute(update(EmailLink).where(*condition).values(used_at=now_ms()))
 
 
@@ -568,6 +579,7 @@ def forgot_password(body: EmailIn, request: Request, background: BackgroundTasks
         # Also for an account not yet confirmed: the code proves the address,
         # so using it confirms the account too.
         act_as(db, found.user_id)
+        lock_user(db, found.user_id)
         user = db.get(User, found.user_id)
         assert user is not None
         code = _new_reset_code(db, user)
@@ -638,6 +650,7 @@ def check_reset_code(body: ResetCodeIn, request: Request, db: DbDep) -> ResetCod
     user = db.get(User, code.user_id)
     assert user is not None
     code.used_at = now_ms()
+    _use_up(db, user.id, LINK_RESET)
     limits.give_back(db, key, stamps)
     limits.forget(db, [(limits.RESET_CODE_TRIES, email)])
     token = _new_link(db, user, LINK_RESET, settings.reset_link_minutes * MINUTE_MS)
@@ -809,11 +822,13 @@ def confirm_deletion(
 
 @router.post("/not-me", response_model=NotMeOut)
 def not_me(body: TokenIn, request: Request, response: Response, background: BackgroundTasks, db: DbDep) -> NotMeOut:
-    """"This wasn't me", from a security email (app/activity.py): every
-    device signed out, every open link used up, the old address back if the
-    email was changed, known devices forgotten, and a fresh reset code sent
-    (the page then asks for it). The link itself never sets a password (the
-    owner's choice)."""
+    """"This wasn't me", from a security email (app/activity.py): blocks the
+    current password right away, signs out every device, disconnects every AI
+    app and key, ends open change/reset/deletion links, puts the old address
+    back if the email was changed, forgets known devices, and sends a fresh
+    reset code (the page then asks for it, and "Forgot password?" also works
+    if that email is late). The link itself never sets a password (the owner's
+    choice, 29 Dec 2026)."""
     cookie_owner = _cookie_owner(db, request)
     link, user = _find_link(db, request, body.token, LINK_NOT_ME)
     restored = False
@@ -829,6 +844,10 @@ def not_me(body: TokenIn, request: Request, response: Response, background: Back
             user.email = target
             user.email_verified = True
             restored = True
+    # Block the old password right away with an unguessable hash so login
+    # timing stays identical and older releases need no special case.
+    user.password_hash = hash_password(secrets.token_urlsafe(32))
+    user.choose_password = False
     now = now_ms()
     db.execute(
         update(AuthSession)
@@ -836,11 +855,32 @@ def not_me(body: TokenIn, request: Request, response: Response, background: Back
         .values(revoked_at=now)
     )
     ai_connections.end_all(db, user.id, now)
+    link.used_at = now
     _use_up(db, user.id)
+    if restored:
+        # "This wasn't me" links issued after this email change went to the
+        # later address; end them so nobody holding them can undo the recovery.
+        db.execute(
+            update(EmailLink)
+            .where(
+                EmailLink.user_id == user.id,
+                EmailLink.purpose == LINK_NOT_ME,
+                EmailLink.used_at.is_(None),
+                EmailLink.created_at > link.created_at,
+            )
+            .values(used_at=now)
+        )
     activity.forget_devices(db, user.id)
     device, _ = activity.request_device(request)
     activity.record(db, user.id, "signed_out_everywhere", device=device, ip=client_ip(request))
-    limits.forget(db, [(limits.SIGN_IN_ACCOUNT, user.email), (limits.PASSWORD_CHECK, str(user.id))])
+    limits.forget(
+        db,
+        [
+            (limits.SIGN_IN_ACCOUNT, user.email),
+            (limits.PASSWORD_CHECK, str(user.id)),
+            (limits.EMAILS_TO, user.email),
+        ],
+    )
     sent = mail.available()
     code = _new_reset_code(db, user) if sent else ""
     db.commit()

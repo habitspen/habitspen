@@ -62,6 +62,7 @@ from ..schemas import (
     SyncOut,
     describe,
     is_uuid,
+    with_names_on_one_line,
 )
 from ..services import store
 from ..versions import require_android
@@ -88,6 +89,7 @@ TABLES: list[tuple[str, type, type[BaseModel], type[BaseModel], Any]] = [
 
 def _parse(schema: type[BaseModel], raw: Any) -> dict[str, Any]:
     """The fields the device sent, checked; only those it actually sent."""
+    raw = with_names_on_one_line(raw)
     try:
         return schema.model_validate(raw).model_dump(exclude_unset=True)
     except ValidationError as error:

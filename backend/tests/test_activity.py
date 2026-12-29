@@ -281,8 +281,9 @@ def test_not_me_signs_out_everywhere_and_sends_a_reset_code():
     reply = anon.post("/api/auth/not-me", json={"token": not_me})
     assert reply.status_code == 200, reply.text
     assert reply.json() == {"email": EMAIL, "restored_email": False, "reset_sent": True}
-    # Every device out, the open email change cancelled, the link used up.
+    # Every device out, old password blocked right away, the open email change cancelled, the link used up.
     assert web.get("/api/auth/me").status_code == phone.get("/api/auth/me").status_code == 401
+    assert anon.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD}).status_code == 401
     assert anon.post("/api/auth/email/confirm", json={"token": change}).status_code == 410
     assert anon.post("/api/auth/not-me", json={"token": not_me}).status_code == 410
     # A fresh reset code went to the account's address; it works.
@@ -321,6 +322,101 @@ def test_not_me_keeps_an_address_another_account_took_meanwhile():
     add_account(EMAIL, "someone else's password")  # someone signed up with the freed address
     reply = browser().post("/api/auth/not-me", json={"token": not_me})
     assert reply.json() == {"email": "new@example.com", "restored_email": False, "reset_sent": True}
+
+
+def test_not_me_blocks_old_password_and_forgot_password_still_recovers():
+    """Owner decision (29 Dec 2026): "This wasn't me" blocks the old password
+    at once, and if its reset email is late, "Forgot password?" still works
+    right away so nobody is locked out."""
+    sign_in_emails()
+    sign_in()
+    phone_sign_in("phone-id-1")
+    not_me = sent(EMAIL)[-1].token()
+    anon = browser()
+    # Even if an email cooldown was already active on this address, not-me
+    # clears it so "Forgot password?" works straight away if the code is late.
+    assert anon.post("/api/auth/password/forgot", json={"email": EMAIL}).status_code == 202
+
+    reply = anon.post("/api/auth/not-me", json={"token": not_me})
+    assert reply.status_code == 200 and reply.json()["reset_sent"] is True
+    not_me_code = sent(EMAIL)[-1].code()
+
+    # Old password fails immediately on both web and phone.
+    assert anon.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD}).status_code == 401
+    assert (
+        TestClient(app, headers=PHONE_APP)
+        .post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD, "platform": "android"})
+        .status_code
+        == 401
+    )
+
+    # Suppose the not-me email is late: "Forgot password?" works immediately.
+    assert anon.post("/api/auth/password/forgot", json={"email": EMAIL}).status_code == 202
+    fresh_code = sent(EMAIL)[-1].code()
+    if fresh_code != not_me_code:
+        assert anon.post("/api/auth/password/code", json={"email": EMAIL, "code": not_me_code}).status_code == 400
+    token = reset_token(anon, EMAIL, fresh_code)
+    assert anon.post("/api/auth/password/reset", json={"token": token, "new_password": "recovered password 1"}).status_code == 204
+    assert anon.post("/api/auth/login", json={"email": EMAIL, "password": "recovered password 1"}).status_code == 200
+
+
+def test_not_me_link_survives_password_change_reset_cli_and_email_changes():
+    """Open "This wasn't me" links survive later password changes, resets, CLI
+    password updates, and further email changes; only pressing their own button
+    (or the 7-day expiry) ends them, and restoring an email invalidates newer
+    "This wasn't me" links sent to the hijacker's address."""
+    from app import cli
+
+    # 1. Email change -> password change (cancels other open links, keeps not-me).
+    web = sign_in()
+    assert web.post("/api/auth/email", json={"new_email": "atk1@example.com", "password": PASSWORD}).status_code == 202
+    assert browser().post("/api/auth/email/confirm", json={"token": sent("atk1@example.com")[-1].token()}).status_code == 200
+    victim_not_me = sent(EMAIL)[-1].token()
+    assert web.post("/api/auth/email", json={"new_email": "pending@example.com", "password": PASSWORD}).status_code == 202
+    pending_change = sent("pending@example.com")[-1].token()
+
+    assert web.post("/api/auth/password", json={"current_password": PASSWORD, "new_password": "attacker pass 1"}).status_code == 204
+    assert browser().post("/api/auth/email/confirm", json={"token": pending_change}).status_code == 410
+    assert browser().post("/api/auth/links/check", json={"token": victim_not_me}).status_code == 200
+
+    # 2. Password reset on the attacker's address still leaves victim_not_me alive.
+    anon = browser()
+    assert anon.post("/api/auth/password/forgot", json={"email": "atk1@example.com"}).status_code == 202
+    reset_tok = reset_token(anon, "atk1@example.com")
+    assert anon.post("/api/auth/password/reset", json={"token": reset_tok, "new_password": "attacker pass 2"}).status_code == 204
+    assert anon.post("/api/auth/links/check", json={"token": victim_not_me}).status_code == 200
+
+    # 3. Second email change (atk1 -> atk2) and attacker clicking their own newer
+    #    not-me link still leave victim's older not-me link alive.
+    atk_web = sign_in(email="atk1@example.com", password="attacker pass 2")
+    assert atk_web.post("/api/auth/email", json={"new_email": "atk2@example.com", "password": "attacker pass 2"}).status_code == 202
+    assert anon.post("/api/auth/email/confirm", json={"token": sent("atk2@example.com")[-1].token()}).status_code == 200
+    atk1_not_me = sent("atk1@example.com")[-1].token()
+    assert atk_web.post("/api/auth/password", json={"current_password": "attacker pass 2", "new_password": "attacker pass 3"}).status_code == 204
+    atk2_pw_not_me = sent("atk2@example.com")[-1].token()
+    assert anon.post("/api/auth/not-me", json={"token": atk2_pw_not_me}).status_code == 200
+    assert anon.post("/api/auth/links/check", json={"token": victim_not_me}).status_code == 200
+
+    # 4. Victim recovers with their 7-day link: email returns to EMAIL, and the
+    #    newer atk1_not_me link sent after the hijack is ended so it cannot undo recovery.
+    recover = anon.post("/api/auth/not-me", json={"token": victim_not_me})
+    assert recover.status_code == 200 and recover.json() == {"email": EMAIL, "restored_email": True, "reset_sent": True}
+    assert anon.post("/api/auth/not-me", json={"token": atk1_not_me}).status_code == 410
+    assert anon.post("/api/auth/not-me", json={"token": victim_not_me}).status_code == 410
+
+    # 5. CLI set-password ends other open links (delete) but keeps open not-me links.
+    reset_tok2 = reset_token(anon, EMAIL, sent(EMAIL)[-1].code())
+    assert anon.post("/api/auth/password/reset", json={"token": reset_tok2, "new_password": "owner fresh pass 1"}).status_code == 204
+    fresh_not_me = sent(EMAIL)[-1].token()
+    with OwnerSession() as db:
+        limits.forget(db, [(limits.EMAILS_TO, EMAIL)])
+        db.commit()
+    assert anon.post("/api/auth/delete/request", json={"email": EMAIL}).status_code == 202
+    delete_tok = sent(EMAIL)[-1].token()
+    cli.set_password(EMAIL, "owner cli pass 2")
+    assert anon.post("/api/auth/delete/confirm", json={"token": delete_tok}).status_code == 410
+    assert anon.post("/api/auth/links/check", json={"token": fresh_not_me}).status_code == 200
+    assert anon.post("/api/auth/not-me", json={"token": fresh_not_me}).status_code == 200
 
 
 # ---------------------------------------------------------------- accounts kept apart, export, clean-up

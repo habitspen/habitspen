@@ -236,7 +236,7 @@ class EmailLink(Base):
 
     A link works once, until ``expires_at``. Using one uses up every other
     open link of the same account and purpose; resetting the password or
-    changing the email uses up all of them.
+    changing the email uses up every other open link except ``not_me`` links.
     """
 
     __tablename__ = "email_links"
