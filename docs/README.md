@@ -11,7 +11,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 | **Backend & database** | [backend/AGENTS.md](../backend/AGENTS.md) | [architecture/backend-data-and-sync.md](architecture/backend-data-and-sync.md), [architecture/backend-security-and-ops.md](architecture/backend-security-and-ops.md) |
 | **Web app (`Next.js`)** | [frontends/browser/AGENTS.md](../frontends/browser/AGENTS.md) | [architecture/web-architecture.md](architecture/web-architecture.md), [architecture/web-verification-and-gotchas.md](architecture/web-verification-and-gotchas.md) |
 | **Android app (Kotlin)** | [frontends/android/AGENTS.md](../frontends/android/AGENTS.md) | [architecture/mobile-architecture.md](architecture/mobile-architecture.md), [architecture/mobile-gotchas.md](architecture/mobile-gotchas.md), [product/play-store-release.md](product/play-store-release.md), [plans/kotlin-android-rebuild/README.md](plans/kotlin-android-rebuild/README.md), [plans/kotlin-android-rebuild/two-laptops.md](plans/kotlin-android-rebuild/two-laptops.md), [stages.md](plans/kotlin-android-rebuild/stages.md), [stage-f.md](plans/kotlin-android-rebuild/stage-f.md), [stage-e.md](plans/kotlin-android-rebuild/stage-e.md), [stage-d.md](plans/kotlin-android-rebuild/stage-d.md), [stage-c.md](plans/kotlin-android-rebuild/stage-c.md), [stage-b.md](plans/kotlin-android-rebuild/stage-b.md), [stage-b-screens.md](plans/kotlin-android-rebuild/stage-b-screens.md), [stage-b-check.md](plans/kotlin-android-rebuild/stage-b-check.md), [stage-a.md](plans/kotlin-android-rebuild/stage-a.md) |
-| **Deploy, VPS, nginx, backups** | [deploy/README.md](../deploy/README.md) | [operations/](operations/) (3 focused runbooks) |
+| **Deploy, VPS, nginx, backups** | [deploy/README.md](../deploy/README.md) | [operations/](operations/) (focused runbooks) |
 | **Testing, CI & benchmarks** | [AGENTS.md](../AGENTS.md) | [architecture/testing.md](architecture/testing.md) |
 
 ---
@@ -45,6 +45,7 @@ Structured documentation for the **Habits Pen** monorepo (`habitspen.com`, `web.
 ### 3. Production Operations (`docs/operations/`)
 - [backups-and-restore.md](operations/backups-and-restore.md) — WAL-G continuous encrypted backups, Backblaze B2 setup/limits, PITR & lost-server restore
 - [email-and-monitoring.md](operations/email-and-monitoring.md) — Resend SMTP setup/limits, structured logs, Sentry, watchdog alerts, Discord & UptimeRobot
+- [git-branches.md](operations/git-branches.md) — For the owner: what the branches in `git branch -a` are, and how to clear them away
 - [vps-hardening.md](operations/vps-hardening.md) — Ubuntu VPS host firewall (`ufw`), SSH hardening, `fail2ban`, `sysctl`, swap, and DDoS/Cloudflare notes
 - [pipeline-threat-review-2026-12.md](operations/pipeline-threat-review-2026-12.md) — Full workflow, script, Dockerfile, and GitHub Settings threat review (`threats.md`, `zizmor`, `gitleaks`)
 

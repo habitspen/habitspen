@@ -123,3 +123,9 @@ The owner wants the whole application tested for data leaks, security holes, bug
 | **Z2** | An address is signed up twice before it is confirmed: who decides the password? | **The person with the email.** The link then asks for the password. This changes the choice of 25 Nov 2026 ("Option A": signing up again quietly replaces name and password); no second email within a minute stays | Built 29 Dec 2026 (same log) |
 | **Z3** | May an AI app see notes on days and habits without the journal permission? | **No, for now they come back empty.** The owner is going to redesign the AI connection | Built 29 Dec 2026 (same log) |
 | **Z4** | Who writes the account emails? | **The owner redesigns them all**, so that each one says plainly what it is about (confirming, a new password). Agents leave their design alone | Open, with the owner |
+
+## Deploys and Restarts (29 December 2026)
+
+| ID | Question | Chosen | Status |
+|---|---|---|---|
+| **DR1** | What protects a deploy from a restart of the server? | **A command of our own, `sudo habits-reboot`,** in place of `sudo reboot`: it waits for a running deploy and holds back new ones. Offered and not chosen: a pipeline that waits for a restarting server, and blocking every restart | Built 29 Dec 2026 ([log](../logs/work/2026-12/2026-12-29-safe-reboot.md)) |

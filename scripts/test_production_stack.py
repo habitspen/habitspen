@@ -632,7 +632,10 @@ def install_deploy_scripts(files: dict[str, str] | None = None) -> subprocess.Co
     sent with Windows line endings, as from the owner's PC. With files, those
     of another version (deploy_files) instead of this working tree's."""
     as_root("rm -rf /root/deploy-files && mkdir -p /root/deploy-files")
-    for name in (*SCRIPTS, "deploy-install.sh"):
+    names = [*SCRIPTS, "deploy-install.sh"]
+    if files is None or "habits-reboot" in files:
+        names.append("habits-reboot")
+    for name in names:
         text = files[name] if files is not None else (ROOT / "deploy" / name).read_bytes().decode()
         text = text.replace("\r\n", "\n")
         if name != "deploy-install.sh":
@@ -1537,6 +1540,9 @@ def main() -> int:
     say(f"The live version: {live[:9]} ({source})")
     PREV.update(deploy_files(live, (*SCRIPTS, "deploy-install.sh", "docker-compose.yml", "setup-server.sh",
                                     *NGINX_FILES)))
+    # Versions from before 29 December 2026 don't have it.
+    if run("git", "-C", str(ROOT), "cat-file", "-e", f"{live}:deploy/habits-reboot", check_rc=False).returncode == 0:
+        PREV.update(deploy_files(live, ("habits-reboot",)))
     cleanup()
     run("docker", "network", "create", *LABEL, NETWORK)
     started = time.time()

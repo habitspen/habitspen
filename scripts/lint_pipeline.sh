@@ -27,13 +27,13 @@ pull_if_missing "$actionlint"
 pull_if_missing "$zizmor"
 pull_if_missing "$shellcheck"
 
-# Every shell script of the project, and the two in deploy/ without an ending.
+# Every shell script of the project, and the three in deploy/ without an ending.
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     mapfile -t scripts < <(git ls-files --cached --others --exclude-standard -- '*.sh' ':!.agents' ':!.claude' \
-        deploy/habits-deploy deploy/habits-switch-slot)
+        deploy/habits-deploy deploy/habits-switch-slot deploy/habits-reboot)
 else
     # Inside scripts/test_like_github.py (/project holds only tracked/non-ignored files, no .git).
-    mapfile -t scripts < <(find . -type f \( -name '*.sh' -o -path './deploy/habits-deploy' -o -path './deploy/habits-switch-slot' \) \
+    mapfile -t scripts < <(find . -type f \( -name '*.sh' -o -path './deploy/habits-deploy' -o -path './deploy/habits-switch-slot' -o -path './deploy/habits-reboot' \) \
         ! -path './.agents/*' ! -path './.claude/*' | sed 's|^\./||' | LC_ALL=C sort)
 fi
 

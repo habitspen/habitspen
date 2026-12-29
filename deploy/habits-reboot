@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Restarts the server without cutting a deploy in half. Use it in place of
+# "sudo reboot" (deploy/README.md, "Day to Day"):
+#   sudo habits-reboot
+#
+# Installed into /usr/local/lib/habits-deploy/ (owned by root), with the link
+# /usr/local/sbin/habits-reboot, by deploy-install.sh.
+#
+# 1. Stops, changing nothing, if the sites would not come back by themselves:
+#    nginx's settings have an error, or nginx or Docker doesn't start with the
+#    server.
+# 2. From now on new deploys are refused (habits-deploy looks at $WAITING).
+# 3. Waits until a running deploy has ended, at most half an hour. Ctrl+C
+#    calls everything off, and deploys work again at once.
+# 4. Restarts the server.
+#
+# Both locks belong to this process: however it ends, they are gone with it.
+# "sudo reboot", automatic updates and the hosting company's panel know nothing
+# of them and restart the server at once.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+LOCK=/var/lib/habits-deploy/lock # held by a running deploy
+WAITING=/run/habits-reboot       # held while a restart is waiting
+LIMIT=1800
+
+say() { printf '[reboot] %s\n' "$*"; }
+fail() { say "NOT RESTARTED: $*"; exit 1; }
+
+[ "$(id -u)" = 0 ] || fail "run it with sudo"
+[ "$#" -eq 0 ] || fail "it takes no options"
+[ -f "$LOCK" ] || fail "$LOCK is missing (run sudo bash deploy-install.sh)"
+
+nginx -t >/dev/null 2>&1 || fail "nginx's settings have an error, so the sites would stay away. See: sudo nginx -t"
+for service in nginx docker; do
+    systemctl is-enabled --quiet "$service" ||
+        fail "$service doesn't start with the server. Change that with: sudo systemctl enable $service"
+done
+
+exec 8>"$WAITING"
+flock -n 8 || fail "another habits-reboot is already waiting"
+exec 9<"$LOCK"
+if ! flock -n 9; then
+    say "A deploy is running. The server restarts as soon as it has ended (Ctrl+C calls it off)."
+    until flock -n 9; do
+        [ "$SECONDS" -lt "$LIMIT" ] || fail "the deploy is still running after half an hour. Look at it on GitHub first."
+        sleep 1
+    done
+    say "The deploy has ended."
+fi
+
+say "Restarting now. The sites are away for about a minute; then look at https://web.habitspen.com/api/health"
+systemctl reboot
+# Holds the locks until the server goes down.
+sleep 300
+fail "the server is still running five minutes later. See: systemctl list-jobs"

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Installs the deploy scripts on the server and ties GitHub's deploy key to
 # them (deploy/README.md, "The deploy key"). Run it on the server, with sudo,
-# from the folder holding it and the four files it installs:
+# from the folder holding it and the six files it installs:
 #   sudo bash deploy-install.sh [--key habits_deploy.pub] [--user NAME]
 #
 # 1. Installs habits-deploy, remote-deploy.sh, compose-policy.py, backups.sh
 #    and habits-switch-slot into /usr/local/lib/habits-deploy/, owned by root
 #    (so nothing but sudo can change what the key runs), and links
 #    /usr/local/bin/habits-deploy to the first. Windows line endings are removed.
+#    Also habits-reboot ("sudo habits-reboot": a restart that waits for a
+#    running deploy), linked in /usr/local/sbin, and the lock both use. The
+#    deploy key can't run it, and it isn't part of the checksum.
 # 2. In the deploy user's ~/.ssh/authorized_keys, puts
 #      restrict,command="/usr/local/bin/habits-deploy"
 #    in front of the deploy key: from then on that key can only deploy (no
@@ -28,6 +31,8 @@ set -euo pipefail
 LIB=/usr/local/lib/habits-deploy
 LINK=/usr/local/bin/habits-deploy
 FILES=(habits-deploy remote-deploy.sh compose-policy.py backups.sh habits-switch-slot)
+REBOOT_LINK=/usr/local/sbin/habits-reboot
+LOCK=/var/lib/habits-deploy/lock
 FORCED="restrict,command=\"$LINK\""
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
@@ -49,14 +54,14 @@ done
 HOME_DIR="$(getent passwd "$USER_NAME" | cut -d: -f6)"
 [ -n "$HOME_DIR" ] || fail "there is no user $USER_NAME"
 command -v python3 >/dev/null || fail "python3 is missing (sudo apt install python3)"
-for file in "${FILES[@]}"; do
+for file in "${FILES[@]}" habits-reboot; do
     [ -f "$HERE/$file" ] || fail "$file must be next to this script"
 done
 
 # ---------------------------------------------------------------- 1. scripts
 
 mkdir -p "$LIB.new"
-for file in "${FILES[@]}"; do
+for file in "${FILES[@]}" habits-reboot; do
     tr -d '\r' <"$HERE/$file" >"$LIB.new/$file"
 done
 chown -R root:root "$LIB.new"
@@ -66,7 +71,11 @@ if [ -d "$LIB" ]; then mv "$LIB" "$LIB.old"; fi
 mv "$LIB.new" "$LIB"
 rm -rf "$LIB.old"
 ln -sfn "$LIB/habits-deploy" "$LINK"
-say "installed ${FILES[*]} into $LIB (owned by root)"
+ln -sfn "$LIB/habits-reboot" "$REBOOT_LINK"
+# Never replaced: a deploy running now may hold it.
+install -d -m 755 "$(dirname "$LOCK")"
+[ -f "$LOCK" ] || install -m 644 /dev/null "$LOCK"
+say "installed ${FILES[*]} habits-reboot into $LIB (owned by root)"
 say "scripts checksum: $(cd "$LIB" && cat "${FILES[@]}" | sha256sum | cut -d' ' -f1)"
 
 # ---------------------------------------------------------------- 2. the key

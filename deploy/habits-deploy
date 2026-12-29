@@ -14,6 +14,9 @@
 # next to it; the request names their checksum so that a version needing
 # newer scripts stops here, before changing anything. The compose file is only
 # used after compose-policy.py allows it (remote-deploy.sh).
+#
+# One deploy at a time, and none while the server is about to restart
+# (habits-reboot): both hold the lock below.
 set -euo pipefail
 # Not whatever PATH the SSH server happens to give a forced command.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -21,6 +24,8 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 LIB="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 SCRIPTS=(habits-deploy remote-deploy.sh compose-policy.py backups.sh habits-switch-slot)
 INCOMING="$HOME/habit-tracker/incoming"
+LOCK=/var/lib/habits-deploy/lock # made by deploy-install.sh
+WAITING=/run/habits-reboot       # held by habits-reboot while it waits
 
 refuse() {
     printf '[deploy] REFUSED: %s\n' "$*" >&2
@@ -48,6 +53,24 @@ if [ "$installed" != "$EXPECTED" ]; then
     printf '[deploy] Install them first (deploy/README.md, "Updating the deploy scripts"), then re-run this deploy.\n'
     printf '[deploy] The site keeps running the version it had.\n'
     exit 1
+fi
+
+stop_unchanged() {
+    printf '\n[deploy] STOPPED before changing anything: %s\n' "$1"
+    printf '[deploy] The site keeps running the version it had.\n'
+    exit 1
+}
+reboot_waits() { [ -e "$WAITING" ] && ! flock -n -s "$WAITING" true; }
+RESTARTING="the server is about to restart (sudo habits-reboot).
+[deploy] Once it is back, re-run this job on GitHub, or push again."
+[ -r "$LOCK" ] || stop_unchanged "$LOCK is missing (run sudo bash deploy-install.sh on the server)."
+if reboot_waits; then stop_unchanged "$RESTARTING"; fi
+# Held until this script and all it starts have ended, also if the connection
+# breaks off. Reading is enough to hold it, so only root can change the file.
+exec 9<"$LOCK"
+if ! flock -n 9; then
+    if reboot_waits; then stop_unchanged "$RESTARTING"; fi
+    stop_unchanged "another deploy is still running. Wait for it, then re-run this job."
 fi
 
 # The registry token, then the compose file (at most 1 MB).

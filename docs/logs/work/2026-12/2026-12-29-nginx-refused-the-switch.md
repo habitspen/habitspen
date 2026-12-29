@@ -52,7 +52,7 @@ Deploy scripts, their tests and documents.
 
 ## Follow-up
 
-- Protection against reboots during a deploy: the owner chooses.
+- Protection against reboots during a deploy: chosen and built the same day ([log](2026-12-29-safe-reboot.md)).
 
 ## Files changed
 

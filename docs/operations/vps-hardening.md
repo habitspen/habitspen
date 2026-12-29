@@ -74,6 +74,8 @@ sudo apt-get install -y unattended-upgrades apt-listchanges
 sudo dpkg-reconfigure -plow unattended-upgrades
 ```
 
+Some updates wait for a restart (`ls /var/run/reboot-required`). Do it with `sudo habits-reboot`, which waits for a running deploy.
+
 ---
 
 ## 4. `fail2ban` for SSH & Repeated Auth Abuse
