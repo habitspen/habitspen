@@ -102,3 +102,14 @@ The owner: *"ensure that pushing the code does some basic checks but does not br
 | **W1** | Bring the Android app's four accent colours to the web app? | **Yes**: the same names, colours, wording and behaviour in **Settings › Appearance**, saved on this device only, in all four themes, readable, no flash of orange while loading. habitspen.com stays as it is; habit, routine and journal colours don't change | Built 26 Dec 2026 ([log](../logs/work/2026-12/2026-12-26-web-accent-colours.md)); in force once merged and pushed |
 | **W2** | Pressing *I* on bold italic words in the website's journal writer adds asterisks. Fix it? | **Fix it**: it removes only the italic | Built 26 Dec 2026 ([log](../logs/work/2026-12/2026-12-26-web-accent-colours.md)). The website's writer has no *I* button yet, so nothing on screen changes |
 | **W3** | Which follow-ups after W1 and W2? | **Both offered**: Bold, Italic and Underline buttons in the website's journal writer (with bold's stray-asterisk fault), the privacy page sentence, and the outdated lines in `AGENTS.md` | Built 26 Dec 2026 ([log](../logs/work/2026-12/2026-12-26-web-accent-colours.md)); in force once merged and pushed |
+
+## Full Check (29 December 2026)
+
+The owner wants the whole application tested for data leaks, security holes, bugs and other problems while working on the design. The plan: [full-check](../plans/full-check/README.md).
+
+| ID | Question | Chosen | Status |
+|---|---|---|---|
+| **V1** | Who tests what? | **Five stages, run by Astra 6.3 and Gemini Neon, not by Claude,** beside the owner's own work on the same laptop: the server, the website, the Android app, the VPS with deploys and GitHub, and everything together. Each stage has at least four steps. Speed can be left out for now | Planned 29 Dec 2026, not run yet |
+| **V2** | What does an agent do with a fault? | **Prove it, don't repair it.** The owner picks afterwards what gets repaired | Agreed |
+| **V3** | Where is it written down? | **In MD files:** proven faults, serious ones first, and one for each stage that says what its agent did, found and couldn't test. A last one, `RESULT.md`, is written for the owner | Agreed |
+| **V4** | Do those files go to GitHub? (agent's choice, told) | **No.** This repository is public and the holes are open until they are repaired, so the files stay in `full-check.local/`, which git ignores. The agents work in a second copy of the project, `habitspen-check`, so that they and the owner don't get in each other's way | Told 29 Dec 2026 |

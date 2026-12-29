@@ -49,3 +49,7 @@ Thumbs.db
 /test-accounts.local.md
 
 /shared-preamble.md
+
+# What the testing agents write down (docs/plans/full-check/). This repository is
+# public: a fault that isn't repaired yet must never be committed.
+full-check.local/
