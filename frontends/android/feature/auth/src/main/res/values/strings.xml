@@ -134,7 +134,7 @@
     <string name="auth_new_mismatch">The passwords don\'t match.</string>
     <string name="auth_new_set">Set new password</string>
     <string name="auth_changed_title">Password changed.</string>
-    <string name="auth_changed_line">Log in with your new password. Every device was signed out, so log in on the web again too.</string>
+    <string name="auth_changed_line">Log in with your new password. Every device was signed out, so log in on the web again too. AI apps and access keys were disconnected: connect them again in Settings.</string>
     <string name="auth_expired_title">The code ran out.</string>
     <string name="auth_expired_line">That took longer than 30 minutes, so the code no longer works. We can send you a new one.</string>
     <string name="auth_expired_new">Request a new code</string>

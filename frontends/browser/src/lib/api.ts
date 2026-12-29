@@ -737,8 +737,12 @@ export const api = {
     request<Notice>("POST", "/auth/signup", { email, password, display_name }),
   resendVerification: (email: string) =>
     request<Notice>("POST", "/auth/verify/resend", { email }),
-  verifyEmail: (token: string) =>
-    request<{ email: string }>("POST", "/auth/verify", { token }),
+  /** `new_password`: asked for (`password_needed`) when the address was signed up more than once. */
+  verifyEmail: (token: string, new_password?: string) =>
+    request<{ email: string }>("POST", "/auth/verify", {
+      token,
+      new_password,
+    }),
   checkLink: (token: string) =>
     request<LinkInfo>("POST", "/auth/links/check", { token }),
   forgotPassword: (email: string) =>

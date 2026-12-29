@@ -208,6 +208,10 @@ class User(Base):
     # email (app/activity.py). Off unless switched on in Settings (the owner's
     # choice, 24 November 2026); the sign-in is in Recent activity either way.
     sign_in_emails: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # An unconfirmed account whose password a later sign-up replaced: anyone
+    # can sign up with someone else's address, so the password is chosen by
+    # whoever opens the emailed link (routers/account.py, verify_email).
+    choose_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
 # What each kind of emailed link does (routers/account.py).

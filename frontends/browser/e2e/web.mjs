@@ -7,6 +7,7 @@
 // It drives a browser that is already installed (Edge on Windows, Chrome
 // elsewhere; override with E2E_BROWSER=chrome|msedge) and saves screenshots
 // of every screen to e2e/shots/ for a visual check.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,6 +120,23 @@ async function scoreIs(percent) {
     { timeout: 5000 },
   );
 }
+
+// Forgets, in the throwaway database, that this computer signed anybody up.
+// Fails when there was nothing to forget, so it can't quietly do nothing.
+const FORGET_SIGN_UPS = `
+import os, psycopg
+from app.limits import SIGN_UP_ADDRESS, _key, address
+url = os.environ["HABITS_OWNER_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
+keys = [_key(SIGN_UP_ADDRESS.name, address(ip)) for ip in ("127.0.0.1", "::1")]
+with psycopg.connect(url) as db:
+    if db.execute("DELETE FROM rate_limits WHERE key = ANY(%s)", (keys,)).rowcount == 0:
+        raise SystemExit("no sign-up of this computer was counted")
+`;
+const forgetSignUps = () =>
+  execFileSync(process.env.E2E_PYTHON, ["-c", FORGET_SIGN_UPS], {
+    cwd: process.env.E2E_BACKEND_DIR,
+    stdio: "inherit",
+  });
 
 // 1. Signed-out visitors land on the login page.
 await page.goto(BASE + "/");
@@ -2786,7 +2804,13 @@ if (!MAIL) {
     tab.on("console", (m) => {
       if (m.type() !== "error") return;
       if (/status of (400|401|403|410|422|429)/.test(m.text())) return;
-      problems.push("console (accounts): " + m.text().slice(0, 300));
+      // The link of an address signed up twice asks for a password first.
+      const where = m.location()?.url ?? "";
+      if (/status of 409/.test(m.text()) && where.endsWith("/api/auth/verify"))
+        return;
+      problems.push(
+        `console (accounts): ${m.text().slice(0, 300)} (${where.split("?")[0]})`,
+      );
     });
     tab.on("pageerror", (e) =>
       problems.push("pageerror (accounts): " + String(e).slice(0, 300)),
@@ -3100,6 +3124,46 @@ if (!MAIL) {
     await heading("Check your email").waitFor();
     await tab.goto((await mail(PAT, "Confirm your email for Habits Pen")).link);
     await heading("Email confirmed").waitFor();
+
+    // Signed up twice with different passwords, perhaps by two people: the
+    // one who opens the email chooses the password, neither typed one counts.
+    const TWICE = "twice@example.com";
+    const typed = ["the first typed password", "the second typed password"];
+    for (const password of typed) {
+      await tab.goto(BASE + "/signup");
+      await tab.getByLabel("Email").fill(TWICE);
+      await tab.getByLabel("Password", { exact: true }).fill(password);
+      await tab.getByRole("button", { name: "Create account" }).click();
+      await heading("Check your email").waitFor();
+    }
+    await tab.goto(
+      (await mail(TWICE, "Confirm your email for Habits Pen")).link,
+    );
+    await heading("Choose your password").waitFor();
+    await tab.getByText("was signed up more than once").waitFor();
+    await snap("accounts-12b-choose-password");
+    await tab.getByLabel("New password", { exact: true }).fill(PAT_PASSWORD);
+    await tab.getByLabel("Repeat new password").fill(PAT_PASSWORD);
+    await tab.getByRole("button", { name: "Confirm my email" }).click();
+    await heading("Email confirmed").waitFor();
+    const logIn = async (password) =>
+      (
+        await tab.request.post(BASE + "/api/auth/login", {
+          data: { email: TWICE, password, platform: "web" },
+        })
+      ).status();
+    const answers = [];
+    for (const password of [...typed, PAT_PASSWORD])
+      answers.push(await logIn(password));
+    check(
+      "after two sign-ups only the password chosen at the emailed link logs in",
+      answers.join() === "401,401,200",
+      answers.join(),
+    );
+    await tab.context().clearCookies();
+    // One address may sign up four times a day. These two are given back, so
+    // that the sign-ups of the checks below aren't refused.
+    forgetSignUps();
 
     await tab.goto(BASE + "/delete-account");
     await heading("Delete your account").waitFor();

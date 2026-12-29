@@ -21,7 +21,8 @@ _hashing = threading.BoundedSemaphore(HASHES_AT_ONCE)
 
 
 class Busy(Exception):
-    """Too many password checks waiting; answered with 503 (app/main.py)."""
+    """Too many password checks waiting, or too many of one account's AI calls
+    (app/mcp/server.py); answered with 503 (app/main.py)."""
 
 
 class _Turn:

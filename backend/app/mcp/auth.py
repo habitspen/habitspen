@@ -103,3 +103,11 @@ def authenticate_mcp(request: Request, db: Session) -> McpAuth:
     )
     db.commit()
     return auth
+
+
+def check_still_connected(db: Session, auth: McpAuth) -> None:
+    """Refuse a call whose connection ended after ``authenticate_mcp``, while
+    the call waited."""
+    row = db.execute(select(McpConnection.revoked_at).where(McpConnection.id == auth.connection_id)).one_or_none()
+    if row is None or row.revoked_at is not None:
+        raise _unauthorized()

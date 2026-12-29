@@ -795,7 +795,7 @@ function Account() {
       </Row>
       <Row
         name="Password"
-        desc="Update your password at any time. Changing it signs out every other device."
+        desc="Update your password at any time. Changing it signs out every other device and disconnects AI apps and access keys."
       >
         <PasswordForm />
       </Row>
@@ -978,10 +978,13 @@ function PasswordForm() {
       setPw({ a: "", b: "", c: "" });
       setTouched({ b: false, c: false });
       setSubmitted(false);
-      toast("Password changed. Your other devices were signed out.");
+      toast(
+        "Password changed. Other devices were signed out, AI apps disconnected.",
+      );
       return Promise.all([
         client.invalidateQueries({ queryKey: ["sessions"] }),
         client.invalidateQueries({ queryKey: ["activity"] }),
+        client.invalidateQueries({ queryKey: ["mcp-connections"] }),
       ]);
     },
   });

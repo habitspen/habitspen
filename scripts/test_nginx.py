@@ -26,6 +26,8 @@ certificate where certbot keeps the real one:
   6. Bulk import (/api/import): reaches the API (401 when signed out), accepts
      bodies over 1 MB (up to 16 MB), refuses over 16 MB with 413, and caps
      requests with its own rate limit (6 a minute, bursts of 3).
+  7. What follows the "?" in an address (the words searched for in the
+     journal) is in neither the access log nor the error log.
 
 Needs Docker Desktop. About a minute with images built before; --skip-build
 reuses the images of an earlier run. --keep leaves the containers running
@@ -483,6 +485,47 @@ def import_route(https: int) -> None:
     check(passed <= 5 and len(refused) >= 5, f"nginx caps /api/import ({passed} passed, {len(refused)} of 10 refused)")
 
 
+def searched_words(https: int, plain: int) -> None:
+    say("7. What follows the \"?\" in an address stays out of nginx's logs")
+    word = "PRIVATEWORD"
+    query = f"q={word}&tag={word}"
+    status, msg, _ = fetch(https, "GET", f"/api/journal?{query}",
+                           headers={"Referer": f"https://{DOMAIN}/journal?{query}"})
+    rid = msg.get("X-Request-ID") or "none"
+    check(status == 401, "a journal search reaches the API")
+    fetch(https, "GET", f"/oauth/authorize?state={word}")
+    fetch(https, "GET", f"/privacy?{query}", host=SITE_DOMAIN)
+    fetch(https, "GET", f"/privacy?{query}", host=WWW_DOMAIN)
+    fetch(plain, "GET", f"/api/journal?{query}", tls=False)
+    # A search nginx can't pass on: it writes that to its error log as well.
+    run("docker", "stop", API)
+    try:
+        status = fetch(https, "GET", f"/api/journal?{query}")[0]
+        fetch(https, "GET", "/api/habits")
+    finally:
+        run("docker", "start", API)
+        if not eventually(lambda: answers("127.0.0.1:18000/api/health"), 180):
+            raise SystemExit("the API never answered again after its restart")
+    check(status == 502, "a search while the API is stopped gets nginx's own answer")
+    # Its last line comes after all the others.
+    last = fetch(https, "GET", "/api/health")[1].get("X-Request-ID") or "none"
+
+    def logs() -> str:
+        written = run("docker", "logs", NGINX)
+        return written.stdout + written.stderr
+
+    check(eventually(lambda: f"request_id={last}" in logs()), "nginx's log is complete")
+    lines = logs().splitlines()
+    check(any("connect() failed" in line and "GET /api/habits " in line for line in lines),
+          "the error log is there, and names other requests nginx couldn't pass on")
+    search = next((line for line in lines if f"request_id={rid}" in line), "")
+    check('"GET /api/journal HTTP/1.1" 401' in search and f'"https://{DOMAIN}/journal"' in search,
+          "the search is logged with its path, status and the page it came from")
+    leaks = [line for line in lines if word in line]
+    check(not leaks, "no searched word in the access log or the error log"
+          + (f"  [{len(leaks)} lines, such as: {leaks[0][:300]}]" if leaks else ""))
+
+
 def request_ids(https: int) -> None:
     say("5. Request ids, the detailed check, and a stopped API")
     hexid = re.compile(r"[0-9a-f]{32}")
@@ -538,6 +581,7 @@ def main() -> int:
         replies(https, plain)
         import_route(https)
         request_ids(https)
+        searched_words(https, plain)
         broken_install(https)
     finally:
         if not args.keep:

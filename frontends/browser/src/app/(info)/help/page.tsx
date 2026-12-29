@@ -80,8 +80,8 @@ export default function HelpPage() {
             <a href="/login">log-in page</a> and enter your email. We send a
             6-digit code: type it into the boxes, then choose a new password. A
             code works for 15 minutes and for 5 tries; &ldquo;Resend code&rdquo;
-            sends a new one. A new password signs out every device, so log in
-            again on your phone.
+            sends a new one. A new password signs out every device and
+            disconnects AI apps and access keys, so log in again on your phone.
           </p>
         </section>
 

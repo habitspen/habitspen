@@ -1,5 +1,7 @@
 """MCP per-connection permission toggles, immediate enforcement, and instant revocation."""
 
+import json
+
 from app.config import get_settings
 
 from .conftest import without_id
@@ -120,3 +122,46 @@ def test_disabling_mcp_blocks_creating_new_keys_or_oauth_consent(anon, web, monk
     )
     assert consent.status_code == 403 and consent.json()["code"] == "mcp_disabled"
     assert web.get("/api/mcp/connections").json()["connections"] == []
+
+
+def test_notes_need_the_journal_permission(anon, web):
+    """The consent page promises "habits, routines & stats" without it, so
+    notes on days and habits stay out of every answer. The fields stay."""
+    day = "2026-12-20"
+    habit = {"name": "Run", "kind": "check", "color": "orange", "icon": "star", "start_date": day}
+    hid = web.post("/api/habits", json=habit).json()["id"]
+    assert web.put(f"/api/entries/{hid}/{day}", json={"value": 100, "note": "MARKER-HABIT"}).status_code == 200
+    assert web.put(f"/api/days/{day}/note", json={"note": "MARKER-DAY"}).status_code == 200
+
+    def call(token: str, name: str, arguments: dict) -> dict:
+        return _rpc(anon, token, "tools/call", {"name": name, "arguments": arguments}).json()["result"]
+
+    def log(token: str, **entry) -> dict:
+        arguments = {"entries": [{"habit_id": hid, "day": day, "value": 100, **entry}]}
+        return call(token, "log_habit_entries", arguments)["structuredContent"]["logged"][0]
+
+    everything_else = {
+        "can_log_habits": True, "can_write_habits": True, "can_write_journal": True, "can_archive_habits": True,
+    }
+    without, _ = _create_pat(web, "No journal", {**everything_else, "can_read_journal": False})
+    today = call(without, "get_today", {"day": day})
+    assert "MARKER" not in json.dumps(today)
+    assert today["structuredContent"]["day_note"] == "" and today["structuredContent"]["habits"][0]["note"] == ""
+    for name, arguments in (
+        ("list_habits", {}),
+        ("list_routines", {}),
+        ("get_stats", {"today": day}),
+        ("update_habits", {"habits": [{"habit_id": hid, "name": "Run far"}]}),
+        ("archive_habits", {"items": [{"habit_id": hid, "archive": False}]}),
+    ):
+        answer = call(without, name, arguments)
+        assert answer["isError"] is False and "MARKER" not in json.dumps(answer), name
+
+    # Logging a value keeps the note, and says nothing about it.
+    assert log(without)["note"] == ""
+    reader, _ = _create_pat(web, "Reads the journal", {"can_log_habits": True, "can_read_journal": True})
+    today = call(reader, "get_today", {"day": day})["structuredContent"]
+    assert today["day_note"] == "MARKER-DAY" and today["habits"][0]["note"] == "MARKER-HABIT"
+    assert log(reader)["note"] == "MARKER-HABIT"
+    # A note the call itself wrote comes back as before.
+    assert log(without, note="its own")["note"] == "its own"

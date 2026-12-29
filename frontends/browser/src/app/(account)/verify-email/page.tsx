@@ -15,11 +15,13 @@ import {
   SecondaryButton,
   SecondaryLink,
 } from "@/components/auth/controls";
+import { NewPasswordForm } from "@/components/auth/new-password-form";
 import {
   LinkChecking,
   LinkFailed,
   LinkGone,
   linkGone,
+  useLink,
   useLinkToken,
 } from "@/components/link-page";
 import { ApiError, api } from "@/lib/api";
@@ -28,7 +30,9 @@ import { broadcastAuthEvent, setPrefillEmail } from "@/lib/auth-sync";
 import { formatCountdown, useRateLimitCooldown } from "@/lib/cooldown";
 
 // Opened from the email sent at sign-up: confirms the address as soon as it
-// opens (nothing to choose), then sends the visitor to log in.
+// opens, then sends the visitor to log in. There is nothing to choose, unless
+// the address was signed up more than once: then the password is chosen here,
+// by the person who has the email (ChoosePassword).
 export default function VerifyEmailPage() {
   const client = useQueryClient();
   const token = useLinkToken();
@@ -74,6 +78,14 @@ export default function VerifyEmailPage() {
       <LinkGone message={verify.error?.message}>
         <SendAgain />
       </LinkGone>
+    );
+  }
+  if (token && passwordNeeded(verify.error)) {
+    return (
+      <ChoosePassword
+        token={token}
+        onConfirmed={(done) => client.setQueryData(["verify", token], done)}
+      />
     );
   }
   if (verify.error) {
@@ -144,6 +156,60 @@ export default function VerifyEmailPage() {
         )}
       </AuthBottom>
     </AuthStep>
+  );
+}
+
+/** The address was signed up more than once, so the link alone isn't enough. */
+function passwordNeeded(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "password_needed";
+}
+
+/** Whoever opened the emailed link chooses the password, then it's confirmed. */
+function ChoosePassword({
+  token,
+  onConfirmed,
+}: {
+  token: string;
+  onConfirmed: (done: { email: string }) => void;
+}) {
+  const link = useLink("verify");
+  const confirm = useMutation({
+    mutationFn: (password: string) => api.verifyEmail(token, password),
+    onSuccess: onConfirmed,
+  });
+  if (link.step === "reading") return <LinkChecking title="Your password" />;
+  if (link.step === "gone" || linkGone(confirm.error)) {
+    return (
+      <LinkGone
+        message={link.step === "gone" ? link.message : confirm.error?.message}
+      >
+        <SendAgain />
+      </LinkGone>
+    );
+  }
+  if (link.step === "failed") {
+    return (
+      <LinkFailed title="Your password" error={link.error} retry={link.retry} />
+    );
+  }
+  return (
+    <NewPasswordForm
+      title="Choose your password."
+      subtitle={
+        <>
+          <Email>{link.link.email}</Email> was signed up more than once, so
+          choose the password you want to log in with.
+        </>
+      }
+      action="Confirm my email"
+      email={link.link.email}
+      busy={confirm.isPending}
+      error={confirm.error}
+      onSubmit={(password) => confirm.mutate(password)}
+      onEdit={() => {
+        if (confirm.isError) confirm.reset();
+      }}
+    />
   );
 }
 

@@ -6,7 +6,13 @@ by changing the stored times, as the links' clock is the database's.
 """
 
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
+import devdb
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
@@ -14,6 +20,7 @@ from sqlalchemy import func, select, update
 from app import cli, housekeeping, limits, models
 from app.config import get_settings
 from app.main import app
+from app.routers import account as account_routes
 from app.services.store import now_ms
 
 from .conftest import (
@@ -195,9 +202,6 @@ def test_signing_up_again_replaces_an_unconfirmed_sign_up(client, clock):
     assert "already sent" in second.json()["detail"]
     assert len(sent(NEW)) == 1
     assert account(NEW).display_name == "Second"
-    assert client.post("/api/auth/verify", json={"token": sent(NEW)[0].token()}).status_code == 200
-    assert login(client, NEW, NEW_PASSWORD).status_code == 401
-    assert login(client, NEW, OTHER_PASSWORD).status_code == 200
 
     # Once the 1-minute cooldown has elapsed, re-submitting an unconfirmed
     # sign-up sends a fresh confirmation email.
@@ -207,6 +211,133 @@ def test_signing_up_again_replaces_an_unconfirmed_sign_up(client, clock):
     clock.wait(61)
     assert sign_up(client, email=other, name="Two").status_code == 202
     assert len(sent(other)) == 2
+
+
+def confirm(client: TestClient, token: str, password: str | None = None):
+    body = {"token": token} if password is None else {"token": token, "new_password": password}
+    return client.post("/api/auth/verify", json=body)
+
+
+@pytest.mark.parametrize(
+    ("seconds", "which"), [(0, 0), (61, 0), (61, 1)], ids=["same minute", "later, first email", "later, second email"]
+)
+def test_who_opens_the_link_chooses_the_password_after_a_second_sign_up(client, clock, seconds, which):
+    """Anyone can sign up with someone else's address, so neither password
+    typed at a sign-up may become the account's without its reader's word."""
+    sign_up(client, password=NEW_PASSWORD)
+    clock.wait(seconds)
+    assert sign_up(client, password=OTHER_PASSWORD).status_code == 202
+    token = sent(NEW)[which].token()
+
+    # The link alone confirms nothing, and stays usable.
+    for _ in range(2):
+        asked = confirm(client, token)
+        assert asked.status_code == 409 and asked.json()["code"] == "password_needed"
+    assert account(NEW).email_verified is False
+    weak = confirm(client, token, "short")
+    assert weak.status_code == 422 and weak.json()["code"] == "weak_password"
+    assert login(client, NEW, OTHER_PASSWORD).status_code == 403
+
+    chosen = "chosen by the reader of the email"
+    done = confirm(client, token, chosen)
+    assert done.status_code == 200 and done.json() == {"email": NEW}
+    assert account(NEW).choose_password is False
+    assert login(client, NEW, NEW_PASSWORD).status_code == 401
+    assert login(client, NEW, OTHER_PASSWORD).status_code == 401
+    assert login(client, NEW, chosen).status_code == 200
+
+    # Every link of the account is used up: none sets another password.
+    for email in sent(NEW):
+        assert confirm(client, email.token(), OTHER_PASSWORD).status_code == 410
+    assert login(client, NEW, chosen).status_code == 200
+
+
+def test_a_new_link_asks_for_the_password_too(client, clock):
+    sign_up(client)
+    sign_up(client, password=OTHER_PASSWORD)
+    clock.wait(61)
+    assert client.post("/api/auth/verify/resend", json={"email": NEW}).status_code == 202
+    assert confirm(client, sent(NEW)[-1].token()).json()["code"] == "password_needed"
+
+
+def test_the_same_sign_up_sent_twice_changes_nothing(client, clock):
+    sign_up(client)
+    sign_up(client)
+    clock.wait(61)
+    sign_up(client)
+    assert confirm(client, sent(NEW)[0].token()).status_code == 200
+    assert login(client, NEW, NEW_PASSWORD).status_code == 200
+
+
+def test_a_reset_code_settles_the_password_too(client, clock):
+    sign_up(client)
+    sign_up(client, password=OTHER_PASSWORD)
+    clock.wait(61)
+    client.post("/api/auth/password/forgot", json={"email": NEW})
+    body = {"token": reset_token(client, NEW), "new_password": "chosen with the code"}
+    assert client.post("/api/auth/password/reset", json=body).status_code == 204
+    assert account(NEW).choose_password is False
+    assert login(client, NEW, "chosen with the code").status_code == 200
+
+
+@pytest.mark.parametrize("seconds", [0, 61])
+def test_a_sign_up_never_replaces_an_account_confirmed_meanwhile(client, clock, monkeypatch, seconds):
+    """The confirmation arrives after the sign-up looked the address up and
+    before it has the account's row."""
+    sign_up(client)
+    clock.wait(seconds)
+    real = account_routes.act_as
+
+    def confirmed_just_before(db, account_id):
+        with OwnerSession() as other:
+            other.execute(update(models.User).where(models.User.email == NEW).values(email_verified=True))
+            other.commit()
+        real(db, account_id)
+
+    monkeypatch.setattr(account_routes, "act_as", confirmed_just_before)
+    late = sign_up(client, password=OTHER_PASSWORD, name="Late")
+    monkeypatch.undo()
+    assert late.status_code == 409 and late.json()["code"] == "email_taken"
+    assert account(NEW).display_name == "New"
+    assert login(client, NEW, NEW_PASSWORD).status_code == 200
+
+
+def test_migration_0026_finds_accounts_already_signed_up_again():
+    """Links sent before the update ask for the password too, where a later
+    sign-up had replaced it."""
+    with devdb.temporary_database("mig0026") as target:
+
+        def alembic(*args):
+            result = subprocess.run(
+                [sys.executable, "-m", "alembic", *args],
+                cwd=Path(__file__).parent.parent,
+                env={**os.environ, **target.env},
+                capture_output=True,
+                text=True,
+            )
+            assert result.returncode == 0, result.stderr
+
+        alembic("upgrade", "0025")
+        with psycopg.connect(target.owner_url.replace("postgresql+psycopg://", "postgresql://")) as conn:
+            for name, confirmed, created, link in (
+                ("once", False, 1000, 1001),
+                ("again", False, 2000, 1001),
+                ("confirmed", True, 2000, 1001),
+            ):
+                conn.execute(
+                    "WITH person AS (INSERT INTO users (email, password_hash, display_name, created_at, rev,"
+                    " email_verified) VALUES (%s, 'x', '', %s, 0, %s) RETURNING id)"
+                    " INSERT INTO email_links (token_hash, user_id, purpose, created_at, expires_at)"
+                    " SELECT %s, id, 'verify', %s, 9000 FROM person",
+                    (name, created, confirmed, name, link),
+                )
+            conn.commit()
+            alembic("upgrade", "head")
+            assert conn.execute("SELECT email FROM users WHERE choose_password").fetchall() == [("again",)]
+            conn.commit()
+            alembic("downgrade", "0025")
+            assert conn.execute("SELECT count(*) FROM users").fetchone() == (3,)
+            conn.commit()
 
 
 def test_unconfirmed_accounts_go_after_seven_days(client):

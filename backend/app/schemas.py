@@ -959,6 +959,11 @@ class TokenIn(BaseModel):
     token: TokenText
 
 
+class VerifyIn(TokenIn):
+    # Needed when the address was signed up more than once (users.choose_password).
+    new_password: PasswordText | None = None
+
+
 class ResetIn(BaseModel):
     token: TokenText
     new_password: PasswordText

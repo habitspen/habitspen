@@ -19,7 +19,7 @@ import sys
 
 from sqlalchemy import func, select, update
 
-from . import gate, housekeeping, passwords
+from . import ai_connections, gate, housekeeping, passwords
 from .db import SessionLocal, act_as
 from .models import AuthSession, EmailLink, User
 from .security import hash_password
@@ -77,19 +77,21 @@ def set_password(email: str, password: str | None) -> None:
         user.password_hash = hash_password(_ask_password(password, email))
         # Set by the server's owner, so the address counts as confirmed.
         user.email_verified = True
-        # Sign every device out; they must log in with the new password. Any
-        # emailed link still open stops working too.
+        user.choose_password = False
+        # Sign every device out; they must log in with the new password. AI
+        # apps and keys, and any emailed link still open, stop working too.
         now = now_ms()
         db.execute(
             update(AuthSession)
             .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
             .values(revoked_at=now)
         )
+        ai_connections.end_all(db, user.id, now)
         db.execute(
             update(EmailLink).where(EmailLink.user_id == user.id, EmailLink.used_at.is_(None)).values(used_at=now)
         )
         db.commit()
-    print(f"Password updated for {email}. All devices were signed out.")
+    print(f"Password updated for {email}. All devices were signed out, all AI apps and keys disconnected.")
 
 
 def run_housekeeping() -> None:

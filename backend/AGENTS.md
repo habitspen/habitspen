@@ -4,7 +4,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 
 ## Architecture Deep-Dives
 
-- **Data, concurrency, `store.py`, sync protocol & migrations (`0001`–`0025`):** [../docs/architecture/backend-data-and-sync.md](../docs/architecture/backend-data-and-sync.md)
+- **Data, concurrency, `store.py`, sync protocol & migrations (`0001`–`0026`):** [../docs/architecture/backend-data-and-sync.md](../docs/architecture/backend-data-and-sync.md)
 - **Database roles/RLS, accounts/email guard, limits, housekeeping, monitoring & test guide:** [../docs/architecture/backend-security-and-ops.md](../docs/architecture/backend-security-and-ops.md)
 - **Server environment settings table:** [../docs/product/accounts-and-limits.md#server-settings-backendenv](../docs/product/accounts-and-limits.md#server-settings-backendenv)
 
@@ -14,7 +14,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 
 - `app/main.py`: FastAPI entrypoint (sets `sys.setswitchinterval(0.0005)` so heavy stats don't starve light requests; custom safe 422 `_refused` handler; lifespan housekeeping thread). Serves `/api/*`, `/mcp`, and `/.well-known/oauth-*`; `/api/docs` is dev-only (`HABITS_API_DOCS=false` in prod image).
 - `app/routers/`: `auth.py`, `account.py`, `habits.py`, `imports.py`, `journal.py`, `stats.py`, `sync.py`, `oauth.py`, `mcp_settings.py`.
-- `app/mcp/`: Hosted stateless Streamable HTTP JSON-RPC 2.0 `/mcp` server (`auth.py`, `schemas.py`, `tools.py`, `server.py`) with 15 tools, live per-connection permissions, hard batch caps, append-only journal (`source_label`), and zero delete tools.
+- `app/mcp/`: Hosted stateless Streamable HTTP JSON-RPC 2.0 `/mcp` server (`auth.py`, `schemas.py`, `tools.py`, `server.py`) with 15 tools, live per-connection permissions, hard batch caps, append-only journal (`source_label`), and zero delete tools. The database work runs in worker threads and one account's calls take turns (`server.py` `_turn`). `app/ai_connections.py` ends every AI app and key of an account (a changed or reset password, *This wasn't me*).
 - `app/services/`:
   - `scoring.py` — scoring single source of truth (must stay identical to Android `Scoring.kt` and web `habits.ts`; validated by `shared/scoring-cases.json`). Day view and score range both use `counts_on` and `day_totals`.
   - `importer.py` — an import's work: `prepare` (no lock) and `save` (account locked, one transaction, the batch functions at the end of `store.py`), whose result must equal the one-by-one way (`tests/test_import_same.py`).
@@ -60,7 +60,7 @@ FastAPI + synchronous SQLAlchemy on PostgreSQL 18 via psycopg 3 (Python 3.14 in 
 ```powershell
 cd backend
 uv sync --locked
-.venv\Scripts\python -m pytest                    # 643 tests on temp PG as habits_app
+.venv\Scripts\python -m pytest                    # 660 tests on temp PG as habits_app
 .venv\Scripts\python devdb.py check-migrations    # fails if models.py drifted from Alembic
 ```
 

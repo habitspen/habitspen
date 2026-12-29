@@ -22,12 +22,20 @@ import {
 const HINT = `At least ${MIN_PASSWORD_LENGTH} characters.`;
 
 export function NewPasswordForm({
+  title = "Choose a new password.",
+  subtitle,
+  action = "Set new password",
   email,
   busy,
   error,
   onSubmit,
   onEdit,
 }: {
+  title?: string;
+  /** Under the heading; the account's address by default. */
+  subtitle?: React.ReactNode;
+  /** What the button says. */
+  action?: string;
   /** The account's address, for the heading and for password managers. */
   email: string;
   busy: boolean;
@@ -44,11 +52,13 @@ export function NewPasswordForm({
 
   return (
     <AuthStepForm
-      title="Choose a new password."
+      title={title}
       subtitle={
-        <>
-          For <Email>{email}</Email>.
-        </>
+        subtitle ?? (
+          <>
+            For <Email>{email}</Email>.
+          </>
+        )
       }
       onSubmit={(event) => {
         event.preventDefault();
@@ -115,7 +125,7 @@ export function NewPasswordForm({
         />
       </div>
       <AuthBottom>
-        <MainButton busy={busy}>Set new password</MainButton>
+        <MainButton busy={busy}>{action}</MainButton>
       </AuthBottom>
     </AuthStepForm>
   );
@@ -126,7 +136,7 @@ export function PasswordChanged() {
   return (
     <AuthStep
       title="Password changed."
-      subtitle="Log in with your new password. Every device was logged out, so log in on your phone again too."
+      subtitle="Log in with your new password. Every device was logged out, so log in on your phone again too. AI apps and access keys were disconnected: connect them again in Settings."
     >
       <AuthBottom>
         <MainLink href="/login" plain>

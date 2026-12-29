@@ -346,6 +346,7 @@ def password_changed(to: str, name: str, when_ms: int, by_link: bool, not_me_tok
         [
             (P, _hello(name)),
             (P, f"The password of your Habits Pen account was changed {how}, on {stamp(when_ms)}."),
+            (P, "Any AI apps and access keys were disconnected. If you use them, connect them again in Settings."),
             *_not_me(not_me_token, "someone else got into your account."),
         ],
         "password-changed",

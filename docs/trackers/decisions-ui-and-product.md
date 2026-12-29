@@ -113,3 +113,12 @@ The owner wants the whole application tested for data leaks, security holes, bug
 | **V2** | What does an agent do with a fault? | **Prove it, don't repair it.** The owner picks afterwards what gets repaired | Agreed |
 | **V3** | Where is it written down? | **In MD files:** proven faults, serious ones first, and one for each stage that says what its agent did, found and couldn't test. A last one, `RESULT.md`, is written for the owner | Agreed |
 | **V4** | Do those files go to GitHub? (agent's choice, told) | **No.** This repository is public and the holes are open until they are repaired, so the files stay in `full-check.local/`, which git ignores. The agents work in a second copy of the project, `habitspen-check`, so that they and the owner don't get in each other's way | Told 29 Dec 2026 |
+
+## Passwords, Sign-Up and AI Connections (29 December 2026)
+
+| ID | Question | Chosen | Status |
+|---|---|---|---|
+| **Z1** | Does a changed or reset password also disconnect every AI app and access key? | **Yes, both times.** They have to be connected again; the screens and the notice email say so | Built 29 Dec 2026 ([log](../logs/work/2026-12/2026-12-29-account-and-log-repairs.md)); in force once merged and pushed |
+| **Z2** | An address is signed up twice before it is confirmed: who decides the password? | **The person with the email.** The link then asks for the password. This changes the choice of 25 Nov 2026 ("Option A": signing up again quietly replaces name and password); no second email within a minute stays | Built 29 Dec 2026 (same log) |
+| **Z3** | May an AI app see notes on days and habits without the journal permission? | **No, for now they come back empty.** The owner is going to redesign the AI connection | Built 29 Dec 2026 (same log) |
+| **Z4** | Who writes the account emails? | **The owner redesigns them all**, so that each one says plainly what it is about (confirming, a new password). Agents leave their design alone | Open, with the owner |

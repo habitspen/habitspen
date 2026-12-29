@@ -9,8 +9,13 @@ Rules every route here keeps:
   has an account. Sign-up (the owner's choice, 25 November 2026) tells a
   confirmed address directly (409 ``email_taken``, no email sent) so real users
   aren't confused and Resend emails aren't wasted; unconfirmed sign-ups are
-  still replaced as before, and per-IP sign-up limits (4 before delays, 8/day)
-  apply to every attempt. Emails go out after the reply (app/mail.py).
+  still replaced, and per-IP sign-up limits (4 before delays, 8/day) apply to
+  every attempt. Emails go out after the reply (app/mail.py).
+- **Only the person who opens the emailed link decides the password** (the
+  owner's choice, 29 December 2026). Anyone can sign up with someone else's
+  address, so once a second sign-up has replaced the password of an
+  unconfirmed account (``users.choose_password``), every confirmation link of
+  that account asks for the password (409 ``password_needed``).
 - **Links** carry 256 random bits after "#" (never sent to a server by the
   browser), are stored only as SHA-256 hashes (models.EmailLink), work once, and
   run out (app/config.py). Using one uses up the account's other open links of
@@ -48,7 +53,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from sqlalchemy import BigInteger, delete, func, insert, literal, select, update
 from sqlalchemy.orm import Session
 
-from .. import activity, email_guard, emails, gate, limits, mail, passwords
+from .. import activity, ai_connections, email_guard, emails, gate, limits, mail, passwords
 from ..config import get_settings
 from ..db import act_as
 from ..deps import DbDep, WriteAuthDep, client_ip
@@ -63,8 +68,6 @@ from ..models import (
     AuthSession,
     DeletedAccountSession,
     EmailLink,
-    McpConnection,
-    OAuthCode,
     User,
 )
 from ..schemas import (
@@ -80,6 +83,7 @@ from ..schemas import (
     ResetIn,
     SignUpIn,
     TokenIn,
+    VerifyIn,
 )
 from ..security import SESSION_COOKIE, hash_password, hash_token, new_session_token, verify_password
 from ..services import store
@@ -105,6 +109,7 @@ WRONG_PASSWORD = "Password is incorrect"
 SIGNUP_CLOSED = "Sign-up is closed on this server for now."
 ACCOUNT_EXISTS = "An account with this email already exists."
 ADDRESS_TAKEN = "That address already has its own Habits Pen account, so nothing was changed."
+PASSWORD_NEEDED = "This address was signed up more than once. Choose your password to confirm it."
 SAME_EMAIL = "That's already your email address."
 
 _EMAIL = re.compile(r"[^@\s]+@[^@\s.][^@\s]*\.[^@\s.]+")
@@ -287,6 +292,25 @@ def delete_account(db: Session, user: User) -> None:
     limits.forget(db, [(limits.EMAILS_TO, user.email)])
 
 
+def _still_unconfirmed(user: User | None) -> None:
+    """Asked once the account's row is locked: it may have been confirmed
+    since it was looked up, and a confirmed account is never replaced."""
+    if user is not None and user.email_verified:
+        raise Refused(status.HTTP_409_CONFLICT, ACCOUNT_EXISTS, "email_taken")
+
+
+def _replace_sign_up(db: Session, user: User, body: SignUpIn, password_hash: str, now: int) -> None:
+    """A later sign-up with the address of an account never confirmed: new
+    password, new name, the 7 days start again. Whether the same person typed
+    it can't be known, so the password is chosen at the emailed link, unless
+    it is the one the account already had (a form sent twice)."""
+    if not verify_password(user.password_hash, body.password):
+        user.choose_password = True
+        user.password_hash = password_hash
+    user.display_name = body.display_name
+    user.created_at = now
+
+
 def _send(background: BackgroundTasks, email: mail.Email) -> None:
     background.add_task(mail.send, email)
 
@@ -334,7 +358,8 @@ def sign_up(body: SignUpIn, request: Request, background: BackgroundTasks, db: D
     # Option A (the owner's choice, 25 November 2026): 1-minute growing
     # cooldown per email address. If this is an unconfirmed sign-up that
     # already has a live confirmation link inside the cooldown, silently update
-    # name and password and keep that link valid without sending a second email.
+    # name and password (_replace_sign_up) and keep that link valid without
+    # sending a second email.
     email_wait = limits.attempt(db, [(limits.EMAILS_TO, email)])
     if email_wait > 0:
         db.commit()
@@ -347,6 +372,7 @@ def sign_up(body: SignUpIn, request: Request, background: BackgroundTasks, db: D
             if found is not None:
                 act_as(db, found.user_id)
                 user = db.get(User, found.user_id, with_for_update=True)
+                _still_unconfirmed(user)
                 now = now_ms()
                 live_link = (
                     db.scalar(
@@ -363,9 +389,7 @@ def sign_up(body: SignUpIn, request: Request, background: BackgroundTasks, db: D
                     else None
                 )
                 if user is not None and live_link is not None:
-                    user.password_hash = password_hash
-                    user.display_name = body.display_name
-                    user.created_at = now
+                    _replace_sign_up(db, user, body, password_hash, now)
                     store.start_main_journal(db, user.id, body.main_journal_id, now=now)
                     db.commit()
                     return {"detail": CHECK_EMAIL_EXISTING}
@@ -391,17 +415,22 @@ def sign_up(body: SignUpIn, request: Request, background: BackgroundTasks, db: D
     if found is None:
         new_id = db.scalar(select(func.nextval(func.pg_get_serial_sequence("users", "id"))))
         act_as(db, new_id)
-        user = User(id=new_id, email=email, created_at=now, rev=0, email_verified=False)
+        user = User(
+            id=new_id,
+            email=email,
+            password_hash=password_hash,
+            display_name=body.display_name,
+            created_at=now,
+            rev=0,
+            email_verified=False,
+        )
         db.add(user)
     else:
         act_as(db, found.user_id)
         user = db.get(User, found.user_id, with_for_update=True)
         assert user is not None  # the address lock keeps it
-    # A sign-up that was never confirmed is replaced by this one: new
-    # password, new name, the 7 days start again.
-    user.password_hash = password_hash
-    user.display_name = body.display_name
-    user.created_at = now
+        _still_unconfirmed(user)
+        _replace_sign_up(db, user, body, password_hash, now)
     db.flush()
     store.start_main_journal(db, user.id, body.main_journal_id, now=now)
     token = _new_link(
@@ -451,12 +480,16 @@ def resend_verification(body: EmailIn, request: Request, background: BackgroundT
 
 
 @router.post("/verify")
-def verify_email(body: TokenIn, request: Request, db: DbDep) -> dict[str, str]:
+def verify_email(body: VerifyIn, request: Request, db: DbDep) -> dict[str, str]:
+    """Confirms the address of a new account. If it was signed up more than
+    once, only together with the password chosen here; without one the link
+    stays usable and the page asks for it (409 ``password_needed``)."""
     # Mail programs that check links by opening them may get here first. A
     # confirmation link that was used and whose account is confirmed therefore
     # still answers "confirmed" (it changes nothing), so the person who then
-    # opens it isn't told it failed.
-    if (owner := gate.link_account(db, hash_token(body.token))) is not None:
+    # opens it isn't told it failed. (With a password it would be a lie: the
+    # password isn't set.)
+    if body.new_password is None and (owner := gate.link_account(db, hash_token(body.token))) is not None:
         act_as(db, owner)
         link = db.scalar(select(EmailLink).where(EmailLink.token_hash == hash_token(body.token)))
         if link is not None and link.purpose == LINK_VERIFY and link.used_at is not None and link.expires_at > now_ms():
@@ -465,6 +498,13 @@ def verify_email(body: TokenIn, request: Request, db: DbDep) -> dict[str, str]:
                 return {"email": user.email}
     db.rollback()
     link, user = _find_link(db, request, body.token, LINK_VERIFY)
+    if body.new_password is not None:
+        # A weak password leaves the link usable, to try another.
+        _check_password(body.new_password, user.email)
+        user.password_hash = hash_password(body.new_password)
+    elif user.choose_password:
+        raise Refused(status.HTTP_409_CONFLICT, PASSWORD_NEEDED, "password_needed")
+    user.choose_password = False
     user.email_verified = True
     _use_up(db, user.id, LINK_VERIFY)
     limits.forget(db, [(limits.EMAILS_TO, user.email)])
@@ -612,8 +652,10 @@ def reset_password(body: ResetIn, request: Request, response: Response, backgrou
     # A weak password leaves the link usable, to try another.
     _check_password(body.new_password, user.email)
     user.password_hash = hash_password(body.new_password)
+    user.choose_password = False
     user.email_verified = True
     _use_up(db, user.id)
+    ai_connections.end_all(db, user.id, now_ms())
     # Every device signs in again with the new password (the owner's choice).
     db.execute(
         update(AuthSession)
@@ -793,16 +835,7 @@ def not_me(body: TokenIn, request: Request, response: Response, background: Back
         .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
         .values(revoked_at=now)
     )
-    db.execute(
-        update(McpConnection)
-        .where(McpConnection.user_id == user.id, McpConnection.revoked_at.is_(None))
-        .values(revoked_at=now)
-    )
-    db.execute(
-        update(OAuthCode)
-        .where(OAuthCode.user_id == user.id, OAuthCode.used_at.is_(None))
-        .values(used_at=now)
-    )
+    ai_connections.end_all(db, user.id, now)
     _use_up(db, user.id)
     activity.forget_devices(db, user.id)
     device, _ = activity.request_device(request)

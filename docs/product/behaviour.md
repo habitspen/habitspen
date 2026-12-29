@@ -120,7 +120,7 @@ Seven groups in the same order across both apps (black profile card + 6 rows on 
 3. **Notifications:** Android permission status + **What rings** (tappable time-ordered list of ringing routines and habit reminders on both apps).
 4. **Privacy & security:** Fingerprint lock (Android; web notes where it is), New sign-in emails, **Signed-in devices · N of M** (this device first), Recent activity + **Show all activity**.
 5. **Data & sync:** Sync status/controls + `web.habitspen.com` export note on Android; JSON, daily log CSV (with a `group` column) & journal CSV (with `journal` column) export buttons on web; the Android CSV export also has a `group` column.
-6. **AI & MCP:** Hosted MCP server URL (`https://web.habitspen.com/mcp`), quick setup guides (Claude, ChatGPT, Cursor, Antigravity, Other MCP apps), connected OAuth apps & Personal Access Keys (secret shown once), live per-connection permission toggles, and one-tap Revoke. Every account can connect AI apps (up to 20 connections).
+6. **AI & MCP:** Hosted MCP server URL (`https://web.habitspen.com/mcp`), quick setup guides (Claude, ChatGPT, Cursor, Antigravity, Other MCP apps), connected OAuth apps & Personal Access Keys (secret shown once), live per-connection permission toggles, and one-tap Revoke. Notes on days and habits are shown to an AI app only with the journal permission. Changing or resetting the password disconnects them all. Every account can connect AI apps (up to 20 connections).
 7. **About:** Privacy policy, Terms of use, Help & support (`support@habitspen.com`), Open-source licences, Version.
 
 ### Signed-Out Pages, Opening Behaviour & Main Website

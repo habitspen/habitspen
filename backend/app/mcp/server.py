@@ -1,18 +1,34 @@
-"""Stateless Streamable HTTP MCP server mounted at /mcp."""
+"""Stateless Streamable HTTP MCP server mounted at /mcp.
 
+The endpoint itself runs on the process's event loop, which serves everybody,
+so it never waits for the database there: that happens in worker threads, as
+in every other route. One account's calls also take turns (``_turn``), so an
+account that is busy (a large import locks it for many seconds) can't use up
+the threads and database connections the others need.
+"""
+
+import asyncio
 import json
+import threading
+import time
+from collections import Counter
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import APIRouter, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+from sqlalchemy.orm import Session
 
 from ..deps import DbDep
 from ..routers.mcp_settings import MCP_DISABLED
 from ..schemas import describe
+from ..security import Busy
 from ..services import store
-from .auth import McpAuth, authenticate_mcp
-from .tools import TOOLS, ToolError, list_permitted_tools
+from .auth import McpAuth, authenticate_mcp, check_still_connected
+from .tools import TOOLS, ToolError, ToolSpec, list_permitted_tools
 
 router = APIRouter(tags=["mcp"])
 
@@ -26,6 +42,58 @@ MCP_INSTRUCTIONS = (
 )
 
 _NO_STORE = {"Cache-Control": "no-store"}
+
+# Tool calls of one account running at once in this process, how many more may
+# wait for their turn, and for how long. A waiting call holds no thread and no
+# database connection. These protect what each process has for itself (its
+# threads, its connections: app/db.py), so they are counted per process.
+CALLS_AT_ONCE = 2
+CALLS_WAITING = 16
+WAIT_SECONDS = 20.0
+_LOOK_AGAIN_SECONDS = 0.05
+
+_running: Counter[int] = Counter()
+_waiting: Counter[int] = Counter()
+_counting = threading.Lock()
+
+
+def _start(user_id: int) -> bool:
+    with _counting:
+        if _running[user_id] >= CALLS_AT_ONCE:
+            return False
+        _running[user_id] += 1
+        return True
+
+
+def _change(counter: Counter[int], user_id: int, by: int) -> int:
+    """The new count; an account at 0 isn't kept."""
+    with _counting:
+        counter[user_id] += by
+        count = counter[user_id]
+        if count <= 0:
+            del counter[user_id]
+        return count
+
+
+@asynccontextmanager
+async def _turn(user_id: int) -> AsyncIterator[None]:
+    """One of the account's places for a tool call, waited for if they are all
+    taken. Too many waiting, or none free in time: 503 "busy" (app/main.py)."""
+    if not _start(user_id):
+        try:
+            if _change(_waiting, user_id, 1) > CALLS_WAITING:
+                raise Busy()
+            until = time.monotonic() + WAIT_SECONDS
+            while not _start(user_id):
+                if time.monotonic() > until:
+                    raise Busy()
+                await asyncio.sleep(_LOOK_AGAIN_SECONDS)
+        finally:
+            _change(_waiting, user_id, -1)
+    try:
+        yield
+    finally:
+        _change(_running, user_id, -1)
 
 
 def _rpc_result(req_id: Any, result: dict[str, Any]) -> JSONResponse:
@@ -76,7 +144,7 @@ def mcp_method_not_allowed() -> JSONResponse:
 
 @router.post("/mcp")
 async def mcp_endpoint(request: Request, db: DbDep) -> Response:
-    auth: McpAuth = authenticate_mcp(request, db)
+    auth: McpAuth = await run_in_threadpool(authenticate_mcp, request, db)
 
     raw = await request.body()
     try:
@@ -113,7 +181,8 @@ async def mcp_endpoint(request: Request, db: DbDep) -> Response:
         return _rpc_result(req_id, {})
 
     if method == "tools/list":
-        return _rpc_result(req_id, {"tools": [] if auth.disabled else list_permitted_tools(auth)})
+        tools = [] if auth.disabled else await run_in_threadpool(list_permitted_tools, auth)
+        return _rpc_result(req_id, {"tools": tools})
 
     if method == "tools/call":
         if not isinstance(params, dict):
@@ -140,23 +209,31 @@ async def mcp_endpoint(request: Request, db: DbDep) -> Response:
                 f"Permission denied: '{tool.permission_label}' is disabled for this connection in Habits Pen Settings.",
             )
 
-        try:
-            parsed = tool.input_model.model_validate(arguments)
-        except ValidationError as err:
-            return _tool_error(req_id, describe(err))
-
-        try:
-            if tool.read_only:
-                db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-            else:
-                store.lock_user(db, auth.user_id)
-            result = tool.handler(db, auth, parsed)
-            db.commit()
-        except (ToolError, store.Rejected) as err:
-            db.rollback()
-            message = err.message if isinstance(err, store.Rejected) else str(err)
-            return _tool_error(req_id, message)
-
-        return _tool_success(req_id, result)
+        async with _turn(auth.user_id):
+            return await run_in_threadpool(_call_tool, db, auth, req_id, tool, arguments)
 
     return _rpc_error(req_id, -32601, f"Method not found: {method}")
+
+
+def _call_tool(db: Session, auth: McpAuth, req_id: Any, tool: ToolSpec, arguments: dict[str, Any]) -> JSONResponse:
+    """One tool call, in a worker thread."""
+    try:
+        parsed = tool.input_model.model_validate(arguments)
+    except ValidationError as err:
+        return _tool_error(req_id, describe(err))
+
+    try:
+        if tool.read_only:
+            db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        else:
+            store.lock_user(db, auth.user_id)
+        # It may have waited, for its turn or for the account's lock.
+        check_still_connected(db, auth)
+        result = tool.handler(db, auth, parsed)
+        db.commit()
+    except (ToolError, store.Rejected) as err:
+        db.rollback()
+        message = err.message if isinstance(err, store.Rejected) else str(err)
+        return _tool_error(req_id, message)
+
+    return _tool_success(req_id, result)

@@ -105,6 +105,8 @@ maxretry = 15
 bantime = 30m
 ```
 
+(`nginx-limit-req` reads nginx's error log. Refused journal searches aren't written there, because the line would hold the searched words; nginx refuses them all the same.)
+
 Enable and check status:
 
 ```bash

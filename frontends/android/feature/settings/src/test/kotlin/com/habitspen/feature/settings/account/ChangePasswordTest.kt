@@ -56,7 +56,9 @@ public class ChangePasswordTest {
     public fun `the button waits for all three`() {
         show(filled.copy(repeated = "new-one-1"))
 
-        rule.compose.onNodeWithText("Changing it signs out every other device.").assertExists()
+        rule.compose
+            .onNodeWithText("Changing it signs out every other device and disconnects AI apps and access keys.")
+            .assertExists()
         rule.compose.onNodeWithText("At least 8 characters.").assertExists()
         // The title says the same words; the button is the second.
         rule.compose.onNodeWithText("Cancel").assertExists()

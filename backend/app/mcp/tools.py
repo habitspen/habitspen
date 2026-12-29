@@ -103,6 +103,13 @@ def _curated_prompts() -> list[dict[str, str]]:
     return []
 
 
+def _note(auth: McpAuth, note: str) -> str:
+    """A note on a habit or a day, for an answer: private writing, so only for
+    a connection that may read the journal. The field stays, empty, so
+    connected apps keep working."""
+    return note if auth.can_read_journal else ""
+
+
 def _get_live_habit(db: Session, user_id: int, habit_id: str) -> Habit:
     habit = db.get(Habit, habit_id) if is_uuid(habit_id) else None
     if habit is None or habit.user_id != user_id or habit.deleted:
@@ -239,7 +246,7 @@ def _get_today(db: Session, auth: McpAuth, args: GetTodayIn) -> dict[str, Any]:
                 "group_name": groups[group_id] if group_id is not None else None,
                 "logged": entry is not None,
                 "value": value,
-                "note": entry.note if entry else "",
+                "note": _note(auth, entry.note) if entry else "",
             }
         )
 
@@ -256,7 +263,7 @@ def _get_today(db: Session, auth: McpAuth, args: GetTodayIn) -> dict[str, Any]:
             "slipped": slipped,
             "to_go": to_go,
         },
-        "day_note": day_note.note if day_note is not None and not day_note.deleted else "",
+        "day_note": _note(auth, day_note.note) if day_note is not None and not day_note.deleted else "",
         "routines": [CategoryRow.model_validate(r).model_dump(mode="json") for r in routines.values()],
         "habits": due_habits,
     }
@@ -423,7 +430,8 @@ def _log_habit_entries(db: Session, auth: McpAuth, args: LogHabitEntriesIn) -> d
                 "habit_id": habit.id,
                 "day": item.day.isoformat(),
                 "value": saved.value,
-                "note": saved.note,
+                # The note this call sent is no secret to it; one kept from before is.
+                "note": saved.note if item.note is not None else _note(auth, saved.note),
                 "cleared": False,
             }
         )
@@ -799,7 +807,8 @@ def _add_journal_entries(db: Session, auth: McpAuth, args: AddJournalEntriesIn) 
 _TOOL_LIST: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="get_today",
-        description="Get habits due on a day (defaults to UTC today), routines, logged values/notes, daily score, and counts.",
+        description="Get habits due on a day (defaults to UTC today), routines, logged values, daily score, and counts. "
+        "Notes are empty unless the connection may read the journal.",
         permission=None,
         permission_label="Read habits, routines & stats",
         input_model=GetTodayIn,

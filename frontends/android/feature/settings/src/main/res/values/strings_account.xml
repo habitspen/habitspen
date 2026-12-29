@@ -4,7 +4,7 @@
     <string name="settings_profile_heading">Profile</string>
     <string name="settings_profile_line">Your display name and the email address linked to your Habits Pen account.</string>
     <string name="settings_password_heading">Password</string>
-    <string name="settings_password_line">Update your password at any time. Changing it signs out every other device.</string>
+    <string name="settings_password_line">Update your password at any time. Changing it signs out every other device and disconnects AI apps and access keys.</string>
     <string name="settings_session_heading">Session</string>
     <string name="settings_session_line">End your session on this phone.</string>
     <string name="settings_danger_heading">Danger zone</string>
@@ -49,14 +49,14 @@
     <string name="settings_link_sent">We sent a link to %1$s. Open it within 24 hours to switch. Until then you log in with %2$s.</string>
     <string name="settings_done">Done</string>
 
-    <string name="settings_new_password_note">Changing it signs out every other device.</string>
+    <string name="settings_new_password_note">Changing it signs out every other device and disconnects AI apps and access keys.</string>
     <string name="settings_current_password">Current password</string>
     <string name="settings_new_password">New password</string>
     <string name="settings_password_help">At least 8 characters.</string>
     <string name="settings_repeat_password">Repeat new password</string>
     <string name="settings_password_short">Use at least 8 characters.</string>
     <string name="settings_password_mismatch">The passwords don\'t match.</string>
-    <string name="settings_password_changed">Password changed. Your other devices were signed out.</string>
+    <string name="settings_password_changed">Password changed. Other devices were signed out, AI apps disconnected.</string>
     <string name="settings_show_password">Show password</string>
     <string name="settings_hide_password">Hide password</string>
 

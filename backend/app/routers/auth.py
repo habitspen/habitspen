@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
 from sqlalchemy import delete, select, update
 
-from .. import activity, emails, gate, limits, mail, monitor, passwords
+from .. import activity, ai_connections, emails, gate, limits, mail, monitor, passwords
 from ..config import get_settings
 from ..db import act_as
 from ..deps import DAY_MS, AuthDep, DbDep, WriteAuthDep, client_ip
@@ -279,7 +279,8 @@ def change_password(
         .where(EmailLink.user_id == auth.user.id, EmailLink.used_at.is_(None))
         .values(used_at=now_ms())
     )
-    # A password change signs out every other device.
+    # A password change signs out every other device, AI apps and keys included.
+    ai_connections.end_all(db, auth.user.id, now_ms())
     db.execute(
         update(AuthSession)
         .where(

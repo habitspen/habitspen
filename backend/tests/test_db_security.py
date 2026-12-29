@@ -468,7 +468,7 @@ def test_the_api_may_touch_only_these_tables():
         )))
     assert user_inserts == {
         "id", "email", "password_hash", "display_name", "created_at", "rev", "email_verified", "purged_rev",
-        "sign_in_emails",
+        "sign_in_emails", "choose_password",
     }
     assert grants == {
         # INSERT on users is per column (below).
@@ -512,7 +512,8 @@ def test_the_api_may_touch_only_these_tables():
     assert "id" not in updatable["journal_entries"] and {"title", "body", "journal_id"} <= updatable["journal_entries"]
     assert "id" not in updatable["journal_prompts"] and "text" in updatable["journal_prompts"]
     assert updatable["users"] == {
-        "email", "password_hash", "display_name", "created_at", "rev", "email_verified", "sign_in_emails"
+        "email", "password_hash", "display_name", "created_at", "rev", "email_verified", "sign_in_emails",
+        "choose_password",
     }
     # It may forget which devices it knows ("This wasn't me"), never rewrite what happened.
     assert updatable["activity"] == {"device_key"}

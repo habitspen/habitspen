@@ -17,16 +17,17 @@ import psycopg
 import pytest
 from sqlalchemy import select, text
 
-from app import housekeeping, limits, models
+from app import cli, housekeeping, limits, models
 from app.config import get_settings
 from app.main import app
 from app.security import hash_token
 from app.services.store import now_ms
 
-from .conftest import EMAIL, PASSWORD, PHONE_APP, OwnerSession, sent, user_id
+from .conftest import EMAIL, PASSWORD, PHONE_APP, OwnerSession, reset_token, sent, user_id
 
 DAY_MS = 24 * 60 * 60 * 1000
 MINUTE_MS = 60 * 1000
+NEW_PASSWORD = "another long password 1"
 HOUR_MS = 60 * MINUTE_MS
 
 
@@ -419,6 +420,54 @@ def test_not_me_revokes_mcp_connections_and_open_codes(web, anon):
         ).all()
         assert active_conns == []
         assert open_codes == []
+
+
+def _change(anon, web):
+    body = {"current_password": PASSWORD, "new_password": NEW_PASSWORD}
+    assert web.post("/api/auth/password", json=body).status_code == 204
+
+
+def _reset(anon, web):
+    assert anon.post("/api/auth/password/forgot", json={"email": EMAIL}).status_code == 202
+    body = {"token": reset_token(anon, EMAIL), "new_password": NEW_PASSWORD}
+    assert anon.post("/api/auth/password/reset", json=body).status_code == 204
+
+
+def _on_the_server(anon, web):
+    cli.set_password(EMAIL, NEW_PASSWORD)
+
+
+@pytest.mark.parametrize("new_password", [_change, _reset, _on_the_server])
+def test_a_new_password_disconnects_every_ai_app_and_key(web, anon, new_password):
+    """The owner's choice (29 December 2026): however the password is set."""
+    from .test_mcp_protocol import _create_pat, _oauth_token, _rpc
+
+    key, _ = _create_pat(web, "Old key")
+    access, refresh = _oauth_token(anon, web)
+    cid = _register(anon, "Half connected", "https://app.example.com/cb")["client_id"]
+    verifier, challenge = _pkce_pair()
+    consent = {"client_id": cid, "redirect_uri": "https://app.example.com/cb", "code_challenge": challenge}
+    redirect = web.post("/api/oauth/authorize", json=consent).json()["redirect_to"]
+    assert [_rpc(anon, token, "ping").status_code for token in (key, access)] == [200, 200]
+
+    new_password(anon, web)
+
+    assert [_rpc(anon, token, "ping").status_code for token in (key, access)] == [401, 401]
+    renewed = anon.post("/api/oauth/token", data={"grant_type": "refresh_token", "refresh_token": refresh})
+    assert renewed.status_code == 400 and renewed.json()["error"] == "invalid_grant"
+    exchanged = anon.post(
+        "/api/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": parse_qs(urlsplit(redirect).query)["code"][0],
+            "redirect_uri": "https://app.example.com/cb",
+            "client_id": cid,
+            "code_verifier": verifier,
+        },
+    )
+    assert exchanged.status_code == 400 and exchanged.json()["error"] == "invalid_grant"
+    if new_password is not _on_the_server:
+        assert "AI apps and access keys were disconnected" in sent(EMAIL)[-1].text
 
 
 def test_housekeeping_purges_revoked_mcp_expired_codes_and_stale_clients(web, anon):
