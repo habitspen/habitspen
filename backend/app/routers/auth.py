@@ -152,7 +152,7 @@ def login(
     # when the account switched those emails on in Settings (the owner's
     # choice: off by default). Recent activity shows the new device either way.
     email_it = new_device and user.sign_in_emails and mail.available()
-    not_me = activity.not_me_link(db, user.id) if email_it else None
+    not_me = activity.not_me_link(db, user.id, sent_to=user.email) if email_it else None
     db.commit()
     if not_me is not None:
         background.add_task(
@@ -296,7 +296,7 @@ def change_password(
         .values(revoked_at=now_ms())
     )
     activity.record_by_session(db, auth.session, request, "password_changed", "settings")
-    not_me = activity.not_me_link(db, auth.user.id) if mail.available() else None
+    not_me = activity.not_me_link(db, auth.user.id, sent_to=auth.user.email) if mail.available() else None
     db.commit()
     if not_me is not None:
         background.add_task(

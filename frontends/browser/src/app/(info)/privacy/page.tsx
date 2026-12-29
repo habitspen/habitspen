@@ -110,9 +110,10 @@ export default function PrivacyPage() {
               stored only as hashes.
             </li>
             <li>
-              <strong>Emailed links:</strong> what each link was for, and when
-              it was sent, used or expires. The link itself is kept only as a
-              hash.
+              <strong>Emailed links:</strong> what each link was for, when it
+              was sent, used or expires, and the email address it is about if it
+              changes your address or puts it back. The link itself is kept only
+              as a hash.
             </li>
           </ul>
         </Part>
@@ -202,7 +203,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               Emailed links: removed once used or expired, 30 minutes to 24
-              hours after they were sent.
+              hours after they were sent (&ldquo;This wasn&apos;t me&rdquo;
+              links: 7 days).
             </li>
             <li>
               AI &amp; MCP connections: active until you revoke them (revoking

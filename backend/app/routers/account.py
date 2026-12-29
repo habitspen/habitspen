@@ -112,6 +112,10 @@ WRONG_PASSWORD = "Password is incorrect"
 SIGNUP_CLOSED = "Sign-up is closed on this server for now."
 ACCOUNT_EXISTS = "An account with this email already exists."
 ADDRESS_TAKEN = "That address already has its own Habits Pen account, so nothing was changed."
+OLD_ADDRESS_TAKEN = (
+    "The address this email was sent to now has its own Habits Pen account, so nothing was changed. "
+    "Delete that account or change its email address, then open this link again."
+)
 PASSWORD_NEEDED = "This address was signed up more than once. Choose your password to confirm it."
 SAME_EMAIL = "That's already your email address."
 
@@ -679,7 +683,7 @@ def reset_password(body: ResetIn, request: Request, response: Response, backgrou
     limits.forget(db, [(limits.SIGN_IN_ACCOUNT, user.email), (limits.PASSWORD_CHECK, str(user.id))])
     device, _ = activity.request_device(request)
     activity.record(db, user.id, "password_changed", device=device, ip=client_ip(request), detail="reset")
-    not_me = activity.not_me_link(db, user.id) if mail.available() else None
+    not_me = activity.not_me_link(db, user.id, sent_to=user.email) if mail.available() else None
     db.commit()
     _clear_cookie_if_owner(response, cookie_owner, user.id)
     if not_me is not None:
@@ -754,10 +758,13 @@ def confirm_email_change(body: TokenIn, request: Request, background: Background
     limits.forget(db, [(limits.EMAILS_TO, new_email)])
     device, _ = activity.request_device(request)
     activity.record(db, user.id, "email_changed", device=device, ip=client_ip(request), detail=new_email)
-    # Its "This wasn't me" link puts the old address back.
-    not_me = activity.not_me_link(db, user.id, restore_email=old_email) if mail.available() else None
+    # The email's "This wasn't me" link puts the old address back. Not when the
+    # account returns to an address it had a few days ago: the one in between
+    # may belong to whoever took the account, and must not get it again.
+    returned = activity.end_links_sent_elsewhere(db, user.id, new_email)
+    not_me = activity.not_me_link(db, user.id, sent_to=old_email) if mail.available() and not returned else None
     db.commit()
-    if not_me is not None:
+    if mail.available():
         _send(background, emails.email_changed(old_email, user.display_name, new_email, not_me))
     return {"email": new_email}
 
@@ -824,26 +831,39 @@ def confirm_deletion(
 def not_me(body: TokenIn, request: Request, response: Response, background: BackgroundTasks, db: DbDep) -> NotMeOut:
     """"This wasn't me", from a security email (app/activity.py): blocks the
     current password right away, signs out every device, disconnects every AI
-    app and key, ends open change/reset/deletion links, puts the old address
-    back if the email was changed, forgets known devices, and sends a fresh
-    reset code (the page then asks for it, and "Forgot password?" also works
-    if that email is late). The link itself never sets a password (the owner's
-    choice, 29 Dec 2026)."""
+    app and key, ends open change/reset/deletion links, puts back the address
+    the email was sent to if the account has another one by now, forgets known
+    devices, and sends a fresh reset code to that address (the page then asks
+    for it, and "Forgot password?" also works if that email is late). The link
+    itself never sets a password (the owner's choice, 29 Dec 2026)."""
     cookie_owner = _cookie_owner(db, request)
     link, user = _find_link(db, request, body.token, LINK_NOT_ME)
-    restored = False
+    # Whoever presses the link has shown that they read the address it was sent
+    # to, and nothing else. So the account goes back to that address, and the
+    # code is never sent to another: that one may belong to whoever took the
+    # account.
     target = link.new_email
-    if target and target != user.email:
+    if target is None:
+        # Sent before 30 December 2026, when a link didn't hold its address yet.
+        # The email about the change has a link that does.
+        if activity.address_changed_since(db, user.id, link.created_at):
+            raise Refused(status.HTTP_410_GONE, LINK_GONE, "link_gone")
+        target = user.email
+    restored = target != user.email
+    if restored:
         _lock_email(db, target)
         other = gate.account_for_email(db, target)
-        # Back to the old address, unless someone else's confirmed account
-        # took it meanwhile (an unconfirmed sign-up for it goes).
-        if other is None or other.user_id == user.id or (
-            not other.email_verified and gate.remove_unconfirmed(db, target)
+        # An unconfirmed sign-up for the address goes. A confirmed account keeps
+        # it: then nothing changes, and the link stays open for another try.
+        if other is not None and other.user_id != user.id and (
+            other.email_verified or not gate.remove_unconfirmed(db, target)
         ):
-            user.email = target
-            user.email_verified = True
-            restored = True
+            db.commit()  # The link worked, so this try isn't counted as a miss.
+            raise Refused(status.HTTP_409_CONFLICT, OLD_ADDRESS_TAKEN, "email_taken")
+        user.email = target
+        user.email_verified = True
+    # Nobody holding a link sent elsewhere meanwhile can undo this.
+    activity.end_links_sent_elsewhere(db, user.id, target)
     # Block the old password right away with an unguessable hash so login
     # timing stays identical and older releases need no special case.
     user.password_hash = hash_password(secrets.token_urlsafe(32))
@@ -857,19 +877,6 @@ def not_me(body: TokenIn, request: Request, response: Response, background: Back
     ai_connections.end_all(db, user.id, now)
     link.used_at = now
     _use_up(db, user.id)
-    if restored:
-        # "This wasn't me" links issued after this email change went to the
-        # later address; end them so nobody holding them can undo the recovery.
-        db.execute(
-            update(EmailLink)
-            .where(
-                EmailLink.user_id == user.id,
-                EmailLink.purpose == LINK_NOT_ME,
-                EmailLink.used_at.is_(None),
-                EmailLink.created_at > link.created_at,
-            )
-            .values(used_at=now)
-        )
     activity.forget_devices(db, user.id)
     device, _ = activity.request_device(request)
     activity.record(db, user.id, "signed_out_everywhere", device=device, ip=client_ip(request))

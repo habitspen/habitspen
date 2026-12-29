@@ -233,7 +233,24 @@ def email_taken(to: str) -> Email:
     )
 
 
-def email_changed(to: str, name: str, new_email: str, not_me_token: str) -> Email:
+def email_changed(to: str, name: str, new_email: str, not_me_token: str | None) -> Email:
+    """To the address the account had until now. Without a token: the account
+    went back to an earlier address, and this one can't take it back."""
+    if not_me_token is None:
+        return _build(
+            to,
+            "Your Habits Pen email address was changed",
+            [
+                (P, _hello(name)),
+                (
+                    P,
+                    f"Your Habits Pen account uses {new_email} again, an address it had before. This address won't get "
+                    "emails about it anymore, and you log in with the other one.",
+                ),
+                (P, f"If this was you, there's nothing to do. If it wasn't, write to us: {_url('/help')}"),
+            ],
+            "email-changed",
+        )
     return _build(
         to,
         "Your Habits Pen email address was changed",

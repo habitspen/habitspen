@@ -1022,9 +1022,10 @@ def test_transactional_emails_use_habits_pen_design_copy_and_pluralization(clien
     mail.send(emails.password_changed("p@example.com", "Alex", 1_700_000_000_000, False, "tok3"))
     mail.send(emails.email_changed("e@example.com", "Alex", "new@example.com", "tok4"))
     mail.send(emails.delete_link("d@example.com", "Alex", "tok5"))
+    mail.send(emails.email_changed("b@example.com", "Alex", "old@example.com", None))
 
     all_sent = sent()
-    assert len(all_sent) == 6
+    assert len(all_sent) == 7
     retired = ("#5bd6a8", "#00382a", "#3a8f72", "#f1f5f3", "#dfe8e3", "#0f2a20", "link to choose a new password")
     for item in all_sent:
         for bad in retired:
@@ -1033,13 +1034,16 @@ def test_transactional_emails_use_habits_pen_design_copy_and_pluralization(clien
         assert "sign in" not in item.text.lower() and "signed in" not in item.text.lower() and "sign-in" not in item.text.lower()
         assert "sign in" not in item.html.lower() and "signed in" not in item.html.lower() and "sign-in" not in item.html.lower()
 
-    verify_msg, reset_msg, signin_msg, pw_msg, email_msg, delete_msg = all_sent
+    verify_msg, reset_msg, signin_msg, pw_msg, email_msg, delete_msg, back_msg = all_sent
     assert "1 day." in verify_msg.text and "1 days" not in verify_msg.text
     assert "#C2410C" in verify_msg.html
     assert "#F4F4F5" in reset_msg.html and "#E4E4E7" in reset_msg.html
     for notice in (signin_msg, pw_msg, email_msg):
         assert "6-digit code" in notice.text and "6-digit code" in notice.html
     assert "your habit notes" in delete_msg.text and "your habit notes" in delete_msg.html
+    # Back to an earlier address: the one that was left gets no link and no code.
+    assert "old@example.com again" in back_msg.text and "/not-me" not in back_msg.text + back_msg.html
+    assert "6-digit code" not in back_msg.text
 
 
 def test_confirm_email_change_and_deletion_with_mail_off_leave_no_not_me_links(web, client, setting):

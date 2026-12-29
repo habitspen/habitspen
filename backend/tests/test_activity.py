@@ -2,7 +2,8 @@
 recorded, what each account sees, new-device emails, "This wasn't me", the
 export, and the clean-up after 90 days."""
 
-from sqlalchemy import select, text
+import pytest
+from sqlalchemy import select, text, update
 
 from app import housekeeping, limits
 from app.main import app
@@ -314,14 +315,187 @@ def test_not_me_after_an_email_change_puts_the_old_address_back():
     assert user_id(EMAIL) is not None and user_id("thief@example.com") is None
 
 
-def test_not_me_keeps_an_address_another_account_took_meanwhile():
+THIEF = "thief@example.com"
+
+
+def move_account(client: TestClient, password: str, to: str = THIEF) -> None:
+    """Someone who knows the password gives the account another address."""
+    assert client.post("/api/auth/email", json={"new_email": to, "password": password}).status_code == 202
+    reply = browser().post("/api/auth/email/confirm", json={"token": sent(to)[-1].token()})
+    assert reply.status_code == 200, reply.text
+
+
+def after_a_new_sign_in() -> tuple[TestClient, str]:
+    sign_in_emails()
+    sign_in()
+    return phone_sign_in("thiefs-phone-1"), PASSWORD
+
+
+def after_a_changed_password() -> tuple[TestClient, str]:
     web = sign_in()
-    web.post("/api/auth/email", json={"new_email": "new@example.com", "password": PASSWORD})
-    browser().post("/api/auth/email/confirm", json={"token": sent("new@example.com")[-1].token()})
+    body = {"current_password": PASSWORD, "new_password": "a thief's password"}
+    assert web.post("/api/auth/password", json=body).status_code == 204
+    return web, body["new_password"]
+
+
+def after_a_reset_password() -> tuple[TestClient, str]:
+    anon = browser()
+    anon.post("/api/auth/password/forgot", json={"email": EMAIL})
+    body = {"token": reset_token(anon, EMAIL), "new_password": "a thief's password"}
+    assert anon.post("/api/auth/password/reset", json=body).status_code == 204
+    return sign_in(password=body["new_password"]), body["new_password"]
+
+
+@pytest.mark.parametrize(
+    ("event", "subject"),
+    [
+        (after_a_new_sign_in, "New log-in to your Habits Pen account"),
+        (after_a_changed_password, "Your Habits Pen password was changed"),
+        (after_a_reset_password, "Your Habits Pen password was changed"),
+    ],
+)
+def test_every_not_me_link_puts_back_the_address_it_was_sent_to(event, subject):
+    """The account got another address after this email was sent. Its link puts
+    back the address that received it, and the code goes there: whoever changed
+    the address gets nothing."""
+    thief, password = event()
+    assert sent(EMAIL)[-1].subject == subject
     not_me = sent(EMAIL)[-1].token()
-    add_account(EMAIL, "someone else's password")  # someone signed up with the freed address
+    move_account(thief, password)
+    assert thief.post(
+        "/api/auth/password", json={"current_password": password, "new_password": "changed once more"}
+    ).status_code == 204
+    thiefs_own_link = sent(THIEF)[-1].token()
+    sent_to_thief = len(sent(THIEF))
+
+    anon = browser()
+    # The page can say beforehand which address comes back.
+    check = anon.post("/api/auth/links/check", json={"token": not_me})
+    assert check.json() == {"purpose": "not_me", "email": THIEF, "new_email": EMAIL}
+    reply = anon.post("/api/auth/not-me", json={"token": not_me})
+    assert reply.json() == {"email": EMAIL, "restored_email": True, "reset_sent": True}
+    assert len(sent(THIEF)) == sent_to_thief
+    assert "changed back" in sent(EMAIL)[-1].text
+
+    # The owner is back in; whoever took the account has no way left.
+    token = reset_token(anon, EMAIL, sent(EMAIL)[-1].code())
+    body = {"token": token, "new_password": "the owner's new one"}
+    assert anon.post("/api/auth/password/reset", json=body).status_code == 204
+    sign_in(password="the owner's new one")
+    assert thief.get("/api/auth/me").status_code == 401
+    assert anon.post("/api/auth/not-me", json={"token": thiefs_own_link}).status_code == 410
+    assert user_id(EMAIL) is not None and user_id(THIEF) is None
+
+
+def test_not_me_changes_nothing_while_another_account_has_the_old_address():
+    """The owner thought the account was gone and signed up again. The link
+    can't put the address back then. It says so, sends no code to the other
+    address, and still works once the address is free."""
+    thief = sign_in()
+    move_account(thief, PASSWORD)
+    not_me = sent(EMAIL)[-1].token()
+    add_account(EMAIL, "signed up once more")
+    sent_before = len(sent())
+
+    anon = browser()
+    reply = anon.post("/api/auth/not-me", json={"token": not_me})
+    assert reply.status_code == 409 and reply.json()["code"] == "email_taken", reply.text
+    assert "own Habits Pen account" in reply.json()["detail"]
+    assert len(sent()) == sent_before
+    assert thief.get("/api/auth/me").json()["email"] == THIEF
+
+    new_account = sign_in(password="signed up once more")
+    assert new_account.post("/api/auth/delete", json={"password": "signed up once more"}).status_code == 204
+    reply = anon.post("/api/auth/not-me", json={"token": not_me})
+    assert reply.json() == {"email": EMAIL, "restored_email": True, "reset_sent": True}
+    assert thief.get("/api/auth/me").status_code == 401
+
+
+def not_me_links(to: str) -> list[str]:
+    return [mail.token() for mail in sent(to) if "/not-me#" in mail.text]
+
+
+def test_an_address_the_owner_moved_away_from_gets_no_way_back_in():
+    """Someone moved the account to another address. The owner, still signed in,
+    moves it back in Settings. Nothing that went to the address in between may
+    open the account again, before or after the owner secures it."""
+    sign_in_emails()
+    owner = sign_in()
+    thief = phone_sign_in("thiefs-phone-1")
+    move_account(thief, PASSWORD)
+    owners_links = not_me_links(EMAIL)
+    sign_in(email=THIEF)  # a new browser: its email goes to the thief's address
+    assert len(not_me_links(THIEF)) == 1
+
+    move_account(owner, PASSWORD, to=EMAIL)
+    notice = sent(THIEF)[-1]
+    assert notice.subject == "Your Habits Pen email address was changed"
+    assert f"uses {EMAIL} again" in notice.text and "https://habits.test/help" in notice.text
+    assert "/not-me" not in notice.text and "/not-me" not in notice.html
+
+    anon = browser()
+    [thiefs_link] = not_me_links(THIEF)
+    assert anon.post("/api/auth/not-me", json={"token": thiefs_link}).status_code == 410
+    assert owner.get("/api/auth/me").json()["email"] == EMAIL  # still signed in
+
+    # The links in the owner's own emails go on working.
+    sent_to_thief = len(sent(THIEF))
+    for link in owners_links:
+        reply = anon.post("/api/auth/not-me", json={"token": link})
+        assert reply.json() == {"email": EMAIL, "restored_email": False, "reset_sent": True}
+    assert anon.post("/api/auth/not-me", json={"token": thiefs_link}).status_code == 410
+    assert len(sent(THIEF)) == sent_to_thief
+
+
+def test_moving_between_two_other_addresses_does_not_end_the_owners_link():
+    """Going back to an address ends only the links sent since then to others:
+    the owner's older one stays, and still puts the first address back."""
+    thief = sign_in()
+    move_account(thief, PASSWORD)
+    owners_link = sent(EMAIL)[-1].token()
+    second = "thief-2@example.com"
+    move_account(thief, PASSWORD, to=second)
+    move_account(thief, PASSWORD, to=THIEF)
+
+    anon = browser()
+    reply = anon.post("/api/auth/not-me", json={"token": owners_link})
+    assert reply.json() == {"email": EMAIL, "restored_email": True, "reset_sent": True}
+    left = not_me_links(THIEF) + not_me_links(second)
+    assert left and all(anon.post("/api/auth/not-me", json={"token": link}).status_code == 410 for link in left)
+
+
+def test_not_me_takes_the_old_address_back_from_a_sign_up_never_confirmed():
+    thief = sign_in()
+    move_account(thief, PASSWORD)
+    not_me = sent(EMAIL)[-1].token()
+    signed_up = browser().post("/api/auth/signup", json={"email": EMAIL, "password": "never confirmed one"})
+    assert signed_up.status_code == 202, signed_up.text
     reply = browser().post("/api/auth/not-me", json={"token": not_me})
-    assert reply.json() == {"email": "new@example.com", "restored_email": False, "reset_sent": True}
+    assert reply.json() == {"email": EMAIL, "restored_email": True, "reset_sent": True}
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_not_me_link_that_names_no_address_ends_when_the_address_changes(moved):
+    """Links sent before 30 December 2026 may not say which address they went
+    to. They go on working until the account gets another address; from then on
+    only the email about that change helps."""
+    thief, password = after_a_changed_password()
+    not_me = sent(EMAIL)[-1].token()
+    with OwnerSession() as db:
+        db.execute(update(EmailLink).where(EmailLink.purpose == "not_me").values(new_email=None))
+        db.commit()
+    anon = browser()
+    if not moved:
+        reply = anon.post("/api/auth/not-me", json={"token": not_me})
+        assert reply.json() == {"email": EMAIL, "restored_email": False, "reset_sent": True}
+        return
+    move_account(thief, password)
+    sent_to_thief = len(sent(THIEF))
+    reply = anon.post("/api/auth/not-me", json={"token": not_me})
+    assert reply.status_code == 410 and reply.json()["code"] == "link_gone", reply.text
+    assert len(sent(THIEF)) == sent_to_thief
+    reply = anon.post("/api/auth/not-me", json={"token": sent(EMAIL)[-1].token()})
+    assert reply.json() == {"email": EMAIL, "restored_email": True, "reset_sent": True}
 
 
 def test_not_me_blocks_old_password_and_forgot_password_still_recovers():

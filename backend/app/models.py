@@ -220,8 +220,9 @@ LINK_RESET = "reset"  # sets a new password
 LINK_EMAIL_CHANGE = "email_change"  # moves the account to new_email
 LINK_DELETE = "delete"  # deletes the account (the public deletion page)
 # "This wasn't me" in a security email (app/activity.py): signs out every
-# device and sends a reset code; for an email change, new_email is the old
-# address it puts back.
+# device and sends a reset code. new_email is the address the email was sent
+# to, which it puts back if the account has another one by then (empty in
+# links sent before 30 December 2026, except those about an email change).
 LINK_NOT_ME = "not_me"
 # A 6-digit password reset code (routers/account.py). Its "token_hash" is a
 # SHA-256 of the account, the time it was made and the code, so two accounts
@@ -244,7 +245,8 @@ class EmailLink(Base):
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     purpose: Mapped[str] = mapped_column(String(20))
-    # The address an email change moves the account to.
+    # The address an email change moves the account to, or the one a "This
+    # wasn't me" link was sent to.
     new_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     created_at: Mapped[int] = mapped_column(BigInteger)
     expires_at: Mapped[int] = mapped_column(BigInteger)

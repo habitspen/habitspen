@@ -139,9 +139,9 @@ export default function HelpPage() {
           <p>
             Press &ldquo;This wasn&apos;t me&rdquo; in that email. It blocks
             your current password, signs out every device, cancels any change
-            waiting for confirmation, and sends you a code to choose a new
-            password. If the code is late, use &ldquo;Forgot password?&rdquo; to
-            get another.
+            waiting for confirmation, puts your email address back if it was
+            changed, and sends you a code to choose a new password. If the code
+            is late, use &ldquo;Forgot password?&rdquo; to get another.
           </p>
         </section>
 

@@ -23,12 +23,16 @@ all) is not "new": that is the person who just signed up.
 the account switched these on in Settings, ``users.sign_in_emails``), a changed
 password (in Settings or with an emailed reset code) and a changed email address (to the
 old address). Each has a "This wasn't me" link (an emailed link with purpose
-``not_me``, lasting ``not_me_link_days``). Its page (the web app's
-/not-me) asks for one button press, then ``secure_account``: every device is
-signed out, every open link is used up (a pending email change, say), the
-old address is put back if the email was changed, which devices are known is
-forgotten, and a fresh password-reset email goes to the account's address
-(the owner's choice: the link itself can't set a password).
+``not_me``, lasting ``not_me_link_days``) that holds the address it was sent
+to. Its page (the web app's /not-me) asks for one button press, then
+(routers/account.py, ``not_me``) every device is signed out, every other open
+link is used up (a pending email change, say), the account goes back to the
+address the link was sent to if it has another one by now, which devices are
+known is forgotten, and a fresh reset code goes to that address, never to
+another (the owner's choice: the link itself can't set a password). Links sent
+since to other addresses then end (``end_links_sent_elsewhere``). They also end
+when the account is moved back to such an address in Settings, and the address
+it leaves then gets its email without a link.
 """
 
 import hashlib
@@ -36,7 +40,7 @@ import secrets
 from typing import Any
 
 from fastapi import Request, Response
-from sqlalchemy import exists, select, text, update
+from sqlalchemy import exists, func, select, text, update
 from sqlalchemy.orm import Session
 
 from .config import get_settings
@@ -290,10 +294,11 @@ def exported(row: Activity) -> dict[str, Any]:
 # ---------------------------------------------------------------- "This wasn't me"
 
 
-def not_me_link(db: Session, user_id: int, restore_email: str | None = None) -> str:
+def not_me_link(db: Session, user_id: int, sent_to: str) -> str:
     """A new "This wasn't me" link for a security email; returns its secret
-    (only the hash is stored). ``restore_email``: the address it puts back
-    (an email change). The request acts for the account; the caller commits."""
+    (only the hash is stored). ``sent_to``: the address the email goes to. The
+    link puts it back if the account has another one by the time it is pressed.
+    The request acts for the account; the caller commits."""
     token, token_hash = new_session_token()
     now = now_ms()
     db.add(
@@ -301,9 +306,39 @@ def not_me_link(db: Session, user_id: int, restore_email: str | None = None) -> 
             token_hash=token_hash,
             user_id=user_id,
             purpose=LINK_NOT_ME,
-            new_email=restore_email,
+            new_email=sent_to,
             created_at=now,
             expires_at=now + get_settings().not_me_link_days * DAY_MS,
         )
     )
     return token
+
+
+def end_links_sent_elsewhere(db: Session, user_id: int, address: str) -> bool:
+    """The account is with whoever reads ``address`` now: they pressed a "This
+    wasn't me" link sent there, or moved the account back to it. Links sent to
+    other addresses since the first open one went to this address end: whoever
+    took the account may hold them. Older links stay, so the earliest address
+    with an open link always wins, and nobody can end its links by moving the
+    account about. Returns whether ``address`` had an open link."""
+    now = now_ms()
+    open_links = (EmailLink.user_id == user_id, EmailLink.purpose == LINK_NOT_ME, EmailLink.used_at.is_(None))
+    first = db.scalar(
+        select(func.min(EmailLink.created_at)).where(
+            *open_links, EmailLink.new_email == address, EmailLink.expires_at > now
+        )
+    )
+    if first is None:
+        return False
+    db.execute(
+        update(EmailLink)
+        .where(*open_links, EmailLink.created_at > first, EmailLink.new_email.is_distinct_from(address))
+        .values(used_at=now)
+    )
+    return True
+
+
+def address_changed_since(db: Session, user_id: int, when: int) -> bool:
+    """Whether the account got another email address after ``when``."""
+    changed = exists().where(Activity.user_id == user_id, Activity.kind == "email_changed", Activity.at > when)
+    return bool(db.scalar(select(changed)))

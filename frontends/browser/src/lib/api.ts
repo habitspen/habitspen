@@ -448,7 +448,8 @@ export interface Features {
 export interface LinkInfo {
   purpose: "verify" | "reset" | "email_change" | "delete" | "not_me";
   email: string;
-  /** An email change: the new address. "This wasn't me": the address it puts back. */
+  /** An email change: the new address. "This wasn't me": the address it was
+   * sent to, which it puts back if the account has another one by now. */
   new_email: string | null;
 }
 
