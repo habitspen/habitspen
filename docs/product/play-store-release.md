@@ -51,7 +51,7 @@ Without a complete `key.properties`, a release build stops with a message; it ne
 
 ## Each Google Play Upload
 
-1. **Raise the version** in the one place it stands, `habitspen.versionName` in `frontends\android\gradle.properties` (`5.0.0`, then `5.0.1`). Play takes each version code once, and the code is computed from the name (`5.0.1` is 5,000,100), so every upload needs a new name.
+1. **Raise the version** in the one place it stands, `habitspen.versionName` in `frontends\android\gradle.properties` (`5.0.1`, then `5.0.2`). Play takes each version code once, and the code is computed from the name (`5.0.1` is 5000100), so every upload needs a new name.
 2. **Check, build, look inside:**
    ```powershell
    cd frontends\android
@@ -60,7 +60,16 @@ Without a complete `key.properties`, a release build stops with a message; it ne
    python tool\check_release.py --signed
    ```
    The last line has to end with *Nothing found that doesn't belong there*, and shows whose certificate the files carry: the fingerprint `make_upload_key.ps1` printed.
+   Once a version is out, the next change adds its commit to the job `android-sync` in `ci.yml`, so that every new server is tried with it.
 3. **Upload** `frontends\android\app\build\outputs\bundle\release\app-release.aab` in Play Console (**Test and release › Testing**, or **Production** once allowed), with the release notes below. `app\build\outputs\apk\release\app-release.apk` is the same app for installing by cable.
+
+### Release notes of `5.0.1`
+
+```text
+<en-US>
+Scrolling is much smoother on phones with a fast screen (90 or 120 Hz): the app now uses the screen's full speed while you scroll. A phone that can't keep up is noticed by itself and scrolls at a calmer, even speed.
+</en-US>
+```
 
 ### Release notes of `5.0.0`
 

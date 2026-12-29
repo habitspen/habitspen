@@ -75,6 +75,12 @@ public sealed interface DeviceSetting {
         val journal: JournalId?,
     ) : DeviceSetting
 
+    /** The speed this phone scrolls evenly at (`meta.scroll_limit`), in `:app`'s own words. */
+    public data class ScrollLimit(
+        /** The limit, or null to forget it. */
+        val limit: String?,
+    ) : DeviceSetting
+
     /** Whether a single Group heading is folded on [tab]. */
     public data class GroupFolded(
         /** Group whose folded state changes. */
@@ -140,6 +146,8 @@ public class DeviceSettings internal constructor(private val gate: WriteGate) {
             )
 
             is DeviceSetting.LastJournal -> meta.set(key = MetaKey.LAST_JOURNAL_ID, value = setting.journal?.value)
+
+            is DeviceSetting.ScrollLimit -> meta.set(key = MetaKey.SCROLL_LIMIT, value = setting.limit)
 
             is DeviceSetting.GroupFolded -> updateFoldedGroups(setting)
         }

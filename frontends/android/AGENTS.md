@@ -67,7 +67,7 @@ Each of these was wrong once and is now covered by a test:
 | `:core:testing` | JVM (test-only) | `SharedFiles` (`shared/` & `backend/app/` reader), `MutableClock`, `TempHabitsDb`, `TempHabitStore`, `FakeServer` (accounts, rows and cursors, answers like the real one, can lose any answer; devices, Recent activity and AI keys through `FakeAccount` and `FakeSettingsRoutes`), `NoServer`, `SessionStoreContract` |
 | `:core:testing-android` | Android library (test-only) | `ScreenshotRule` (Roborazzi 4-theme + 2× text matrix), `CompositionProbe`, `sampleSnapshot` and `FakeAuthenticator` |
 | `:benchmark` | Android test (never packed) | `StartUpProfile` and `ColdStartBenchmark`: walk a copy of the app (`com.habitspen.app.bench`) and write the start-up profile the app packs |
-| `:app` | Android app | `HabitsApplication`, `OldAppCleanup` (clears what the Flutter app left, before anything else runs), `AppGraph`, `MainActivity` (edge-to-edge, `SteadyRefreshRate` 60 Hz, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out, the lock's layer in `AppRoot`, `RecentsPrivacy`, `AppLink` (a tapped reminder) |
+| `:app` | Android app | `HabitsApplication`, `OldAppCleanup` (clears what the Flutter app left, before anything else runs), `AppGraph`, `MainActivity` (edge-to-edge, `ScrollRefreshRate`: the screen's full speed while a page scrolls, 60 Hz otherwise, a step slower on a phone that can't keep up, `core-splashscreen`), `AppViewModel`, `AppRoot`, Navigation 3 (`HomeKey`, `SheetSceneStrategy`), `HpLaunchIntro`, `ThemeCrossDissolve`, `HomeShell` + floating 5-tab `HpBottomBar`, `CannotOpenScreen`, Welcome while signed out, the lock's layer in `AppRoot`, `RecentsPrivacy`, `AppLink` (a tapped reminder) |
 
 ## Commands (From `frontends/android/`)
 
@@ -104,6 +104,6 @@ python tool\check_release.py --unsigned
 python -m unittest discover -s tool
 powershell -ExecutionPolicy Bypass -File tool\test_phone_backup.ps1 # mock adb, no phone needed
 
-# 10. Make the start-up profile again (A15 only, about 20 minutes; after screens were added or moved)
+# 10. Make the start-up profile again (a phone with Android 13 or later, about 25 minutes; after screens were added or moved)
 $env:ANDROID_SERIAL='RF8WC04AAZY'; .\gradlew.bat :app:generateBaselineProfile --no-configuration-cache
 ```

@@ -137,7 +137,7 @@ A screen that has closed can't undo anything, so results of editors go to `:app`
 - **Pages:** 320 ms in, 280 ms out: full width, the page below moves 22% and darkens 14%; on Glass 18%, 12% and fades. Predictive back follows the finger.
 - **Theme or accent change (SH-07):** the old picture fades away over the new one, 360 ms; `Fades` 120 ms; `None` at once.
 - **Haptics (SH-02 and others)** go through `HpHaptics`, which obeys the setting: light = `VIRTUAL_KEY`, medium = `KEYBOARD_TAP`, heavy = `CONTEXT_CLICK`. These are what Flutter's three strengths call on Android.
-- **60 Hz (SH-14, C3):** `:app`'s `SteadyRefreshRate` ports `setSteadyRefreshRate`: the 60 Hz display mode at the screen's own size, and `preferredRefreshRate = 60`; at start, resume and focus. Flutter's extra vote on its own drawing surface has no counterpart, because Compose draws into the window. Check with `dumpsys display` on the A15, which has a 90 Hz screen.
+- **60 Hz (SH-14, C3; since `5.0.1` replaced by `ScrollRefreshRate`, `K26`):** `:app`'s `SteadyRefreshRate` ports `setSteadyRefreshRate`: the 60 Hz display mode at the screen's own size, and `preferredRefreshRate = 60`; at start, resume and focus. Flutter's extra vote on its own drawing surface has no counterpart, because Compose draws into the window. Check with `dumpsys display` on the A15, which has a 90 Hz screen.
 
 ### 6.2 Speed rules, each with a check
 

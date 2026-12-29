@@ -3,6 +3,7 @@ package com.habitspen.app
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.habitspen.core.data.DeviceSetting
 import com.habitspen.core.data.HabitStore
 import com.habitspen.core.data.Mode
 import com.habitspen.core.data.StoreState
@@ -137,6 +138,8 @@ public data class AppUiState(
     val syncNews: SyncNews = SyncNews(),
     /** Grows with each log-in: Home then shows Today, with nothing over it. */
     val logIns: Int = 0,
+    /** The speed this phone was found to scroll evenly at, as stored; null while it keeps up. */
+    val scrollLimit: String? = null,
 )
 
 /**
@@ -201,6 +204,12 @@ public sealed interface AppEvent {
     public data class UndoArchive(
         /** The archived habit. */
         val habit: HabitId,
+    ) : AppEvent
+
+    /** This phone can't keep up with its screen's speed when it scrolls. */
+    public data class ScrollsSlower(
+        /** The speed it keeps up with, as it is stored. */
+        val limit: String,
     ) : AppEvent
 
     /** Marks [id] as shown by the toast host. */
@@ -269,6 +278,11 @@ internal class AppViewModel(private val store: HabitStore, private val lock: App
 
             is AppEvent.UndoArchive -> restore(event.habit)
 
+            // Not kept when the phone is full: it then finds out again after the next start.
+            is AppEvent.ScrollsSlower -> viewModelScope.launch {
+                store.settings.set(DeviceSetting.ScrollLimit(event.limit))
+            }
+
             is AppEvent.ConsumeToast -> mutableState.update { current ->
                 if (current.toast?.id == event.id) current.copy(toast = null) else current
             }
@@ -322,6 +336,7 @@ internal class AppViewModel(private val store: HabitStore, private val lock: App
                         celebrations = appearance.celebrations,
                         reduceMotion = appearance.reduceMotion,
                         haptics = appearance.haptics,
+                        scrollLimit = snap.meta.scrollLimit,
                         // In the same step as the screen, so that Home is never drawn before the lock.
                         lock = lock.stateFor(storeState),
                     ).withLink(current.link, storeState)

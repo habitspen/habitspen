@@ -86,6 +86,8 @@ public data class StoreMeta(
     val tilesFoldedGroups: Set<GroupId> = emptySet(),
     /** Last opened journal ID, if any. */
     val lastJournalId: JournalId? = null,
+    /** The speed this phone was found to scroll evenly at, if it can't keep up with its screen. */
+    val scrollLimit: String? = null,
     /** Account ID if associated with a server account. */
     val userId: String? = null,
     /** Account email if associated with a server account. */
@@ -135,6 +137,7 @@ internal fun parseStoreMeta(raw: Map<String, String>, signIn: SignIn): StoreMeta
         todayFoldedGroups = decodeFoldedGroupIds(raw[MetaKey.TODAY_FOLDED_GROUPS.wire]),
         tilesFoldedGroups = decodeFoldedGroupIds(raw[MetaKey.TILES_FOLDED_GROUPS.wire]),
         lastJournalId = raw[MetaKey.LAST_JOURNAL_ID.wire]?.takeIf { it.isNotEmpty() }?.let(::JournalId),
+        scrollLimit = raw[MetaKey.SCROLL_LIMIT.wire],
         userId = raw[MetaKey.USER_ID.wire]?.takeIf { it.isNotEmpty() },
         userEmail = raw[MetaKey.USER_EMAIL.wire]?.takeIf { it.isNotEmpty() },
         userName = raw[MetaKey.USER_NAME.wire]?.takeIf { it.isNotEmpty() },
