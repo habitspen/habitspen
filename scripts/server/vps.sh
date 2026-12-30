@@ -23,8 +23,8 @@
 #   ./vps retire-runner      Stops a GitHub runner for good.
 #
 # "secure" can't lock you out: the SSH port in use is found and allowed first,
-# passwords go only when you have a key, and a key goes only when another one
-# of yours has already logged in.
+# passwords go only while you are logged in with a key, and a key goes only
+# while you are logged in with another one.
 #
 # Copy it to a server:  scp scripts/server/vps.sh <server>:vps
 # Run it as yourself, not with sudo: it asks for your sudo password once.
@@ -419,7 +419,8 @@ elif mode == "weblog":
     label, look = args[0], args[1]
     errs = C()
     for line in lines():
-        if rx.search(line):
+        # "uvicorn.error" is only the name of a log, also for good news.
+        if rx.search(line.replace("uvicorn.error", "")):
             errs[re.sub(r"\d+", "N", line.strip())[:100]] += 1
     if errs:
         out("WARN", f"{label}: {sum(errs.values())} error line(s): {top(errs, 2)}")
@@ -840,6 +841,7 @@ sshd_val() { awk -v k="$1" '$1 == k {print $2; exit}' <<<"$SSHD_CFG"; }
 # options<TAB>type<TAB>key<TAB>comment for each key line of an authorized_keys file (stdin)
 ak_parse() {
     awk '
+        { sub(/\r$/, "") } # a line pasted from Windows
         /^[[:space:]]*(#|$)/ { next }
         {
             for (i = 1; i <= NF; i++) if ($i ~ /^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-[^ ]+|sk-[^ ]+)$/) break
@@ -852,7 +854,7 @@ ak_parse() {
 
 # fingerprint<TAB>label for each key of an authorized_keys file (stdin)
 fp_labels() {
-    ssh-keygen -lf /dev/stdin 2>/dev/null | awk -v pre="$1" '{c = ""; for (i = 3; i < NF; i++) c = c (c == "" ? "" : " ") $i; print $2 "\t" pre (c == "" ? "(no comment)" : c)}'
+    tr -d '\r' | ssh-keygen -lf /dev/stdin 2>/dev/null | awk -v pre="$1" '{c = ""; for (i = 3; i < NF; i++) c = c (c == "" ? "" : " ") $i; print $2 "\t" pre (c == "" ? "(no comment)" : c)}'
 }
 
 section_ssh() {
@@ -1056,7 +1058,8 @@ section_web() {
     fi
     local certs=() domains=() here=() name d
     mapfile -t certs < <(cert_names)
-    for name in "${certs[@]}"; do mapfile -t -O "${#domains[@]}" domains < <(cert_hosts "$name"); done
+    # Each name once, even if two certificates hold it.
+    mapfile -t domains < <(for name in "${certs[@]}"; do cert_hosts "$name"; done | awk '!seen[$0]++')
     if habits; then
         for d in "${HABITS_DOMAINS[@]}"; do
             printf '%s\n' "${domains[@]}" | grep -xF "$d" >/dev/null || fail "No certificate on this server covers $d."
@@ -1097,18 +1100,24 @@ section_web() {
         elif habits; then
             fail "$d points to '${v4:-nothing}', not to this server ($my4). Check its A record."
         else
-            warn "$d points to '${v4:-nothing}', not to this server ($my4). Fine if a proxy such as Cloudflare stands in front; if the site moved away, delete its certificate: sudo certbot delete"
+            warn "$d points to '${v4:-nothing}', not to this server ($my4). Unless a proxy such as Cloudflare stands in front, the certificate that holds this name can't be renewed."
         fi
         bad6=""
         for x in $v6; do grep -qxF "$x" <<<"$my6" || bad6+=" $x"; done
         if [ -n "$bad6" ] && [ "$v4" = "$my4" ]; then fail "$d has an IPv6 (AAAA) record that isn't this server:$bad6. IPv6 visitors end up elsewhere."; fi
     done
+    TELL_VERSION="" NO_HSTS=""
     for d in "${here[@]}"; do web_site "$d"; done
+    if [ -n "$TELL_VERSION" ]; then
+        warn "nginx tells visitors its version:$TELL_VERSION"
+        fix "Add 'server_tokens off;' to the http part of /etc/nginx/nginx.conf, then: sudo nginx -t && sudo systemctl reload nginx"
+    fi
+    if [ -n "$NO_HSTS" ]; then info "These don't tell browsers to use https only (no Strict-Transport-Security header):$NO_HSTS"; fi
     if habits; then web_habits; fi
 }
 
 web_certificate() {
-    local name=$1 host pem end days disk_end h
+    local name=$1 host pem end days disk_end h covered=no lost=""
     host=$(cert_hosts "$name" | sed -n 1p)
     host=${host:-$name}
     pem=$(timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "$host" </dev/null 2>/dev/null | sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p')
@@ -1117,9 +1126,14 @@ web_certificate() {
         return
     fi
     for h in $(cert_hosts "$name"); do
-        openssl x509 -noout -checkhost "$h" <<<"$pem" 2>/dev/null | grep 'does match' >/dev/null ||
-            warn "nginx answers for $h with a certificate that doesn't cover it (site switched off, but its certificate still here?)."
+        openssl x509 -noout -checkhost "$h" <<<"$pem" 2>/dev/null | grep 'does match' >/dev/null && covered=yes || lost+=" $h"
     done
+    if [ "$covered" = no ]; then
+        warn "The certificate '$name' is on this server, but nginx doesn't use it: its site seems to be gone."
+        fix "If you don't need the site any more: sudo certbot delete --cert-name $name"
+        return
+    fi
+    if [ -n "$lost" ]; then warn "nginx has no site with a fitting certificate for:$lost"; fi
     end=$(openssl x509 -noout -enddate <<<"$pem" | cut -d= -f2)
     days=$(days_until "$end")
     if [ -z "$days" ]; then
@@ -1147,8 +1161,8 @@ web_site() { # one website, seen from outside
     code=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 10 "http://$d/")
     [[ "$code" =~ ^30[1278]\ https:// ]] || warn "http://$d/ answers '$code' instead of a redirect to https."
     hdrs=$(curl -sSI --max-time 10 "https://$d/" 2>/dev/null | tr -d '\r')
-    grep -qi '^strict-transport-security:' <<<"$hdrs" || info "$d doesn't tell browsers to use https only (no Strict-Transport-Security header)."
-    if grep -qiE '^server: nginx/[0-9]' <<<"$hdrs"; then warn "$d: nginx tells visitors its version. Add 'server_tokens off;' to the http part of /etc/nginx/nginx.conf"; fi
+    grep -qi '^strict-transport-security:' <<<"$hdrs" || NO_HSTS+=" $d"
+    if grep -qiE '^server: nginx/[0-9]' <<<"$hdrs"; then TELL_VERSION+=" $d"; fi
     if grep -qi '^x-powered-by:' <<<"$hdrs"; then info "$d says what software runs it: $(grep -i '^x-powered-by:' <<<"$hdrs" | oneline 80)"; fi
     for path in /.env /.git/config /api/.env; do
         body=$(curl -s --max-time 10 "https://$d$path" | head -c 2000 | tr -d '\0')
@@ -2172,7 +2186,7 @@ keys_of() {
             print="$(ssh-keygen -lf - <<<"$line" 2>/dev/null)" || continue
             case "$line" in *command=*) kind=limited ;; *) kind=shell ;; esac
             printf '%s|%s|%s|%s\n' "$file" "$kind" "$(cut -d' ' -f2 <<<"$print")" \
-                "$(cut -d' ' -f3- <<<"$print" | sed -E 's/ \([A-Z0-9-]+\)$//')"
+                "$(cut -d' ' -f3- <<<"$print" | tr -d '\r' | sed -E 's/ \([A-Z0-9-]+\)$//')"
         done <"$file"
     done
 }
@@ -2180,16 +2194,35 @@ logged_in_with() { # user, fingerprint: when it last did, in the last 30 days
     journalctl -t sshd -t sshd-session --since -30d --no-pager -o short-iso 2>/dev/null |
         grep -F "Accepted publickey for $1 " | grep -F -- "$2" | tail -1 | cut -c1-16
 }
+# The key that the login running this script used: the only proof that its owner
+# really holds it. A key that logged in some time ago may be anyone's.
+session_key() {
+    [ -n "${VPS_SESSION:-}" ] || return 0
+    journalctl -t sshd -t sshd-session --no-pager -o cat 2>/dev/null |
+        grep -F "Accepted publickey for $OWNER from $VPS_SESSION " | tail -1 | grep -oE 'SHA256:[^ ]+' || true
+}
+# "name" of the owner's key in use now, if it opens a shell; else empty.
+key_in_use() {
+    local now kind print name
+    now="$(session_key)"
+    [ -n "$now" ] || return 0
+    while IFS='|' read -r _ kind print name; do
+        if [ "$kind" = shell ] && [ "$print" = "$now" ]; then printf '%s|%s' "$print" "$name"; return; fi
+    done < <(keys_of "$OWNER")
+}
 
 root_keys() {
-    local user kind print name last
+    local user kind print name last now mark
+    now="$(session_key)"
     header "WHO CAN LOG IN, AND WITH WHICH KEY"
     while read -r user; do
         while IFS='|' read -r _ kind print name; do
             [ -n "$kind" ] || continue
             last="$(logged_in_with "$user" "$print")" || true
             if [ "$kind" = shell ]; then kind="opens a shell"; else kind="may only run its one command"; fi
-            info "$user: '$name' $kind; last used: ${last:-not in 30 days}; $print"
+            mark=""
+            if [ "$user" = "$OWNER" ] && [ "$print" = "$now" ]; then mark=" (you are logged in with it now)"; fi
+            info "$user: '$name' $kind; last used: ${last:-not in 30 days}$mark; $print"
         done < <(keys_of "$user")
     done < <(awk -F: '$7 !~ /(nologin|false|sync)$/ {print $1}' /etc/passwd)
 }
@@ -2221,7 +2254,6 @@ secure_firewall() { # adds what is missing, and never removes a rule of yours
 
 secure_ssh() {
     local before="" key value now
-    keys_of "$OWNER" | finds '|shell|' || stop "$OWNER has no key yet, so passwords stay on. Add your key first"
     [ ! -f "$SSHD_CONF" ] || before="$(cat "$SSHD_CONF")"
     printf '# Written by the vps script (./vps secure)\n%s\n' "$SSHD_WANTED" >"$SSHD_CONF"
     undo() {
@@ -2292,6 +2324,7 @@ root_secure() {
     header "SECURING THIS SERVER"
     mapfile -t ports < <(ssh_ports)
     [ -n "${ports[0]:-}" ] || stop "can't find the port SSH answers on"
+    [ -n "$(key_in_use)" ] || stop "you aren't logged in with a key that ~/.ssh/authorized_keys lists now, so you could lock yourself out. Log in with your key, then try again"
     install_missing
     secure_firewall "${ports[@]}"
     secure_ssh
@@ -2304,7 +2337,7 @@ root_secure() {
 }
 
 root_remove_key() {
-    local wanted="${1:-}" file kind print name found="" files=() proven="" last line own copy
+    local wanted="${1:-}" file kind print name found="" files=() using line own copy
     [ -n "$wanted" ] || stop "name the key: ./vps remove-key NAME (see: ./vps keys)"
     while IFS='|' read -r file kind print name; do
         [ "$wanted" = "$name" ] || [ "$wanted" = "$print" ] || continue
@@ -2315,12 +2348,9 @@ root_remove_key() {
         files+=("$file")
     done < <(keys_of "$OWNER")
     [ -n "$found" ] || stop "$OWNER has no key '$wanted'"
-    while IFS='|' read -r file kind print name; do
-        [ "$kind" = shell ] && [ "$print" != "$found" ] || continue
-        last="$(logged_in_with "$OWNER" "$print")" || true
-        [ -z "$last" ] || proven="'$name' (last login $last)"
-    done < <(keys_of "$OWNER")
-    [ -n "$proven" ] || stop "no other key of yours has logged in yet, so you could lock yourself out. Log in with the new key once, then try again"
+    using="$(key_in_use)"
+    [ -n "$using" ] || stop "you aren't logged in with a key that ~/.ssh/authorized_keys lists now, so you could lock yourself out. Log in with the key you want to keep, then try again"
+    [ "${using%%|*}" != "$found" ] || stop "you are logged in with this very key. Log in with the one you want to keep, then try again"
     while read -r file; do
         copy="$file.before-$(date +%Y%m%d-%H%M%S)"
         cp -p "$file" "$copy"
@@ -2332,11 +2362,11 @@ root_remove_key() {
         mv "$file.new" "$file"
         ok "Removed from $file (the old file is kept as $copy)."
     done < <(printf '%s\n' "${files[@]}" | sort -u)
-    ok "You still get in with $proven."
+    ok "You still get in with '${using#*|}', the key you are logged in with now."
 }
 
 root_retire_runner() {
-    local unit group
+    local unit group pid
     while read -r unit; do
         [ -n "$unit" ] || continue
         systemctl disable -q --now "$unit" || true
@@ -2348,7 +2378,11 @@ root_retire_runner() {
         for group in docker sudo; do gpasswd -d "$RUNNER" "$group" >/dev/null 2>&1 || true; done
         crontab -r -u "$RUNNER" 2>/dev/null || true
         usermod -L -e 1 -s /usr/sbin/nologin "$RUNNER"
-        pkill -KILL -u "$RUNNER" || true
+        # Only the server's own programs: one in a container can have the same
+        # user number (1001 is common) without being the runner's.
+        while read -r pid; do
+            if [ "$(readlink "/proc/$pid/ns/pid")" = "$(readlink /proc/1/ns/pid)" ]; then kill -KILL "$pid" 2>/dev/null || true; fi
+        done < <(pgrep -u "$RUNNER")
         ok "Locked the account $RUNNER. Its files are still in $(getent passwd "$RUNNER" | cut -d: -f6)."
         grep -rl "$RUNNER" /etc/sudoers /etc/sudoers.d 2>/dev/null | sed 's/^/      Look at this rule for sudo: /' || true
         fix "To delete the account and its files: sudo deluser --remove-home $RUNNER"
@@ -2359,7 +2393,9 @@ root_retire_runner() {
 }
 
 as_root() { # one of the functions above, in a copy of this script run by sudo
-    sudo bash "$(readlink -f "${BASH_SOURCE[0]}")" as-root "$@"
+    # Which login this is: "address port number", as SSH's log writes it.
+    sudo env VPS_SESSION="$(awk '{print $1 " port " $2}' <<<"${SSH_CONNECTION:-}")" \
+        bash "$(readlink -f "${BASH_SOURCE[0]}")" as-root "$@"
 }
 
 # ================================================================== entry point

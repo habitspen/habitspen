@@ -21,7 +21,7 @@ The application stack already runs in read-only, capability-free Docker containe
 | `./vps update` | Ubuntu's updates, certificates, nginx, old Docker images, PM2. Asks before anything that restarts a site or deletes images |
 | `./vps baseline` | Records what normal looks like, so that audits show what changed. Run it after changes of your own |
 | `./vps secure` | Does sections 1 to 5 below, then bans a test address to prove that a ban reaches the firewall on the real SSH port |
-| `./vps remove-key <name>` | Removes an old key. Refused until another key of yours has logged in; keeps a copy of the file |
+| `./vps remove-key <name>` | Removes an old key. Works only while you are logged in with another key of yours; keeps a copy of the file |
 | `./vps retire-runner` | Stops a GitHub runner for good and locks its account |
 
 `secure` adds firewall rules and never removes one. Every workflow runs on GitHub's own computers, so no server needs a runner. After changing the script, run its rehearsal: `scripts/test_vps.py`.

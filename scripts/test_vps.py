@@ -34,7 +34,7 @@ case "$all" in
     "ps --format {{.Names}}") echo shop ;;
     *RestartPolicy*) echo "/shop|running|healthy|0|false|unless-stopped"; echo "/blog|exited|-|0|false|always"; echo "/once|exited|-|0|false|no" ;;
     *Privileged*) echo "/shop|false|bridge||/var/run/docker.sock,|[]" ;;
-    "logs --since"*) echo "all fine"; echo "TypeError: x is not a function" ;;
+    "logs --since"*) echo "all fine"; echo "TypeError: x is not a function"; echo "INFO uvicorn.error Shutting down" ;;
     "images --format {{.CreatedAt}}|{{.Tag}} IMAGES-api") for n in 5 4 3 2 1; do echo "2026-12-0$n|v$n"; done ;;
     "images --format {{.Repository}}:{{.Tag}}") for n in 1 2 3 4 5; do for r in api web postgres; do echo "IMAGES-$r:v$n"; done; done
         echo "ghcr.io/old/name-api:x1"; echo "node:24"; echo "used-elsewhere:1"; echo "<none>:<none>" ;;
@@ -74,10 +74,11 @@ def root(command: str, input: bytes | None = None, must: bool = True) -> tuple[i
     return code, said
 
 
-def vps(*args: str) -> tuple[int, str]:
-    """As the owner does it: logged in as anna, with her own copy."""
+def vps(*args: str, key: str = "new") -> tuple[int, str]:
+    """As the owner does it: logged in over SSH as anna, with her own copy."""
     words = " ".join(f'"{a}"' for a in args)
-    code, said = root(f"su - anna -c './vps {words}'", must=False)
+    code, said = root(f"ssh -F none -n -i /root/{key} -p {PORT} -o IdentitiesOnly=yes -o BatchMode=yes -o LogLevel=ERROR "
+                      f"-o StrictHostKeyChecking=accept-new anna@127.0.0.1 './vps {words}'", must=False)
     # A fault of bash itself, such as an unset variable, ends no report. So look.
     check("vps: line" not in said and "command not found" not in said, f"vps {' '.join(args)}: no fault in the script itself", said)
     return code, said
@@ -106,8 +107,8 @@ def start() -> None:
         useradd -m -s /bin/bash anna; groupadd docker; usermod -aG docker anna
         useradd -m -s /bin/bash github-runner; usermod -aG docker github-runner
         install -d -m 700 -o anna -g anna /home/anna/.ssh; cd /root
-        for key in old new deploy; do ssh-keygen -q -t ed25519 -N '' -C "$key key" -f /root/$key; done
-        {{ cat old.pub; printf 'restrict,command="/bin/echo only-deploys" %s\\n' "$(cat deploy.pub)"; printf '%s' "$(cat new.pub)"; }} \
+        for key in old new theirs deploy; do ssh-keygen -q -t ed25519 -N '' -C "$key key" -f /root/$key; done
+        {{ cat old.pub; printf 'restrict,command="/bin/echo only-deploys" %s\\n' "$(cat deploy.pub)"; printf '%s\\r\\n' "$(cat theirs.pub)"; printf '%s' "$(cat new.pub)"; }} \
             >/home/anna/.ssh/authorized_keys
         chown anna:anna /home/anna/.ssh/authorized_keys; chmod 600 /home/anna/.ssh/authorized_keys
         printf 'PasswordAuthentication yes\\n' >/etc/ssh/sshd_config.d/50-cloud-init.conf
@@ -147,7 +148,7 @@ def steps() -> None:
     code, said = vps("audit")
     check(code == 2 and "SUMMARY" in said and "Audit finished" in said, "the audit runs to its end", said)
     check(before == root(state)[1], "it changes nothing")
-    for words in ("SSH accepts passwords (PasswordAuthentication yes)", "2 keys can open a shell as anna: old key, new key", "Key 'deploy key'", "tied to a command",
+    for words in ("SSH accepts passwords (PasswordAuthentication yes)", "3 keys can open a shell as anna: old key, theirs key, new key", "Key 'deploy key'", "tied to a command",
                   "A GitHub runner is installed or running", "fail2ban is not installed", "UFW", "anna that can log in: ubuntu github-runner",
                   "These accounts control Docker too, which is as good as root: github-runner",
                   "https://site.test answers (200)", "https://site.test/.env serves what looks like a secrets", "moved.test points to '203.0.113.9'",
@@ -164,8 +165,11 @@ def steps() -> None:
     print("\n=== a key can't go before another one has logged in", flush=True)
     code, said = login("old")
     check(code == 0 and "a-shell" in said, "the old key opens a shell", said)
-    code, said = vps("remove-key", "old key")
-    check(code != 0 and "lock yourself out" in said and login("old")[0] == 0, "removing the old key is refused", said)
+    check(login("theirs")[0] == 0 and login("new")[0] == 0, "so do two others")
+    code, said = vps("remove-key", "old key", key="old")
+    check(code != 0 and "with this very key" in said and login("old")[0] == 0, "removing the key in use is refused, whoever else logged in before", said)
+    code, said = root("su - anna -c './vps remove-key \"old key\"; ./vps secure'", must=False)
+    check(said.count("lock yourself out") == 2 and login("old")[0] == 0, "without a login by key, neither remove-key nor secure does anything", said)
 
     print("\n=== secure", flush=True)
     code, said = vps("secure")
@@ -214,15 +218,21 @@ def steps() -> None:
     code, said = vps("remove-key", "old key")
     check(code == 0 and login("old")[0] != 0 and login("new")[0] == 0 and "only-deploys" in login("deploy")[1],
           "the old key is out; the new one and the deploy key work", said)
+    code, said = vps("remove-key", "theirs key")
+    check(code == 0 and login("theirs")[0] != 0 and login("new")[0] == 0, "a key whose line came from Windows goes by its name too", said)
     check(root("stat -c '%U %a' /home/anna/.ssh/authorized_keys")[1].split() == ["anna", "600"], "the key file kept its owner and rights")
     code, said = vps("remove-key", "new key")
     check(code != 0 and login("new")[0] == 0, "the last key can't go", said)
+    # A container's program with the runner's user number: another process namespace.
+    root("(setsid unshare --pid --fork setpriv --reuid github-runner --clear-groups sleep 7777 >/dev/null 2>&1 &) ; sleep 1; pgrep -u github-runner -f 'sleep 7777'")
     code, said = vps("retire-runner")
+    check(root("pgrep -f '^sleep 7777'", must=False)[0] == 0, "a container's program with the runner's user number lives on", said)
+    root("pkill -KILL -f 'sleep 7777'; sleep 0.5", must=False)
     alive = root("pgrep -u github-runner; systemctl list-unit-files 'actions.runner*' | grep -c '^actions'; id -nG github-runner; "
                  "getent passwd github-runner", must=False)[1]
     check(code == 0 and alive.split("\n")[0] == "0" and "docker" not in alive and "nologin" in alive, "the runner is stopped, locked and without Docker", said + alive)
     code, said = vps("keys")
-    check("anna: 'new key' opens a shell; last used: 20" in said and "'deploy key' may only run its one command" in said and "old key" not in said,
+    check("anna: 'new key' opens a shell; last used: 20" in said and "(you are logged in with it now)" in said and "'deploy key' may only run its one command" in said and "old key" not in said,
           "keys lists who is left", said)
 
     print("\n=== baseline", flush=True)
@@ -249,10 +259,10 @@ def steps() -> None:
     code, said = vps("audit")
     check("7. THE HABITS PEN STACK" in said and "SUMMARY" in said and "No certificate on this server covers habitspen.com" in said
           and ".env is private" in said and "WEBSITES & APPS" not in said, "the audit looks at the Habits Pen stack instead", said)
+    root("sed -i 's/seq 1 30/seq 1 1/' /home/anna/vps")  # don't wait for an app that isn't here
     # Without a terminal and without --yes, every question counts as a no.
     code, said = vps("update")
     check(root("cat /var/tmp/deleted 2>/dev/null", must=False)[1] == "" and "Kept them" in said, "without a yes nothing is deleted", said)
-    root("sed -i 's/seq 1 30/seq 1 1/' /home/anna/vps")  # don't wait for an app that isn't here
     code, said = vps("update", "--yes")
     gone = root("cat /var/tmp/deleted")[1].split("\n")
     old = {f"{IMAGES}-{r}:v{n}" for n in (1, 2) for r in ("api", "web", "postgres")} - {f"{IMAGES}-postgres:v1"}
