@@ -391,9 +391,10 @@ export function ImportModal({
                     className="hp-muted"
                     style={{ margin: "4px 0 0", fontSize: 14 }}
                   >
-                    {preview.categories} routines · {preview.habits} habits ·{" "}
-                    {preview.entries} check-ins · {preview.journals} journals ·{" "}
-                    {preview.journalEntries} journal entries
+                    {preview.categories} routines · {preview.groups} groups ·{" "}
+                    {preview.habits} habits · {preview.entries} check-ins ·{" "}
+                    {preview.journals} journals · {preview.journalEntries}{" "}
+                    journal entries
                   </p>
                   {preview.warnings.length > 0 && (
                     <p
@@ -404,6 +405,15 @@ export function ImportModal({
                       invalid fields.
                     </p>
                   )}
+                  {preview.notes.map((note) => (
+                    <p
+                      key={note}
+                      className="hp-muted"
+                      style={{ margin: "6px 0 0", fontSize: 14 }}
+                    >
+                      {note}
+                    </p>
+                  ))}
                 </div>
 
                 <div style={{ display: "grid", gap: 8 }}>

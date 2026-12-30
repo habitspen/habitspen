@@ -100,6 +100,10 @@ def test_name_rules(web):
     other = group(web, "Mind")
     assert web.patch(f"/api/groups/{other['id']}", json={"name": "HEALTH"}).status_code == 409
     assert web.patch(f"/api/groups/{other['id']}", json={"name": "Completed"}).status_code == 422
+    # A keyboard writes an accent as one character with its letter or as its own.
+    group(web, "Caf\u00e9")
+    assert web.post("/api/groups", json={"name": "cafe\u0301"}).status_code == 409
+    assert web.patch(f"/api/groups/{other['id']}", json={"name": "CAFE\u0301"}).status_code == 409
     # A deleted group's name is free again.
     health = next(g for g in web.get("/api/groups").json() if g["name"] == "Health")
     assert web.delete(f"/api/groups/{health['id']}").status_code == 204
@@ -337,18 +341,101 @@ def test_exports_carry_the_groups(web):
     assert read["group_id"] == health["id"]
 
 
-def test_imported_habits_arrive_without_a_group_and_replace_removes_groups(web):
-    health = group(web, "Health")
-    habit(web, "Kept", group_id=health["id"])
-    backup = web.get("/api/export").json()
-    merged = web.post("/api/import", json={"mode": "merge", "habits": backup["habits"], "groups": backup["groups"]})
-    assert merged.status_code == 200, merged.text
-    assert sorted((h["group_id"] or "") for h in web.get("/api/habits").json()) == ["", health["id"]]
+def bring(web, mode="merge", **file) -> dict:
+    """Import a file; what was brought in, by kind."""
+    reply = web.post("/api/import", json={"mode": mode, **file})
+    assert reply.status_code == 200, reply.text
+    return reply.json()["imported"]
 
-    replaced = web.post("/api/import", json={"mode": "replace", "habits": backup["habits"]})
-    assert replaced.status_code == 200, replaced.text
-    assert web.get("/api/groups").json() == []
-    assert [h["group_id"] for h in web.get("/api/habits").json()] == [None]
+
+def filed(web) -> tuple[list[str], dict[str, str | None]]:
+    """The groups' names in their order, and each habit's group (archived habits too)."""
+    names = {g["id"]: g["name"] for g in web.get("/api/groups").json()}
+    return list(names.values()), {
+        h["name"]: names.get(h["group_id"]) for h in web.get("/api/export").json()["habits"]
+    }
+
+
+def test_a_backup_brings_its_groups_back(web):
+    """There and back: every group in its place, empty ones too, and every habit
+    in its group, archived ones too (G6, G14, G15)."""
+    health, work = group(web, "Health"), group(web, "Work")
+    group(web, "Empty")
+    assert web.post("/api/groups/reorder", json={"ids": [work["id"], health["id"]]}).status_code == 204
+    habit(web, "Read", group_id=health["id"])
+    old = habit(web, "Old", group_id=health["id"])
+    assert web.patch(f"/api/habits/{old['id']}", json={"archived_on": "2026-03-05"}).status_code == 200
+    habit(web, "Report", group_id=work["id"])
+    habit(web, "Run")
+    was = filed(web)
+    assert was == (["Work", "Health", "Empty"], {"Read": "Health", "Old": "Health", "Report": "Work", "Run": None})
+
+    backup = web.get("/api/export").json()
+    other = client_for(add_account("b@example.com", "correct horse battery", "B"), browser=True)
+    for client, mode in ((web, "replace"), (web, "replace"), (other, "merge")):
+        assert bring(client, **(backup | {"mode": mode}))["groups"] == 3
+        assert filed(client) == was
+
+
+def test_a_merged_group_whose_name_the_account_has_becomes_that_one(web):
+    """As when a guest's data moves into an account (G27): none is doubled, and
+    two of the file with one name both stay."""
+    health, cafe = group(web, "Health"), group(web, "Caf\u00e9")
+    habit(web, "Kept", group_id=health["id"])
+    names = {"a": " HEALTH ", "b": "cafe\u0301", "c": "Mind", "d": "mind"}
+    brought = bring(
+        web,
+        groups=[{"id": key, "name": name, "position": 7} for key, name in names.items()],
+        habits=[habit_row(f"in {key}", group_id=key) for key in [*names, "none of the file"]],
+    )
+    assert brought["groups"] == 4
+    assert [(g["name"], g["position"]) for g in web.get("/api/groups").json()] == [
+        ("Health", 0), ("Caf\u00e9", 1), ("Mind", 7), ("mind", 7),
+    ]
+    found = groups_of(web)
+    assert found["in a"] == found["Kept"] == health["id"] and found["in b"] == cafe["id"]
+    assert found["in c"] != found["in d"] and None not in (found["in c"], found["in d"])
+    assert found["in none of the file"] is None
+
+
+def test_a_file_that_knows_no_groups_brings_habits_without_one(web):
+    """Loop, a CSV file without groups, and every app before this could be done."""
+    health = group(web, "Health")
+    kept = habit(web, "Kept", group_id=health["id"])
+    assert bring(web, habits=[habit_row("New", group_id=health["id"])])["groups"] == 0
+    assert groups_of(web) == {"Kept": kept["group_id"], "New": None}
+    bring(web, "replace", habits=[habit_row("New", group_id=health["id"])])
+    assert web.get("/api/groups").json() == [] and groups_of(web) == {"New": None}
+
+
+def test_the_group_limit_holds_for_an_import(web, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "max_groups", 2)
+    group(web, "Health")
+
+    def called(*names):
+        return [{"id": name, "name": name} for name in names]
+
+    refused = web.post("/api/import", json={"groups": called("Health", "Mind", "Work")})
+    assert refused.status_code == 422
+    assert refused.json()["detail"].startswith("Import exceeds the maximum of 2 groups.")
+    assert [g["name"] for g in web.get("/api/groups").json()] == ["Health"]
+    # One the account has already takes no room, and Replace all makes room first.
+    bring(web, groups=called("health", "Mind"))
+    assert sorted(g["name"] for g in web.get("/api/groups").json()) == ["Health", "Mind"]
+    bring(web, "replace", groups=called("A", "B"))
+    assert [g["name"] for g in web.get("/api/groups").json()] == ["A", "B"]
+
+
+def test_a_file_with_a_broken_group_changes_nothing(web):
+    for broken in ({"id": "a"}, {"name": " "}, {"name": 5}, {"name": "x" * 61}, {"name": "Mind", "position": -1}):
+        refused = web.post("/api/import", json={"groups": [{"name": "Fine"}, broken]})
+        assert refused.status_code == 422, broken
+        assert web.get("/api/groups").json() == []
+    # A name from before names had to stand on one line is put on one.
+    bring(web, groups=[{"name": "Morning\nand evening"}])
+    assert [g["name"] for g in web.get("/api/groups").json()] == ["Morning and evening"]
 
 
 def test_ai_connections_see_each_habits_group(anon, web):

@@ -187,7 +187,7 @@ Python 3.14, FastAPI, synchronous SQLAlchemy on PostgreSQL 18 (psycopg 3), Alemb
 | Android live sync (17) | `backend\.venv\Scripts\python scripts\test_live_sync.py` | The phone's sync code against a real throwaway server |
 | Ops runners | `scripts/test_production_stack.py`, `test_nginx.py`, `test_flood.py`, `test_alerts.py`, `test_load.py`, `test_attacks.py`, `scan_vulnerabilities.sh` | Deploy rehearsal, headers, rate limits, alerts, k6 load, OWASP pass, CVEs |
 
-**Shared fixtures** in `shared/`: `scoring-cases.json` (generated, never hand-edited; all three apps must agree), `routine-cases.json`, `journal-prompts.json`, `import-cases/`. **CI** (`.github/workflows/ci.yml`): server tests, web checks, Android checks, phone sync against a real server, web E2E, image build + Trivy scan, then deploy from `main` only. Test counts come from [../architecture/testing.md](../architecture/testing.md) and drift slightly between docs.
+**Shared fixtures** in `shared/`: `scoring-cases.json` (generated, never hand-edited; all three apps must agree), `routine-cases.json`, `journal-prompts.json`, `import-cases/` (`own-csv.json`: what the server exports and the website reads back). **CI** (`.github/workflows/ci.yml`): server tests, web checks, Android checks, phone sync against a real server, web E2E, image build + Trivy scan, then deploy from `main` only. Test counts come from [../architecture/testing.md](../architecture/testing.md) and drift slightly between docs.
 
 ## 11. Rules Any Redesign Must Respect
 

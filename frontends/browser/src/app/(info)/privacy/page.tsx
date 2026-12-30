@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 // around it is app/(info)/layout.tsx.
 
 /** Shown at the top; change it with every change below. */
-const UPDATED = "29 December 2026";
+const UPDATED = "30 December 2026";
 
 /**
  * Where people can write about their data (Google Play requirement).
@@ -80,18 +80,19 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>What you enter:</strong> your habits (with their
-              schedules, reminder times and colours), your routines, the days
-              you log, your notes, your journals (name and colour), and your
-              journal entries (text, optional mood, tags, habit/routine link,
-              and custom reflection prompts).
+              schedules, reminder times and colours), the groups you sort them
+              into, your routines (with their times and icons), the days you
+              log, your notes, your journals (name and colour), and your journal
+              entries (title, text, optional mood, tags, habit/routine link, and
+              custom reflection prompts).
             </li>
             <li>
               <strong>Optional AI &amp; MCP connections:</strong> if you choose
               to connect an AI app (via OAuth) or create a Personal Access Key
               in Settings › AI &amp; MCP, Habits Pen stores the connection name,
               permissions you chose, a one-way hash of the token/key, and when
-              it was last used. Data is never sent to any AI unless you
-              explicitly authorize a connection.
+              and from which internet address it was last used. Data is never
+              sent to any AI unless you explicitly authorize a connection.
             </li>
             <li>
               <strong>Your devices:</strong> for each phone or browser logged in

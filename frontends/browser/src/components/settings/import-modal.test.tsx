@@ -135,9 +135,9 @@ async function press(name: string) {
   act(() => found!.click());
   await wait(50);
 }
-async function chooseFile() {
+async function chooseFile(text = HABITS_CSV_TEMPLATE, name = "habits.csv") {
   const input = dialog().querySelector<HTMLInputElement>('input[type="file"]')!;
-  const file = new File([HABITS_CSV_TEMPLATE], "habits.csv");
+  const file = new File([text], name);
   Object.defineProperty(input, "files", { value: [file], configurable: true });
   act(() => {
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -182,6 +182,26 @@ describe("the import dialog", () => {
     expect(button("Choose file")).toBeTruthy();
     expect(button("Import")).toBeUndefined();
     expect(dialog().textContent).toContain("Last import,");
+  });
+
+  it("says what is in the file, and what it can't bring along", async () => {
+    await press("Open import");
+    await chooseFile(
+      "day,habit,kind,value,note,routines,weight,color,icon,tile_size,group\n" +
+        "2026-12-01,Read,check,100,,Morning;Evening,2,blue,book,wide,Health\n" +
+        "2026-02-31,Read,check,100,,Morning;Evening,2,blue,book,wide,Health\n",
+    );
+    expect(dialog().textContent).toContain(
+      "2 routines · 1 groups · 1 habits · 1 check-ins · 0 journals · 0 journal entries",
+    );
+    expect(dialog().textContent).toContain("1 row(s) skipped");
+    await chooseFile(
+      "day,journal,entry_at,mood,tags,linked_type,linked_name,prompt,source,title,body\n" +
+        "2026-12-01,Journal,1764590400000,good,,habit,Read,,,,Fine\n",
+    );
+    expect(dialog().textContent).toContain(
+      "1 entry loses its link to a habit or routine. Only a JSON backup brings links back.",
+    );
   });
 
   it("closed halfway, says how it went where it was started", async () => {

@@ -13,13 +13,13 @@ For web architecture and component layout, see [web-architecture.md](web-archite
    pnpm lint && pnpm test && pnpm build
    ```
    - `pnpm build` also validates Next.js 16 Cache Components prerendering.
-   - `pnpm test` runs **634 tests across 56 files** (Vitest: plain Node for `src/lib/*.test.ts` + `happy-dom` for `*.test.tsx`, fixed timezone `Europe/London` in `vitest.config.mts` to catch DST bugs):
+   - `pnpm test` runs **649 tests across 56 files** (Vitest: plain Node for `src/lib/*.test.ts` + `happy-dom` for `*.test.tsx`, fixed timezone `Europe/London` in `vitest.config.mts` to catch DST bugs):
      - Shared contracts: `scoring-cases.test.ts` (`shared/scoring-cases.json`), `routine.test.ts` (`shared/routine-cases.json`), `icons.test.tsx` (compares SVG paths directly against the Android app's icons), `hp-days.test.ts` (compares WCAG AA contrast & tokens directly against the Android app's palettes).
      - Domain & screen tests: `dates`, `habits`, `today-view`, `today-screen`, `habits-editor`, `habits-screen`, `habit-detail-screen`, `sound`, `stats-view`, `stats-screen`, `settings`, `settings-view`, `settings-screen`, `appearance`, `startup-boot`, `contrast`, `roving`, `a11y-css`, `*-a11y`, `landing`, `export`, `auth-redirect`, `sign-in-check`, `api`, `nav`, `activity`, `auth-flow`, `otp`, `streak`.
      - Shared test helpers: `src/lib/testing/fake-browser.ts` and `src/lib/testing/habits-server.tsx` (`setWidth()` for breakpoints).
      - Put pure logic in `src/lib/` and unit-test it there.
 
-2. **Full browser E2E (`scripts/test_web_e2e.py` → `e2e/web.mjs`, 243 checks):**
+2. **Full browser E2E (`scripts/test_web_e2e.py` → `e2e/web.mjs`, 246 checks):**
    ```powershell
    backend\.venv\Scripts\python scripts\test_web_e2e.py --built
    ```
@@ -32,6 +32,7 @@ For web architecture and component layout, see [web-architecture.md](web-archite
      - `20`: Full account lifecycle reading `.eml` files from `E2E_MAIL_DIR` (`accounts-*.png`, `accounts-00-privacy.png`, `accounts-FAILED.png`).
      - `21`: Recent activity, new-device email, `"This wasn't me"` with a second browser, frame-by-frame invisible sign-in check (`activity-*.png`).
      - `22`: Design sample account across 390 / 1440 / 2560 px, 320 px no-overflow, 7-column phone calendars, 14 px scan on every screen/page, 100% celebration with motion on, and Reduce motion / Celebrations off.
+     - `26`: Imports (`e2e/imports.mjs`): in the background, and there and back with our own files (`shared/import-cases/own-csv.json`).
 
 3. **Full visual design audit (`e2e/design.mjs`, 69 screens):**
    ```powershell
@@ -80,3 +81,4 @@ For web architecture and component layout, see [web-architecture.md](web-archite
 23. **Emailed links & blocking scripts:** Navigate via `about:blank` before opening a new `#token` on the same route (changing only `#` doesn't reload). Block app scripts only in a separate page/context (blocking in the main page logs console errors that fail the test). Note that Playwright full-page shots of tall Settings sub-pages capture the `transform`-hidden bottom bar below the fold (off-screen on real phones).
 24. **Folded parts still count as visible (19 Dec 2026):** Completed and group folds squeeze `.hp-hsec-body` to `grid-template-rows: 0fr` with `opacity: 0` and `inert`; nothing is removed, so `isVisible()` on a row inside still returns `true`. Check the heading's `aria-expanded`, the body's `is-folded`/`inert`, and that its height is 0 (`foldShut` in section 17b). Also match menu items by the start of their name (`/^Habit/`): the Routine item's hint *Habits for a time of day* contains "Habit" too.
 25. **Only four sign-ups from this computer (29 Dec 2026):** The server counts every sign-up of an address, and section 20 uses all four free ones. A check that signs up more people calls `forgetSignUps()` (`web.mjs`) afterwards, which clears that counter in the throwaway database. Never raise the server's limit for a test.
+26. **Only six imports a minute (30 Dec 2026):** The server counts them for each account, and a refused seventh looks like a fault in the import. The checks that read our own exports back have an account of their own (`E2E_IMPORTS_EMAIL`); a check that sends more files needs another one. Never raise the limit for the tests.

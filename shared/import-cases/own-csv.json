@@ -1,0 +1,224 @@
+{
+  "about": "A backup, and the two CSV files the server exports for an account that holds it. The server's test makes them anew (backend/tests/test_import.py); the website's test reads them back as the backup (frontends/browser/src/lib/importers/importers.test.ts).",
+  "backup": {
+    "format": "habits-pen-backup",
+    "version": 2,
+    "categories": [
+      {
+        "id": "r1",
+        "name": "Morning",
+        "position": 0
+      },
+      {
+        "id": "r2",
+        "name": "Work; deep",
+        "position": 1
+      },
+      {
+        "id": "r3",
+        "name": "Back\\slash\\",
+        "position": 2
+      }
+    ],
+    "groups": [
+      {
+        "id": "g1",
+        "name": "Health",
+        "position": 0
+      },
+      {
+        "id": "g2",
+        "name": "=Sum",
+        "position": 1
+      }
+    ],
+    "habits": [
+      {
+        "id": "h1",
+        "name": "Read, slowly",
+        "kind": "check",
+        "weight": 3,
+        "color": "green",
+        "icon": "book",
+        "tile_size": "wide",
+        "category_ids": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "group_id": "g1",
+        "position": 0,
+        "start_date": "2026-03-02",
+        "schedule": [
+          {
+            "start": "2026-03-02",
+            "weekdays": 127
+          }
+        ]
+      },
+      {
+        "id": "h2",
+        "name": "-Sugar",
+        "kind": "avoid",
+        "weight": 1,
+        "color": "blue",
+        "icon": "",
+        "tile_size": "compact",
+        "category_ids": [],
+        "group_id": null,
+        "position": 1,
+        "start_date": "2026-03-03",
+        "schedule": [
+          {
+            "start": "2026-03-03",
+            "weekdays": 127
+          }
+        ]
+      },
+      {
+        "id": "h3",
+        "name": "Walk",
+        "kind": "percent",
+        "weight": 2,
+        "color": "orange",
+        "icon": "walk",
+        "tile_size": "compact",
+        "category_ids": [
+          "r1"
+        ],
+        "group_id": "g2",
+        "position": 2,
+        "start_date": "2026-03-04",
+        "schedule": [
+          {
+            "start": "2026-03-04",
+            "weekdays": 127
+          }
+        ]
+      },
+      {
+        "id": "h4",
+        "name": "Walk",
+        "kind": "percent",
+        "weight": 2,
+        "color": "orange",
+        "icon": "walk",
+        "tile_size": "compact",
+        "category_ids": [
+          "r3"
+        ],
+        "group_id": "g2",
+        "position": 3,
+        "start_date": "2026-03-05",
+        "schedule": [
+          {
+            "start": "2026-03-05",
+            "weekdays": 127
+          }
+        ]
+      }
+    ],
+    "entries": [
+      {
+        "habit_id": "h1",
+        "day": "2026-03-02",
+        "value": 100,
+        "note": "Chapter 3, \"the end\""
+      },
+      {
+        "habit_id": "h2",
+        "day": "2026-03-03",
+        "value": 100,
+        "note": "- no cake"
+      },
+      {
+        "habit_id": "h3",
+        "day": "2026-03-04",
+        "value": 40,
+        "note": " =1+1"
+      },
+      {
+        "habit_id": "h4",
+        "day": "2026-03-05",
+        "value": 75,
+        "note": "'=1+1"
+      },
+      {
+        "habit_id": "h1",
+        "day": "2026-03-06",
+        "value": 0,
+        "note": "  two lines,\nthe second one\n"
+      },
+      {
+        "habit_id": "h2",
+        "day": "2026-03-07",
+        "value": 0,
+        "note": "'tis = fine"
+      },
+      {
+        "habit_id": "h1",
+        "day": "2026-03-08",
+        "value": 100,
+        "note": ""
+      }
+    ],
+    "day_notes": [],
+    "journals": [
+      {
+        "id": "j1",
+        "name": "Journal",
+        "is_main": true,
+        "position": 0
+      },
+      {
+        "id": "j2",
+        "name": "Work, private",
+        "is_main": false,
+        "position": 1
+      }
+    ],
+    "journal_entries": [
+      {
+        "id": "e1",
+        "journal_id": "j2",
+        "day": "2026-03-04",
+        "entry_at": 1772650800000,
+        "title": "@home",
+        "body": "=SUM(A1)",
+        "mood": "rough",
+        "tags": [],
+        "prompt_text": ""
+      },
+      {
+        "id": "e2",
+        "journal_id": "j1",
+        "day": "2026-03-03",
+        "entry_at": 1772568000123,
+        "title": "Evening \"note\"",
+        "body": "  - an indented line\n- a list\n\nThe end. ",
+        "mood": "good",
+        "tags": [
+          "reading",
+          "to-do"
+        ],
+        "prompt_text": " What went well?",
+        "habit_id": "h1"
+      },
+      {
+        "id": "e3",
+        "journal_id": "j2",
+        "day": "2026-03-03",
+        "entry_at": 1772524800000,
+        "title": "",
+        "body": "Short",
+        "mood": null,
+        "tags": [],
+        "prompt_text": "",
+        "category_id": "r1"
+      }
+    ],
+    "journal_prompts": []
+  },
+  "habits_csv": "\ufeffday,habit,kind,value,note,routines,weight,color,icon,tile_size,group\r\n2026-03-02,\"Read, slowly\",check,100,\"Chapter 3, \"\"the end\"\"\",Morning;Work\\; deep;Back\\\\slash\\\\,3,green,book,wide,Health\r\n2026-03-03,'-Sugar,avoid,100,'- no cake,,1,blue,,compact,\r\n2026-03-04,Walk,percent,40,' =1+1,Morning,2,orange,walk,compact,'=Sum\r\n2026-03-05,Walk,percent,75,''=1+1,Back\\\\slash\\\\,2,orange,walk,compact,'=Sum\r\n2026-03-06,\"Read, slowly\",check,0,\"  two lines,\nthe second one\n\",Morning;Work\\; deep;Back\\\\slash\\\\,3,green,book,wide,Health\r\n2026-03-07,'-Sugar,avoid,0,'tis = fine,,1,blue,,compact,\r\n2026-03-08,\"Read, slowly\",check,100,,Morning;Work\\; deep;Back\\\\slash\\\\,3,green,book,wide,Health\r\n",
+  "journal_csv": "\ufeffday,journal,entry_at,mood,tags,linked_type,linked_name,prompt,source,title,body\r\n2026-03-04,\"Work, private\",1772650800000,rough,,,,,,'@home,'=SUM(A1)\r\n2026-03-03,Journal,1772568000123,good,reading;to-do,habit,\"Read, slowly\", What went well?,,\"Evening \"\"note\"\"\",\"'  - an indented line\n- a list\n\nThe end. \"\r\n2026-03-03,\"Work, private\",1772524800000,,,routine,Morning,,,,Short\r\n"
+}

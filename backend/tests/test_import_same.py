@@ -13,6 +13,7 @@ import itertools
 import json
 import os
 import random
+import unicodedata
 import uuid
 from datetime import date, timedelta
 
@@ -64,7 +65,7 @@ def make_file(rng: random.Random) -> dict:
     strange = lambda: rng.random() < odd  # noqa: E731
     bad = lambda: rng.random() < odd / 25  # noqa: E731
     names = lambda what, n: [f"{what}{i}" for i in range(rng.randrange(n + 1))]  # noqa: E731
-    routines, habits, journals = names("r", 5), names("h", 6), names("j", 3)
+    routines, habits, journals, groups = names("r", 5), names("h", 6), names("j", 3), names("g", 4)
 
     def text(words):
         return " ".join(rng.choice(["run", "Straße", "読む", "a\"b", "back\\slash", "{x,NULL}", "", "😀", "NULL"]) for _ in range(words))
@@ -75,6 +76,18 @@ def make_file(rng: random.Random) -> dict:
             row |= {"start_time": rng.choice([None, "07:30"]), "end_time": "09:00", "icon": "sun", "weekdays": 31}
         if bad():
             row["color"] = "no colour"
+        return row
+
+    def group(key):
+        # Few names, so that files after the first find some in the account, and
+        # some name the same group twice.
+        name = rng.choice(["Health", "Café", "Work", "Straße", f"Group {key}"])
+        name = rng.choice([name, name.upper(), f" {name} ", unicodedata.normalize("NFD", name)])
+        row = {"id": key, "name": name, "position": rng.randrange(9)}
+        if rng.random() < 0.2:
+            del row["position"]
+        if rng.random() < odd / 5:  # (there are few groups, so oftener than ``bad``)
+            row |= rng.choice([{"name": " "}, {"name": 5}, {"name": "x" * 61}, {"position": -1}, {"known": True}])
         return row
 
     def habit(key):
@@ -88,7 +101,7 @@ def make_file(rng: random.Random) -> dict:
             "start_date": start.isoformat(), "archived_on": _maybe(rng, 0.2, TODAY.isoformat()),
             "schedule": [{"start": d.isoformat(), "weekdays": rng.randrange(1, 128)} for d in days],
             "category_ids": rng.sample(routines, rng.randrange(len(routines) + 1)) + ["gone"] * strange(),
-            "group_id": str(uuid.UUID(int=5)),
+            "group_id": rng.choice([*groups, str(uuid.UUID(int=5)), None]),
         }
         if routines and rng.random() < 0.4:
             row["category_id"] = rng.choice(routines)
@@ -101,6 +114,8 @@ def make_file(rng: random.Random) -> dict:
     kinds = {}
     file: dict = {"mode": rng.choice(["merge", "replace"])}
     file["categories"] = [category(key) for key in routines]
+    if groups or rng.random() < 0.5:  # files from before there were groups have none
+        file["groups"] = [group(key) for key in groups]
     file["habits"] = [habit(key) for key in habits]
     for row in file["habits"]:
         kinds[row["id"]] = row["kind"]
@@ -226,7 +241,7 @@ def _clock_ahead(rng, user_ids):
     pick = rng.randrange(1, 6)
     with OwnerSession() as db:
         for user_id in user_ids:
-            for model in (DayNote, JournalEntry, Entry, Habit, Category, JournalPrompt):
+            for model in (DayNote, JournalEntry, Entry, Habit, Category, Group, JournalPrompt):
                 for row in db.scalars(select(model).where(model.user_id == user_id)):
                     if row.rev % pick == 0 and not row.deleted:
                         row.updated_at = ahead
@@ -254,8 +269,8 @@ def compare(seed: int, monkeypatch, reference=import_reference.run_import) -> li
     settings = get_settings()
     if rng.random() < 0.25:  # limits that these small files reach
         for name, limit in (("max_entries", 150), ("max_active_habits", 6), ("max_habits", 8), ("max_categories", 7),
-                            ("max_journals", 4), ("max_journal_entries_per_day", 4), ("max_journal_entries", 60),
-                            ("max_journal_prompts", 5)):
+                            ("max_groups", 4), ("max_journals", 4), ("max_journal_entries_per_day", 4),
+                            ("max_journal_entries", 60), ("max_journal_prompts", 5)):
             if rng.random() < 0.6:
                 monkeypatch.setattr(settings, name, limit)
     client = client_for(ours, browser=False)
@@ -294,3 +309,10 @@ def test_the_made_up_files_are_of_every_kind():
     assert any("T" in str(row["day"]) for row in rows) and any(" " in str(row["day"]) for row in rows)
     assert any(row.get("note") == "again" for row in rows) and any("note" not in row for row in rows)
     assert any(len(habit["schedule"]) > 60 for file in files for habit in file["habits"])
+    groups = [[store.group_name_key(str(group["name"])) for group in file.get("groups", [])] for file in files]
+    assert any(len(set(names)) < len(names) for names in groups) and [] in groups
+    refused = [
+        group for file in files for group in file.get("groups", [])
+        if "known" in group or group.get("position", 0) < 0 or not 0 < len(str(group["name"]).strip()) < 61 or group["name"] == 5
+    ]
+    assert 0 < len(refused) < 40

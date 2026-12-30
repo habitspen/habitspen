@@ -4,6 +4,7 @@ job, phones that come back after the markers are gone, and the exports."""
 import csv
 import hashlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -988,9 +989,9 @@ def test_the_json_export_covers_every_table_with_the_accounts_rows(web):
         if any(fk.column.table.name == "users" for fk in table.foreign_keys)
     }
     # oauth_codes are 5-minute single-use PKCE exchanges. An import's file is the
-    # person's own and kept until it is imported; that it was is in Recent activity.
+    # person's own and deleted when its import ends; how that went is exported.
     tables |= {models.ImportFile.__tablename__}
-    assert tables - {"oauth_codes", "imports", "import_files"} == set(EXPORTED_TABLES), "a table with account data is missing from the export (stats.py)"
+    assert tables - {"oauth_codes", "import_files"} == set(EXPORTED_TABLES), "a table with account data is missing from the export (stats.py)"
     make_content(web)
     key_resp = web.post("/api/mcp/keys", json={"name": "Export Key"}).json()
     data = web.get("/api/export").json()
@@ -1006,14 +1007,69 @@ def test_the_json_export_covers_every_table_with_the_accounts_rows(web):
         "id",
         "kind",
         "name",
+        "client_id",
         "token_prefix",
         "permissions",
+        "last_address",
         "created_at",
         "last_used_at",
         "revoked_at",
     }
     assert key_resp["secret"] not in web.get("/api/export").text
     assert "token" not in web.get("/api/export").text.replace("token_", "")
+
+
+# What the export leaves out of each table: keys within the server, hashes of
+# secrets and of devices, and what the server keeps count with.
+NOT_EXPORTED = {
+    "users": {"id", "password_hash", "rev", "purged_rev", "choose_password"},
+    "sessions": {"id", "user_id", "token_hash", "expires_at"},
+    "email_links": {"token_hash", "user_id", "requested_from"},
+    "activity": {"id", "user_id", "session_id", "device_key"},
+    "mcp_connections": {"user_id", "token_hash", "refresh_token_hash", "expires_at", "refresh_expires_at"},
+    # "answer" says the same as "message", to an app that waits for it.
+    "imports": {"user_id", "attempts", "give_up_at", "answer"},
+}
+
+
+def test_the_json_export_leaves_out_no_column_unnoticed(web, anon):
+    """Every column of an exported table is in the export or named above, so a new
+    one can't be forgotten. The parts written by hand call some of them otherwise
+    ("last_address"), so those are counted."""
+    made = make_content(web)
+    web.post("/api/groups", json={"name": "Health", "habit_ids": [made["habit"]["id"]]})
+    web.post("/api/journal", json={"day": MON, "body": "A day", "entry_at": now_ms()})
+    web.post("/api/journal/prompts", json={"text": "What went well?"})
+    web.post("/api/mcp/keys", json={"name": "Export Key"})
+    assert web.post("/api/import", json={"habits": [{"name": " "}]}).status_code == 422
+    anon.post("/api/auth/password/forgot", json={"email": EMAIL})
+    data = web.get("/api/export").json()
+    for table, part in EXPORTED_TABLES.items():
+        columns = {column.name for column in Base.metadata.tables[table].columns}
+        row = data[part] if table == "users" else (data[part] or [None])[0]
+        assert row is not None, f"nothing to look at in {part}"
+        if table in NOT_EXPORTED:
+            assert NOT_EXPORTED[table] <= columns
+            fields = [*row] + [*row.pop("permissions", {})] if table == "mcp_connections" else [*row]
+            expected = len(columns - NOT_EXPORTED[table]) + (table == "mcp_connections")
+            assert len(fields) == expected, f"{part} has {sorted(fields)} for {sorted(columns - NOT_EXPORTED[table])}"
+        else:
+            assert columns - {"user_id", "rev"} <= set(row), f"{part} lacks {columns - set(row)}"
+
+
+def test_the_json_export_says_how_the_imports_went(web, anon):
+    """Kept for 7 days with the device and the address that sent it, so they are
+    the account's data too. The file itself and the technical answer are not in it."""
+    assert web.post("/api/import", json={"habits": [{"name": f"{SECRET} broken", "kind": "nonsense"}]}).status_code == 422
+    assert web.post("/api/import", json={"mode": "replace", "groups": [{"name": f"{SECRET} group"}]}).status_code == 200
+    text = web.get("/api/export").text
+    refused, done = json.loads(text)["imports"]
+    assert (refused["state"], refused["counts"], done["state"], done["message"]) == ("failed", None, "done", None)
+    assert refused["message"] == "A new habit needs: schedule, start_date. Nothing changed."
+    assert (done["mode"], done["counts"]["groups"]) == ("replace", 1) and done["size"] > 20
+    assert done["platform"] == "web" and done["device"] and done["address"]
+    assert done["sent_at"] <= done["started_at"] <= done["finished_at"]
+    assert "content" not in done and f"{SECRET} broken" not in text
 
 
 def test_the_csv_export_neutralises_formulas(web):
@@ -1048,9 +1104,21 @@ def test_the_csv_export_neutralises_formulas(web):
     assert {tuple(row[5:]) for row in got.values()} == {("Health", "3", "green", "dumbbell", "wide", "")}
 
 
-@pytest.mark.parametrize("cell", ["=1+1", "+1", "-1", "@A1", "\t1", "\r1", "\n=CMD()"])
+@pytest.mark.parametrize("cell", ["=1+1", "+1", "-1", "@A1", "\t1", "\r1", "\n=CMD()", " =1", "\u00a0 +1", "' =1", "''-1"])
 def test_each_formula_start_is_caught(cell):
+    """Also behind spaces, and one that has a ' already gets another: the import
+    takes one off (shared/import-cases/own-csv.json)."""
     from app.routers.stats import _cell
 
     assert _cell(cell) == "'" + cell and _cell("a" + cell) == "a" + cell and _cell(5) == 5
+    assert _cell("'tis = so") == "'tis = so" and _cell("  a = b") == "  a = b" and _cell("") == ""
+
+
+def test_routines_in_one_cell_can_be_told_apart(web):
+    names = ["Morning", "Work; deep", "a\\", "\\;"]
+    ids = [web.post("/api/categories", json={"name": name}).json()["id"] for name in names]
+    habit = web.post("/api/habits", json={"name": "Read", "kind": "check", "start_date": MON, "category_ids": ids}).json()
+    web.put(f"/api/entries/{habit['id']}/{MON}", json={"value": 100})
+    [_, row] = csv.reader(io.StringIO(web.get("/api/export/entries.csv").text))
+    assert row[5] == "Morning;Work\\; deep;a\\\\;\\\\\\;"
 

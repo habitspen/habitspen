@@ -20,6 +20,7 @@ import {
 const FILE = {
   mode: "merge" as const,
   categories: [],
+  groups: [],
   habits: [{ name: "Read" }],
   entries: [],
   day_notes: [],

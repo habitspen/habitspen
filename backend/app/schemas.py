@@ -129,6 +129,9 @@ def _no_invisible(value: str) -> str:
 
 # Free text that is stored. Patterned fields (ids, colours, times) can't hold NUL anyway.
 Storable = AfterValidator(_storable)
+# These two look at the text as it was sent, yet stand BEHIND StringConstraints:
+# in front of it, Pydantic would measure the length before it cuts off the outer
+# spaces, and a name of nothing but spaces would get past min_length.
 SingleLine = BeforeValidator(_single_line)
 NoEdgeLineBreaks = BeforeValidator(_no_edge_line_breaks)
 StripAsciiSpaces = BeforeValidator(_strip_ascii_spaces)
@@ -232,10 +235,10 @@ Color = Literal[
 ReminderTime = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 # A time of day, "HH:MM": a collection's start on Today's timeline.
 ClockTime = ReminderTime
-CategoryName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
-SyncCategoryName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
-HabitName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), Storable]
-SyncHabitName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), Storable]
+CategoryName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), SingleLine, Storable]
+SyncCategoryName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), NoEdgeLineBreaks, Storable]
+HabitName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), SingleLine, Storable]
+SyncHabitName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), NoEdgeLineBreaks, Storable]
 Description = Annotated[str, StringConstraints(max_length=2000), Storable]
 Note = Annotated[str, StringConstraints(max_length=5000), Storable]
 Kind = Literal["check", "percent", "avoid"]
@@ -402,21 +405,21 @@ def _non_empty_body(value: str) -> str:
 
 
 JournalTags = Annotated[list[str], Field(max_length=50), AfterValidator(_normalize_tags)]
-JournalTitle = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, max_length=120), Storable]
-SyncJournalTitle = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, max_length=120), Storable]
+JournalTitle = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120), SingleLine, Storable]
+SyncJournalTitle = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120), NoEdgeLineBreaks, Storable]
 JournalBody = Annotated[str, StringConstraints(max_length=50_000), Storable, AfterValidator(_non_empty_body)]
 JournalPromptText = Annotated[str, StringConstraints(max_length=300), Storable]
 JournalCustomPromptText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), Storable]
-SourceLabel = Annotated[str, SingleLine, StringConstraints(max_length=60), Storable]
-SyncSourceLabel = Annotated[str, NoEdgeLineBreaks, StringConstraints(max_length=60), Storable]
-JournalName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
-SyncJournalName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
+SourceLabel = Annotated[str, StringConstraints(max_length=60), SingleLine, Storable]
+SyncSourceLabel = Annotated[str, StringConstraints(max_length=60), NoEdgeLineBreaks, Storable]
+JournalName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), SingleLine, Storable]
+SyncJournalName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), NoEdgeLineBreaks, Storable]
 # A group's name as typed in the apps (REST create and rename): 40 characters.
 # Sync takes up to the column's 60, so a name typed on a phone (which counts
 # an emoji as one character) is never refused.
-GroupName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
-ExistingGroupName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), Storable]
-SyncGroupName = Annotated[str, NoEdgeLineBreaks, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
+GroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), SingleLine, Storable]
+ExistingGroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), NoEdgeLineBreaks, Storable]
+SyncGroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), NoEdgeLineBreaks, Storable]
 JOURNAL_COLORS = ("blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red", "gray")
 JournalColor = Literal["blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red", "gray"]
 
@@ -860,7 +863,7 @@ class HabitUpdate(BaseModel):
 
 
 class ReorderIn(BaseModel):
-    ids: Annotated[list[Uuid], Field(max_length=500)]
+    ids: HabitIds
 
     @field_validator("ids")
     @classmethod
@@ -977,8 +980,8 @@ class JournalPromptPatch(BaseModel):
 # ---------------------------------------------------------------- auth
 
 
-DisplayName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, max_length=100), Storable]
-DeviceName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, max_length=100), Storable]
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100), SingleLine, Storable]
+DeviceName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100), SingleLine, Storable]
 
 
 class LoginIn(BaseModel):
@@ -1308,8 +1311,8 @@ class HabitStats(BaseModel):
 
 # ---------------------------------------------------------------- MCP & OAuth 2.1
 
-McpConnectionName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), Storable]
-OAuthClientName = Annotated[str, SingleLine, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), Storable]
+McpConnectionName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), SingleLine, Storable]
+OAuthClientName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), SingleLine, Storable]
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 

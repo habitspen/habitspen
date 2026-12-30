@@ -1,4 +1,4 @@
-import { parseCsvImport } from "./csv";
+import { columnNames, parseCsvImport, parseCsvRows } from "./csv";
 import { parseHabitsPenJson } from "./json";
 import { parseLoopCsv } from "./loop";
 import type { ImportPreview } from "./types";
@@ -11,15 +11,15 @@ export async function parseImportFile(file: File): Promise<ImportPreview> {
   const name = file.name.toLowerCase();
   if (name.endsWith(".zip")) {
     const buf = new Uint8Array(await file.arrayBuffer());
-    const entries = await readZipEntries(buf);
-    const decoder = new TextDecoder();
-    let checkmarks: string | undefined;
-    let habitsMeta: string | undefined;
-    for (const [entryName, data] of entries) {
-      const lower = entryName.toLowerCase();
-      if (lower.endsWith("checkmarks.csv")) checkmarks = decoder.decode(data);
-      if (lower.endsWith("habits.csv")) habitsMeta = decoder.decode(data);
-    }
+    // Every habit has a Checkmarks.csv of its own; the last one is of all.
+    const wanted = [/checkmarks\.csv$/i, /habits\.csv$/i];
+    const entries = await readZipEntries(buf, (names) =>
+      wanted.flatMap((file) => names.findLast((n) => file.test(n)) ?? []),
+    );
+    const [checkmarks, habitsMeta] = wanted.map((file) => {
+      const found = [...entries].find(([entry]) => file.test(entry));
+      return found && new TextDecoder().decode(found[1]);
+    });
     if (!checkmarks) {
       throw new Error("This ZIP archive does not contain Loop Checkmarks.csv.");
     }
@@ -32,13 +32,14 @@ export async function parseImportFile(file: File): Promise<ImportPreview> {
     return parseHabitsPenJson(text);
   }
 
-  const firstLine = trimmed.split(/\r?\n/, 1)[0]?.toLowerCase() ?? "";
-  if (
-    firstLine.startsWith("date,") &&
-    !firstLine.includes("habit,") &&
-    !firstLine.includes("body")
-  ) {
-    return parseLoopCsv(text);
-  }
-  return parseCsvImport(text);
+  // Loop's file has a column for each habit, ours one that is called "habit"
+  // (or "body", in a journal).
+  const [header = []] = parseCsvRows(trimmed.split(/\r?\n/, 1)[0] ?? "");
+  const [first, ...others] = columnNames(header);
+  const isLoop =
+    first === "date" &&
+    others.length > 0 &&
+    !others.includes("habit") &&
+    !others.includes("body");
+  return isLoop ? parseLoopCsv(text) : parseCsvImport(text);
 }

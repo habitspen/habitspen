@@ -1,7 +1,6 @@
 import { parseCsvRows } from "./csv";
+import { cut, logDays } from "./rules";
 import type { ImportPreview } from "./types";
-
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Parses Loop Habit Tracker CSV exports (`Habits.csv` + `Checkmarks.csv`, or
@@ -41,11 +40,12 @@ export function parseLoopCsv(
           iType >= 0 ? (line[iType] ?? "").trim().toLowerCase() : "";
         const kind =
           rawType === "1" || rawType === "numerical" ? "percent" : "check";
-        metaByName.set(name, { description: desc.trim().slice(0, 2000), kind });
+        metaByName.set(name, { description: cut(desc.trim(), 2000), kind });
       }
     }
   }
 
+  const isLogDay = logDays();
   const habitNames = headers.slice(1).filter((n) => n.length > 0);
   const habits: Record<string, unknown>[] = [];
   const entries: Record<string, unknown>[] = [];
@@ -55,7 +55,7 @@ export function parseLoopCsv(
   for (let r = 1; r < checkRows.length; r++) {
     const line = checkRows[r];
     const day = (line[0] ?? "").trim();
-    if (!ISO_DAY.test(day)) continue;
+    if (!isLogDay(day)) continue;
     for (let c = 0; c < habitNames.length; c++) {
       const raw = (line[c + 1] ?? "").trim();
       if (!raw) continue;
@@ -84,7 +84,7 @@ export function parseLoopCsv(
     const startDate = earliestByHabit.get(hid) ?? fallbackStart;
     habits.push({
       id: hid,
-      name: name.slice(0, 100),
+      name: cut(name, 100),
       description: meta?.description ?? "",
       kind: meta?.kind ?? "check",
       schedule: [{ start: startDate, weekdays: 127 }],
@@ -100,6 +100,7 @@ export function parseLoopCsv(
   return {
     sourceLabel: "Loop Habit Tracker",
     categories: 0,
+    groups: 0,
     habits: habits.length,
     entries: entries.length,
     dayNotes: 0,
@@ -107,8 +108,10 @@ export function parseLoopCsv(
     journalEntries: 0,
     journalPrompts: 0,
     warnings: [],
+    notes: [],
     payload: {
       categories: [],
+      groups: [],
       habits,
       entries,
       day_notes: [],

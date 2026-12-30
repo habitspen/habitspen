@@ -22,10 +22,11 @@ So that no account can slow the server down for the others:
 import csv
 import io
 import json
+import re
 import threading
 import time
 from collections import OrderedDict, defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any, TypeVar
@@ -46,6 +47,7 @@ from ..models import (
     Entry,
     Group,
     Habit,
+    Import,
     Journal,
     JournalEntry,
     JournalPrompt,
@@ -442,10 +444,12 @@ def _entry_text(habit_id: str, day: date, value: int, note: str, updated_at: int
 
 
 # Every table that holds an account's rows, and the part of the JSON export
-# that covers it. tests/test_export.py fails when a table with a user_id is
-# missing here. Not exported: rate_limits (keyed by hashes that can't be
-# traced back to an account), deleted_account_sessions (accounts that no
-# longer exist), and deletion markers (blank by design).
+# that covers it. tests/test_retention.py fails when a table with a user_id is
+# missing here, or a column of one that nobody decided about. Not exported:
+# rate_limits (keyed by hashes that can't be traced back to an account),
+# deleted_account_sessions (accounts that no longer exist), deletion markers
+# (blank by design), oauth_codes (gone after 5 minutes) and import_files (the
+# person's own file, deleted when its import ends).
 EXPORTED_TABLES = {
     "users": "user",
     "sessions": "devices",
@@ -460,6 +464,7 @@ EXPORTED_TABLES = {
     "journal_entries": "journal_entries",
     "journal_prompts": "journal_prompts",
     "mcp_connections": "mcp_connections",
+    "imports": "imports",
 }
 
 
@@ -492,6 +497,7 @@ def _mcp_connection(conn: McpConnection) -> dict[str, Any]:
         "id": conn.id,
         "kind": conn.kind,
         "name": conn.name,
+        "client_id": conn.client_id,
         "token_prefix": conn.token_prefix,
         "permissions": {
             "can_log_habits": conn.can_log_habits,
@@ -500,9 +506,28 @@ def _mcp_connection(conn: McpConnection) -> dict[str, Any]:
             "can_write_journal": conn.can_write_journal,
             "can_archive_habits": conn.can_archive_habits,
         },
+        "last_address": conn.last_ip,
         "created_at": _iso(conn.created_at),
         "last_used_at": _iso(conn.last_used_at),
         "revoked_at": _iso(conn.revoked_at),
+    }
+
+
+def _import(job: Import) -> dict[str, Any]:
+    # Kept 7 days after it ended (app/housekeeping.py).
+    return {
+        "id": job.id,
+        "state": job.state,
+        "mode": job.mode,
+        "size": job.size,
+        "counts": job.counts,
+        "message": job.message,
+        "device": job.device,
+        "platform": job.platform,
+        "address": job.ip,
+        "sent_at": _iso(job.created_at),
+        "started_at": _iso(job.started_at),
+        "finished_at": _iso(job.finished_at),
     }
 
 
@@ -523,7 +548,8 @@ def _record_export(db: Session, auth, request: Request, kind: str) -> None:
 def export_json(auth: AuthDep, request: Request, db: DbDep) -> Response:
     """Everything the server holds about the account, as one JSON file: what
     the user entered, the profile, the signed-in devices, the links sent by
-    email, the Recent activity, and AI/MCP connections (EXPORTED_TABLES).
+    email, the Recent activity, AI/MCP connections, and how the latest imports
+    went (EXPORTED_TABLES).
 
     The same file as json.dumps(payload, indent=2, ensure_ascii=False) would
     give, written piece by piece.
@@ -642,6 +668,7 @@ def export_json(auth: AuthDep, request: Request, db: DbDep) -> Response:
                     "mcp_connections",
                     lambda: listed(McpConnection, _mcp_connection, McpConnection.created_at, McpConnection.id),
                 ),
+                ("imports", lambda: listed(Import, _import, Import.created_at, Import.id)),
             ]
         ):
             out += (b",\n" if n else b"") + f"  {json.dumps(key)}: ".encode()
@@ -659,16 +686,25 @@ def export_json(auth: AuthDep, request: Request, db: DbDep) -> Response:
     )
 
 
-# A spreadsheet runs a cell that starts with one of these as a formula
-# (CSV injection). Such a cell gets a ' in front, which spreadsheets show as
-# text and hide. The user's own text, so the risk is small, but the fix is cheap.
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r", "\n")
+# A spreadsheet runs a cell that starts like this as a formula (CSV
+# injection), some also when spaces stand before it. Such a cell gets a ' in
+# front, which spreadsheets show as text and hide. The user's own text, so the
+# risk is small, but the fix is cheap. The website's import takes one ' off
+# such a cell (frontends/browser/src/lib/importers/csv.ts, the same rule), so
+# a cell that already has one gets another and comes back as it was.
+FORMULA = re.compile(r"'*(?:[ \t\n\v\f\r\xa0]*[=+\-@]|[\t\r\n])")
 
 
 def _cell(value: Any) -> Any:
-    if isinstance(value, str) and value.startswith(FORMULA_START):
+    if isinstance(value, str) and FORMULA.match(value):
         return "'" + value
     return value
+
+
+def _names(names: Iterable[str]) -> str:
+    """Several names in one cell, with ; between them. In a name it is written
+    \\; (and \\ as \\\\), so that the import can tell them apart."""
+    return ";".join(re.sub(r"[\\;]", r"\\\g<0>", name) for name in names)
 
 
 @router.get("/export/entries.csv")
@@ -707,7 +743,7 @@ def export_csv(auth: AuthDep, request: Request, db: DbDep) -> Response:
             if habit is None:
                 continue  # entry of a deleted habit
             cids = habit.category_ids if habit.category_ids else ([habit.category_id] if habit.category_id is not None else [])
-            routines = ";".join(categories[cid] for cid in cids if cid in categories)
+            routines = _names(categories[cid] for cid in cids if cid in categories)
             writer.writerow(
                 [
                     _cell(cell)

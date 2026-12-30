@@ -40,6 +40,7 @@ export function parseHabitsPenJson(text: string): ImportPreview {
   }
 
   const categories = asRows(obj.categories);
+  const groups = asRows(obj.groups);
   const habits = asRows(obj.habits);
   const entries = asRows(obj.entries);
   const dayNotes = asRows(obj.day_notes);
@@ -53,6 +54,7 @@ export function parseHabitsPenJson(text: string): ImportPreview {
         ? `Habits Pen backup (v${typeof version === "number" ? version : 1})`
         : "Habits Pen JSON export",
     categories: categories.length,
+    groups: groups.length,
     habits: habits.length,
     entries: entries.length,
     dayNotes: dayNotes.length,
@@ -60,8 +62,10 @@ export function parseHabitsPenJson(text: string): ImportPreview {
     journalEntries: journalEntries.length,
     journalPrompts: journalPrompts.length,
     warnings: [],
+    notes: [],
     payload: {
       categories,
+      groups,
       habits,
       entries,
       day_notes: dayNotes,

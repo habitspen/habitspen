@@ -14,6 +14,13 @@ import {
 const length = (text: string) => [...text].length;
 
 /**
+ * What group names are compared by (the server's group_name_key): capitals and
+ * outer spaces make no difference, nor which of the two ways of writing an
+ * accent a keyboard uses.
+ */
+const nameKey = (name: string) => name.normalize("NFC").trim().toLowerCase();
+
+/**
  * Why [name] can't be a group's name, in words for people, or null (G16):
  * it needs a name, at most 40 characters, not "Completed", and no other live
  * group may have it already, capitals ignored. [renamingId] is the group
@@ -29,13 +36,13 @@ export function groupNameIssue(
   if (length(trimmed) > MAX_GROUP_NAME) {
     return `A group name can be up to ${MAX_GROUP_NAME} characters.`;
   }
-  const folded = trimmed.toLowerCase();
-  if (folded === RESERVED_GROUP_NAME.toLowerCase()) {
+  const key = nameKey(name);
+  if (key === nameKey(RESERVED_GROUP_NAME)) {
     return `"${RESERVED_GROUP_NAME}" is used for done habits on Today. Choose another name.`;
   }
   for (const group of groups) {
     if (group.deleted || group.id === renamingId) continue;
-    if (group.name.trim().toLowerCase() === folded) {
+    if (nameKey(group.name) === key) {
       return `You already have a group called ${group.name}.`;
     }
   }

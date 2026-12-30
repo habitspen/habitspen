@@ -39,14 +39,14 @@ Habits Pen is free and open source with **no paid tiers** (owner, 16 Dec 2026): 
 | Journals | **32** |
 | Journal entries a day (all journals together, by the entry's own date) | **128** |
 | Journal entries in all | **50,000** |
-| Logged habit-days (ticks) in all | **365,000** |
+| Logged habit-days (ticks) in all, cleared ones not counted | **365,000** |
 | Reflection prompts of its own | **100** |
 | Signed-in devices | **16** |
 | AI & MCP connections | **20** |
 
 - **Why 365,000 ticks (owner, 16 Dec 2026):** an account with 2,000,000 made a 373 MB JSON export, which the server builds in memory: more than the API's 768 MB, so one download could stop the site for everyone. 365,000 is about 50 years for someone with 20 daily habits.
-- **At a limit:** changing, ticking, archiving and deleting always work; only **adding** is refused (a new habit or restoring an archived one, a new routine, journal or prompt, a journal entry on a full day). REST answers `422` with a sentence such as *"You can have up to 512 active habits. Archive or delete a habit to add a new one."*; sync refuses just that row (reason `quota`, the same sentence) and saves the rest; MCP answers the sentence as a tool error.
-- **Deleted rows:** deletion markers (kept 90 days) get room of their own: 3 times the habit and routine limits, 100 journals.
+- **At a limit:** changing, archiving and deleting always work, and so does ticking until the log itself is full; only **adding** is refused (a new habit or restoring an archived one, a new routine, group, journal or prompt, a journal entry on a full day, one more logged day). REST answers `422` with a sentence such as *"You can have up to 512 active habits. Archive or delete a habit to add a new one."*; sync refuses just that row (reason `quota`, the same sentence) and saves the rest; MCP answers the sentence as a tool error.
+- **Deleted rows:** deletion markers (kept 90 days) get room of their own: with them an account may hold 3 times each limit, and 100 journals. So *Replace all* fits even into a full account, twice within 90 days.
 - **Devices:** a sign-in beyond 16 signs out the least recently used device; the hourly housekeeping does the same if a self-hosted server lowers the number, and records it in Recent activity. Signed-out phones keep unsynced changes.
 - **Text lengths:** habit name 100 characters, description 2,000; routine name 60; a note on a habit's day or a day note 5,000; journal name 40; entry title 120; **entry text 50,000** (owner, 16 Dec 2026; was 10,000); 10 tags an entry of 1–30 characters; custom prompt 300; display name 100; AI connection name 60; password 8 to 200. Names and titles stand on one line: a line break typed into one is refused, and one that arrives from a phone or an imported file becomes a space.
 - **Guests (`T8`):** the Android app holds guests to the same limits offline (a backup file over them can't be restored). Guest data moves into a **brand-new** account by sign-up (`main_journal_id` keeps the phone's main journal), or (since 15 Dec 2026, the owner's choice) into an **existing** account the guest logs in to, after asking: add the phone's data, use only the account's, or cancel. Either way it is an ordinary first sync with no exception to the server's limits; before adding to an existing account the phone checks that everything fits and moves nothing if it doesn't. An existing email at sign-up shows *"An account already exists on this email. Log in to it, or choose another."*

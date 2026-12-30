@@ -511,6 +511,8 @@ export interface NotMeResult {
 /** How many rows of each kind an import saved. */
 export interface ImportCounts {
   categories: number;
+  /** Not from a server before 30 December 2026. */
+  groups?: number;
   habits: number;
   entries: number;
   day_notes: number;

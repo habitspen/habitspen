@@ -29,6 +29,15 @@ def test_export_includes_backup_format_v2(web):
     assert data["version"] == 2
 
 
+def test_the_csv_exports_are_the_files_the_website_can_read(web):
+    """The website's import is tested with these two texts, so a column can't be
+    changed here without the import being told."""
+    case = json.loads((SHARED_CASES / "own-csv.json").read_text(encoding="utf-8"))
+    assert web.post("/api/import", json=case["backup"]).status_code == 200
+    assert web.get("/api/export/entries.csv").text == case["habits_csv"]
+    assert web.get("/api/export/journal.csv").text == case["journal_csv"]
+
+
 def test_import_merge_remaps_ids_and_records_activity(web):
     fixture = json.loads((SHARED_CASES / "habits-pen-v2.json").read_text(encoding="utf-8"))
 
@@ -211,6 +220,17 @@ def test_one_refused_row_after_saved_batches_imports_nothing(web, monkeypatch, t
 UNREADABLE_DAYS = ("garbage", "", "2026-02-30", "26/12/2026", "2026\x00", 5, True, {"a": 1}, None)
 
 
+@pytest.mark.parametrize("table", ["categories", "groups", "habits", "journals", "journal_prompts"])
+def test_a_name_of_nothing_but_spaces_is_refused_with_a_sentence(web, table):
+    """Such a name has no character left to store, which the database refuses too."""
+    habit = {"kind": "check", "start_date": DAY.isoformat(), "schedule": [{"start": DAY.isoformat(), "weekdays": 127}]}
+    for blank in ("", " ", "\u00a0 "):
+        row = {"habits": habit}.get(table, {}) | {"text" if table == "journal_prompts" else "name": blank}
+        refused = web.post("/api/import", json={table: [row]})
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["detail"].endswith("should have at least 1 character")
+
+
 @pytest.mark.parametrize(("table", "what"), [("entries", "check-in"), ("day_notes", "day note")])
 def test_a_row_without_a_readable_day_is_refused_with_a_sentence(web, monkeypatch, table, what):
     monkeypatch.setattr(store, "BATCH_ROWS", 2)
@@ -352,6 +372,7 @@ def test_finding_the_habits_without_a_log_reads_the_log_once(web, old_statistics
 
 def test_saving_new_rows_does_work_that_grows_with_them(web, old_statistics):
     file = {**_backup(300), "categories": [{"name": f"R{n}"} for n in range(60)],
+            "groups": [{"name": f"G{n}"} for n in range(60)],
             "journals": [{"name": f"J{n}"} for n in range(20)], "journal_prompts": [{"text": f"P{n}"} for n in range(60)]}
     for mode in ("merge", "replace"):  # new rows, then day notes that replace older ones
         with _measured() as handled:

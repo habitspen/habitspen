@@ -5,20 +5,27 @@ through nginx and two API processes are in scripts/test_flood.py.
 """
 
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
 import uuid
 from datetime import date, timedelta
+from pathlib import Path
 
+import devdb
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from pydantic import TypeAdapter, ValidationError
+from sqlalchemy import event, func, select, text
 
-from app import limits, models, security
+from app import limits, models, schemas, security
 from app.config import get_settings
 from app.db import engine
 from app.routers import stats
-from app.services import scoring
+from app.services import scoring, store
 from app.services.store import now_ms
 
 from .conftest import EMAIL, PASSWORD, WEB_APP, OwnerSession, add_account, client_for, user_id, without_id
@@ -284,6 +291,11 @@ def test_habit_quota(phone, web):
     active = [habit(i) for i in range(512, 1024)]
     for rows in (active[:500], active[500:], archived[:500], archived[500:]):  # at most 500 rows an upload
         upload(phone, habits=rows)
+    # As many as may be active can be put in another order at once.
+    reversed_ids = [row["id"] for row in reversed(active)]
+    assert web.post("/api/habits/reorder", json={"ids": reversed_ids}).status_code == 204
+    in_order = [h["id"] for h in web.get("/api/habits").json() if h["archived_on"] is None]
+    assert in_order == reversed_ids
     message = "You can have up to 1,024 habits, archived ones included. Delete a habit to add a new one."
 
     rejected = upload(phone, habits=[habit(4999, archived_on="2026-02-01")])["rejected"]
@@ -316,6 +328,90 @@ def test_category_quota(phone, web, setting):
     assert refused.json()["detail"] == "You can have up to 3 routines. Delete a routine to add a new one."
 
 
+def test_a_habit_can_be_in_every_routine_an_account_may_have(phone, web):
+    """All 128 of them, on every way in: the database allows what the rules allow."""
+    ids = [str(uuid.uuid4()) for _ in range(get_settings().max_categories)]
+    routines = [{"id": one, "name": f"R{i}", "updated_at": now_ms()} for i, one in enumerate(ids)]
+    everywhere = habit(1, category_ids=ids)
+    assert upload(phone, categories=routines, habits=[everywhere])["rejected"] == []
+    body = {"name": "Typed", "kind": "check", "start_date": "2026-01-01"}
+    made = web.post("/api/habits", json={**body, "category_ids": ids})
+    assert made.status_code == 201, made.text
+    changed = web.patch(f"/api/habits/{made.json()['id']}", json={"category_ids": ids[::-1]})
+    assert changed.status_code == 200 and changed.json()["category_ids"] == ids[::-1]
+    file = {**web.get("/api/export").json(), "mode": "replace"}
+    assert web.post("/api/import", json=file).status_code == 200
+    assert [len(h["category_ids"]) for h in web.get("/api/habits").json()] == [128, 128]
+    # One more than there can be: told so by the rules, not by the database.
+    assert web.post("/api/habits", json={**body, "category_ids": [*ids, str(uuid.uuid4())]}).status_code == 422
+
+
+def test_migration_0027_allows_all_routines_and_downgrades():
+    """Going back, a habit in more than 100 routines keeps the first 100."""
+    with devdb.temporary_database("mig0027") as target:
+
+        def alembic(*args):
+            result = subprocess.run(
+                [sys.executable, "-m", "alembic", *args],
+                cwd=Path(__file__).parent.parent,
+                env={**os.environ, **target.env},
+                capture_output=True,
+                text=True,
+            )
+            assert result.returncode == 0, result.stderr
+
+        def add(name, routines):
+            conn.execute(
+                "INSERT INTO habits (id, user_id, name, description, kind, weight, schedule, color, category_ids,"
+                " position, start_date, updated_at, rev, deleted) VALUES (%s, 1, %s, '', 'check', 2,"
+                " '[{\"start\": \"2026-03-02\", \"weekdays\": 127}]', 'blue', %s, 0, '2026-03-02', 1, 1, false)",
+                (str(uuid.uuid4()), name, json.dumps(routines)),
+            )
+            conn.commit()
+
+        ids = [str(uuid.uuid4()) for _ in range(128)]
+        alembic("upgrade", "0026")
+        with psycopg.connect(target.owner_url.replace("postgresql+psycopg://", "postgresql://")) as conn:
+            conn.execute(
+                "INSERT INTO users (email, password_hash, display_name, created_at, rev) VALUES"
+                " ('u1@example.com', 'x', 'U1', 0, 1)"
+            )
+            add("three", ids[:3])
+            with pytest.raises(psycopg.errors.CheckViolation):
+                add("all", ids)
+            conn.rollback()
+            alembic("upgrade", "head")
+            add("all", ids)
+            with pytest.raises(psycopg.errors.CheckViolation):
+                add("too many", [*ids, str(uuid.uuid4())])
+            conn.rollback()
+            alembic("downgrade", "0026")
+            stored = dict(conn.execute("SELECT name, category_ids FROM habits").fetchall())
+            assert stored == {"three": ids[:3], "all": ids[:100]}
+            conn.commit()
+            alembic("upgrade", "head")
+
+
+def test_lists_of_ids_hold_as_many_as_an_account_may_have():
+    """The rules (schemas.py) can't be tighter than the limits (config.py)."""
+    settings = get_settings()
+    for schema, field, limit in (
+        (schemas.ReorderIn, "ids", settings.max_habits),
+        (schemas.GroupReorderIn, "ids", settings.max_groups),
+        (schemas.GroupMoveIn, "habit_ids", settings.max_habits),
+        (schemas.GroupCreate, "habit_ids", settings.max_habits),
+        (schemas.HabitCreate, "category_ids", settings.max_categories),
+        (schemas.HabitUpdate, "category_ids", settings.max_categories),
+        (schemas.HabitIn, "category_ids", settings.max_categories),
+    ):
+        info = schema.model_fields[field]
+        rules = TypeAdapter(schema.__annotations__[field])
+        ids = [str(uuid.uuid4()) for _ in range(limit)]
+        assert rules.validate_python(ids) == ids, (schema.__name__, field, info)
+        with pytest.raises(ValidationError):
+            rules.validate_python([*ids, str(uuid.uuid4())])
+
+
 def test_records_created_already_deleted_count_towards_a_stored_ceiling(phone, setting):
     """A script can't fill the disk with rows that are born deleted."""
     setting("max_habits", 2)
@@ -339,6 +435,88 @@ def test_entry_quota(phone, setting):
     # Changing an entry that exists is fine.
     change = {**entries[0], "value": 0, "updated_at": now_ms()}
     assert upload(phone, entries=[change])["rejected"] == []
+
+
+DAY = date(2026, 3, 20)
+
+
+def ticks(h: dict, *days_before: int, **fields) -> list[dict]:
+    """Entries of the habit, so many days before DAY."""
+    return [
+        {"habit_id": h["id"], "day": (DAY - timedelta(days=d)).isoformat(), "value": 100,
+         "updated_at": now_ms(), **fields}
+        for d in days_before
+    ]
+
+
+def test_a_cleared_day_makes_room_for_another(phone, web, setting):
+    """Its deletion marker stays for the other devices, but only what is logged counts."""
+    setting("max_entries", 3)
+    read, run = habit(1), habit(2)
+    assert upload(phone, habits=[read, run], entries=ticks(read, 0, 1, 2))["rejected"] == []
+    full = web.put(f"/api/entries/{run['id']}/{DAY}", json={"value": 100})
+    assert full.status_code == 422 and full.json()["detail"].startswith("You can log up to 3 habit-days")
+    assert web.delete(f"/api/entries/{read['id']}/{DAY}").status_code in (200, 204)
+    assert web.put(f"/api/entries/{run['id']}/{DAY}", json={"value": 100}).status_code == 200
+    # Ticking the cleared day again would be one too many.
+    [again] = upload(phone, entries=ticks(read, 0, updated_at=now_ms() + 1000, deleted=False))["rejected"]
+    assert again["reason"] == "quota"
+    # A deleted habit's days make room within the same upload.
+    gone = {"id": read["id"], "deleted": True, "updated_at": now_ms() + 2000}
+    assert upload(phone, habits=[gone], entries=ticks(run, 1, 2))["rejected"] == []
+    assert len(upload(phone, entries=ticks(run, 3))["rejected"]) == 1
+
+
+def test_replace_all_has_room_for_whatever_an_account_may_hold(web, setting):
+    """What it deletes leaves markers for 90 days. They have a ceiling of their
+    own, three times as high, and don't count as logged days."""
+    setting("max_entries", 4)
+    read = habit(1)
+    file = {"mode": "replace", "habits": [read], "entries": ticks(read, 0, 1, 2, 3)}
+    for _ in range(3):
+        reply = web.post("/api/import", json=file)
+        assert reply.status_code == 200, reply.text
+    more = web.post("/api/import", json={**file, "mode": "merge", "entries": ticks(read, 0)})
+    assert more.status_code == 422
+    assert more.json()["detail"].startswith("You can log up to 4 habit-days in total")
+    fourth = web.post("/api/import", json=file)
+    assert fourth.status_code == 422
+    assert fourth.json()["detail"].startswith(
+        "This account holds 12 logged habit-days, deleted ones included, which is the most it can store."
+    )
+    with OwnerSession() as db:  # nothing changed
+        live = func.count().filter(models.Entry.deleted.is_(False))
+        assert tuple(db.execute(select(live, func.count()).select_from(models.Entry)).one()) == (4, 12)
+
+
+def test_entries_born_deleted_count_towards_the_stored_ceiling(phone, setting):
+    setting("max_entries", 2)
+    read = habit(1)
+    rejected = upload(phone, habits=[read], entries=ticks(read, *range(8), deleted=True))["rejected"]
+    assert [(r["index"], r["reason"]) for r in rejected] == [(6, "quota"), (7, "quota")]
+
+
+def test_a_tick_counts_the_live_entries_only_when_that_matters(phone, web, setting):
+    """How many are stored an index alone can tell; how many of them are live means
+    reading them all, which a large account would wait for at every tick."""
+    read, run = habit(1), habit(2)
+    assert upload(phone, habits=[read, run], entries=ticks(read, *range(5)))["rejected"] == []
+    asked = []
+
+    def note(_conn, _cursor, statement, *_):
+        if "count(*)" in statement and "FROM entries" in statement:
+            asked.append("live" if "FILTER" in statement else "stored")
+
+    event.listen(engine, "before_cursor_execute", note)
+    try:
+        assert web.put(f"/api/entries/{run['id']}/{DAY}", json={"value": 100}).status_code == 200
+        assert asked == ["stored"]
+        asked.clear()
+        setting("max_entries", 6)  # six are stored now
+        assert web.put(f"/api/entries/{run['id']}/2026-01-02", json={"value": 100}).status_code == 422
+        assert asked == ["stored", "live"]
+    finally:
+        event.remove(engine, "before_cursor_execute", note)
 
 
 # ---------------------------------------------------------------- devices
@@ -474,6 +652,7 @@ def test_the_export_is_written_piece_by_piece_but_reads_the_same(web, phone):
         "emailed_links",
         "activity",
         "mcp_connections",
+        "imports",
     ]
     assert [e["value"] for e in data["entries"]] == [42, 41, 40]
     assert data["entries"][0] == {"habit_id": h["id"], "day": (today - timedelta(days=2)).isoformat(), "value": 42,

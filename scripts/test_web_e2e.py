@@ -75,6 +75,9 @@ DESIGN_EMAIL = "e2e-design@example.com"
 # A fourth, fresh account for what every account gets: AI & MCP keys and the
 # signed-in devices count (section 25).
 DEFAULTS_EMAIL = "e2e-defaults@example.com"
+# A fifth that takes its own exports back in (section 26): an account may send
+# only six imports a minute, and the fourth one's are used up there.
+IMPORTS_EMAIL = "e2e-imports@example.com"
 PASSWORD = "e2e-test-password"
 
 
@@ -154,7 +157,7 @@ def run(
     }
     api = web = web_stderr = None
     try:
-        for email in (EMAIL, ROUTINE_EMAIL, DESIGN_EMAIL, DEFAULTS_EMAIL):
+        for email in (EMAIL, ROUTINE_EMAIL, DESIGN_EMAIL, DEFAULTS_EMAIL, IMPORTS_EMAIL):
             subprocess.run(
                 [sys.executable, "-m", "app.cli", "create-user", "--email", email, "--password", PASSWORD],
                 cwd=BACKEND,
@@ -219,6 +222,7 @@ def run(
                 "E2E_ROUTINE_EMAIL": ROUTINE_EMAIL,
                 "E2E_DESIGN_EMAIL": DESIGN_EMAIL,
                 "E2E_DEFAULTS_EMAIL": DEFAULTS_EMAIL,
+                "E2E_IMPORTS_EMAIL": IMPORTS_EMAIL,
                 "E2E_PYTHON": sys.executable,
                 "E2E_BACKEND_DIR": str(BACKEND),
                 "HABITS_DATABASE_URL": backend_env.get("HABITS_DATABASE_URL", ""),

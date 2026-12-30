@@ -63,6 +63,10 @@ describe("group names (G16)", () => {
     expect(groupNameIssue(" health ", [health])).toBe(
       "You already have a group called Health.",
     );
+    // An accent is written as one character with its letter, or as its own.
+    expect(
+      groupNameIssue("cafe\u0301", [group("g", "Caf\u00e9", 0)]),
+    ).toContain("You already have a group called");
     // Its own name is fine while renaming; a deleted group's is free.
     expect(groupNameIssue("HEALTH", [health], health.id)).toBeNull();
     expect(groupNameIssue("Health", [{ ...health, deleted: true }])).toBeNull();

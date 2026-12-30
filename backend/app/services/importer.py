@@ -44,6 +44,7 @@ from . import store
 class ImportPayload(BaseModel):
     mode: Literal["merge", "replace"] = "merge"
     categories: list[dict[str, Any]] = Field(default_factory=list, max_length=256)
+    groups: list[dict[str, Any]] = Field(default_factory=list, max_length=256)
     habits: list[dict[str, Any]] = Field(default_factory=list, max_length=2_048)
     entries: list[dict[str, Any]] = Field(default_factory=list, max_length=365_000)
     day_notes: list[dict[str, Any]] = Field(default_factory=list, max_length=50_000)
@@ -54,13 +55,14 @@ class ImportPayload(BaseModel):
     @model_validator(mode="after")
     def _names_on_one_line(self) -> "ImportPayload":
         """A file saved before names had to be one line is still imported whole."""
-        for rows in (self.categories, self.habits, self.journals, self.journal_entries):
+        for rows in (self.categories, self.groups, self.habits, self.journals, self.journal_entries):
             rows[:] = map(with_names_on_one_line, rows)
         return self
 
 
 class ImportCounts(BaseModel):
     categories: int = 0
+    groups: int = 0
     habits: int = 0
     entries: int = 0
     day_notes: int = 0
@@ -100,6 +102,7 @@ class _Sizes:
 
     mode: Literal["merge", "replace"]
     categories: int
+    groups: list[str]  # what their names are compared by
     habits: int
     active_habits: int
     journals: int  # without the main one
@@ -112,6 +115,7 @@ class _Sizes:
         return cls(
             mode=payload.mode,
             categories=len(payload.categories),
+            groups=[store.group_name_key(str(g.get("name") or "")) for g in payload.groups],
             habits=len(payload.habits),
             active_habits=sum(1 for h in payload.habits if not h.get("archived_on")),
             journals=sum(1 for j in payload.journals if not j.get("is_main")),
@@ -145,6 +149,14 @@ def _precheck_ceilings(
         raise Rejected(
             "limit_reached",
             f"Import exceeds the maximum of {settings.max_categories} routines.",
+        )
+    # A group the account has by that name takes no room (``_join_groups``).
+    held = {} if sizes.mode == "replace" else store.groups_by_name(db, user_id)
+    live_groups = 0 if sizes.mode == "replace" else _count_live(db, Group, user_id)
+    if live_groups + sum(name not in held for name in sizes.groups) > settings.max_groups:
+        raise Rejected(
+            "limit_reached",
+            f"Import exceeds the maximum of {settings.max_groups} groups.",
         )
     if live_active + sizes.active_habits > settings.max_active_habits:
         raise Rejected(
@@ -223,6 +235,7 @@ class Prepared:
     sizes: _Sizes
     imported: ImportCounts = field(default_factory=ImportCounts)
     categories: store.NewRows = field(default_factory=store.new_categories)
+    groups: store.NewRows = field(default_factory=store.new_groups)
     habits: store.NewRows = field(default_factory=store.new_habits)
     entries: store.NewRows = field(default_factory=store.new_entries)
     day_notes: store.NewRows = field(default_factory=store.new_day_notes)
@@ -238,7 +251,9 @@ class Prepared:
     def nothing_else_can_refuse(self, db: Session, user_id: int) -> bool:
         if any(isinstance(step, dict) for step in self.journals):
             return False
-        many = [self.categories, self.habits, self.entries, self.journal_entries, self.journal_prompts]
+        many = [
+            self.categories, self.groups, self.habits, self.entries, self.journal_entries, self.journal_prompts,
+        ]
         return store.limits_allow(db, user_id, [*many, *(j for j in self.journals if isinstance(j, store.NewRows))])
 
 
@@ -278,6 +293,7 @@ def _prepare_rows(
     new = {"updated_at": now, "deleted": False}
     imported = ready.imported
     cat_map: dict[str, str] = {}
+    group_map: dict[str, str] = {}
     habit_map: dict[str, str] = {}
     journal_map: dict[str, str] = {}
     kinds: dict[str, str] = {}
@@ -297,6 +313,15 @@ def _prepare_rows(
         ready.categories.add(store.new_category({**raw, **new, "id": new_id}))
         imported.categories += 1
     payload.categories = []
+
+    for raw in payload.groups:
+        old_id = str(raw.get("id") or "")
+        new_id = str(uuid.uuid4())
+        if old_id:
+            group_map[old_id] = new_id
+        ready.groups.add(store.new_group({**raw, **new, "id": new_id}))
+        imported.groups += 1
+    payload.groups = []
     look()
 
     for raw in payload.habits:
@@ -322,8 +347,8 @@ def _prepare_rows(
                 "id": new_id,
                 "category_id": remapped_cid,
                 "category_ids": remapped_cids,
-                # Imported habits arrive without a group (G27).
-                "group_id": None,
+                # None: the file names no group for it, or one that isn't in it.
+                "group_id": group_map.get(str(raw.get("group_id") or "")),
             }
         )
         kinds[new_id] = habit["kind"]
@@ -449,6 +474,27 @@ def _prepare_day_notes(
 # ---------------------------------------------------------------- save
 
 
+def _join_groups(db: Session, user_id: int, ready: Prepared) -> None:
+    """A group of the file whose name the account has already becomes that one,
+    as when a guest's data moves into an account (G27). Two of the file with one
+    name both stay: it says that they are two."""
+    held = store.groups_by_name(db, user_id)
+    if not held:
+        return
+    adding, joined = store.new_groups(), {}
+    columns = ready.groups.columns
+    for values in zip(*columns.values(), strict=True):
+        row = dict(zip(columns, values, strict=True))
+        same = held.get(store.group_name_key(row["name"]))
+        if same is None:
+            adding.add(row)
+        else:
+            joined[row["id"]] = same
+    ready.groups = adding
+    habits = ready.habits.columns
+    habits["group_id"] = [joined.get(group_id, group_id) for group_id in habits["group_id"]]
+
+
 def save(
     db: Session,
     user_id: int,
@@ -472,7 +518,9 @@ def save(
     if main_journal is None:
         main_journal = store.ensure_main_journal(db, user_id, now=now)
 
+    _join_groups(db, user_id, ready)
     store.save_new(db, user_id, ready.categories, now)
+    store.save_new(db, user_id, ready.groups, now)
     store.save_new(db, user_id, ready.habits, now)
     store.save_new(db, user_id, ready.entries, now)
     # What the days held was just deleted at ``now``; the file's notes come after it.

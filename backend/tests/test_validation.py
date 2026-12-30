@@ -64,6 +64,21 @@ def test_stats_today_may_be_at_most_one_day_ahead(web):
     assert web.get("/api/stats/habits", params={"today": "2000-01-01"}).status_code == 200
 
 
+def test_names_are_measured_without_their_outer_spaces(web):
+    """So the longest name fits with a space behind it, and a name of nothing
+    but spaces is none."""
+    habit_body = {"kind": "check", "start_date": MON}
+    for route, body, longest in (
+        ("habits", habit_body, 100), ("categories", {}, 60), ("groups", {}, 40), ("journals", {"color": "blue"}, 40),
+    ):
+        made = web.post(f"/api/{route}", json={**body, "name": f" {'x' * longest}  "})
+        assert made.status_code == 201, (route, made.text)
+        assert made.json()["name"] == "x" * longest
+        for name in (" ", "\u00a0", "x" * (longest + 1)):
+            assert web.post(f"/api/{route}", json={**body, "name": name}).status_code == 422, (route, name)
+            assert web.patch(f"/api/{route}/{made.json()['id']}", json={"name": name}).status_code == 422, (route, name)
+
+
 def test_positions_and_lists_have_limits(web):
     h = habit(web)
     category = web.post("/api/categories", json={"name": "Mind"}).json()
@@ -71,7 +86,7 @@ def test_positions_and_lists_have_limits(web):
     assert web.patch(f"/api/habits/{h['id']}", json={"position": 100_001}).status_code == 422
     assert web.patch(f"/api/habits/{h['id']}", json={"position": 100_000}).status_code == 200
     assert web.patch(f"/api/categories/{category['id']}", json={"position": 10**12}).status_code == 422
-    ids = [str(uuid.uuid4()) for _ in range(501)]
+    ids = [str(uuid.uuid4()) for _ in range(1025)]  # one more than an account may have
     assert web.post("/api/habits/reorder", json={"ids": ids}).status_code == 422
 
 

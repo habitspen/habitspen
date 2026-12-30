@@ -15,10 +15,10 @@ through the ``apply_*`` functions here, so both obey exactly the same rules:
 - Every change is checked against the full rules of app/schemas.py after
   merging, so nothing the database's CHECK constraints refuse gets that far.
 - Quotas per account (app/config.py): live active habits, live habits
-  (archived ones count), live categories, live groups, journals, daily journal entries, and
-  a ceiling on all stored rows (deleted ones included), so a script can't fill
-  the disk with records it creates already deleted. Entries count every stored
-  row. Edits, ticks, archives and deletions are never blocked by quotas.
+  (archived ones count), live categories, live groups, live entries, journals,
+  daily journal entries, and a ceiling on all stored rows (deleted ones
+  included), so a script can't fill the disk with records it creates already
+  deleted. Edits, archives and deletions are never blocked by quotas.
 
 Deleting keeps a deletion marker, so other devices learn of it, but nothing
 else (``blanked``): the text is wiped (names, descriptions, notes) and every
@@ -70,9 +70,11 @@ Every ``apply_*`` function takes the changed fields as a dict (the record's key 
 import json
 import re
 import time
+import unicodedata
 import uuid
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Any
@@ -413,6 +415,7 @@ def _delete_log(db: Session, user_id: int, habit_id: str) -> None:
         ),
         {"u": user_id, "h": habit_id, "now": now_ms(), "base": end - n},
     )
+    _counted(db, Entry, user_id, (-n, 0))
 
 
 def _future(day: date) -> None:
@@ -465,30 +468,47 @@ def _quota_numbers(model) -> tuple[int, str, str]:
         n = settings.max_journal_prompts
         return n, "journal prompts", f"You can have up to {n:,} reflection prompts. Delete a prompt to add a new one."
     n = settings.max_entries
-    return n, "entries", f"You can log up to {n:,} habit-days in total, and this account has reached that."
+    return (
+        n,
+        "logged habit-days",
+        f"You can log up to {n:,} habit-days in total, and this account has reached that.",
+    )
 
 
 def _stored_limit(model) -> int:
     """How many rows of a table an account may have, deleted ones included."""
-    limit = _quota_numbers(model)[0]
-    return limit if model is Entry else JOURNALS_STORED if model is Journal else limit * STORED_FACTOR
+    return JOURNALS_STORED if model is Journal else _quota_numbers(model)[0] * STORED_FACTOR
 
 
-def _counts(db: Session, model, user_id: int) -> list[int]:
-    """[live, stored] rows of the account, read once per request."""
-    counts = db.info.setdefault("quota_counts", {})
+@dataclass
+class _Counts:
+    """How many rows of a table an account has."""
+
+    live: int
+    stored: int  # deleted ones included
+    exact: bool  # False: there may be fewer live ones
+
+
+def _counts(db: Session, model, user_id: int, adding: int = 1) -> _Counts:
+    """The account's rows, counted once per request.
+
+    An account can have very many entries, and nearly every tick asks. How many
+    are stored an index alone can tell, so all of them are taken for live until
+    ``adding`` more would be too many; only then the live ones are counted."""
+    held = db.info.setdefault("quota_counts", {})
     key = (model.__tablename__, user_id)
-    if key not in counts:
+    live = func.count().filter(model.deleted.is_(False))
+    if key not in held:
         if model is Entry:
-            # Every stored entry counts (an index-only count).
             stored = db.scalar(select(func.count()).select_from(Entry).where(Entry.user_id == user_id)) or 0
-            counts[key] = [stored, stored]
+            held[key] = _Counts(stored, stored, exact=False)
         else:
-            live, stored = db.execute(
-                select(func.count().filter(model.deleted.is_(False)), func.count()).where(model.user_id == user_id)
-            ).one()
-            counts[key] = [live, stored]
-    return counts[key]
+            held[key] = _Counts(*db.execute(select(live, func.count()).where(model.user_id == user_id)).one(), exact=True)
+    counts: _Counts = held[key]
+    if not counts.exact and counts.live + adding > _quota_numbers(model)[0]:
+        counts.live = db.scalar(select(live).where(model.user_id == user_id)) or 0
+        counts.exact = True
+    return counts
 
 
 def _quota(db: Session, model, user_id: int, existing, row: dict[str, Any]):
@@ -504,14 +524,12 @@ def _quota(db: Session, model, user_id: int, existing, row: dict[str, Any]):
     delta = (int(live_after) - int(live_before), int(new))
     if delta == (0, 0) or (delta[0] <= 0 and not new):
         return delta
-    live, stored = _counts(db, model, user_id)
+    counts = _counts(db, model, user_id)
     limit, what, message = _quota_numbers(model)
-    if model is not Entry and delta[0] > 0 and live >= limit:
+    if delta[0] > 0 and counts.live >= limit:
         raise Rejected("quota", message)
     stored_limit = _stored_limit(model)
-    if new and stored >= stored_limit:
-        if model is Entry:
-            raise Rejected("quota", message)
+    if new and counts.stored >= stored_limit:
         raise Rejected(
             "quota",
             f"This account holds {stored_limit:,} {what}, deleted ones included, which is the most it can store.",
@@ -520,10 +538,10 @@ def _quota(db: Session, model, user_id: int, existing, row: dict[str, Any]):
 
 
 def _counted(db: Session, model, user_id: int, delta: tuple[int, int]) -> None:
-    counts = db.info.get("quota_counts", {}).get((model.__tablename__, user_id))
+    counts: _Counts | None = db.info.get("quota_counts", {}).get((model.__tablename__, user_id))
     if counts is not None:
-        counts[0] += delta[0]
-        counts[1] += delta[1]
+        counts.live += delta[0]
+        counts.stored += delta[1]
 
 
 def active_habits(db: Session, user_id: int) -> int:
@@ -665,6 +683,12 @@ def uncategorise_habits(db: Session, user_id: int, category_id: str) -> None:
 # ---------------------------------------------------------------- groups
 
 _GROUP = ("id", "name", "position", "updated_at", "deleted")
+_GROUP_RULES: dict[str, Any] = {
+    "defaults": {"position": 0, "deleted": False},
+    "required": ("name",),
+    "columns": _GROUP,
+    "what": "Group",
+}
 
 
 def _group_row(merged: dict[str, Any], *, existing: Group | None = None) -> dict[str, Any]:
@@ -682,18 +706,7 @@ def apply_group(
     Two groups may share a name here: a phone that made one offline must never
     lose it. The routes refuse a second name themselves (routers/groups.py)."""
     rev = lock_user(db, user_id) + 1
-    existing, merged = _merge(
-        db,
-        Group,
-        fields["id"],
-        user_id,
-        fields,
-        defaults={"position": 0, "deleted": False},
-        required=("name",),
-        columns=_GROUP,
-        what="Group",
-        only_new=only_new,
-    )
+    existing, merged = _merge(db, Group, fields["id"], user_id, fields, **_GROUP_RULES, only_new=only_new)
     if merged is None:
         return existing, False
     row = _group_row(merged, existing=existing)
@@ -738,6 +751,27 @@ def _own_group(db: Session, user_id: int, group_id: str | None) -> str | None:
 def live_group_ids(db: Session, user_id: int) -> set[str]:
     """Ids of the account's live groups (a habit pointing elsewhere reads as ungrouped)."""
     return set(db.scalars(select(Group.id).where(Group.user_id == user_id, Group.deleted.is_(False))))
+
+
+def group_name_key(name: str) -> str:
+    """What group names are compared by (G16). Capitals and outer spaces make no
+    difference, nor which of the two ways of writing an accent a keyboard uses:
+    as one character with its letter, or as one of its own behind it."""
+    return unicodedata.normalize("NFC", name).strip().casefold()
+
+
+def groups_by_name(db: Session, user_id: int) -> dict[str, str]:
+    """``group_name_key`` of the account's live groups, and their ids. Of several
+    with one name (made on phones that were offline) the first in the list."""
+    groups = db.execute(
+        select(Group.name, Group.id)
+        .where(Group.user_id == user_id, Group.deleted.is_(False))
+        .order_by(Group.position, Group.name, Group.id)
+    )
+    found: dict[str, str] = {}
+    for name, group_id in groups:
+        found.setdefault(group_name_key(name), group_id)
+    return found
 
 
 # ---------------------------------------------------------------- habits
@@ -1480,13 +1514,22 @@ def new_category(fields: dict[str, Any]) -> dict[str, Any]:
     return _category_row(_merged(None, fields, **_CATEGORY_RULES))  # type: ignore[arg-type]
 
 
+def new_groups() -> NewRows:
+    return NewRows(Group, _GROUP)
+
+
+def new_group(fields: dict[str, Any]) -> dict[str, Any]:
+    """The row ``apply_group`` would store for a new group, or its refusal."""
+    return _group_row(_merged(None, fields, **_GROUP_RULES))  # type: ignore[arg-type]
+
+
 def new_habits() -> NewRows:
     return NewRows(Habit, _HABIT)
 
 
 def new_habit(fields: dict[str, Any]) -> dict[str, Any]:
-    """The row ``apply_habit`` would store for a new habit without a group,
-    whose ``category_ids`` are new routines of the same account."""
+    """The row ``apply_habit`` would store for a new habit, whose routines and
+    group (if it has any) are new ones of the same account."""
     row = _habit_row(_merged(None, fields, **_HABIT_RULES), starts=True)  # type: ignore[arg-type]
     ids = list(dict.fromkeys(row["category_ids"]))
     return {
@@ -1553,8 +1596,8 @@ def limits_allow(db: Session, user_id: int, many: Iterable[NewRows]) -> bool:
     for rows in many:
         # One more: the main journal, when the account has none.
         n = len(rows) + int(rows.model is Journal)
-        live, stored = _counts(db, rows.model, user_id)
-        if stored + n > _stored_limit(rows.model) or live + n > _quota_numbers(rows.model)[0]:
+        counts = _counts(db, rows.model, user_id, adding=n)
+        if counts.stored + n > _stored_limit(rows.model) or counts.live + n > _quota_numbers(rows.model)[0]:
             return False
         if rows.model is Habit:
             adding = rows.columns["archived_on"].count(None)
@@ -1578,10 +1621,8 @@ def _journal_entries_per_day(db: Session, user_id: int) -> Counter[date]:
 
 def _add_to_quota(db: Session, model, user_id: int, n: int) -> None:
     """``_quota`` and ``_counted`` for ``n`` new rows, one after the other."""
-    live, stored = _counts(db, model, user_id)
-    fits = _stored_limit(model) - stored
-    if model is not Entry:
-        fits = min(fits, _quota_numbers(model)[0] - live)
+    counts = _counts(db, model, user_id, adding=n)
+    fits = min(_stored_limit(model) - counts.stored, _quota_numbers(model)[0] - counts.live)
     if n > fits:
         _counted(db, model, user_id, (max(fits, 0), max(fits, 0)))
         _quota(db, model, user_id, None, {"deleted": False})  # refuses the first that doesn't fit
@@ -1659,6 +1700,7 @@ def _insert(db: Session, user_id: int, rows: NewRows, now: int, *, changing: boo
 
 _WHAT = {
     Category: _CATEGORY_RULES["what"],
+    Group: _GROUP_RULES["what"],
     Habit: _HABIT_RULES["what"],
     Entry: _ENTRY_RULES["what"],
     DayNote: _DAY_NOTE_RULES["what"],

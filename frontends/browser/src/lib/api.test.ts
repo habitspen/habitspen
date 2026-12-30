@@ -102,6 +102,7 @@ describe("waiting for an answer", () => {
   const file = {
     mode: "merge" as const,
     categories: [],
+    groups: [],
     habits: [],
     entries: [],
     day_notes: [],
@@ -141,6 +142,7 @@ describe("an import", () => {
   const nothing = {
     mode: "merge" as const,
     categories: [],
+    groups: [],
     habits: [],
     entries: [],
     day_notes: [],

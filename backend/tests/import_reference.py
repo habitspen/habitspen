@@ -69,10 +69,12 @@ def run_import(
         main_journal = store.ensure_main_journal(db, user_id, now=now)
 
     cat_map: dict[str, str] = {}
+    group_map: dict[str, str] = {}
     habit_map: dict[str, str] = {}
     journal_map: dict[str, str] = {}
 
     imported = ImportCounts()
+    held_groups = store.groups_by_name(db, user_id)
 
     for raw in payload.categories:
         old_id = str(raw.get("id") or "")
@@ -87,6 +89,17 @@ def run_import(
         }
         store.apply_category(db, user_id, fields)
         imported.categories += 1
+
+    for raw in payload.groups:
+        old_id = str(raw.get("id") or "")
+        fields = {**raw, "id": str(uuid.uuid4()), "updated_at": now, "deleted": False}
+        # One the account has by that name already becomes that one (G27).
+        same = held_groups.get(store.group_name_key(store.new_group(fields)["name"]))
+        if same is None:
+            store.apply_group(db, user_id, fields)
+        if old_id:
+            group_map[old_id] = same or fields["id"]
+        imported.groups += 1
 
     for raw in payload.habits:
         old_id = str(raw.get("id") or "")
@@ -108,8 +121,7 @@ def run_import(
             "id": new_id,
             "category_id": remapped_cid,
             "category_ids": remapped_cids,
-            # Imported habits arrive without a group (G27).
-            "group_id": None,
+            "group_id": group_map.get(str(raw.get("group_id") or "")),
             "updated_at": now,
             "deleted": False,
         }

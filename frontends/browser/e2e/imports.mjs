@@ -8,6 +8,7 @@
 // E2E_LARGE_IMPORT=1 also sends the largest file there may be (about 16 MB).
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { signIn, SIZES, smallText } from "./design.mjs";
@@ -107,13 +108,13 @@ function largest() {
 
 export async function importChecks(
   browser,
-  { base, email, password, dir },
+  { base, email, ownFilesEmail, password, dir },
   report,
 ) {
   const { check, eventually } = checker(report);
   const open = [];
   /** Another computer (or phone) signed in to the same account. */
-  const device = async (viewport = SIZES.desktop) => {
+  const device = async (viewport = SIZES.desktop, account = email) => {
     const context = await browser.newContext({
       viewport,
       reducedMotion: "reduce",
@@ -121,7 +122,7 @@ export async function importChecks(
     open.push(context);
     const page = await context.newPage();
     page.on("pageerror", (e) => check("26 no page error", false, e.message));
-    await signIn(page, base, email, password);
+    await signIn(page, base, account, password);
     return page;
   };
   const dialog = (page) => page.getByRole("dialog", { name: "Import data" });
@@ -268,6 +269,81 @@ export async function importChecks(
         (await habitsNamed(desk, "Import survived")) === 0,
     );
     await press(desk, "Done");
+
+    // There and back: the import reads what the server exports.
+    const own = JSON.parse(
+      readFileSync(
+        new URL("../../../shared/import-cases/own-csv.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    const page = await device(SIZES.desktop, ownFilesEmail);
+    const get = (address) =>
+      page.evaluate(async (address) => {
+        const text = await (await fetch(address)).text();
+        return text.replace(/^\uFEFF/, "");
+      }, address);
+    const replaceWith = async (name, text, outcome) => {
+      const mimeType = name.endsWith("json") ? "application/json" : "text/csv";
+      await choose(page, { name, mimeType, buffer: Buffer.from(text) });
+      await dialog(page)
+        .getByRole("radio", { name: /Replace all/ })
+        .check();
+      await press(page, "Import");
+      await press(page, "Confirm replace & import");
+      await says(page, outcome);
+      await press(page, "Import another file");
+    };
+    await openDialog(page);
+    await replaceWith(
+      "backup.json",
+      JSON.stringify(own.backup),
+      "Imported 4 habits, 7 entries, and 3 journal entries.",
+    );
+    const groups = JSON.parse(await get("/api/groups"));
+    const grouped = JSON.parse(await get("/api/habits")).map(
+      (habit) => groups.find((group) => group.id === habit.group_id)?.name,
+    );
+    check(
+      "a backup brings its groups back, with the habits in them",
+      JSON.stringify(grouped) ===
+        JSON.stringify(["Health", undefined, "=Sum", "=Sum"]),
+      JSON.stringify({ groups, grouped }),
+    );
+    const habitsCsv = await get("/api/export/entries.csv");
+    const journalCsv = await get("/api/export/journal.csv");
+    await choose(page, {
+      name: "habits-journal.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(journalCsv),
+    });
+    await says(page, "2 entries lose their links to a habit or routine.");
+    await page.screenshot({ path: path.join(dir, "26-import-own-csv.png") });
+    await replaceWith(
+      "habits-export.csv",
+      habitsCsv,
+      "Imported 4 habits, 7 entries, and 0 journal entries.",
+    );
+    const habitsAgain = await get("/api/export/entries.csv");
+    check(
+      "the habits CSV, imported, is exported again as it was",
+      habitsCsv.length > 500 && habitsAgain === habitsCsv,
+      habitsAgain,
+    );
+    await replaceWith(
+      "habits-journal.csv",
+      journalCsv,
+      "Imported 0 habits, 0 entries, and 3 journal entries.",
+    );
+    const journalAgain = await get("/api/export/journal.csv");
+    const withoutLinks = journalCsv
+      .replace('habit,"Read, slowly"', ",")
+      .replace("routine,Morning", ",");
+    check(
+      "the journal CSV too, except its links",
+      withoutLinks !== journalCsv && journalAgain === withoutLinks,
+      journalAgain,
+    );
 
     // Every state in every theme (the server's answers made up).
     const now = Date.now();
@@ -431,6 +507,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       {
         base: process.env.E2E_BASE_URL,
         email: process.env.E2E_DEFAULTS_EMAIL,
+        ownFilesEmail: process.env.E2E_IMPORTS_EMAIL,
         password: process.env.E2E_PASSWORD,
         dir: path.join(path.dirname(fileURLToPath(import.meta.url)), "shots"),
       },

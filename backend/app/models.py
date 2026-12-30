@@ -430,7 +430,8 @@ class Habit(Base):
             name="ck_habits_icon",
         ),
         CheckConstraint(
-            "jsonb_typeof(category_ids) = 'array' AND jsonb_array_length(category_ids) <= 100",
+            # As many as an account may have (config.py max_categories; migration 0027).
+            "jsonb_typeof(category_ids) = 'array' AND jsonb_array_length(category_ids) <= 128",
             name="ck_habits_category_ids",
         ),
         CheckConstraint("weight BETWEEN 1 AND 3", name="ck_habits_weight"),

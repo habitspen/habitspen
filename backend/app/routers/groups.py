@@ -4,8 +4,9 @@ A habit is in one group or none (``habits.group_id``). Every change goes
 through services/store.py, like the phone's sync. The name rules live here,
 for the web app's create and rename (the Android app checks them too): at most
 40 characters, not "Completed" (Today's part for done habits), and no two live
-groups with the same name, capitals ignored. Sync accepts a second name, so a
-group made on an offline phone is never lost.
+groups with the same name (services/store.py group_name_key says when two are
+the same). Sync accepts a second name, so a group made on an offline phone is
+never lost.
 """
 
 import uuid
@@ -27,9 +28,9 @@ RESERVED_NAME = "Completed"
 
 
 def _check_name(db: Session, user_id: int, name: str, *, renaming: str | None = None) -> None:
-    """Refuse "Completed" and a name another live group already has (capitals ignored)."""
-    wanted = name.casefold()
-    if wanted == RESERVED_NAME.casefold():
+    """Refuse "Completed" and a name another live group already has."""
+    wanted = store.group_name_key(name)
+    if wanted == store.group_name_key(RESERVED_NAME):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f'"{RESERVED_NAME}" is used for done habits on Today. Choose another name.',
@@ -38,7 +39,7 @@ def _check_name(db: Session, user_id: int, name: str, *, renaming: str | None = 
         select(Group.id, Group.name).where(Group.user_id == user_id, Group.deleted.is_(False))
     ).all()
     for group_id, existing in taken:
-        if group_id != renaming and existing.casefold() == wanted:
+        if group_id != renaming and store.group_name_key(existing) == wanted:
             raise HTTPException(status.HTTP_409_CONFLICT, f"You already have a group called {existing}.")
 
 

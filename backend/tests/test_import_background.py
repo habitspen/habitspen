@@ -158,7 +158,7 @@ def test_a_file_is_answered_at_once_and_its_import_can_be_followed(web, phone, m
         assert phone.get("/api/imports/current").json() == running
     done = ended(web, key)
     assert done["state"] == "done" and done["message"] is None and done["finished_at"] >= done["started_at"]
-    assert done["counts"] == {"categories": 0, "habits": 2, "entries": 12, "day_notes": 6, "journals": 0,
+    assert done["counts"] == {"categories": 0, "groups": 0, "habits": 2, "entries": 12, "day_notes": 6, "journals": 0,
                               "journal_entries": 6, "journal_prompts": 0}
     assert set(done) == {"id", "state", "mode", "size", "created_at", "started_at", "finished_at", "counts", "message"}
     assert held() == ONCE
@@ -754,7 +754,7 @@ def test_an_app_that_waits_gets_the_counts_even_when_saving_takes_long(phone, mo
     thread.join(30)
     assert replies[0].status_code == 200
     assert replies[0].json() == {"mode": "merge", "imported": {
-        "categories": 0, "habits": 2, "entries": 12, "day_notes": 6, "journals": 0, "journal_entries": 6, "journal_prompts": 0}}
+        "categories": 0, "groups": 0, "habits": 2, "entries": 12, "day_notes": 6, "journals": 0, "journal_entries": 6, "journal_prompts": 0}}
     assert held() == ONCE
 
 

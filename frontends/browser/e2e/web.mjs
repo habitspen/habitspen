@@ -32,6 +32,7 @@ const ROUTINE_EMAIL = process.env.E2E_ROUTINE_EMAIL;
 // A third, with the design's sample-like data (section 22, design.mjs).
 const DESIGN_EMAIL = process.env.E2E_DESIGN_EMAIL;
 const DEFAULTS_EMAIL = process.env.E2E_DEFAULTS_EMAIL;
+const IMPORTS_EMAIL = process.env.E2E_IMPORTS_EMAIL;
 const CHANNEL =
   process.env.E2E_BROWSER ??
   (process.platform === "win32" ? "msedge" : "chrome");
@@ -5036,12 +5037,18 @@ if (DEFAULTS_EMAIL) {
 }
 
 // 26. Imports in the background: closed and opened again, a lost connection,
-// two tabs, Cancel, a refused file, every state in every theme.
-if (DEFAULTS_EMAIL) {
+// two tabs, Cancel, a refused file, our own exports, every state in every theme.
+if (DEFAULTS_EMAIL && IMPORTS_EMAIL) {
   console.log("\n26. Imports in the background");
   await importChecks(
     browser,
-    { base: BASE, email: DEFAULTS_EMAIL, password: PASSWORD, dir: SHOTS },
+    {
+      base: BASE,
+      email: DEFAULTS_EMAIL,
+      ownFilesEmail: IMPORTS_EMAIL,
+      password: PASSWORD,
+      dir: SHOTS,
+    },
     check,
   );
 }
