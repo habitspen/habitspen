@@ -11,17 +11,20 @@ The application stack already runs in read-only, capability-free Docker containe
 
 ## The Short Way: One Script for Every Server
 
-[scripts/server/vps-secure.sh](../../scripts/server/vps-secure.sh) does sections 1 to 5 on any of the owner's Ubuntu servers, whatever port its SSH answers on. Copy it there with `scp`, log in, and run it:
+[scripts/server/vps.sh](../../scripts/server/vps.sh) looks after any of the owner's Ubuntu servers. It finds out by itself whether it is on Habits Pen's server or on one with other websites (Docker, PM2), and on which port SSH answers. Copy it with `scp scripts\server\vps.sh <server>:vps`, log in, and run it without `sudo`:
 
 | Command | What it does |
 |---|---|
-| `sudo bash vps-secure.sh check` | Looks and changes nothing: SSH, keys, runner, firewall, `fail2ban`, updates, kernel |
-| `sudo bash vps-secure.sh apply` | Repairs what `check` reports, then bans a test address to prove that a ban reaches the firewall on the real SSH port |
-| `sudo bash vps-secure.sh keys` | Who can log in, with which key, and when it was last used |
-| `sudo bash vps-secure.sh remove-key <name>` | Removes an old key. Refused until another key of yours has logged in; keeps a copy of the file |
-| `sudo bash vps-secure.sh retire-runner` | Stops a GitHub runner for good and locks its account |
+| `./vps audit` | Looks at everything and changes nothing: updates, disk, ports, SSH, `fail2ban`, websites, apps, attacks, errors, signs of a break-in |
+| `./vps logs [HOURS]` | Only the attacks and errors |
+| `./vps keys` | Who can log in, with which key, and when it was last used |
+| `./vps update` | Ubuntu's updates, certificates, nginx, old Docker images, PM2. Asks before anything that restarts a site or deletes images |
+| `./vps baseline` | Records what normal looks like, so that audits show what changed. Run it after changes of your own |
+| `./vps secure` | Does sections 1 to 5 below, then bans a test address to prove that a ban reaches the firewall on the real SSH port |
+| `./vps remove-key <name>` | Removes an old key. Refused until another key of yours has logged in; keeps a copy of the file |
+| `./vps retire-runner` | Stops a GitHub runner for good and locks its account |
 
-It adds firewall rules and never removes one. Every workflow runs on GitHub's own computers, so no server needs a runner. After changing the script, run its rehearsal: `scripts/test_vps_secure.py`.
+`secure` adds firewall rules and never removes one. Every workflow runs on GitHub's own computers, so no server needs a runner. After changing the script, run its rehearsal: `scripts/test_vps.py`.
 
 The sections below explain the same settings, for doing them by hand.
 
