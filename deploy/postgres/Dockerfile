@@ -26,7 +26,7 @@
 # (prompt-logs/2026-11-18-problems-and-fixes.md, P12). The rehearsal's
 # stand-in for B2 refuses such uploads too, so scripts/test_production_stack.py
 # fails (step 5) with a WAL-G that sends them.
-FROM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS walg
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS walg
 ARG WALG_VERSION=3.0.9
 ARG WALG_COMMIT=3e493188db28335fb93a45bd680c6ff8fc3028c1
 # The libraries 3.0.9 pins that have known flaws, at fixed releases (patch and
